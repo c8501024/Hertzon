@@ -1046,6 +1046,29 @@ class ModelerView(QWidget):
         self.style.FindPokedRenderer(x, y)
         self.style.StartDolly()
 
+    def _start_pan(self) -> None:
+        """Before a pan: the focal plane goes through the surface under the cursor (through the model centre over empty space);
+        the view does not change. VTK's pan moves what lies on the focal plane 1:1 with the mouse and everything farther away
+        slower. The wheel zoom puts the focal plane on the surface next to the camera (down to a ten-thousandth of the model
+        size), and after some work the model followed the mouse at a hundredth of its speed or less."""
+        try:
+            ren = self.plotter.renderer
+            cam = ren.GetActiveCamera()
+            if not cam.GetParallelProjection():
+                cp = np.array(cam.GetPosition())
+                dop = np.array(cam.GetDirectionOfProjection())
+                S = self._surface_point(self._event_pos(), see_through=True)
+                depth = float(np.dot(S - cp, dop)) if S is not None else 0.0
+                if not depth > 1e-9:
+                    c = self._scale_center()
+                    depth = float(np.dot(np.asarray(c, float) - cp, dop)) if c is not None else 0.0
+                if depth > 1e-9:
+                    cam.SetFocalPoint(*(cp + dop * depth))
+                    ren.ResetCameraClippingRange()
+        except Exception:  # noqa: BLE001 - a pan must start whatever went wrong here
+            pass
+        self.style.OnMiddleButtonDown()
+
     def _on_middle_press(self, obj, ev):
         # middle drag rotates (also while drawing, the snap stays active),
         # Ctrl + middle pans, Shift + middle zooms
@@ -1053,7 +1076,7 @@ class ModelerView(QWidget):
         iren = self.plotter.iren.interactor
         self._mid_mode = "pan" if iren.GetControlKey() else "zoom" if iren.GetShiftKey() else "rotate"
         if self._mid_mode == "pan":
-            self.style.OnMiddleButtonDown()
+            ModelerView._start_pan(self)
         elif self._mid_mode == "zoom":
             self._start_dolly()
         else:
@@ -1086,7 +1109,7 @@ class ModelerView(QWidget):
             elif self.plotter.iren.interactor.GetShiftKey():
                 self._navigating.add("left")
                 self._panning = True
-                self.style.OnMiddleButtonDown()
+                ModelerView._start_pan(self)
             return
         iren = self.plotter.iren.interactor
         self._rot_last = None
@@ -1097,7 +1120,7 @@ class ModelerView(QWidget):
         if self.nav_mode == "pan":
             self._navigating.add("left")
             self._panning = True
-            self.style.OnMiddleButtonDown()
+            ModelerView._start_pan(self)
             return
         if _alt_key() and iren.GetShiftKey():
             self._start_dolly()
@@ -1109,7 +1132,7 @@ class ModelerView(QWidget):
         elif iren.GetShiftKey():
             self._dolly = False
             self._panning = True
-            self.style.OnMiddleButtonDown()     # Shift + left drag pans
+            ModelerView._start_pan(self)                   # Shift + left drag pans
         else:
             self._dolly = False                 # plain left drag: box selection (rotate with the middle button)
             self._show_band(None)               # a rectangle whose release was lost goes, it is not left behind
