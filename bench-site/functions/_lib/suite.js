@@ -14,7 +14,8 @@ export const SUITES = {
     "tets": [
      4768,
      42918
-    ]
+    ],
+    "passes": 5
    },
    {
     "id": "hairpin",
@@ -27,7 +28,8 @@ export const SUITES = {
     "tets": [
      7524,
      67719
-    ]
+    ],
+    "passes": 5
    },
    {
     "id": "patch",
@@ -40,7 +42,8 @@ export const SUITES = {
     "tets": [
      13421,
      120792
-    ]
+    ],
+    "passes": 8
    },
    {
     "id": "patch_thin",
@@ -53,7 +56,8 @@ export const SUITES = {
     "tets": [
      10462,
      94161
-    ]
+    ],
+    "passes": 4
    },
    {
     "id": "waveguide",
@@ -66,7 +70,8 @@ export const SUITES = {
     "tets": [
      5512,
      49611
-    ]
+    ],
+    "passes": 11
    },
    {
     "id": "sphere_rcs",
@@ -79,7 +84,8 @@ export const SUITES = {
     "tets": [
      5337,
      48039
-    ]
+    ],
+    "passes": 7
    },
    {
     "id": "dielectric_rcs",
@@ -92,7 +98,8 @@ export const SUITES = {
     "tets": [
      4555,
      40995
-    ]
+    ],
+    "passes": 5
    },
    {
     "id": "drone_medium_rcs",
@@ -105,7 +112,8 @@ export const SUITES = {
     "tets": [
      11824,
      106419
-    ]
+    ],
+    "passes": 3
    },
    {
     "id": "drone_rcs",
@@ -118,7 +126,8 @@ export const SUITES = {
     "tets": [
      61157,
      550413
-    ]
+    ],
+    "passes": 0
    },
    {
     "id": "rotman_array",
@@ -131,7 +140,8 @@ export const SUITES = {
     "tets": [
      48081,
      432732
-    ]
+    ],
+    "passes": 0
    }
   ],
   "scaling_test": "hairpin",

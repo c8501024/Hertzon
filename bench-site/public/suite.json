@@ -13,7 +13,8 @@
     "tets": [
      4768,
      42918
-    ]
+    ],
+    "passes": 5
    },
    {
     "id": "hairpin",
@@ -26,7 +27,8 @@
     "tets": [
      7524,
      67719
-    ]
+    ],
+    "passes": 5
    },
    {
     "id": "patch",
@@ -39,7 +41,8 @@
     "tets": [
      13421,
      120792
-    ]
+    ],
+    "passes": 8
    },
    {
     "id": "patch_thin",
@@ -52,7 +55,8 @@
     "tets": [
      10462,
      94161
-    ]
+    ],
+    "passes": 4
    },
    {
     "id": "waveguide",
@@ -65,7 +69,8 @@
     "tets": [
      5512,
      49611
-    ]
+    ],
+    "passes": 11
    },
    {
     "id": "sphere_rcs",
@@ -78,7 +83,8 @@
     "tets": [
      5337,
      48039
-    ]
+    ],
+    "passes": 7
    },
    {
     "id": "dielectric_rcs",
@@ -91,7 +97,8 @@
     "tets": [
      4555,
      40995
-    ]
+    ],
+    "passes": 5
    },
    {
     "id": "drone_medium_rcs",
@@ -104,7 +111,8 @@
     "tets": [
      11824,
      106419
-    ]
+    ],
+    "passes": 3
    },
    {
     "id": "drone_rcs",
@@ -117,7 +125,8 @@
     "tets": [
      61157,
      550413
-    ]
+    ],
+    "passes": 0
    },
    {
     "id": "rotman_array",
@@ -130,7 +139,8 @@
     "tets": [
      48081,
      432732
-    ]
+    ],
+    "passes": 0
    }
   ],
   "scaling_test": "hairpin",
