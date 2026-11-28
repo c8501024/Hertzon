@@ -316,7 +316,7 @@ class SubtractDialog(QDialog):
     """Modeler > Boolean > Subtract: Blank Parts and Tool Parts. The arrow buttons move the selected
     objects from one list to the other; several objects are selected by dragging, Ctrl or Shift."""
 
-    def __init__(self, blanks: list[str], tools: list[str], parent=None):
+    def __init__(self, blanks: list[str], tools: list[str], parent=None, clone: bool = False):
         super().__init__(parent)
         self.setWindowTitle("Subtract")
         lay = QHBoxLayout(self)
@@ -348,6 +348,7 @@ class SubtractDialog(QDialog):
         swap.setToolTip("Exchange all blank parts with all tool parts")
         swap.clicked.connect(self.swap)
         self.clone = QCheckBox("Clone tool objects before operation")
+        self.clone.setChecked(clone)
         side.addWidget(swap)
         side.addWidget(self.clone)
         side.addStretch(1)
@@ -858,10 +859,12 @@ class ValidationDialog(QDialog):
     ICON = {"ok": "✔", "info": "ℹ", "warning": "⚠", "error": "✖"}
     COLOR = {"ok": "#1e8449", "info": "#2471a3", "warning": "#b9770e", "error": "#c0392b"}
 
-    def __init__(self, doc, parent=None, overlaps=None, resolve=None, sheets=None):
+    def __init__(self, doc, parent=None, overlaps=None, resolve=None, sheets=None, subtract=None):
         """overlaps: classified overlapping solids (model.validate.Overlap) from the exact geometry check;
         resolve(list of Overlap) subtracts the winner of each from the loser; sheets: where the sheets lie in
-        the solids (kernel.occ.sheet_placement)."""
+        the solids (kernel.occ.sheet_placement); subtract(blanks, tools) opens the Subtract dialog with the
+        two overlapping objects of the selected overlap (loser as blank part, winner as tool part), or with the
+        objects selected in the 3D view."""
         super().__init__(parent)
         self.setWindowTitle(f"Validation Check: {doc.project.name} - {doc.design.name}")
         checks = validate(doc.project, doc.design, doc.tess, doc.errors, overlaps, sheets)
@@ -905,6 +908,31 @@ class ValidationDialog(QDialog):
             every.clicked.connect(lambda: run(list(fixable.values())))
             side.addWidget(one)
             side.addWidget(every)
+        if subtract is not None:
+            # always there: for any listed overlap (also a contained one, which Resolve does not touch), else
+            # for the objects selected in the 3D view
+            by_msg = {ov.message: ov for ov in overlaps or []}
+            sub = QPushButton("Fix Manually (Subtract)...")
+            sub.setToolTip("Open Subtract for the selected overlap (the object that loses the overlap as blank "
+                           "part, the other as tool part; Swap cuts the other way round). With no overlap "
+                           "selected: for the objects selected in the 3D view.")
+
+            def run_sub():
+                it = tree.currentItem()
+                ov = by_msg.get(it.data(0, Qt.UserRole) or "") if it is not None else None
+                if ov is not None:
+                    blanks, tools = [ov.loser], [ov.winner]
+                else:
+                    objs = list(doc.selected_objects())
+                    if len(objs) < 2:
+                        QMessageBox.information(self, "Subtract", "Select an overlap in the list, or at least "
+                                                "two objects in the 3D view.")
+                        return
+                    blanks, tools = objs[:1], objs[1:]
+                self.accept()
+                subtract(blanks, tools)
+            sub.clicked.connect(run_sub)
+            side.addWidget(sub)
         close = QPushButton("Close")
         close.clicked.connect(self.accept)
         side.addWidget(close)

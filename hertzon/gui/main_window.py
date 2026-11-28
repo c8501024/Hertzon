@@ -3178,6 +3178,9 @@ class MainWindow(QMainWindow):
             if dlg.exec() != QDialog.Accepted:
                 return
             blanks, tools, keep = dlg.blanks(), dlg.tools(), dlg.clone.isChecked()
+        self._apply_boolean(op, blanks, tools, keep)
+
+    def _apply_boolean(self, op: str, blanks: list[str], tools: list[str], keep: bool) -> None:
         self.doc.checkpoint()
         consumed = []
         for i, blank in enumerate(blanks):
@@ -4385,6 +4388,17 @@ class MainWindow(QMainWindow):
         finally:
             QApplication.restoreOverrideCursor()
 
+    def subtract_objects(self, blanks: list[str], tools: list[str]) -> None:
+        """Validation Check > Fix Manually (Subtract): the Subtract dialog with the overlapping objects (the
+        one that loses the overlap as blank part, the other as tool part), tools cloned so both keep their own
+        geometry. Swap in the dialog cuts the other way round. Afterwards the validation check runs again."""
+        dlg = SubtractDialog(blanks, tools, self, clone=True)
+        if dlg.exec() != QDialog.Accepted:
+            self.validation_check()
+            return
+        self._apply_boolean("Subtract", dlg.blanks(), dlg.tools(), dlg.clone.isChecked())
+        self.validation_check()
+
     def resolve_overlaps(self, ovs) -> None:
         """Subtract the winner of each overlap from the loser (as Subtract with Clone tool objects), so the
         model shows the material the solver uses there. Objects that win elsewhere are cut first, so their
@@ -4415,7 +4429,7 @@ class MainWindow(QMainWindow):
         if not any(c.level == "error" for c in checks):
             return True
         self.msgs.add("error", "Validation check failed; see the Validation Check dialog")
-        dlg = ValidationDialog(self.doc, self, ovs, self.resolve_overlaps)
+        dlg = ValidationDialog(self.doc, self, ovs, self.resolve_overlaps, subtract=self.subtract_objects)
         dlg.messageActivated.connect(self.goto_message)
         dlg.exec()
         return False
@@ -4435,7 +4449,8 @@ class MainWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
 
     def validation_check(self) -> bool:
-        dlg = ValidationDialog(self.doc, self, self.solid_overlaps(), self.resolve_overlaps, self.sheet_placement())
+        dlg = ValidationDialog(self.doc, self, self.solid_overlaps(), self.resolve_overlaps, self.sheet_placement(),
+                               subtract=self.subtract_objects)
         dlg.messageActivated.connect(self.goto_message)
         dlg.setModal(False)
         dlg.setAttribute(Qt.WA_DeleteOnClose)
