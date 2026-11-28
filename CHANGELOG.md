@@ -25,6 +25,7 @@ the GitHub release notes.
   S-parameters and memory.
 
 ### Fixed
+- **Camera:** panning follows the cursor after any amount of zooming, the orthographic view is no longer empty after the wheel zoom, geometry close to the camera is not clipped in a scene with a large air box; options: drag the view cube to rotate, wheel zoom about the view centre.
 - **Tools > Options > Modeler: a "3D view" section for look and interaction options.** Every change of the look or the mouse handling of the 3D view comes with an option here; its default is what Hertzon did before.
 - **Fast and Discrete sweeps no longer hold every frequency in memory.** EMerge kept the solutions, right hand
   sides and material tensors of all frequencies of a sweep until its end; it now evaluates each frequency
