@@ -5044,6 +5044,16 @@ def explain_failure(ex: BaseException) -> list[str]:
     dim, tag = _GMSH_KINDS[m.group(1).lower()], int(m.group(2))
     b = _ACTIVE[-1]
     out: list[str] = []
+    if dim == 3:
+        # The objects keep the volume tags of the merged and split geometry, also when gmsh is shut down already (the
+        # error of commit_geometry comes after that): the piece that is missing belongs to these objects.
+        holders = sorted(n for n, g in (b.geos or {}).items()
+                         if tag in {int(t) for t in (getattr(g, "tags", None) or [])})
+        if holders:
+            return [f"Volume {tag} is a piece of {', '.join(holders)}, and the mesher does not find it after the objects were "
+                    "merged and split: usually a sliver of that object between two others that overlap or touch (a hidden "
+                    "or leftover copy of a tool body, a body of an import that lies in another one). Run the Validation "
+                    f"Check (Modeler) and look at the pairs with {holders[0]}; hide or delete the object you do not need"]
     try:
         import gmsh
         exists = (dim, tag) in gmsh.model.getEntities(dim)
