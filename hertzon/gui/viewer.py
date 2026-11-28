@@ -1251,7 +1251,9 @@ class ModelerView(QWidget):
                        float((b[0, 1] - b[0, 0]) * (b[2, 1] - b[2, 0])))
         hits, disabled, front_hits = [], [], 0
         try:
-            for _ in range(80 if thorough else 16):
+            if thorough:
+                max_hits = 120           # a click reaches every body on the ray: a port face deep in a stack of translucent bodies
+            for _ in range(400 if thorough else 16):
                 self.picker.Pick(pos[0], pos[1], 0, ren)
                 actor = self.picker.GetActor()
                 if actor is None:
@@ -1570,8 +1572,10 @@ class ModelerView(QWidget):
                 k = (last[2] + 1) % len(hits)
             self._last_hits = (pos, key, k)
             _, name, cid = hits[k]
-            if k > 0:
-                self.doc.message.emit("info", f"Picked {name} ({k + 1}/{len(hits)} under cursor; "
+            if k > 0 or len(hits) > 1:
+                what = f"{name}, face {int(self.actors[name].mesh.cell_data['face'][cid])}" \
+                    if mode == "face" and cid >= 0 and self.actors[name].mesh is not None else name
+                self.doc.message.emit("info", f"Picked {what} ({k + 1}/{len(hits)} under cursor; "
                                               "click again to select the next one behind)")
             if mode == "object":
                 return [Pick(name, -1)]
