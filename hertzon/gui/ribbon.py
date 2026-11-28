@@ -1,7 +1,7 @@
 """Office style ribbon: tabs with titled groups of large and small icon buttons."""
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea, QSizePolicy, QTabWidget,
                                QToolButton, QVBoxLayout, QWidget)
@@ -20,6 +20,11 @@ QWidget#RibbonPage { background: #ffffff; }
 QFrame#RibbonGroup { background: transparent; }
 QLabel#RibbonGroupTitle { color: #6b7385; font-size: 11px; }
 QFrame#RibbonSep { color: #e2e5ea; }
+QFrame#RibbonPopup { background: #ffffff; border: 1px solid #c8cdd6; border-radius: 4px; }
+QToolButton#RibbonCollapsed { border: 1px solid transparent; border-radius: 5px; padding: 2px 4px; background: transparent;
+    color: #1f2633; }
+QToolButton#RibbonCollapsed:hover { background: #fbf3e2; border-color: #ecd7a8; }
+QToolButton#RibbonCollapsed::menu-indicator { image: none; }
 QToolButton#RibbonLarge, QToolButton#RibbonSmall { border: 1px solid transparent; border-radius: 5px; padding: 1px 3px;
     background: transparent; color: #1f2633; }
 QToolButton#RibbonLarge:hover, QToolButton#RibbonSmall:hover { background: #fbf3e2; border-color: #ecd7a8; }
@@ -42,19 +47,91 @@ class Group(QFrame):
         super().__init__()
         self.setObjectName("RibbonGroup")
         self.owner = owner
+        self.title = title
         v = QVBoxLayout(self)
         v.setContentsMargins(4, 2, 4, 0)
         v.setSpacing(0)
+        # the buttons and the title are one body: it is shown in the page, or (collapsed, when the window is too narrow
+        # for the page) in a popup that opens from the group's one button, as in Office
+        self.body = QWidget()
+        bv = QVBoxLayout(self.body)
+        bv.setContentsMargins(0, 0, 0, 0)
+        bv.setSpacing(0)
         self.row = QHBoxLayout()
         self.row.setSpacing(2)
         self.row.setContentsMargins(0, 0, 0, 0)
-        v.addLayout(self.row, 1)
+        bv.addLayout(self.row, 1)
         lab = QLabel(title)
         lab.setObjectName("RibbonGroupTitle")
         lab.setAlignment(Qt.AlignCenter)
-        v.addWidget(lab)
+        bv.addWidget(lab)
+        v.addWidget(self.body, 1)
+        self.collapse_btn = QToolButton()
+        self.collapse_btn.setObjectName("RibbonCollapsed")
+        self.collapse_btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self.collapse_btn.setIconSize(QSize(32, 32))
+        self.collapse_btn.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
+        self.collapse_btn.clicked.connect(self._open_popup)
+        self.collapse_btn.hide()
+        v.addWidget(self.collapse_btn)
+        self.collapsed = False
+        self._popup = None
         self._col: QVBoxLayout | None = None
         self._n = 0
+
+    # ---- collapsing (Page.fit decides)
+    def full_width(self) -> int:
+        return self.body.sizeHint().width() + 8
+
+    def collapsed_width(self) -> int:
+        self._style_button()
+        return self.collapse_btn.sizeHint().width() + 8
+
+    def _style_button(self) -> None:
+        first = next((b for b in self.body.findChildren(QToolButton) if not b.icon().isNull()), None)
+        self.collapse_btn.setIcon(first.icon() if first is not None else QIcon())
+        self.collapse_btn.setText(self.title + " \u25be")
+
+    def set_collapsed(self, on: bool) -> None:
+        if on == self.collapsed:
+            return
+        self.collapsed = on
+        if on:
+            self._style_button()
+            self.body.hide()
+            self.collapse_btn.show()
+        else:
+            if self._popup is not None:
+                self._popup.close()
+            self.collapse_btn.hide()
+            self.body.show()
+
+    def _open_popup(self) -> None:
+        if not self.collapsed:
+            return
+        pop = QFrame(self, Qt.Popup)
+        pop.setObjectName("RibbonPopup")
+        lay = QHBoxLayout(pop)
+        lay.setContentsMargins(6, 4, 6, 2)
+        self.body.setParent(pop)
+        lay.addWidget(self.body)
+        self.body.show()
+        for b in self.body.findChildren(QToolButton):                 # a button that did its job closes the popup
+            if b.menu() is None:
+                b.clicked.connect(pop.close)
+        pop.hideEvent = lambda ev, pop=pop: self._popup_closed(pop, ev)
+        self._popup = pop
+        pop.adjustSize()
+        pop.move(self.collapse_btn.mapToGlobal(self.collapse_btn.rect().bottomLeft()))
+        pop.show()
+
+    def _popup_closed(self, pop, ev) -> None:
+        if self._popup is pop:
+            self._popup = None
+            self.body.setParent(self)                                 # back into the group, hidden while collapsed
+            self.layout().insertWidget(0, self.body)
+            self.body.setVisible(not self.collapsed)
+        QFrame.hideEvent(pop, ev)
 
     def _button(self, text, ic, slot, menu, large, tip, checkable=False) -> QToolButton:
         b = QToolButton()
@@ -145,6 +222,7 @@ class Page(QWidget):
         self.lay.addStretch(1)
         # the height follows the ribbon (the buttons squeeze a little as before), only the width scrolls
         self.lay.setSizeConstraint(QHBoxLayout.SetNoConstraint)
+        self.groups: list[Group] = []
 
     def minimumSizeHint(self) -> QSize:
         return QSize(self.lay.minimumSize().width(), 0)
@@ -157,7 +235,33 @@ class Page(QWidget):
             self.lay.insertWidget(self.lay.count() - 1, sep)
         g = Group(title, self)
         self.lay.insertWidget(self.lay.count() - 1, g)
+        self.groups.append(g)
         return g
+
+    def fit(self, avail: int) -> None:
+        """Office-style: when the groups do not fit the width, collapse them from the right, each into one button with
+        a popup; they expand again as soon as there is room. The page scrolls only if even that is not enough."""
+        if not self.groups:
+            return
+        from . import view_options
+        if not view_options.enabled("view/collapse_ribbon_groups"):
+            for g in self.groups:
+                g.set_collapsed(False)
+            return
+        gap = 2 * (len(self.groups) * 2) + 3 * (len(self.groups) - 1) + 8      # spacing, separators, margins
+        full = [g.full_width() for g in self.groups]
+        small = [g.collapsed_width() for g in self.groups]
+        states = [False] * len(self.groups)
+        # the group that gives back the most room goes first (on a tie the right-most): a wide group of many buttons
+        # before a small one that is hardly smaller as a button
+        order = sorted(range(len(self.groups)), key=lambda i: (full[i] - small[i], i), reverse=True)
+        for i in order:
+            if gap + sum(small[k] if states[k] else full[k] for k in range(len(full))) <= avail:
+                break
+            if full[i] > small[i]:
+                states[i] = True
+        for g, on in zip(self.groups, states):
+            g.set_collapsed(on)
 
 
 class Ribbon(QTabWidget):
@@ -168,6 +272,21 @@ class Ribbon(QTabWidget):
         self.setStyleSheet(STYLE)
         self.setFixedHeight(118)                # room for the thin scroll bar of a page on a narrow screen
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
+    def refit(self) -> None:
+        for i in range(self.count()):
+            sc = self.widget(i)
+            page = sc.widget() if isinstance(sc, QScrollArea) else None
+            if page is not None:
+                page.fit(self.width())
+
+    def resizeEvent(self, ev) -> None:
+        super().resizeEvent(ev)
+        self.refit()
+
+    def showEvent(self, ev) -> None:
+        super().showEvent(ev)
+        self.refit()
 
     def page(self, title: str) -> Page:
         p = Page()
@@ -181,4 +300,5 @@ class Ribbon(QTabWidget):
         sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         sc.setWidget(p)
         self.addTab(sc, title)
+        QTimer.singleShot(0, self.refit)            # once its groups are in
         return p

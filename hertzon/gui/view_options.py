@@ -17,6 +17,8 @@ class ViewOption:
 
 OPTIONS: list[ViewOption] = [
     # one entry per option, in the order of the Options dialog
+    ViewOption("view/collapse_ribbon_groups", "Collapse ribbon groups into popup buttons when the window is narrow", False,
+               "Office style: instead of a scroll bar the groups that give back the most room collapse into one button each."),
 ]
 
 
