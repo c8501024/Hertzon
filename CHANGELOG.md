@@ -5,6 +5,20 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **apply_history (MCP): many model edits in one call.** An assistant sends a list of steps (add_object,
+  add_operation, duplicate, assign, set_design ...) with the same arguments as the single tools. Hertzon checks
+  every step and builds the new objects before it writes anything: when a step fails or an object does not build,
+  nothing is changed and the error names the step. One write, one undo step in the window.
+- **duplicate (MCP)** makes copies as Duplicate in the modeler: along a line, around an axis or mirrored, with
+  the source's history and tool objects.
+
+### Changed
+- **run_python (MCP) is off by default.** It runs any Python code with the user's rights. It is offered to the
+  assistant only after *Allow Python scripts* is turned on under Tools > AI Assistants (or with
+  `HERTZON_MCP_PYTHON=1`), and it is marked as a tool with side effects. apply_history and duplicate cover the
+  layouts it was used for.
+
 ### Fixed
 - The benchmark site accepts results whose tests solved their fixed number of passes without meeting the
   convergence criterion; it rejected them ("did not converge but counts") although Hertzon counts them.

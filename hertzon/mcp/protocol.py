@@ -43,6 +43,8 @@ class Tool:
     schema: dict
     handler: Callable[[dict], Any]
     read_only: bool = False
+    destructive: bool = False                       # may change things beyond the project (annotation for the client)
+    available: Callable[[], bool] | None = None     # listed only while this returns True
 
 
 class Image:
@@ -321,9 +323,13 @@ class Server:
         if method == "tools/list":
             tools = []
             for t in self.tools.values():
+                if t.available is not None and not t.available():
+                    continue
                 d = {"name": t.name, "description": t.description, "inputSchema": t.schema}
                 if t.read_only:
                     d["annotations"] = {"readOnlyHint": True}
+                elif t.destructive:
+                    d["annotations"] = {"destructiveHint": True}
                 tools.append(d)
             return {"tools": tools}
         if method == "tools/call":

@@ -98,7 +98,7 @@ model:
 
 When a part needs more than Hertzon's tools offer (for example a Wilkinson divider over an octave needs
 several sections, and the assistant builds only one), build it another way (circuit-first, `set_design()`,
-`run_python()`) and tell the user what was missing. Then offer an issue for Hertzon:
+`apply_history()` with many steps, `duplicate()`) and tell the user what was missing. Then offer an issue for Hertzon:
 
 - Draft it: title, what you were designing, what was missing (for example "multi-section Wilkinson in the
   Design Wizard"), how you worked around it. No project data without the user's consent.
