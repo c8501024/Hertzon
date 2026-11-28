@@ -771,24 +771,27 @@ class Bridge:
             return []
         out = [f"A surface of the mesh at ({c[0] * 1e3:.4g}, {c[1] * 1e3:.4g}, {c[2] * 1e3:.4g}) mm has no solid behind it: a "
                "sheet or face that sticks out of the simulation domain (EMerge can only mesh volumes)"]
-        near, sheets = [], []
+        # the objects whose SURFACE passes through that point (a bounding box says little: bodies lie inside each other)
+        ranked, sheets = [], []
         for name, t in (getattr(self, "tess", None) or {}).items():
+            d = surface_distance(c, getattr(t, "points", None), getattr(t, "tris", None))
             bb = getattr(t, "bbox", None)
-            if bb is None or len(bb) != 6:
-                continue
-            tol = 1e-3 * max(bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2], 1e-6)
-            if all(bb[i] - tol <= c[i] <= bb[i + 3] + tol for i in range(3)):
-                near.append(name)
+            diag = max(((bb[3] - bb[0]) ** 2 + (bb[4] - bb[1]) ** 2 + (bb[5] - bb[2]) ** 2) ** 0.5, 1e-9) if bb and len(bb) == 6 else 1e-3
+            if d is not None and d <= 0.01 * diag + 1e-6:           # the display mesh of a curved face is a little off
+                ranked.append((d, name))
             if getattr(t, "dim", 3) == 2:
                 sheets.append(name)
-        if near:
-            out.append(f"Objects whose extent contains that place: {', '.join(sorted(near)[:8])}"
-                       + (" ..." if len(near) > 8 else "") + " - hide them one by one (Ctrl+H) to find the sheet")
+        ranked.sort()
+        if ranked:
+            out.append("The surface of " + ", ".join(f"'{n}' ({d * 1e3:.3g} mm away)" for d, n in ranked[:4])
+                       + (" ..." if len(ranked) > 4 else "") + " passes through that place: the first is the body that holds "
+                       "the loose surface (a sheet, a shell that is not closed, or a face left over by an import). Hide it "
+                       "(Ctrl+H) and run again, or repair / delete it")
         elif sheets:
-            out.append(f"No object lies there; the sheets of the model are: {', '.join(sorted(sheets)[:8])}")
+            out.append(f"No object surface passes there; the sheets of the model are: {', '.join(sorted(sheets)[:8])}")
         else:
-            out.append("No object of the model lies there: look for a sheet or a surface body of an import (the model tree "
-                       "lists them under Sheets / Non Model)")
+            out.append("No object surface of the model passes there: look for a sheet or a surface body of an import (the "
+                       "model tree lists them under Sheets / Non Model)")
         return out
 
     def check_sheets(self) -> None:
@@ -5063,6 +5066,33 @@ def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
                 pass
         emit("failed", error=msg)
         return 1
+
+
+def surface_distance(p, points, tris):
+    """Smallest distance (m) from the point p to the triangles (tris indexes points), or None without a mesh: the distance to the
+    plane where the point projects into the triangle, else to the nearest edge, for all triangles at once."""
+    import numpy as np
+    if points is None or tris is None or len(tris) == 0:
+        return None
+    P = np.asarray(points, float)
+    T = np.asarray(tris, int)
+    a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
+    p = np.asarray(p, float)
+
+    def edge(u, w):
+        e = w - u
+        t = np.clip(((p - u) * e).sum(1) / np.maximum((e * e).sum(1), 1e-300), 0.0, 1.0)
+        return np.sqrt(((u + e * t[:, None] - p) ** 2).sum(1))
+    d_edge = np.minimum(np.minimum(edge(a, b), edge(b, c)), edge(c, a))
+    ab, ac, ap = b - a, c - a, p - a
+    n = np.cross(ab, ac)
+    nn2 = np.maximum((n * n).sum(1), 1e-300)
+    # barycentric coordinates of the projection of p
+    v = (np.cross(ap, ac) * n).sum(1) / nn2
+    w = (np.cross(ab, ap) * n).sum(1) / nn2
+    inside = (v >= 0) & (w >= 0) & (v + w <= 1)
+    d_plane = np.abs((ap * n).sum(1)) / np.sqrt(nn2)
+    return float(np.where(inside, d_plane, d_edge).min())
 
 
 _ACTIVE: list = []          # the Bridge of this process (explain_failure looks at its objects)
