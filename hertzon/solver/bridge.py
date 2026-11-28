@@ -292,10 +292,13 @@ class Bridge:
             except MeshRetry:
                 raise
             except Exception as e:  # noqa: BLE001
+                # the surface numbers of the mesher's message mean something only in this model: named before the
+                # sheet check, which builds the whole model once more in a scratch model
+                surfaces = self.surface_hints(e)
                 # the sheet check builds the whole model once more: only after a failure, not before every run
                 if not hasattr(self, "sheet_hints"):
                     self.check_sheets()
-                hints = self.sheet_hints
+                hints = surfaces + self.sheet_hints
                 if hints:
                     raise RuntimeError(f"{type(e).__name__}: {e}\nPossible cause in the model:\n- "
                                        + "\n- ".join(hints)) from e
@@ -704,6 +707,29 @@ class Bridge:
         self.overlap_vols = [(obj, g, cond) for g, obj, _, cond in vols if obj.history[0].kind != "CreateRegion"]
         self.build_auto_open()
         K._occ().synchronize()
+
+    def surface_hints(self, exc) -> list[str]:
+        """The gmsh surfaces named in an error message ("... on surface 264 surface 264") in words: kind of face, size,
+        place and the objects it bounds."""
+        import re
+        tags = sorted({int(t) for t in re.findall(r"surface (\d+)", str(exc))})[:4]
+        if not tags:
+            return []
+        owner: dict[int, list[str]] = {}
+        for name, g in self.geos.items():
+            try:
+                for d, t in g.dimtags:
+                    if d == 3:
+                        owner.setdefault(int(t), []).append(name)
+            except Exception:  # noqa: BLE001
+                continue
+        out = []
+        for t in tags:
+            try:
+                out.append(K.describe_surface(t, owner))
+            except Exception:  # noqa: BLE001
+                continue
+        return out
 
     def check_sheets(self) -> None:
         """Sheets through conductors or ending inside solids, named in the error message when meshing or solving
