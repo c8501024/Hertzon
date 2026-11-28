@@ -189,6 +189,7 @@ class SolveManager(QObject):
         env.insert("PYTHONUNBUFFERED", "1")
         env.insert("PYTHONIOENCODING", "utf-8")
         env.insert("PYTHONUTF8", "1")
+        env.insert("KMP_DUPLICATE_LIB_OK", "TRUE")       # two OpenMP runtimes in the solver (OMP: Error #15, exit code 3)
         n = self.cores if self.cores > 0 else (os.cpu_count() or 1)
         env.insert("HERTZON_CORES", str(n))
         env.insert("HERTZON_SWEEP_WORKERS", str(self.sweep_workers))

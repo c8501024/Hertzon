@@ -27,7 +27,17 @@ def full_speed() -> None:
         pass
 
 
+def allow_duplicate_openmp() -> None:
+    """Two copies of the Intel OpenMP runtime end up in the solver process (the MKL of PARDISO brings libiomp5md.dll,
+    another package a second one). The second one to initialise aborts the process with "OMP: Error #15: Initializing
+    libiomp5md.dll, but found libiomp5md.dll already initialized": exit code 3, right at "Calling Pardiso Solver".
+    KMP_DUPLICATE_LIB_OK lets them coexist (Intel's documented work-around). Set before anything is imported."""
+    import os
+    os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+
+
 def main() -> int:
+    allow_duplicate_openmp()
     full_speed()
     # Windows consoles/pipes default to cp1252; EMerge logs Unicode symbols
     for stream in (sys.stdout, sys.stderr):
