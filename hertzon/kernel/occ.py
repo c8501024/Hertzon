@@ -1201,7 +1201,7 @@ def _apply(cmd: Command, dt: list[tuple[int, int]], ctx: BuildContext, owner: st
         tools: list[tuple[int, int]] = []
         for tname in [t.strip() for t in p.get("Tools", "").split(",") if t.strip()]:
             if not ctx.design.has_obj(tname):
-                raise GeometryError(f"Tool object '{tname}' does not exist")
+                continue          # a deleted tool: the command keeps the reference and skips it (Undo reconnects it)
             tools += _build_object(ctx.design.obj(tname), ctx)
         if not tools:
             return dt

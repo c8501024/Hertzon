@@ -3554,20 +3554,27 @@ class MainWindow(QMainWindow):
             return
         self.doc.checkpoint()
         dead = set(objs)
-        # tools consumed by deleted objects go too
-        changed = True
-        while changed:
-            changed = False
-            for o in self.des.objects:
-                if o.consumed_by in dead and o.name not in dead:
-                    dead.add(o.name)
-                    changed = True
+        # Only the selected objects are deleted. The tools they consumed are released: they are ordinary objects
+        # again, as when a Unite / Subtract command is deleted. A boolean of another object that used a deleted one
+        # as its tool keeps that reference (the kernel ignores a tool that does not exist), so Undo or a new object
+        # with that name connects it again.
+        released = [o for o in self.des.objects if o.consumed_by in dead and o.name not in dead]
+        for o in released:
+            o.consumed_by = None
+        users = [o.name for o in self.des.objects if o.name not in dead and any(
+            c.kind in ("Unite", "Subtract", "Intersect") and not c.suppressed
+            and dead & {t.strip() for t in c.props.get("Tools", "").split(",")} for c in o.history)]
         self.des.objects = [o for o in self.des.objects if o.name not in dead]
         self._drop_refs(list(dead))
         self.doc.selection = []
         self.doc.commit("model")
         self.doc.selectionChanged.emit()
         self.msgs.add("info", f"Deleted {', '.join(objs)}")
+        if released:
+            self.msgs.add("info", "Its boolean tools stay as objects: " + ", ".join(o.name for o in released))
+        if users:
+            self.msgs.add("info", "Boolean operations of " + ", ".join(users) + " refer to the deleted object and "
+                          "skip it (Undo brings it back)")
 
     def group_selection(self) -> None:
         """Edit > Group: the selected objects (also of different kinds) become one group."""
