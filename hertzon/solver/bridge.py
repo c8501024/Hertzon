@@ -246,6 +246,26 @@ class Bridge:
     def __post_init__(self):
         self.ev = self.design.evaluator(self.project)
         self.store = ResultStore(self.out)
+        _ACTIVE[:] = [self]                          # explain_failure names the objects of a gmsh error by its tag
+
+    def _face_owners(self) -> dict:
+        """gmsh face tag -> name of the object the face belongs to, for the geometry before commit_geometry (merging and
+        splitting changes the tags: a failure then names a tag that only this map can still tell)."""
+        out: dict = {}
+        try:
+            import gmsh
+            for name, g in self.geos.items():
+                tags = [int(t) for t in getattr(g, "tags", [])]
+                dim = getattr(g, "dim", None)
+                if dim == 2 or isinstance(g, GeoSurface):
+                    for t in tags:
+                        out.setdefault(t, name)
+                else:
+                    for d_, t in gmsh.model.getBoundary([(3, t) for t in tags], combined=False, oriented=False):
+                        out.setdefault(abs(int(t)), name)
+        except Exception:  # noqa: BLE001
+            pass
+        return out
 
     def step(self, name: str, t_start: float) -> None:
         self.profile.append({"task": name, "elapsed": time.time() - t_start, "total": time.time() - self.t0,
@@ -351,6 +371,7 @@ class Bridge:
         self.build_model()
         self.step("Geometry", t)
         t = time.time()
+        self.face_owner = self._face_owners()        # before the objects are merged and split: tag -> object, for explain_failure
         m.commit_geometry()
         self.check_overlaps()
         emit("progress", value=8, text="Mapping boundaries to the solver model")
@@ -4979,6 +5000,11 @@ def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
     except Exception as ex:  # noqa: BLE001
         msg, tb = failure_message(ex), traceback.format_exc()
         emit("log", level="error", msg=f"{type(ex).__name__}: {msg}")
+        why = explain_failure(ex)
+        for line in why:                                    # which objects: the tag of gmsh means nothing to the user
+            emit("log", level="error", msg=line)
+        if why:
+            msg = f"{msg} - {why[0]}"
         emit("traceback", text=tb)
         tune = os.environ.get("HERTZON_TUNING")
         if not tune:
@@ -4998,6 +5024,68 @@ def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
                 pass
         emit("failed", error=msg)
         return 1
+
+
+_ACTIVE: list = []          # the Bridge of this process (explain_failure looks at its objects)
+
+_GMSH_KINDS = {"face": 2, "surface": 2, "edge": 1, "curve": 1, "region": 3, "volume": 3, "point": 0, "vertex": 0}
+
+
+def explain_failure(ex: BaseException) -> list[str]:
+    """What the failure of the geometry or the mesher says about WHERE it is: gmsh reports "Unknown model face with tag 392" and
+    the like for a face, edge or volume it cannot find or process. The tag means nothing to the user: this names the objects
+    that have that face (its volume neighbours) or lie at its place, and the usual cause - two objects that overlap, touch
+    tangentially or leave a sliver of a gap there - so that the Validation Check / the object can be looked at."""
+    import re
+    m = re.search(r"(?:model )?(face|surface|edge|curve|region|volume|point|vertex)\s+(?:with tag\s+|tag\s+|#)?(\d+)", str(ex),
+                  re.I)
+    if m is None or not _ACTIVE:
+        return []
+    dim, tag = _GMSH_KINDS[m.group(1).lower()], int(m.group(2))
+    b = _ACTIVE[-1]
+    out: list[str] = []
+    try:
+        import gmsh
+        exists = (dim, tag) in gmsh.model.getEntities(dim)
+        if not exists:
+            was = (getattr(b, "face_owner", None) or {}).get(tag) if dim == 2 else None
+            return [f"{m.group(1).capitalize()} {tag}" + (f" was a face of '{was}' before the objects were merged and split"
+                                                       if was else " does not exist any more in the geometry the mesher worked on")
+                    + ": objects that overlap or touch each other by a sliver are the usual cause - run the Validation Check "
+                    "(Modeler) and look at the pairs it names" + (f"; start with '{was}'" if was else "")]
+        x0, y0, z0, x1, y1, z1 = gmsh.model.getBoundingBox(dim, tag)
+        c = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+        diag = max(((x1 - x0) ** 2 + (y1 - y0) ** 2 + (z1 - z0) ** 2) ** 0.5, 1e-9)
+        owners: list[str] = []
+        if dim == 2:
+            vols = {int(t) for t in gmsh.model.getAdjacencies(2, tag)[0]}
+            for name, g in (b.geos or {}).items():
+                try:
+                    if vols & {int(t) for t in g.tags}:
+                        owners.append(name)
+                except Exception:  # noqa: BLE001
+                    continue
+        near = []
+        tol = 1e-3 * diag + 1e-7
+        for name, t in (b.tess or {}).items():
+            bb = getattr(t, "bbox", None)
+            if bb is None or len(bb) != 6 or name in owners:
+                continue
+            if all(bb[i] - tol <= c[i] <= bb[i + 3] + tol for i in range(3)):
+                near.append(name)
+        where = f"at ({c[0] * 1e3:.4g}, {c[1] * 1e3:.4g}, {c[2] * 1e3:.4g}) mm, about {diag * 1e3:.3g} mm across"
+        if owners:
+            out.append(f"{m.group(1).capitalize()} {tag} {where} belongs to: {', '.join(sorted(owners))}")
+        else:
+            out.append(f"{m.group(1).capitalize()} {tag} {where}")
+        if near:
+            out.append(f"Objects whose extent contains that place: {', '.join(sorted(near)[:8])}"
+                       + (" ..." if len(near) > 8 else ""))
+        out.append("A mesher failure at one face is usually two objects that overlap, touch tangentially or leave a sliver "
+                   "of a gap there: the Validation Check (Modeler) names such pairs; select the objects named above")
+    except Exception:  # noqa: BLE001 - an explanation must never hide the real error
+        return out
+    return out
 
 
 def failure_message(ex: BaseException) -> str:
