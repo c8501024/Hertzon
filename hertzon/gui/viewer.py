@@ -770,8 +770,8 @@ class ModelerView(QWidget):
         style.AddObserver("RightButtonPressEvent", g(self._on_right_press))
         style.AddObserver("RightButtonReleaseEvent", g(self._on_right_release))
         style.AddObserver("MouseMoveEvent", g(self._on_move))
-        style.AddObserver("MouseWheelForwardEvent", g(lambda *a: self.zoom_at_cursor(1.2)))
-        style.AddObserver("MouseWheelBackwardEvent", g(lambda *a: self.zoom_at_cursor(1 / 1.2)))
+        style.AddObserver("MouseWheelForwardEvent", g(lambda *a: self.wheel_zoom(1.2)))
+        style.AddObserver("MouseWheelBackwardEvent", g(lambda *a: self.wheel_zoom(1 / 1.2)))
         style.AddObserver("MiddleButtonPressEvent", g(self._on_middle_press))
         style.AddObserver("MiddleButtonReleaseEvent", g(self._on_middle_release))
         style.AddObserver("KeyPressEvent", g(self._on_key))
@@ -995,6 +995,45 @@ class ModelerView(QWidget):
         if factor < 1:
             return min(1.0, max(factor, d / dmax))
         return 1.0
+
+    def wheel_zoom(self, factor: float) -> None:
+        """The mouse wheel: zoom toward the point under the cursor, or, with the option view/wheel_zoom_about_centre, about the
+        centre of the view."""
+        from . import view_options
+        if view_options.enabled("view/wheel_zoom_about_centre"):
+            self.zoom_about_centre(factor)
+        else:
+            self.zoom_at_cursor(factor)
+
+    def zoom_about_centre(self, factor: float) -> None:
+        """Zoom in (factor > 1) or out about the centre of the view. The zoom point is on the view axis at the depth of the model
+        centre, not on the surface under the cursor: the camera closes in on the model as a whole and cannot get stuck against a
+        nearby wall, and the focal plane goes through that point, so that a pan follows the model (see _start_pan). Orthographic:
+        the window shrinks or grows about the centre. The same limits as the zoom toward the cursor."""
+        ren = self.plotter.renderer
+        cam = ren.GetActiveCamera()
+        dmin, dmax = self._zoom_limits()
+        if cam.GetParallelProjection():
+            s = cam.GetParallelScale()
+            factor = self._limit_zoom(factor, s, dmin, dmax)
+            if factor == 1:
+                return
+            cam.SetParallelScale(s / factor)
+        else:
+            cp = np.array(cam.GetPosition())
+            dop = np.array(cam.GetDirectionOfProjection())
+            c = self._scale_center()
+            depth = float(np.dot(np.asarray(c, float) - cp, dop)) if c is not None else 0.0
+            if not depth > 1e-9:
+                depth = float(cam.GetDistance())        # no model, or it lies behind the camera: the focal plane
+            factor = self._limit_zoom(factor, depth, dmin, dmax)
+            if factor == 1:
+                return
+            T = cp + dop * depth
+            cam.SetPosition(*(T + (cp - T) / factor))
+            cam.SetFocalPoint(*T)
+        ren.ResetCameraClippingRange()
+        self.request_render()
 
     def zoom_at_cursor(self, factor: float, pos=None) -> None:
         """Zoom in (factor > 1) or out about the point under the mouse, which stays fixed on screen.

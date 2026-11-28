@@ -19,6 +19,8 @@ OPTIONS: list[ViewOption] = [
     # one entry per option, in the order of the Options dialog
     ViewOption("view/drag_view_cube", "Dragging the view cube rotates the view", True,
                "A click on a face of the cube turns the view to that side either way; with this option a drag rotates the view."),
+    ViewOption("view/wheel_zoom_about_centre", "Mouse wheel zooms about the centre of the view", False,
+               "Instead of toward the point under the cursor: the camera closes in on the model as a whole and cannot get stuck against a nearby wall."),
 ]
 
 
