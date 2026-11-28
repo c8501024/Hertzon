@@ -371,6 +371,12 @@ class Bridge:
         info(f"Using {threads} core(s)")
         self.probe()
         self.build_model()
+        try:
+            from ..model.validate import broken_body_notes
+            for _, note in broken_body_notes(self.design, self.tess):      # named before the mesher fails on them
+                warn(note)
+        except Exception:  # noqa: BLE001 - a hint must never stop a run
+            pass
         self.step("Geometry", t)
         t = time.time()
         self.face_owner = self._face_owners()        # before the objects are merged and split: tag -> object, for explain_failure
