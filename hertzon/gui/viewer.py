@@ -1274,15 +1274,35 @@ class ModelerView(QWidget):
             i = j + 1
         # a (mostly transparent) region around the model would catch every click: the objects inside
         # come first, the region is still reached by clicking again / B
-        des = self.doc.design
+        face_mode = self.doc.selection_mode == "face"
+        area_ref = max(float((b[0, 1] - b[0, 0]) * (b[1, 1] - b[1, 0])), float((b[1, 1] - b[1, 0]) * (b[2, 1] - b[2, 0])),
+                       float((b[0, 1] - b[0, 0]) * (b[2, 1] - b[2, 0])))
+        front = [h for h in out if not self._is_background(h, face_mode, area_ref)]
+        return front + [h for h in out if self._is_background(h, face_mode, area_ref)] if front else out
 
-        def background(h):
-            if not des.has_obj(h[1]):
-                return False
-            o = des.obj(h[1])
-            return o.history[0].kind == "CreateRegion" or float(o.transparency) >= 0.7
-        front = [h for h in out if not background(h)]
-        return front + [h for h in out if background(h)] if front else out
+    SMALL_FACE = 0.05         # of the largest face of the model's bounding box
+
+    def _is_background(self, h, face_mode: bool, area_ref: float) -> bool:
+        """The auto region, or a mostly transparent object (an air box drawn around the model), comes behind the
+        objects it contains when picking. In face mode that holds for its large faces only (the walls of the box):
+        a small face of a transparent body, such as a ring-shaped end face that a wave port is
+        assigned to, was ranked behind every metal face on the same ray and could not be picked."""
+        des = self.doc.design
+        if not des.has_obj(h[1]):
+            return False
+        o = des.obj(h[1])
+        if o.history[0].kind == "CreateRegion":
+            return True
+        if float(o.transparency) < 0.7:
+            return False
+        if face_mode and h[2] >= 0:
+            try:
+                face = int(self.actors[h[1]].mesh.cell_data["face"][h[2]])
+                if float(self.doc.tess[h[1]].face_area[face]) < self.SMALL_FACE * area_ref:
+                    return False
+            except Exception:  # noqa: BLE001
+                pass
+        return True
 
     def next_behind(self) -> None:
         """B key: pre-highlight the next object/face behind the one under the cursor."""
