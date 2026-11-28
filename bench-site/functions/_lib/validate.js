@@ -66,7 +66,11 @@ export function validate(raw) {
     if (!num(t.passes, 1, 100)) return { error: `Test '${ref.id}': passes out of range.` };
     if (!num(t.tets, ref.tets[0], ref.tets[1])) return { error: `Test '${ref.id}': mesh size implausible.` };
     if (t.memory_mb !== undefined && !num(t.memory_mb, 1, 4e6)) return { error: `Test '${ref.id}': memory out of range.` };
-    if (t.converged !== true) return { error: `Test '${ref.id}' did not converge but counts.` };
+    // with a fixed number of passes a test counts when it solved them all (like Hertzon decides it);
+    // otherwise it must have converged
+    if (ref.passes ? t.passes < ref.passes : t.converged !== true)
+      return { error: ref.passes ? `Test '${ref.id}' solved fewer than ${ref.passes} passes but counts.`
+                                 : `Test '${ref.id}' did not converge but counts.` };
     if (!t.check || t.check.ok !== true) return { error: `Test '${ref.id}': result check failed.` };
     // the score is recomputed here, not taken from the submission
     const s = Math.round((1000 * ref.time) / t.total);

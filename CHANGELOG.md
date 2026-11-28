@@ -3,6 +3,12 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- The benchmark site accepts results whose tests solved their fixed number of passes without meeting the
+  convergence criterion; it rejected them ("did not converge but counts") although Hertzon counts them.
+
 ## 0.4.11 (2026-11-28)
 
 ### Changed

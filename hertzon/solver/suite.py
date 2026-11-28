@@ -544,16 +544,18 @@ def failure_reason(folder: Path, error: str) -> str:
 
 def site_spec() -> dict:
     """What the comparison site checks a submission of this suite against: the model of every test (its file
-    hash), the reference time the score is computed from and the plausible range of the final mesh (a third
-    to three times the reference, for other versions and solvers)."""
+    hash), the reference time the score is computed from, the plausible range of the final mesh (a third
+    to three times the reference, for other versions and solvers) and the fixed number of adaptive passes
+    (0: the test stops on convergence)."""
     ref = reference()
     tests = []
-    for tid, _title, file, *_ in ALL_TESTS:
+    for tid, _title, file, design, setup, *_ in ALL_TESTS:
         tets = (ref.get("tets") or {}).get(tid) or 0
         mem = (ref.get("memory_mb") or {}).get(tid)
         tests.append({"id": tid, "large": tid in LARGE_IDS, "hashes": [file_hash(SUITE_DIR / file)],
                       "time": (ref.get("times") or {}).get(tid), "memory_gb": round(mem / 1024, 1) if mem else None,
-                      "tets": [int(tets / 3), int(tets * 3)] if tets else [100, 10_000_000]})
+                      "tets": [int(tets / 3), int(tets * 3)] if tets else [100, 10_000_000],
+                      "passes": fixed_passes(SUITE_DIR / file, design, setup)})
     return {SUITE: {"name": SUITE_NAME, "tests": tests, "scaling_test": SCALING_TEST, "scaling_tests": SCALING_TESTS, "single_core": ref.get("single_core") or {},
                     "titles": {t[0]: t[1] for t in ALL_TESTS},
                     "about": {t[0]: t[5] for t in ALL_TESTS}, "reference": REFERENCE_SYSTEM,
