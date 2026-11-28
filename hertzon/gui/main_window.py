@@ -3554,8 +3554,22 @@ class MainWindow(QMainWindow):
             return
         self.doc.checkpoint()
         dead = set(objs)
-        # Only the selected objects are deleted. The tools they consumed are released: they are ordinary objects
-        # again, as when a Unite / Subtract command is deleted. A boolean of another object that used a deleted one
+        # The copies of tools that a Subtract with "Clone tool objects" (or Fix Manually) made - <tool>_tool, <tool>_tool2 - are
+        # helpers of the body, not objects of the user: they are deleted with it (left behind they were a visible second
+        # copy of the tool, overlapping it, and the validation check complained about them).
+        import re
+        copies: list[str] = []
+        grew = True
+        while grew:
+            grew = False
+            for o in self.des.objects:
+                # by name only: the source object of a copy may not exist any more (renamed or deleted)
+                if o.consumed_by in dead and o.name not in dead and re.fullmatch(r".+_tool\d*", o.name):
+                    dead.add(o.name)
+                    copies.append(o.name)
+                    grew = True
+        # Only the selected objects and those copies are deleted. The tools they consumed are released: they are ordinary
+        # objects again, as when a Unite / Subtract command is deleted. A boolean of another object that used a deleted one
         # as its tool keeps that reference (the kernel ignores a tool that does not exist), so Undo or a new object
         # with that name connects it again.
         released = [o for o in self.des.objects if o.consumed_by in dead and o.name not in dead]
@@ -3569,7 +3583,7 @@ class MainWindow(QMainWindow):
         self.doc.selection = []
         self.doc.commit("model")
         self.doc.selectionChanged.emit()
-        self.msgs.add("info", f"Deleted {', '.join(objs)}")
+        self.msgs.add("info", f"Deleted {', '.join(objs)}" + (f" and its tool copies {', '.join(copies)}" if copies else ""))
         if released:
             self.msgs.add("info", "Its boolean tools stay as objects: " + ", ".join(o.name for o in released))
         if users:
