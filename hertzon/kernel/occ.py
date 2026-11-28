@@ -2510,6 +2510,14 @@ def _generate_planar_first() -> None:
             lo, hi = gmsh.model.getParametrizationBounds(1, c)
             if gmsh.model.getType(1, c) == "Circle" and abs(hi[0] - lo[0] - 2 * np.pi) <= 1e-6:
                 gmsh.model.mesh.setTransfiniteCurve(c, n_rim + 1)
+    # A thin cylinder that is cut (a hole or a notch in it, tubes united across each other: every body with many
+    # booleans) is no plain tube, but with the coarse sizing of pipes alone its rims came out with 8 or 9 segments per
+    # turn, an octagon. Its round boundary curves get the same number of segments per turn as any cylinder, the
+    # interior stays coarse: the triangles between them are long, the face is round.
+    cut_round = [e for e in swept if gmsh.model.getType(*e) == "Cylinder"]
+    if cut_round:
+        bounds = {(1, abs(t)) for _, t in gmsh.model.getBoundary(cut_round, combined=False, oriented=False)}
+        _resolve_planar_curves(sorted(bounds), curv / 2)
     try:
         if swept and rest:
             _mesh_faces(swept, min(curv, 8), last=False)
