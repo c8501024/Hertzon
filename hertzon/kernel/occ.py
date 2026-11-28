@@ -2647,6 +2647,63 @@ def _mesh_skipping_bad(ctx: BuildContext) -> None:
         gmsh.model.setVisibility(gmsh.model.getEntities(), 1)
 
 
+SAG_TOL = 0.02              # a display edge of a cylinder face may cut at most this fraction of the radius
+
+
+def _refine_cylinder(X: np.ndarray, T: np.ndarray, c, a, r: float):
+    """Split the interior edges of a cylinder face that cut the circle too deep (relative sag > SAG_TOL), the new node
+    on the exact cylinder. The mesh of a cut thin tube has few nodes along its length, so its triangles are long and
+    connect nodes far apart in angle: their chords made the outline of the tube a zigzag and the tube a waist. Boundary
+    edges stay (they are shared with the neighbouring faces), so seams still match."""
+    X, T = np.asarray(X, float), np.asarray(T, np.int64)
+    c, a = np.asarray(c, float), np.asarray(a, float)
+    for _ in range(5):
+        if len(T) == 0 or len(T) > 150000:
+            break
+        E = np.sort(np.stack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]], axis=1).reshape(-1, 2), axis=1)
+        n = len(X)
+        key = E[:, 0] * n + E[:, 1]
+        uk, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
+        i, j = uk // n, uk % n
+        m = (X[i] + X[j]) / 2 - c
+        ax = m @ a
+        q = m - np.outer(ax, a)
+        rd = np.linalg.norm(q, axis=1)
+        mark = (cnt == 2) & (rd < (1 - SAG_TOL) * r) & (rd > 1e-12 * r)
+        if not mark.any():
+            break
+        new = np.full(len(uk), -1, np.int64)
+        idx = np.flatnonzero(mark)
+        new[idx] = n + np.arange(len(idx))
+        X = np.vstack([X, c + np.outer(ax[idx], a) + q[idx] / rd[idx, None] * r])
+        M = new[inv].reshape(-1, 3)             # new node on edge k of every triangle, or -1
+        bits = (M >= 0) @ np.array([1, 2, 4])
+        parts = [T[bits == 0]]
+        rot = lambda sel, s: (np.take_along_axis(T[sel], (np.arange(3)[None, :] + s[:, None]) % 3, 1),
+                              np.take_along_axis(M[sel], (np.arange(3)[None, :] + s[:, None]) % 3, 1))
+        for b, edge in ((1, 0), (2, 1), (4, 2)):                          # one marked edge: two triangles
+            sel = bits == b
+            if sel.any():
+                v, mm = rot(sel, np.full(sel.sum(), edge))
+                parts += [np.stack([v[:, 0], mm[:, 0], v[:, 2]], 1), np.stack([mm[:, 0], v[:, 1], v[:, 2]], 1)]
+        for b, un in ((3, 2), (6, 0), (5, 1)):                            # two marked edges, edge `un` is not
+            sel = bits == b
+            if sel.any():
+                v, mm = rot(sel, np.full(sel.sum(), (un + 1) % 3))
+                A, B, C, m0, m1 = v[:, 0], v[:, 1], v[:, 2], mm[:, 0], mm[:, 1]
+                d1 = np.linalg.norm(X[A] - X[m1], axis=1) <= np.linalg.norm(X[m0] - X[C], axis=1)
+                parts += [np.stack([m0, B, m1], 1),
+                          np.where(d1[:, None], np.stack([A, m0, m1], 1), np.stack([A, m0, C], 1)),
+                          np.where(d1[:, None], np.stack([A, m1, C], 1), np.stack([m0, m1, C], 1))]
+        sel = bits == 7
+        if sel.any():
+            v, mm = T[sel], M[sel]
+            parts += [np.stack([v[:, 0], mm[:, 0], mm[:, 2]], 1), np.stack([mm[:, 0], v[:, 1], mm[:, 1]], 1),
+                      np.stack([mm[:, 2], mm[:, 1], v[:, 2]], 1), mm]
+        T = np.vstack(parts)
+    return X, T
+
+
 def _tess_object(dt: list[tuple[int, int]]) -> Tess:
     dim = max(d for d, _ in dt)
     faces = object_faces(dt)
@@ -2655,6 +2712,13 @@ def _tess_object(dt: list[tuple[int, int]]) -> Tess:
     areas, normals, centers = [], [], []
     for i, f in enumerate(faces):
         X, T = _entity_tris(2, f)
+        if len(T) and gmsh.model.getType(2, f) == "Cylinder":
+            try:
+                cyl = _cylinder_of(f)
+                if cyl is not None:
+                    X, T = _refine_cylinder(X, T, cyl[0], cyl[1], cyl[2])
+            except Exception:  # noqa: BLE001
+                pass
         pts.append(X)
         tris.append(T + off)
         tf.append(np.full(len(T), i, np.int32))
