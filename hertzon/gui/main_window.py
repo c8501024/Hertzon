@@ -72,6 +72,49 @@ def example_projects(folder: Path = EXAMPLES_DIR) -> list[Path]:
     return sorted(folder.glob("*.hzn"), key=lambda p: p.stem.lower()) if folder.is_dir() else []
 
 
+def _apply_boolean(win, op: str, blanks: list[str], tools: list[str], keep: bool) -> None:
+    """Unite / Subtract / Intersect ``blanks`` with ``tools`` (every blank part is cut by all tools: clones of the tools for
+    all but the last blank, or for all with "Clone tool objects"). A function of the window's ``des`` and ``doc``, so that
+    the Subtract dialog, Fix Manually and the tests use the same code."""
+    win.doc.checkpoint()
+    consumed = []
+    for i, blank in enumerate(blanks):
+        b = win.des.obj(blank)
+        if keep or i < len(blanks) - 1:
+            use = []
+            for t in tools:
+                c = copy.deepcopy(win.des.obj(t))
+                c.name = win.des.unique_name(t + "_tool")
+                c.consumed_by = blank
+                win.des.objects.append(c)
+                use.append(c.name)
+        else:
+            use = tools
+            for t in tools:
+                win.des.obj(t).consumed_by = blank
+            consumed = tools
+        b.history.append(Command.new(op, Tools=",".join(use), KeepOriginals=str(keep)))
+    win._drop_refs(consumed)
+    win.doc.commit("model")
+    win.doc.select([Pick(n) for n in blanks])
+
+
+def _exec_subtract(win, dlg, names: list[str]):
+    """Run the Subtract dialog with both bodies selected in the 3D view and the part picked in the dialog marked (blue: blank
+    part, red: tool part), so that one sees which body is cut by which. Without a 3D view (or a dialog that reports no focus)
+    it is just dlg.exec()."""
+    view = getattr(win, "view", None)
+    if view is None or not hasattr(dlg, "focusChanged"):
+        return dlg.exec()
+    win.doc.select([Pick(n) for n in names], whole_groups=False)
+    dlg.focusChanged.connect(lambda b, t: view.show_focus([(b, view.FOCUS_BLANK), (t, view.FOCUS_TOOL)]))
+    dlg._update()
+    try:
+        return dlg.exec()
+    finally:
+        view.clear_focus()
+
+
 class MainWindow(QMainWindow):
     def __init__(self, project: Project | None = None):
         super().__init__()
@@ -2048,7 +2091,9 @@ class MainWindow(QMainWindow):
         v.snap_tolerance = int(s.value("snap/tolerance", v.snap_tolerance))
         self.set_drawing_plane(v.grid_plane)
         self.set_movement_mode(s.value("modeler/movement_mode", "3D"))
-        self.a_emlog.setChecked(s.value("general/emerge_log", False, type=bool))
+        # the debug messages (EMerge's log, the solver's details) are shown by default: the choice is stored under a new name,
+        # so that it is on again for everybody once; Tools > Show EMerge Solver Log switches it off
+        self.a_emlog.setChecked(s.value("general/show_debug", True, type=bool))
 
     def _save_window_settings(self) -> None:
         s = self.settings
@@ -2063,7 +2108,7 @@ class MainWindow(QMainWindow):
         s.sync()
 
     def _toggle_emlog(self, v: bool) -> None:
-        self.settings.setValue("general/emerge_log", v)
+        self.settings.setValue("general/show_debug", v)
         self.solver.show_emerge_log = v
         self.msgs.show_debug = v
 
@@ -3168,18 +3213,6 @@ class MainWindow(QMainWindow):
             return []
         return objs
 
-    def _exec_subtract(self, dlg, names: list[str]):
-        """Run the Subtract dialog with both bodies selected in the 3D view and the part picked in the dialog marked
-        (blue: blank part, red: tool part), so that one sees which body is cut by which."""
-        self.doc.select([Pick(n) for n in names], whole_groups=False)
-        view = self.view
-        dlg.focusChanged.connect(lambda b, t: view.show_focus([(b, view.FOCUS_BLANK), (t, view.FOCUS_TOOL)]))
-        dlg._update()
-        try:
-            return dlg.exec()
-        finally:
-            view.clear_focus()
-
     def boolean(self, op: str) -> None:
         objs = self.selected_objects(2)
         if not objs:
@@ -3187,34 +3220,13 @@ class MainWindow(QMainWindow):
         blanks, tools, keep = objs[:1], objs[1:], False
         if op == "Subtract":
             dlg = SubtractDialog(blanks, tools, self)
-            if self._exec_subtract(dlg, blanks + tools) != QDialog.Accepted:
+            if _exec_subtract(self, dlg, blanks + tools) != QDialog.Accepted:
                 return
             blanks, tools, keep = dlg.blanks(), dlg.tools(), dlg.clone.isChecked()
-        self._apply_boolean(op, blanks, tools, keep)
+        _apply_boolean(self, op, blanks, tools, keep)
 
     def _apply_boolean(self, op: str, blanks: list[str], tools: list[str], keep: bool) -> None:
-        self.doc.checkpoint()
-        consumed = []
-        for i, blank in enumerate(blanks):
-            b = self.des.obj(blank)
-            if keep or i < len(blanks) - 1:
-                # every blank part is cut by all tools: clones for all but the last (or for all with "Clone")
-                use = []
-                for t in tools:
-                    c = copy.deepcopy(self.des.obj(t))
-                    c.name = self.des.unique_name(t + "_tool")
-                    c.consumed_by = blank
-                    self.des.objects.append(c)
-                    use.append(c.name)
-            else:
-                use = tools
-                for t in tools:
-                    self.des.obj(t).consumed_by = blank
-                consumed = tools
-            b.history.append(Command.new(op, Tools=",".join(use), KeepOriginals=str(keep)))
-        self._drop_refs(consumed)
-        self.doc.commit("model")
-        self.doc.select([Pick(n) for n in blanks])
+        _apply_boolean(self, op, blanks, tools, keep)
 
     def _drop_refs(self, objs: list[str]) -> None:
         """Remove boundary/excitation references to objects that no longer exist on their own."""
@@ -4405,7 +4417,7 @@ class MainWindow(QMainWindow):
         one that loses the overlap as blank part, the other as tool part), tools cloned so both keep their own
         geometry. Swap in the dialog cuts the other way round. Afterwards the validation check runs again."""
         dlg = SubtractDialog(blanks, tools, self, clone=True)
-        if self._exec_subtract(dlg, blanks + tools) != QDialog.Accepted:
+        if _exec_subtract(self, dlg, blanks + tools) != QDialog.Accepted:
             self.validation_check()
             return
         self._apply_boolean("Subtract", dlg.blanks(), dlg.tools(), dlg.clone.isChecked())
