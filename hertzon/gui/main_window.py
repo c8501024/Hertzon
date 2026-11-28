@@ -3762,6 +3762,11 @@ class MainWindow(QMainWindow):
             o.wireframe = not o.wireframe
         self.view.restyle_all()
 
+    def refresh_view_options(self) -> None:
+        """The look and interaction options of Tools > Options changed: what shows them is drawn again."""
+        self.ribbon.refit()
+        self.view.request_render()
+
     def set_quality(self, q: str) -> None:
         self.doc.display_quality = q
         self.settings.setValue("modeler/display_quality", q)

@@ -1183,6 +1183,16 @@ class OptionsDialog(QDialog):
         f.addRow("Default units of new designs", self.units)
         f.addRow("Display quality", self.quality)
         f.addRow("", self.edit_new)
+        from . import view_options
+        self.view_boxes = {}
+        if view_options.OPTIONS:
+            f.addRow(QLabel("3D view"))
+            for opt in view_options.OPTIONS:
+                box = QCheckBox(opt.label)
+                box.setToolTip(opt.tip)
+                box.setChecked(view_options.enabled(opt.key))
+                self.view_boxes[opt.key] = box
+                f.addRow("", box)
         tabs.addTab(mod, "Modeler")
 
         gen = QWidget()
@@ -1868,6 +1878,9 @@ class OptionsDialog(QDialog):
             with contextlib.redirect_stdout(io.StringIO()):
                 autostart(self.share_auto.isChecked(), [])
         s.setValue("modeler/default_units", self.units.currentText())
+        for key, box in self.view_boxes.items():
+            s.setValue(key, box.isChecked())
+        w.refresh_view_options()
         w._toggle_edit_new(self.edit_new.isChecked())
         w.a_editnew.setChecked(self.edit_new.isChecked())
         if self.quality.currentText() != w.doc.display_quality:
