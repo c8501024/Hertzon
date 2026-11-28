@@ -25,6 +25,7 @@ the GitHub release notes.
   S-parameters and memory.
 
 ### Fixed
+- **The solver no longer aborts with "OMP: Error #15" (exit code 3)** when two copies of the Intel OpenMP runtime are loaded.
 - **Fast and Discrete sweeps no longer hold every frequency in memory.** EMerge kept the solutions, right hand
   sides and material tensors of all frequencies of a sweep until its end; it now evaluates each frequency
   right after its solve, and the fields are kept only when the sweep saves fields or far fields. The memory
