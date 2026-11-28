@@ -1806,7 +1806,9 @@ class ModelerView(QWidget):
             prop.SetOpacity(op)
             prop.SetRepresentationToWireframe() if o.wireframe else prop.SetRepresentationToSurface()
             a.surface.SetVisibility(vis)
-            a.surface.SetPickable(vis and o.transparency < 0.95)
+            # an almost invisible body (air, vacuum: transparency >= 0.95) must not catch clicks on the body, but its faces
+            # are the ones a port or boundary is assigned to (a ring-shaped end face): pickable in face mode
+            a.surface.SetPickable(vis and (o.transparency < 0.95 or self.doc.selection_mode == "face"))
             if o.history[0].kind == "CreateRegion":
                 a.surface.SetPickable(vis)
         if a.edges is not None:
