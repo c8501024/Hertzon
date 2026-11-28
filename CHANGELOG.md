@@ -25,6 +25,7 @@ the GitHub release notes.
   S-parameters and memory.
 
 ### Fixed
+- **Deleting a body deletes only that body, and the copies of its tools with it.** The tools of its booleans stay as ordinary objects (before, they were deleted too, or a clone left behind overlapped the tool); a boolean of another body that used the deleted one skips it.
 - **Fast and Discrete sweeps no longer hold every frequency in memory.** EMerge kept the solutions, right hand
   sides and material tensors of all frequencies of a sweep until its end; it now evaluates each frequency
   right after its solve, and the fields are kept only when the sweep saves fields or far fields. The memory
