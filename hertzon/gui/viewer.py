@@ -1332,7 +1332,7 @@ class ModelerView(QWidget):
         except Exception:  # noqa: BLE001
             return []
 
-    SMALL_FACE = 0.05         # of the largest face of the model's bounding box
+    SMALL_FACE = 0.25         # of the largest face of the model's bounding box (walls of an air box are about 1.0)
 
     def _is_background(self, h, face_mode: bool, area_ref: float) -> bool:
         """The auto region, or a mostly transparent object (an air box drawn around the model), comes behind the
