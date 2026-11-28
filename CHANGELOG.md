@@ -25,6 +25,7 @@ the GitHub release notes.
   S-parameters and memory.
 
 ### Fixed
+- **Option: ribbon groups collapse into popup buttons** when the window is too narrow for the page.
 - **Tools > Options > Modeler: a "3D view" section for look and interaction options.** Every change of the look or the mouse handling of the 3D view comes with an option here; its default is what Hertzon did before.
 - **Fast and Discrete sweeps no longer hold every frequency in memory.** EMerge kept the solutions, right hand
   sides and material tensors of all frequencies of a sweep until its end; it now evaluates each frequency
