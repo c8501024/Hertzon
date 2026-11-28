@@ -590,6 +590,8 @@ class ModelerView(QWidget):
         p.add_axes(interactive=False, line_width=2, color="#3b4558", xlabel="X", ylabel="Y", zlabel="Z")
         self._cube_widget = self._view_cube()
         self._cube_press = False
+        self._cube_drag = False
+        self._cube_start = (0.0, 0.0)
         self.scale_bar = ScaleBar(p.renderer, lambda: self.length_unit, self._scale_center,
                                   lambda: self.plotter.interactor.devicePixelRatioF())
         p.renderer.AddObserver("ResetCameraClippingRangeEvent", lambda *a: keep_focal_plane_in_view(p.renderer))
@@ -829,16 +831,44 @@ class ModelerView(QWidget):
         i = int(np.argmax(np.abs(n)))
         return [("left", "right"), ("front", "back"), ("bottom", "top")][i][int(n[i] > 0)]
 
+    def _cube_pos(self, pos):
+        """A Qt widget position in the interactor's pixels (device pixels, y up): what _rotate_view works with."""
+        w = self.plotter.interactor
+        r = w.devicePixelRatioF()
+        return (pos.x() * r, (w.height() - pos.y()) * r)
+
     def eventFilter(self, obj, ev):
         from PySide6.QtCore import QEvent
+        from . import view_options
+        if (ev.type() == QEvent.MouseMove and self._cube_press and ev.buttons() & Qt.LeftButton
+                and view_options.enabled("view/drag_view_cube")):
+            # dragging the orientation cube turns the view (a click without a drag still turns it to that side)
+            p = self._cube_pos(ev.position())
+            if not self._cube_drag:
+                s = self._cube_start
+                if abs(p[0] - s[0]) + abs(p[1] - s[1]) <= 4 * self.plotter.interactor.devicePixelRatioF():
+                    return True
+                self._cube_drag = True
+                self._navigating.add("left")
+                self._clear_hover()
+                self._rot_last = s
+            self._rotate_view(p)
+            return True
         if ev.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease) and ev.button() == Qt.LeftButton:
             pos = ev.position()
             face = self._cube_face(pos.x(), pos.y()) if self.draw is None else None
             if ev.type() == QEvent.MouseButtonPress and face:
                 self._cube_press = True
+                self._cube_drag = False
+                self._cube_start = self._cube_pos(pos)
                 return True
             if ev.type() == QEvent.MouseButtonRelease and self._cube_press:
                 self._cube_press = False
+                if self._cube_drag:
+                    self._cube_drag = False
+                    self._rot_last = None
+                    self._navigating.discard("left")
+                    return True
                 if face:
                     self.view(face)
                 return True

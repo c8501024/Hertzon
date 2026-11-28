@@ -17,6 +17,8 @@ class ViewOption:
 
 OPTIONS: list[ViewOption] = [
     # one entry per option, in the order of the Options dialog
+    ViewOption("view/drag_view_cube", "Dragging the view cube rotates the view", True,
+               "A click on a face of the cube turns the view to that side either way; with this option a drag rotates the view."),
 ]
 
 
