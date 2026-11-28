@@ -584,6 +584,9 @@ class ModelerView(QWidget):
         lay.addWidget(self.plotter.interactor)
         self.plotter.interactor.installEventFilter(self)
         p = self.plotter
+        # VTK keeps the near plane at 0.1 % of the far one (24-bit depth) at least; in a scene with a large radiation box
+        # or grid the far plane is far away and everything close to the camera was cut off. 1e-5 still resolves the depth.
+        p.renderer.SetNearClippingPlaneTolerance(1e-5)
         p.set_background("#dfe3e8", top="#f1f3f6")
         p.enable_anti_aliasing("ssaa") if hasattr(p, "enable_anti_aliasing") else None
         sorted_translucency(p)
@@ -2180,11 +2183,30 @@ class ModelerView(QWidget):
     def set_orthographic(self, on: bool) -> None:
         """Orthographic (parallel) or perspective projection; the model keeps its size on screen."""
         cam = self.plotter.camera
+        refit = False
         if bool(cam.GetParallelProjection()) != on:
             if on:
-                d = float(np.linalg.norm(np.array(cam.GetFocalPoint()) - np.array(cam.GetPosition())))
+                cp = np.array(cam.GetPosition())
+                d = float(np.linalg.norm(np.array(cam.GetFocalPoint()) - cp))
+                try:
+                    c = self._scale_center()
+                except AttributeError:         # a stand-in view without a model
+                    c = None
+                if c is not None:
+                    dm = float(np.dot(np.asarray(c, float) - cp, np.array(cam.GetDirectionOfProjection())))
+                    if dm <= 0:
+                        refit = True                # the model is behind the camera: nothing to keep the size of
+                    elif d < 0.2 * dm:
+                        # the focal plane sits on a surface right in front of the camera (the wheel zoom leaves it there): the
+                        # window would be a fraction of a millimetre wide and the view empty. The model decides then.
+                        d = dm
                 cam.SetParallelScale(max(d, 1e-12) * math.tan(math.radians(cam.GetViewAngle() / 2)))
             cam.SetParallelProjection(on)
+            ren = getattr(self.plotter, "renderer", None)           # a stand-in view has none
+            if ren is not None:
+                ren.ResetCameraClippingRange()
+            if refit:
+                self.fit_all()
         if self.on_projection is not None:
             self.on_projection(on)
         self.request_render()
