@@ -72,7 +72,9 @@ class AnimationSetupDialog(QDialog):
         f.addRow(QLabel("All excitations (ports) one after the other"))
         self.stack.addWidget(w)
         lay.addRow(self.stack)
-        self.var.currentTextChanged.connect(lambda t: self.stack.setCurrentIndex(VARIABLES.index(t)))
+        # an empty list (the caller removes "Phase" for a complex magnitude, and there is no other variable) reports ""
+        self.var.currentTextChanged.connect(lambda t: self.stack.setCurrentIndex(VARIABLES.index(t))
+                                            if t in VARIABLES else None)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
