@@ -1268,6 +1268,12 @@ class ModelerView(QWidget):
                     front_hits += 1
                     if front_hits >= max_hits:
                         break
+                # the picker returns one cell per actor, the nearest: every other surface of the same body on this ray
+                # (the far end of a transparent tube, a port face behind the near wall) was out of reach
+                for extra in self._more_hits_of_body(actor, name, cam, hit):
+                    hits.append(extra)
+                    if not self._is_background(extra, face_mode, area_ref):
+                        front_hits += 1
         finally:
             for a in disabled:
                 a.PickableOn()
@@ -1287,6 +1293,42 @@ class ModelerView(QWidget):
         # come first, the region is still reached by clicking again / B
         front = [h for h in out if not self._is_background(h, face_mode, area_ref)]
         return front + [h for h in out if self._is_background(h, face_mode, area_ref)] if front else out
+
+    def _more_hits_of_body(self, actor, name: str, cam, first: tuple[float, str, int]) -> list[tuple[float, str, int]]:
+        """The surfaces of one see-through body behind the nearest one on the picked ray (vtkCellPicker gives only the
+        nearest cell of an actor). Opaque bodies hide everything behind their first surface, so they have none."""
+        try:
+            if float(actor.GetProperty().GetOpacity()) >= 0.99:
+                return []
+            mesh = self.actors[name].mesh
+            if mesh is None:
+                return []
+            cache = self.__dict__.setdefault("_obb_cache", {})
+            ent = cache.get(name)
+            if ent is None or ent[0] is not mesh:
+                loc = vtk.vtkOBBTree()
+                loc.SetDataSet(mesh)
+                loc.BuildLocator()
+                ent = cache[name] = (mesh, loc)
+            p0 = np.array(self.picker.GetPickPosition(), dtype=float)
+            v = p0 - np.asarray(cam, dtype=float)
+            n = float(np.linalg.norm(v))
+            if n < 1e-15:
+                return []
+            v /= n
+            reach = 4.0 * float(mesh.length) + n
+            pts, ids = vtk.vtkPoints(), vtk.vtkIdList()
+            ent[1].IntersectWithLine(p0 + v * 1e-9, p0 + v * reach, pts, ids)
+            out = []
+            for i in range(ids.GetNumberOfIds()):
+                q = np.array(pts.GetPoint(i))
+                d = float(np.linalg.norm(q - cam))
+                if d - first[0] > 1e-6 * max(float(mesh.length), 1e-12):
+                    out.append((d, name, int(ids.GetId(i))))
+            out.sort()
+            return out[:40]
+        except Exception:  # noqa: BLE001
+            return []
 
     SMALL_FACE = 0.05         # of the largest face of the model's bounding box
 
