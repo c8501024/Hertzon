@@ -597,6 +597,7 @@ class ModelerView(QWidget):
         self.working_cs = WorkingCSActor(self._top_layer())
         self.actors: dict[str, ObjActors] = {}
         self.highlight_actors: list = []
+        self.focus_actors: list = []          # bodies marked by a dialog (Subtract: blank / tool parts)
         self.assignment_actors: list = []
         self.assignment_top_actors: list = []            # plane wave k / Eo arrows, drawn over the model
         self.direction_actors: list = []                 # Thicken sheet preview arrows
@@ -1817,6 +1818,32 @@ class ModelerView(QWidget):
             return HIGHLIGHT_METAL if is_conductor(self.doc.project.material(o.material)) else HIGHLIGHT
         except Exception:  # noqa: BLE001
             return HIGHLIGHT
+
+    FOCUS_BLANK = "#3aa0ff"       # Subtract dialog: the blank part being cut
+    FOCUS_TOOL = "#ff4d6d"        # ... and the tool part that cuts it
+
+    def show_focus(self, groups: list) -> None:
+        """Mark bodies in the 3D view while a dialog is open: groups = [(names, colour), ...]. They are drawn over
+        the selection (which stays), so one sees which body is the one picked in the dialog."""
+        self.clear_focus(render=False)
+        for names, color in groups:
+            for n in names:
+                a = self.actors.get(n)
+                if a is None or a.mesh is None:
+                    continue
+                act = self._plain_actor(a.mesh, color, opacity=0.75)
+                mp = act.GetMapper()
+                mp.SetResolveCoincidentTopologyToPolygonOffset()
+                mp.SetRelativeCoincidentTopologyPolygonOffsetParameters(-3, -4)
+                self.focus_actors.append(act)
+        self.request_render()
+
+    def clear_focus(self, render: bool = True) -> None:
+        for act in self.focus_actors:
+            self._drop_actor(act)
+        self.focus_actors = []
+        if render:
+            self.request_render()
 
     def _add_highlight_mesh(self, mesh, color, opacity=1.0) -> None:
         if mesh is None or mesh.n_cells == 0:

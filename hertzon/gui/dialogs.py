@@ -314,7 +314,11 @@ def edit_sphere(parent, doc, sp: InfiniteSphere) -> bool:
 
 class SubtractDialog(QDialog):
     """Modeler > Boolean > Subtract: Blank Parts and Tool Parts. The arrow buttons move the selected
-    objects from one list to the other; several objects are selected by dragging, Ctrl or Shift."""
+    objects from one list to the other; several objects are selected by dragging, Ctrl or Shift.
+    focusChanged(blank names, tool names) reports the parts selected in the two lists, so that the 3D view can
+    show which body is which."""
+    from PySide6.QtCore import Signal as _Signal
+    focusChanged = _Signal(list, list)
 
     def __init__(self, blanks: list[str], tools: list[str], parent=None, clone: bool = False):
         super().__init__(parent)
@@ -357,6 +361,9 @@ class SubtractDialog(QDialog):
         self.buttons.rejected.connect(self.reject)
         side.addWidget(self.buttons)
         lay.addLayout(side)
+        for w in (self.blank_list, self.tool_list):
+            if w.count():
+                w.setCurrentRow(0)              # one part of each list is marked in the 3D view from the start
         self._update()
 
     @staticmethod
@@ -384,12 +391,17 @@ class SubtractDialog(QDialog):
         self.tool_list.clear()
         self.blank_list.addItems(t)
         self.tool_list.addItems(b)
+        for w in (self.blank_list, self.tool_list):
+            if w.count():
+                w.setCurrentRow(0)
         self._update()
 
     def _update(self) -> None:
         self.to_tool.setEnabled(bool(self.blank_list.selectedItems()))
         self.to_blank.setEnabled(bool(self.tool_list.selectedItems()))
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(bool(self.blanks()) and bool(self.tools()))
+        self.focusChanged.emit([i.text() for i in self.blank_list.selectedItems()],
+                               [i.text() for i in self.tool_list.selectedItems()])
 
 
 class ObjectPropertiesDialog(QDialog):

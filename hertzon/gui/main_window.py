@@ -3168,6 +3168,18 @@ class MainWindow(QMainWindow):
             return []
         return objs
 
+    def _exec_subtract(self, dlg, names: list[str]):
+        """Run the Subtract dialog with both bodies selected in the 3D view and the part picked in the dialog marked
+        (blue: blank part, red: tool part), so that one sees which body is cut by which."""
+        self.doc.select([Pick(n) for n in names], whole_groups=False)
+        view = self.view
+        dlg.focusChanged.connect(lambda b, t: view.show_focus([(b, view.FOCUS_BLANK), (t, view.FOCUS_TOOL)]))
+        dlg._update()
+        try:
+            return dlg.exec()
+        finally:
+            view.clear_focus()
+
     def boolean(self, op: str) -> None:
         objs = self.selected_objects(2)
         if not objs:
@@ -3175,7 +3187,7 @@ class MainWindow(QMainWindow):
         blanks, tools, keep = objs[:1], objs[1:], False
         if op == "Subtract":
             dlg = SubtractDialog(blanks, tools, self)
-            if dlg.exec() != QDialog.Accepted:
+            if self._exec_subtract(dlg, blanks + tools) != QDialog.Accepted:
                 return
             blanks, tools, keep = dlg.blanks(), dlg.tools(), dlg.clone.isChecked()
         self._apply_boolean(op, blanks, tools, keep)
@@ -4393,7 +4405,7 @@ class MainWindow(QMainWindow):
         one that loses the overlap as blank part, the other as tool part), tools cloned so both keep their own
         geometry. Swap in the dialog cuts the other way round. Afterwards the validation check runs again."""
         dlg = SubtractDialog(blanks, tools, self, clone=True)
-        if dlg.exec() != QDialog.Accepted:
+        if self._exec_subtract(dlg, blanks + tools) != QDialog.Accepted:
             self.validation_check()
             return
         self._apply_boolean("Subtract", dlg.blanks(), dlg.tools(), dlg.clone.isChecked())
