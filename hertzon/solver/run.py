@@ -38,6 +38,16 @@ def main() -> int:
     if len(sys.argv) != 5:
         print("usage: python -m hertzon.solver.run PROJECT DESIGN SETUP OUTDIR", file=sys.stderr)
         return 2
+    # A crash in native code (gmsh, MKL/Pardiso, numba, EMerge's compiled kernels: exit code 3 = abort() on Windows,
+    # 0xC0000005, a segmentation fault) leaves no Python traceback. faulthandler writes the Python stack of every
+    # thread at the moment of the crash to solver_crash.log in the results folder; the GUI shows it.
+    try:
+        import faulthandler
+        from pathlib import Path
+        _crash = open(Path(sys.argv[4]) / "solver_crash.log", "w", encoding="utf-8", errors="replace")
+        faulthandler.enable(file=_crash, all_threads=True)
+    except Exception:  # noqa: BLE001
+        pass
     from . import sparta_setup
     sparta_setup.prefer_mkl()          # before EMerge imports SPARTA
     from . import bridge
