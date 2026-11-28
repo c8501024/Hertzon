@@ -164,6 +164,15 @@ SNAP_LABELS = {"grid": "Grid", "vertex": "Vertex", "edge_center": "Edge Center",
 SNAP_PRIORITY = {"vertex": 0.0, "edge_center": 2.0, "quadrant": 2.0, "arc_center": 3.0, "face_center": 4.0}
 
 
+def _is_conductor(doc, o) -> bool:
+    """The material of the object is a conductor (PEC, or conductivity above the solver's surface limit)."""
+    try:
+        from ..model.materials import is_conductor
+        return is_conductor(doc.project.material(o.material))
+    except Exception:  # noqa: BLE001 - an unknown material is no conductor here (the validation check reports it)
+        return False
+
+
 def _seg_dist(q: np.ndarray, P: np.ndarray) -> float:
     """Distance of point q to the polyline P."""
     A, B = P[:-1], P[1:]
@@ -1297,9 +1306,9 @@ class ModelerView(QWidget):
         return front + [h for h in out if self._is_background(h, face_mode, area_ref)] if front else out
 
     def _outline_body(self, pos) -> str | None:
-        """An almost invisible body (transparency >= 0.95: an air box, a see-through shell) is not pickable by its
+        """An almost invisible body (transparency >= 0.95) that is not a conductor (an air box, vacuum) is not pickable by its
         surface, so that it does not catch the clicks meant for what lies in or behind it; but its outline is drawn, and a click
-        on the outline selects it. Without this the outermost body of a model could be selected in the model tree only."""
+        on the outline selects it. (A conductor stays pickable by its surface, see _style_obj.)"""
         hidden = {n for n, a in self.actors.items() if a.surface is not None and a.dim == 3
                   and a.surface.GetVisibility() and not a.surface.GetPickable()}
         if not hidden:
@@ -1833,7 +1842,10 @@ class ModelerView(QWidget):
             a.surface.SetVisibility(vis)
             # an almost invisible body (air, vacuum: transparency >= 0.95) must not catch clicks on the body, but its faces
             # are the ones a port or boundary is assigned to (a ring-shaped end face): pickable in face mode
-            a.surface.SetPickable(vis and (o.transparency < 0.95 or self.doc.selection_mode == "face"))
+            # a conductor (a see-through hollow conductor around other bodies) stays clickable by its surface: it comes after
+            # everything in or behind it (a transparent body ranks last), and nothing else could select it but the model tree
+            a.surface.SetPickable(vis and (o.transparency < 0.95 or self.doc.selection_mode == "face"
+                                           or _is_conductor(self.doc, o)))
             if o.history[0].kind == "CreateRegion":
                 a.surface.SetPickable(vis)
         if a.edges is not None:
