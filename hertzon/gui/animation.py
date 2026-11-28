@@ -51,10 +51,12 @@ class AnimationSetupDialog(QDialog):
         f = QFormLayout(w)
         f.setContentsMargins(0, 0, 0, 0)
         self.f0, self.f1 = QComboBox(), QComboBox()
-        labels = [f"{x / 1e9:.6g} GHz" for x in freqs]
+        # by frequency, not in the order the solver stored them; each entry keeps the index of its field
+        self.order = sorted(range(len(freqs)), key=lambda i: freqs[i])
         for cb in (self.f0, self.f1):
-            cb.addItems(labels)
-        self.f1.setCurrentIndex(max(0, len(labels) - 1))
+            for i in self.order:
+                cb.addItem(f"{freqs[i] / 1e9:.6g} GHz", i)
+        self.f1.setCurrentIndex(max(0, len(self.order) - 1))
         self.fph = QDoubleSpinBox()
         self.fph.setRange(-360, 360)
         self.fph.setSuffix(" deg")
@@ -91,7 +93,7 @@ class AnimationSetupDialog(QDialog):
             a, b = sorted((self.f0.currentIndex(), self.f1.currentIndex()))
             return [(f"Freq = {self.freqs[i] / 1e9:.6g} GHz", {"freq": i, "port": port, "phase": self.fph.value(),
                                                                "swept": "freq", "fval": self.freqs[i]})
-                    for i in range(a, b + 1)]
+                    for i in self.order[a:b + 1]]
         return [(f"Excitation = port {p}", {"freq": fi, "port": p, "phase": ph, "swept": "port"})
                 for p in self.ports]
 
