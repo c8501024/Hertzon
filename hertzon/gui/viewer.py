@@ -1236,15 +1236,22 @@ class ModelerView(QWidget):
                 return name
         return None
 
-    def _surface_hits(self, pos, max_hits: int = 12) -> list[tuple[float, str, int]]:
+    def _surface_hits(self, pos, max_hits: int = 12, thorough: bool = False) -> list[tuple[float, str, int]]:
         """All object surfaces under the cursor, front to back. Coincident surfaces (a sheet lying on a
         solid face, e.g. a trace on a substrate) count as the same depth and the sheet comes first,
-        as it is drawn on top."""
+        as it is drawn on top. Faces of background bodies (the auto region, transparent air) do not count against
+        max_hits: with several transparent air bodies stacked along the view, the nearest dozen surfaces were all
+        their walls and the face behind them (a port) could not be reached. thorough (a click, B) looks up to 80
+        surfaces deep, plain hovering 16, so that moving the mouse stays cheap."""
         ren = self.plotter.renderer
         cam = np.array(ren.GetActiveCamera().GetPosition())
-        hits, disabled = [], []
+        b = np.array(ren.ComputeVisiblePropBounds()).reshape(3, 2)
+        face_mode = self.doc.selection_mode == "face"
+        area_ref = max(float((b[0, 1] - b[0, 0]) * (b[1, 1] - b[1, 0])), float((b[1, 1] - b[1, 0]) * (b[2, 1] - b[2, 0])),
+                       float((b[0, 1] - b[0, 0]) * (b[2, 1] - b[2, 0])))
+        hits, disabled, front_hits = [], [], 0
         try:
-            for _ in range(max_hits):
+            for _ in range(80 if thorough else 16):
                 self.picker.Pick(pos[0], pos[1], 0, ren)
                 actor = self.picker.GetActor()
                 if actor is None:
@@ -1255,13 +1262,17 @@ class ModelerView(QWidget):
                 if name is None:
                     continue
                 d = float(np.linalg.norm(np.array(self.picker.GetPickPosition()) - cam))
-                hits.append((d, name, int(self.picker.GetCellId())))
+                hit = (d, name, int(self.picker.GetCellId()))
+                hits.append(hit)
+                if not self._is_background(hit, face_mode, area_ref):
+                    front_hits += 1
+                    if front_hits >= max_hits:
+                        break
         finally:
             for a in disabled:
                 a.PickableOn()
         if not hits:
             return []
-        b = np.array(ren.ComputeVisiblePropBounds()).reshape(3, 2)
         tol = 1e-4 * max(float(np.linalg.norm(b[:, 1] - b[:, 0])), 1e-12)
         hits.sort(key=lambda h: h[0])
         out, i = [], 0
@@ -1274,9 +1285,6 @@ class ModelerView(QWidget):
             i = j + 1
         # a (mostly transparent) region around the model would catch every click: the objects inside
         # come first, the region is still reached by clicking again / B
-        face_mode = self.doc.selection_mode == "face"
-        area_ref = max(float((b[0, 1] - b[0, 0]) * (b[1, 1] - b[1, 0])), float((b[1, 1] - b[1, 0]) * (b[2, 1] - b[2, 0])),
-                       float((b[0, 1] - b[0, 0]) * (b[2, 1] - b[2, 0])))
         front = [h for h in out if not self._is_background(h, face_mode, area_ref)]
         return front + [h for h in out if self._is_background(h, face_mode, area_ref)] if front else out
 
@@ -1311,7 +1319,7 @@ class ModelerView(QWidget):
         self._hover_index += 1
         self._update_hover()
 
-    def peek(self, pos, k: int = 0) -> tuple[list[Pick], int, int]:
+    def peek(self, pos, k: int = 0, thorough: bool = False) -> tuple[list[Pick], int, int]:
         """What a click at pos would select, taking the k-th surface behind. Returns (picks, k, n)."""
         mode = self.doc.selection_mode
         if mode == "object":
@@ -1319,7 +1327,7 @@ class ModelerView(QWidget):
             if ln is not None:
                 return [Pick(ln[0], -1)], 0, 1
         if mode in ("object", "face"):
-            hits = self._surface_hits(pos)
+            hits = self._surface_hits(pos, thorough=thorough or k > 0)
             if not hits:
                 return [], 0, 0
             k = k % len(hits)
@@ -1338,7 +1346,7 @@ class ModelerView(QWidget):
             self._clear_hover()
             return
         try:
-            picks, k, n = self.peek(pos, self._hover_index)
+            picks, k, n = self.peek(pos, self._hover_index, thorough=self._hover_index > 0)
         except Exception:  # noqa: BLE001
             picks, k, n = [], 0, 0
         self._hover_index = k
@@ -1508,7 +1516,7 @@ class ModelerView(QWidget):
                 self._last_hits = None
                 return [Pick(ln[0], -1)]
         if mode in ("object", "face"):
-            hits = self._surface_hits(pos)
+            hits = self._surface_hits(pos, thorough=True)
             if not hits:
                 self._last_hits = None
                 return []
