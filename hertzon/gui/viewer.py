@@ -1296,6 +1296,29 @@ class ModelerView(QWidget):
         front = [h for h in out if not self._is_background(h, face_mode, area_ref)]
         return front + [h for h in out if self._is_background(h, face_mode, area_ref)] if front else out
 
+    def _outline_body(self, pos) -> str | None:
+        """An almost invisible body (transparency >= 0.95: an air box, a see-through shell) is not pickable by its
+        surface, so that it does not catch the clicks meant for what lies in or behind it; but its outline is drawn, and a click
+        on the outline selects it. Without this the outermost body of a model could be selected in the model tree only."""
+        hidden = {n for n, a in self.actors.items() if a.surface is not None and a.dim == 3
+                  and a.surface.GetVisibility() and not a.surface.GetPickable()}
+        if not hidden:
+            return None
+        hit = self._nearest_edge(pos, only=hidden)
+        return hit[0] if hit else None
+
+    def _object_hits(self, pos, thorough: bool = False) -> list[tuple[float, str, int]]:
+        """_surface_hits in object mode with the almost invisible body whose outline is under the cursor added at the end:
+        behind everything else, but reached by clicking again / B."""
+        if thorough:
+            self.plotter.renderer.ResetCameraClippingRange()     # the picker sees only what lies between the clipping planes
+        hits = self._surface_hits(pos, thorough=thorough)
+        if self.doc.selection_mode == "object":
+            ol = self._outline_body(pos)
+            if ol is not None and not any(h[1] == ol for h in hits):
+                hits = hits + [(float("inf"), ol, -1)]
+        return hits
+
     def _more_hits_of_body(self, actor, name: str, cam, first: tuple[float, str, int]) -> list[tuple[float, str, int]]:
         """The surfaces of one see-through body behind the nearest one on the picked ray (vtkCellPicker gives only the
         nearest cell of an actor). Opaque bodies hide everything behind their first surface, so they have none."""
@@ -1371,7 +1394,7 @@ class ModelerView(QWidget):
             if ln is not None:
                 return [Pick(ln[0], -1)], 0, 1
         if mode in ("object", "face"):
-            hits = self._surface_hits(pos, thorough=thorough or k > 0)
+            hits = self._object_hits(pos, thorough=thorough or k > 0)
             if not hits:
                 return [], 0, 0
             k = k % len(hits)
@@ -1482,14 +1505,15 @@ class ModelerView(QWidget):
         self._edge_cache = (key, data, [a.edge_mesh for a in acts])
         return data
 
-    def _nearest_edge(self, pos, dims=None, px: float | None = None) -> tuple[str, int] | None:
+    def _nearest_edge(self, pos, dims=None, px: float | None = None, only: set | None = None) -> tuple[str, int] | None:
         """Visible edge (or polyline) closest to the cursor in screen space, within PICK_PX pixels.
         Much easier to hit than a ray pick on a 1 px line. All segments at once (numpy): a loop over
         the lines took most of a second on models with hundreds of objects."""
         px = self.PICK_PX if px is None else px
         names, acts, X3, ia, ib, so, sc, eid = self._edge_segments()
         use = np.array([a.edge_mesh is not None and a.edges is not None and bool(a.edges.GetVisibility())
-                        and (dims is None or a.dim in dims) for a in acts], bool)
+                        and (dims is None or a.dim in dims) and (only is None or nm in only)
+                        for nm, a in zip(names, acts)], bool)
         if not len(ia) or not use.any():
             return None
         keep = use[so]
@@ -1560,7 +1584,7 @@ class ModelerView(QWidget):
                 self._last_hits = None
                 return [Pick(ln[0], -1)]
         if mode in ("object", "face"):
-            hits = self._surface_hits(pos, thorough=True)
+            hits = self._object_hits(pos, thorough=True)
             if not hits:
                 self._last_hits = None
                 return []
@@ -1728,6 +1752,7 @@ class ModelerView(QWidget):
         self.update_grid()
         self.refresh_selection(full=True)
         self._refresh_assignments()
+        self.plotter.renderer.ResetCameraClippingRange()    # a body that grew the scene must not lie beyond the far plane
         if self._first_fit and self.doc.tess:
             self._first_fit = False
             self.fit_all()
@@ -1821,6 +1846,7 @@ class ModelerView(QWidget):
 
     def restyle_all(self) -> None:
         self.refresh_selection(full=True)
+        self.plotter.renderer.ResetCameraClippingRange()    # a body shown again may be the largest one
 
     # ------------------------------------------------------------------------------------------
     # selection / assignment highlight
