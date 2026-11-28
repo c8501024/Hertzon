@@ -367,8 +367,13 @@ def keep_focal_plane_in_view(ren) -> None:
         return
     d = cam.GetDistance()
     near, far = cam.GetClippingRange()
-    if d > 0 and near > 0.5 * d:
-        cam.SetClippingRange(0.5 * d, max(far, 2 * d))
+    # The near plane is a small fraction of the distance to the focal point, not half of it: the focal point sits on
+    # the surface under the cursor, and the rest of that part reaches toward the camera. With a large radiation box
+    # and grid in the scene VTK puts the near plane at 1 % of the far one, which cut the part (and the grid) away
+    # when zoomed in. Not below 1e-5 of the far plane: the depth buffer keeps its precision.
+    if d > 0 and near > 0.05 * d:
+        far = max(far, 2 * d)
+        cam.SetClippingRange(max(0.05 * d, 1e-5 * far), far)
 
 
 def nice_length(x: float) -> float:
