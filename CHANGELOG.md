@@ -25,6 +25,7 @@ the GitHub release notes.
   S-parameters and memory.
 
 ### Fixed
+- **Picking reaches every body and face on the ray.** Small faces of transparent bodies, surfaces behind many transparent bodies, the far wall of a transparent body, faces of almost invisible bodies (face mode), the outermost body (a see-through conductor included); clicking again cycles through everything under the cursor and says which face was picked.
 - **Fast and Discrete sweeps no longer hold every frequency in memory.** EMerge kept the solutions, right hand
   sides and material tensors of all frequencies of a sweep until its end; it now evaluates each frequency
   right after its solve, and the fields are kept only when the sweep saves fields or far fields. The memory
