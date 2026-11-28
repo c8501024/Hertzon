@@ -315,6 +315,8 @@ class Bridge:
                 # the surface numbers of the mesher's message mean something only in this model: named before the
                 # sheet check, which builds the whole model once more in a scratch model
                 surfaces = self.surface_hints(e)
+                if isinstance(e, KeyError) and len(e.args) == 1 and isinstance(e.args[0], tuple) and len(e.args[0]) == 3:
+                    surfaces = self.loose_triangle_hints(m, e.args[0]) + surfaces
                 # the sheet check builds the whole model once more: only after a failure, not before every run
                 if not hasattr(self, "sheet_hints"):
                     self.check_sheets()
@@ -750,6 +752,37 @@ class Bridge:
                 out.append(K.describe_surface(t, owner))
             except Exception:  # noqa: BLE001
                 continue
+        return out
+
+    def loose_triangle_hints(self, m, ids) -> list[str]:
+        """EMerge's mesh update fails with KeyError (n1, n2, n3), the mesh nodes of a surface triangle that no tetrahedron has: a
+        sheet or face that is not part of a solid (outside every solid, or an import that holds a surface). Says where it
+        is and which objects lie there (the nodes are read while the simulation is still open)."""
+        try:
+            import numpy as np
+            c = np.asarray(m.mesh.nodes, float)[:, [int(i) for i in ids]].mean(axis=1)
+        except Exception:  # noqa: BLE001 - an explanation must never hide the real error
+            return []
+        out = [f"A surface of the mesh at ({c[0] * 1e3:.4g}, {c[1] * 1e3:.4g}, {c[2] * 1e3:.4g}) mm has no solid behind it: a "
+               "sheet or face that sticks out of the simulation domain (EMerge can only mesh volumes)"]
+        near, sheets = [], []
+        for name, t in (getattr(self, "tess", None) or {}).items():
+            bb = getattr(t, "bbox", None)
+            if bb is None or len(bb) != 6:
+                continue
+            tol = 1e-3 * max(bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2], 1e-6)
+            if all(bb[i] - tol <= c[i] <= bb[i + 3] + tol for i in range(3)):
+                near.append(name)
+            if getattr(t, "dim", 3) == 2:
+                sheets.append(name)
+        if near:
+            out.append(f"Objects whose extent contains that place: {', '.join(sorted(near)[:8])}"
+                       + (" ..." if len(near) > 8 else "") + " - hide them one by one (Ctrl+H) to find the sheet")
+        elif sheets:
+            out.append(f"No object lies there; the sheets of the model are: {', '.join(sorted(sheets)[:8])}")
+        else:
+            out.append("No object of the model lies there: look for a sheet or a surface body of an import (the model tree "
+                       "lists them under Sheets / Non Model)")
         return out
 
     def check_sheets(self) -> None:
