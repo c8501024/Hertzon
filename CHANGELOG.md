@@ -112,6 +112,7 @@ the GitHub release notes.
   S-parameters and memory.
 
 ### Fixed
+- **Mesher failures name the object.** A gmsh surface or volume number, a surface without a solid behind it ("KeyError (n, n, n)") and a lost region are traced to the bodies; the Validation Check and the solver flag imports that are surfaces, solids without volume and loose sheets before the mesher runs; a crashed solver reports its Python stack and its log.
 - **Fast and Discrete sweeps no longer hold every frequency in memory.** EMerge kept the solutions, right hand
   sides and material tensors of all frequencies of a sweep until its end; it now evaluates each frequency
   right after its solve, and the fields are kept only when the sweep saves fields or far fields. The memory
