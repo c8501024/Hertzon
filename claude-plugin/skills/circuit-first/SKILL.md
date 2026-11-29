@@ -19,7 +19,10 @@ Wilkinson divider or the package of its resistor.
 
 Lumped parts that go on the board (the isolation resistor of a divider, chip capacitors) have a footprint in the
 3D layout. Ask the user which package they will use: it sets the pads and, at higher frequencies, how much the
-part detunes the circuit. Without an answer, take what the structure picks by frequency and say so.
+part detunes the circuit. Ask once, before the layout, for every lumped part the design needs. Without an
+answer, take the default by frequency and say so: 0603 below 4 GHz, 0402 up to 10 GHz, 0201 above (the
+structure's package Auto does the same). Above about 20 GHz a chip is too large: use a printed (thin-film) resistor
+or a sheet, and say that the part is idealized.
 Hairpin filters and diplexers have their own assistants (`create_hairpin_filter()`, `create_hairpin_diplexer()`,
 optimizer Space Mapping).
 
