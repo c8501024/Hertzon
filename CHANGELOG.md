@@ -3,14 +3,18 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.4.12 (2026-11-29)
 
 ### Added
 - **Unequal Wilkinson divider in the Design Wizard.** The Wilkinson divider takes a power ratio P3/P2 (1 for the
   equal split as before): arms of their own impedance, the isolation resistor Z0 (K + 1/K) and quarter-wave
   transformers to the port impedance, with its 3D layout and the multi-fidelity optimization as for the others.
   The resistor sits on the pads of a chip package (Auto picks 0603, 0402 or 0201 by frequency; any size from 0201
-  to 1206 or a plain sheet can be chosen).
+  to 1206 or a plain sheet can be chosen). Its bends are mitered.
+- `edit_circuit` (MCP): a lumped R, L or C takes a `Footprint`, so a hand-drawn circuit gets its pads in the 3D
+  layout as well.
+- Assistant skill *circuit-first*: asks once for the package of lumped parts on the board (frequency default
+  otherwise), draws bends mitered and junctions as built, and closes loops in line.
 
 ### Fixed
 - **3D layout of a schematic with a loop.** A resistor (or other lumped part) that closes a loop, such as the
