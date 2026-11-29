@@ -15,6 +15,8 @@ the GitHub release notes.
   model that meshes at once is not touched, so its geometry and mesh stay exactly as before.
 - The field plot and animation dialogs list the frequencies of a solution in ascending order (a fast or
   parallel sweep stores them in solve order); the animation dialog opens for a design without variables (#618).
+- The outermost body can be picked again after a larger body was added: the camera clipping range follows the
+  model, so the picker no longer misses what lies beyond the old far plane (#619).
 
 ## 0.4.12 (2026-11-29)
 

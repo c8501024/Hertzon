@@ -1241,6 +1241,9 @@ class ModelerView(QWidget):
         solid face, e.g. a trace on a substrate) count as the same depth and the sheet comes first,
         as it is drawn on top."""
         ren = self.plotter.renderer
+        # the picker sees only what lies between the clipping planes: after a body that grew the scene they still
+        # held the old range, and the outermost body could not be picked (#619)
+        ren.ResetCameraClippingRange()
         cam = np.array(ren.GetActiveCamera().GetPosition())
         hits, disabled = [], []
         try:
@@ -1654,6 +1657,7 @@ class ModelerView(QWidget):
         self.update_grid()
         self.refresh_selection(full=True)
         self._refresh_assignments()
+        self.plotter.renderer.ResetCameraClippingRange()    # a body that grew the scene must not lie beyond the far plane
         if self._first_fit and self.doc.tess:
             self._first_fit = False
             self.fit_all()
