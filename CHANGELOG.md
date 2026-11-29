@@ -13,6 +13,11 @@ the GitHub release notes.
   the model once more: the air wedge between the two conductors is filled with the metal of one of them, and the
   body without elements is rebuilt with its faces approximated anew. The log names the bodies and the gap. A
   model that meshes at once is not touched, so its geometry and mesh stay exactly as before.
+- **Mesher and solver failures name the objects.** A gmsh surface or volume number, a surface without a solid
+  behind it ("KeyError (n, n, n)") and a lost region are traced to the bodies and the place in mm. The
+  Validation Check and the solver flag imports that came out as a surface or a curve, solids without volume and
+  sheets outside every solid. A solver that crashes in native code reports its Python stack, its last lines and
+  where its log is (solver.log, solver_crash.log in the results folder) (#617).
 - The field plot and animation dialogs list the frequencies of a solution in ascending order (a fast or
   parallel sweep stores them in solve order); the animation dialog opens for a design without variables (#618).
 - The outermost body can be picked again after a larger body was added: the camera clipping range follows the
