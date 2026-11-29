@@ -6,6 +6,11 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Corporate feed 1:N in the Design Wizard** (Feed networks). An equal-phase tree of T-junctions for 2, 4, 8 or
+  16 elements at a chosen element spacing: each tee has a quarter-wave transformer of Z0/sqrt(2) in its stem, the
+  arms turn up at mitered bends, the outputs lie in a row pointing up and the input sits below the middle. The
+  circuit, its 3D layout and the multi-fidelity optimization share one transformer width and length per level of
+  tees; goals are the match at the input and the amplitude and phase balance of the outputs.
 - **Coupled-line coupler variants in the Design Wizard.** 3 or 5 symmetric quarter-wave sections with a maximally
   flat coupling for a wider band (at 20 dB: S31 within 0.2 dB from 1.5 to 3.4 GHz in the circuit, against 1.5 dB
   with one section); the ports up and down, along a straight through line with the coupled and isolated port
