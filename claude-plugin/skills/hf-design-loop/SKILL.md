@@ -97,8 +97,12 @@ model:
 ## When Hertzon lacks something
 
 When a part needs more than Hertzon's tools offer (for example a Wilkinson divider over an octave needs
-several sections, and the assistant builds only one), build it another way (circuit-first, `set_design()`,
-`apply_history()` with many steps, `duplicate()`) and tell the user what was missing. Then offer an issue for Hertzon:
+several sections, and the assistant builds only one), or a tool fails, warns without a way out or gives a result
+that looks wrong, build it another way (circuit-first, `set_design()`, `apply_history()` with many steps,
+`duplicate()`) and tell the user what was missing. This counts every time you work around Hertzon: a structure the
+assistant cannot build, a layout you draw by hand, a fit or optimizer you rebuild in `run_python()` (where the user
+has allowed it). Call `report_issue()` for each such gap when you meet it, not only at the end, and list the links in
+the final report under "Gaps for Hertzon", also when no one can answer during the run:
 
 - Draft it: title, what you were designing, what was missing (for example "multi-section Wilkinson in the
   Design Wizard"), how you worked around it. No project data without the user's consent.
