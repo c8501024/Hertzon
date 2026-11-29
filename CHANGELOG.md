@@ -13,6 +13,17 @@ the GitHub release notes.
   the model once more: the air wedge between the two conductors is filled with the metal of one of them, and the
   body without elements is rebuilt with its faces approximated anew. The log names the bodies and the gap. A
   model that meshes at once is not touched, so its geometry and mesh stay exactly as before.
+- The field plot and animation dialogs list the frequencies of a solution in ascending order (a fast or
+  parallel sweep stores them in solve order); the animation dialog opens for a design without variables (#618).
+- The outermost body can be picked again after a larger body was added: the camera clipping range follows the
+  model, so the picker no longer misses what lies beyond the old far plane (#619).
+- Deleting a Unite, Subtract or Intersect command deletes the `<tool>_tool` copies that "Clone tool objects"
+  made for it; they stayed as a second copy overlapping the tool (#621).
+- Panning moves the model with the mouse also after a wheel zoom (the pan starts with the focal plane through the
+  surface under the cursor), and the orthographic view no longer comes up empty after a wheel zoom (#620).
+- **The overlap check finds every overlapping pair.** A solid lying completely inside another one was taken out of
+  the check after its first pair, so later pairs with it were missed (72 of 273 pairs in a model of 24 solids).
+  The Validation Check may now report overlaps it missed before (#615).
 
 ## 0.4.12 (2026-11-29)
 
