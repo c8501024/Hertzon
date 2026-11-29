@@ -1646,8 +1646,12 @@ def solid_overlaps(design: Design, ev: Evaluator, names: list[str]) -> list[tupl
                 except Exception:  # noqa: BLE001
                     continue
                 v = sum(occ.getMass(3, t) for d, t in r if d == 3)
-                if r:
-                    occ.remove(r, recursive=True)
+                # only the new result volumes go: a solid that lies completely inside the other one is its own
+                # intersection, and removing it took it out of the scratch model, so every later pair with it found
+                # nothing (#615)
+                new = [e for e in r if e not in solids[a] and e not in solids[b]]
+                if new:
+                    occ.remove(new, recursive=True)
                 if v > 1e-6 * min(vol[a], vol[b]):
                     out.append((a, b, v, vol[a], vol[b]))
         return out

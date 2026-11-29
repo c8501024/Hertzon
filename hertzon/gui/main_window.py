@@ -7380,10 +7380,25 @@ class MainWindow(QMainWindow):
         self.doc.checkpoint()
         o = self.des.obj(obj)
         c = o.history.pop(idx)
+        copies = []
         if c.kind in ("Unite", "Subtract", "Intersect"):
+            import re
+            clone = c.props.get("KeepOriginals", "False") == "True"
             for t in [x.strip() for x in c.props.get("Tools", "").split(",") if x.strip()]:
-                if self.des.has_obj(t):
-                    self.des.obj(t).consumed_by = None
+                if not self.des.has_obj(t):
+                    continue
+                to = self.des.obj(t)
+                # a <tool>_tool copy made by "Clone tool objects" (or for all but the last blank) is a helper of this
+                # command: released, it stayed as a second copy overlapping the tool (#621). The tool itself is released.
+                m = re.fullmatch(r"(.+)_tool\d*", t)
+                if to.consumed_by == obj and (clone or (m and self.des.has_obj(m.group(1)))):
+                    copies.append(t)
+                else:
+                    to.consumed_by = None
+        if copies:
+            self.des.objects = [x for x in self.des.objects if x.name not in copies]
+            self._drop_refs(copies)
+            self.msgs.add("info", f"Deleted the tool copies {', '.join(copies)} with the {c.kind} of {obj}")
         self.doc.commit("model")
 
     def edit_selected_properties(self) -> None:
