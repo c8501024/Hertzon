@@ -508,20 +508,44 @@ def test_every_card_has_a_well_formed_picture():
 
 
 def test_coupled_line_coupler_corners_join_strip_and_feed_flush():
-    """The corners join the coupled strip (W) and the 50 ohm feed (Wf) without a step: a Wf by W rectangle."""
-    p, r = _made("coupled", {"c": 10})
-    d3 = r.designs[1]
-    ev = d3.evaluator(p)
+    """The corners join the coupled strip (W) and the 50 ohm feed (Wf) without a step, the gap stays S."""
+    for corner in ("Square", "Mitered"):
+        p, r = _made("coupled", {"c": 10, "corner": corner})
+        d3 = r.designs[1]
+        ev = d3.evaluator(p)
 
-    def box(name):
-        h = d3.obj(name).history[0].props
-        x, y, _ = (ev.length(t) for t in h["Position"].split(","))
-        return x, x + ev.length(h["XSize"]), y, y + ev.length(h["YSize"])
+        def box(name):
+            pts = [ev.point(q) for q in d3.obj(name).history[0].props["Points"].split(";")]
+            xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+            return min(xs), max(xs), min(ys), max(ys)
 
-    for corner, feed, line in (("C1", "Feed1", "CL1_A"), ("C2", "Feed2", "CL1_A"), ("C3", "Feed3", "CL1_B"),
-                               ("C4", "Feed4", "CL1_B")):
-        c, f, ln = box(corner), box(feed), box(line)
-        assert c[:2] == pytest.approx(f[:2], abs=1e-12) and c[2:] == pytest.approx(ln[2:], abs=1e-12)
+        w, s, wf = (ev.length(d3.variables[k]) for k in ("W", "S", "Wf"))
+        for n, sy in ((1, 1), (2, 1), (3, -1), (4, -1)):
+            c, f = box(f"C{n}"), box(f"Feed{n}")
+            assert c[:2] == pytest.approx(f[:2], abs=1e-12) and c[1] - c[0] == pytest.approx(wf)
+            assert sorted((sy * c[2], sy * c[3])) == pytest.approx([s / 2, s / 2 + w])
+
+
+@pytest.mark.parametrize("values", [{"arr": "Through"}, {"arr": "Ports left"}, {"n": "3", "c": 20},
+                                    {"n": "5", "c": 20, "arr": "Ports left", "corner": "Square"}])
+def test_coupled_line_coupler_variants(values):
+    p, r = _made("coupled", values)
+    circ, d3 = r.designs
+    assert len(d3.excitations) == 4 and len(circ.optimetrics[0].variables) >= 5
+    s = _s(p, circ, [2.0, 2.45, 2.9])
+    c = values.get("c", 15)
+    assert np.all(abs(db(s[:, 2, 0]) + c) < 0.6) and np.all(db(s[:, 0, 0]) < -25)
+    board, copper = ST.base.top_view(d3, p)
+    assert board and len(copper) >= 6
+
+
+def test_multi_section_coupler_is_flatter():
+    from hertzon.model.structures.couplers import section_couplings
+    assert section_couplings(0.1, 3) == pytest.approx([0.0125, 0.125])     # Pozar example 7.8
+    f = [1.4, 2.45, 3.5]
+    one = db(_s(*(lambda pr: (pr[0], pr[1].designs[0]))(_made("coupled", {"c": 20})), f)[:, 2, 0])
+    three = db(_s(*(lambda pr: (pr[0], pr[1].designs[0]))(_made("coupled", {"c": 20, "n": "3"})), f)[:, 2, 0])
+    assert np.ptp(three) < 0.5 * np.ptp(one)
 
 
 def test_corner_of_two_widths():

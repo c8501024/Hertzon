@@ -439,12 +439,12 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
                 else:
                     w = wvar(c, "W")
                     # a corner of two widths (W2 at pin 2): a W2 by W rectangle, flush with both lines
-                    w2 = wvar(c, "W2") if t == "MCORN" and c.props.get("W2", "").strip() else w
+                    w2 = wvar(c, "W2") if c.props.get("W2", "").strip() else w
                     ws, ext_ = [w, w2], [w2 * 0.5, w * 0.5]
                 rel = [along(dirs[j], ext_[j]) for j in range(len(pp))]
                 centre = here - rel[k]
                 if t == "MMBEND":
-                    pts.append((oname(c), centre, dirs[0], dirs[1], ws[0], n_))
+                    pts.append((oname(c), centre, dirs[0], dirs[1], ext_, n_))
                 else:
                     sx = ext_[0] * 2 if dirs[0][0] else ext_[1] * 2      # size along x and y of the square
                     sy = ext_[1] * 2 if dirs[0][0] else ext_[0] * 2
@@ -537,8 +537,8 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
         return (a.x, b.x), (a.y, b.y)
 
     xs, ys = [], []
-    for _, cen, a1, a2, w, _ in pts:
-        for v in (cen + along(a1, w * 0.5) + along(a2, w * 0.5), cen - along(a1, w * 0.5) - along(a2, w * 0.5)):
+    for _, cen, a1, a2, (e1, e2), _ in pts:
+        for v in (cen + along(a1, e1) + along(a2, e2), cen - along(a1, e1) - along(a2, e2)):
             xs.append(v.x)
             ys.append(v.y)
     for r in rects:
@@ -607,10 +607,10 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
     for r in rects:
         metal.append(sheet(d.unique_name(r.name), r))
         obj_nodes.append(set(r.nodes))
-    for nm, cen, a1, a2, w, ns in pts:
+    for nm, cen, a1, a2, (e1, e2), ns in pts:
         # the 50 % mitered bend keeps the triangle on the inside of the corner: full width at both arms
-        q = [cen + along(a1, w * 0.5) + along(a2, w * 0.5), cen + along(a1, w * 0.5) - along(a2, w * 0.5),
-             cen - along(a1, w * 0.5) + along(a2, w * 0.5)]
+        q = [cen + along(a1, e1) + along(a2, e2), cen + along(a1, e1) - along(a2, e2),
+             cen - along(a1, e1) + along(a2, e2)]
         area = sum(a.x.num(vals) * b.y.num(vals) - b.x.num(vals) * a.y.num(vals) for a, b in zip(q, q[1:] + q[:1]))
         if area < 0:                                   # counter-clockwise: the normal points up
             q = q[::-1]
@@ -1143,7 +1143,7 @@ def _rlc(c: CK.Component) -> dict[str, str]:
 
 # ---- back to the schematic ---------------------------------------------------------------------------------
 BACK = {"MLIN": ("W", "L"), "MLOC": ("W", "L"), "MLSC": ("W", "L"), "SLIN": ("W", "L"),
-        "MCLIN": ("W", "S", "L"), "MTEE": ("W1", "W2", "W3"), "MCORN": ("W", "W2"), "MMBEND": ("W",),
+        "MCLIN": ("W", "S", "L"), "MTEE": ("W1", "W2", "W3"), "MCORN": ("W", "W2"), "MMBEND": ("W", "W2"),
         "MSTEP": ("W1", "W2"), "MGAP": ("W1", "W2", "S"), "MCROSS": ("W1", "W2", "W3", "W4"),
         "SUBST": ("H", "T"), "CPWLIN": ("W", "S", "L"), "MVIA": ("D", "P")}
 DIMS = "LayoutDims"              # layout setting: which object size holds which dimension variable (JSON)

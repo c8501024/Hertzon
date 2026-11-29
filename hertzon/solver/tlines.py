@@ -310,7 +310,7 @@ def _tee_net(z1: complex, z2: complex, zs: complex) -> np.ndarray:
 @lru_cache(maxsize=8192)     # pure: a circuit analysis asks for the same values many times
 def corner_y(f: float, w: float, h: float, er: float, mitered: bool = False, w2: float | None = None) -> np.ndarray:
     """2x2 Y of a 90 degree microstrip corner (unmitered or 50 % mitered), pins at the edges of the corner
-    square: a series inductance on each arm and a shunt capacitance. An unmitered corner may join two widths
+    square: a series inductance on each arm and a shunt capacitance. A corner may join two widths
     (w at pin 1, w2 at pin 2, a w2 by w rectangle): each arm has the inductance of its own width, the
     capacitance is that of a square of the same area (the geometric mean width)."""
     om = 2 * math.pi * max(f, 1.0)
@@ -325,7 +325,7 @@ def corner_y(f: float, w: float, h: float, er: float, mitered: bool = False, w2:
             ind = 220 * h * (1 - 1.35 * math.exp(-0.18 * u ** 1.39)) * 1e-9
         return ind, c
 
-    w2 = w if w2 is None or mitered else w2
+    w2 = w if w2 is None else w2
     wc = math.sqrt(w * w2)
     l1, c = lc(w, wc)
     l2, _ = lc(w2, wc)

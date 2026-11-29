@@ -5,6 +5,14 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Coupled-line coupler variants in the Design Wizard.** 3 or 5 symmetric quarter-wave sections with a maximally
+  flat coupling for a wider band (at 20 dB: S31 within 0.2 dB from 1.5 to 3.4 GHz in the circuit, against 1.5 dB
+  with one section); the ports up and down, along a straight through line with the coupled and isolated port
+  down, or to the left and right at 45 degrees; mitered (new default) or square corners. The 3D design is drawn
+  from polygons with the circuit's variables; where the gap changes between sections a 45 degree jog joins the
+  strips. The Mitered Bend (MMBEND) takes the second width W2 too.
+
 ### Fixed
 - **Coupled-line coupler: the feeds join the coupled lines without a step.** The coupled strip is narrower than
   the 50 ohm feed (W 1.021 against Wf 1.081 mm at 15 dB on 0.508 mm), so the corner of strip width left the feed
