@@ -25,11 +25,33 @@ implemented and what is still missing. Planned work is in [docs/ROADMAP.md](docs
 
 ## Contributing code or documentation
 
+### Open an issue first
+
+Before you start on a larger change, please open an [issue](https://github.com/c8501024/Hertzon/issues/new/choose)
+(or a [discussion](https://github.com/c8501024/Hertzon/discussions)) and describe what you would like to change
+and why. We can then agree on the approach together before you spend time on it, and check that it fits the
+design principles and the planned work. A pull request is welcome once the issue has been discussed.
+
+Small fixes do not need an issue: typos, broken links, wording in the documentation or an obviously wrong
+value in an example. Just open the pull request directly.
+
+Pull requests that change code without a linked, agreed issue are closed with a friendly note pointing here.
+This is not a judgement of the work; the idea is welcome as an issue, and the pull request can be reopened
+once we have agreed on it.
+
+Please keep a pull request to exactly what its description says. Changes to the build and release workflows
+(`.github/`), the installers and the update mechanism (`packaging/`, `setup.ps1`, `run.ps1`), dependencies,
+network access or code that runs external programs or scripts are reviewed with particular care and always
+need an agreed issue first, even when they are small.
+
+### Sending a pull request
+
 1. Fork the repository and create a branch from **`dev`**.
-2. Set up a development environment and run the tests (see below).
-3. Keep each pull request to one topic, add a test for a bug fix or a new feature where it is possible,
+2. Link the issue in the pull request description (for example `Closes #123`).
+3. Set up a development environment and run the tests (see below).
+4. Keep each pull request to one topic, add a test for a bug fix or a new feature where it is possible,
    and add a line to the unreleased section of [CHANGELOG.md](CHANGELOG.md).
-4. Open the pull request against **`dev`**, not `main`. `main` holds the last release and is only updated
+5. Open the pull request against **`dev`**, not `main`. `main` holds the last release and is only updated
    by merging `dev` for a new version (see "Branches and releases" in the [README](README.md)).
 
 Every change follows the [design principles](docs/PRINCIPLES.md). In particular, every export (images,

@@ -5,6 +5,11 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Changed
+- **Contributing: issue first.** Larger changes start with an issue so the approach can be agreed before a
+  pull request; small fixes such as typos can go straight to a pull request. New pull request and issue
+  templates, and the contributing guide explains the rule.
+
 ### Fixed
 - **Imported CAD models whose initial mesh failed now mesh.** Two defects of exported CAD stopped the analysis
   at the initial mesh: two metal bodies meeting at a fraction of a degree (an air wedge of 0 to some 10 um,

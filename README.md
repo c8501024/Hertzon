@@ -419,7 +419,8 @@ reporting a bug, suggesting a feature, testing a new platform such as macOS, sen
 writing code. Bug reports and feature requests go to the
 [issues](https://github.com/c8501024/hertzon/issues), questions and ideas to the
 [discussions](https://github.com/c8501024/hertzon/discussions); [CONTRIBUTING.md](CONTRIBUTING.md) explains
-how to send a pull request. The list follows the [all-contributors](https://allcontributors.org) convention; the
+how to send a pull request. For code changes, please open an issue first so we can agree on the approach;
+small fixes such as typos can go straight to a pull request. The list follows the [all-contributors](https://allcontributors.org) convention; the
 [emoji key](https://allcontributors.org/docs/en/emoji-key) explains the badges.
 
 <!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->

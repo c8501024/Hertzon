@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/c8501024/Hertzon/discussions
+    about: Ask how to do something in Hertzon or discuss an idea.
+  - name: Contributing guide
+    url: https://github.com/c8501024/Hertzon/blob/dev/CONTRIBUTING.md
+    about: How to propose a change and send a pull request.
