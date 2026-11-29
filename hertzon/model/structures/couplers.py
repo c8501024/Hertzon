@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 
+from .. import circuit as CK
 from .. import schema
 from ..microstrip import C0
 from .base import (
@@ -171,7 +172,8 @@ class CoupledLineCoupler(Structure):
             Variable("lf", max(sub.lambda_g(wf, f0) / 8, 2 * sub.h), "feed line length", include=False),
         ])
         syn.note = (f"Coupling {spec['c']:g} dB: Z0e = {ze:.1f} ohm, Z0o = {zo:.1f} ohm, a quarter wavelength long. "
-                    "The feeds turn away from the coupled section with corners. Port 1 in, 2 through, 3 coupled, "
+                    "The feeds turn away from the coupled section with corners that join the strip and the feed width "
+                    "flush. Port 1 in, 2 through, 3 coupled, "
                     "4 isolated.")
         if s < sub.min_feature:
             syn.warnings.append(f"The gap {s:.3f} mm is below the smallest gap: use weaker coupling or a thinner "
@@ -192,6 +194,12 @@ class CoupledLineCoupler(Structure):
             px, py = s.pin(cl, pin)
             dx = -30 if side == "left" else 30
             corner = s.add(f"C{num}", "MCORN", px + dx, py, rot, mir, **sp, W="W")
+            # the corner joins the strip (W) and the feed (Wf) flush: W at the pin to the coupled lines
+            to_lines = s.pin(corner, "right" if side == "left" else "left")
+            if CK.pins(corner).index(to_lines) == 1:
+                corner.props.update(W="Wf", W2="W")
+            else:
+                corner.props.update(W2="Wf")
             feed = s.add(f"Feed{num}", "MLIN", px + dx, py + sy * 70, 90, **sp, W="Wf", L="lf")
             s.net(f"e{num}", (px, py), s.pin(corner, "right" if side == "left" else "left"))
             s.net(f"f{num}", s.pin(corner, "top" if sy < 0 else "bottom"), s.pin(feed, "bottom" if sy < 0 else "top"))

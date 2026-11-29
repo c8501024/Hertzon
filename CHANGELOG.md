@@ -6,6 +6,12 @@ the GitHub release notes.
 ## Unreleased
 
 ### Fixed
+- **Coupled-line coupler: the feeds join the coupled lines without a step.** The coupled strip is narrower than
+  the 50 ohm feed (W 1.021 against Wf 1.081 mm at 15 dB on 0.508 mm), so the corner of strip width left the feed
+  standing 0.03 mm over each side. The microstrip corner (MCORN) takes a second width W2 for its pin 2 (empty:
+  W): with two widths it is a W2 by W rectangle, flush with both lines, and the circuit model gives each arm the
+  inductance of its own width. The wizard's coupler uses it; the gap between the coupled lines stays S. Corners
+  without W2 and all other examples lay out and solve exactly as before.
 - **Imported CAD models whose initial mesh failed now mesh.** Two defects of exported CAD stopped the analysis
   at the initial mesh: two metal bodies meeting at a fraction of a degree (an air wedge of 0 to some 10 um,
   "Invalid boundary mesh (overlapping facets)"), and a body whose faces and edges disagree by micrometres (a

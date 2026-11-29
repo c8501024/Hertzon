@@ -505,3 +505,28 @@ def test_every_card_has_a_well_formed_picture():
         assert pic, f"{s.key} has no picture"
         root = ET.fromstring(pic)
         assert root.get("viewBox") == "0 0 120 80"
+
+
+def test_coupled_line_coupler_corners_join_strip_and_feed_flush():
+    """The corners join the coupled strip (W) and the 50 ohm feed (Wf) without a step: a Wf by W rectangle."""
+    p, r = _made("coupled", {"c": 10})
+    d3 = r.designs[1]
+    ev = d3.evaluator(p)
+
+    def box(name):
+        h = d3.obj(name).history[0].props
+        x, y, _ = (ev.length(t) for t in h["Position"].split(","))
+        return x, x + ev.length(h["XSize"]), y, y + ev.length(h["YSize"])
+
+    for corner, feed, line in (("C1", "Feed1", "CL1_A"), ("C2", "Feed2", "CL1_A"), ("C3", "Feed3", "CL1_B"),
+                               ("C4", "Feed4", "CL1_B")):
+        c, f, ln = box(corner), box(feed), box(line)
+        assert c[:2] == pytest.approx(f[:2], abs=1e-12) and c[2:] == pytest.approx(ln[2:], abs=1e-12)
+
+
+def test_corner_of_two_widths():
+    from hertzon.solver import tlines as TL
+    a = TL.corner_y(2e9, 1e-3, 0.5e-3, 3.66)
+    assert np.allclose(a, TL.corner_y(2e9, 1e-3, 0.5e-3, 3.66, w2=1e-3))
+    b = TL.corner_y(2e9, 1e-3, 0.5e-3, 3.66, w2=1.2e-3)
+    assert not np.allclose(a, b) and np.allclose(b[::-1, ::-1], TL.corner_y(2e9, 1.2e-3, 0.5e-3, 3.66, w2=1e-3))

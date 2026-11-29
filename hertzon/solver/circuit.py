@@ -167,7 +167,8 @@ def _params(c: CK.Component, ev, subst: dict) -> object:
         if name not in subst:
             raise CircuitError(f"no substrate named '{name}'. Place a Substrate (Transmission Lines) and "
                                "enter its name.")
-        q = {k: ev.length(p[k]) for k in ("W", "S", "L", "W1", "W2", "W3", "W4") if k in p}
+        q = {k: ev.length(p[k]) for k in ("W", "S", "L", "W1", "W2", "W3", "W4")
+             if k in p and (t != "MCORN" or k != "W2" or p[k].strip())}     # a corner's empty W2: W
         if any(v <= 0 for k, v in q.items() if k != "L") or (q.get("L", 1) < 0 and t != "MLIN"):
             raise CircuitError("W and S must be positive, L not negative (only a Microstrip Line may have a "
                                "negative length: a de-embedding line)")
@@ -276,7 +277,7 @@ def element_y(c: CK.Component, f: float, v, table=None) -> np.ndarray | None:
         return TL.tee_y(f, q["W1"], q["W2"], q["W3"], s["h"], s["t"], s["er"], s["tand"], s["cond"])
     if t in ("MCORN", "MMBEND"):
         q, s = v
-        return TL.corner_y(f, q["W"], s["h"], s["er"], t == "MMBEND")
+        return TL.corner_y(f, q["W"], s["h"], s["er"], t == "MMBEND", q.get("W2") if t == "MCORN" else None)
     if t == "MSTEP":
         q, s = v
         return TL.step_y(f, q["W1"], q["W2"], s["h"], s["t"], s["er"], s["tand"], s["cond"])

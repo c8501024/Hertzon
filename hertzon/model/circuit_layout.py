@@ -438,7 +438,9 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
                     ext_ = [across[j % 2] * 0.5 for j in range(4)]
                 else:
                     w = wvar(c, "W")
-                    ws, ext_ = [w, w], [w * 0.5, w * 0.5]
+                    # a corner of two widths (W2 at pin 2): a W2 by W rectangle, flush with both lines
+                    w2 = wvar(c, "W2") if t == "MCORN" and c.props.get("W2", "").strip() else w
+                    ws, ext_ = [w, w2], [w2 * 0.5, w * 0.5]
                 rel = [along(dirs[j], ext_[j]) for j in range(len(pp))]
                 centre = here - rel[k]
                 if t == "MMBEND":
@@ -1141,7 +1143,7 @@ def _rlc(c: CK.Component) -> dict[str, str]:
 
 # ---- back to the schematic ---------------------------------------------------------------------------------
 BACK = {"MLIN": ("W", "L"), "MLOC": ("W", "L"), "MLSC": ("W", "L"), "SLIN": ("W", "L"),
-        "MCLIN": ("W", "S", "L"), "MTEE": ("W1", "W2", "W3"), "MCORN": ("W",), "MMBEND": ("W",),
+        "MCLIN": ("W", "S", "L"), "MTEE": ("W1", "W2", "W3"), "MCORN": ("W", "W2"), "MMBEND": ("W",),
         "MSTEP": ("W1", "W2"), "MGAP": ("W1", "W2", "S"), "MCROSS": ("W1", "W2", "W3", "W4"),
         "SUBST": ("H", "T"), "CPWLIN": ("W", "S", "L"), "MVIA": ("D", "P")}
 DIMS = "LayoutDims"              # layout setting: which object size holds which dimension variable (JSON)
