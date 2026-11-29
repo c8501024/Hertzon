@@ -286,7 +286,7 @@ class Wilkinson(Structure):
         for n, sy in ((2, -1), (3, 1)):
             wa = f"Wa{n}"
             riser = s.add(f"MSr{n}", "MLIN", 70, sy * 70, 90, **sp, W=wa, L=f"La{n}")
-            corner = s.add(f"C{n}", "MCORN", 70, sy * 140, 270 if sy < 0 else 90, sy > 0, **sp, W=wa)
+            corner = s.add(f"C{n}", "MMBEND", 70, sy * 140, 270 if sy < 0 else 90, sy > 0, **sp, W=wa)
             run = s.add(f"MS{n}", "MLIN", 140, sy * 140, 0, **sp, W=wa, L="Lb" if n == 2 else "Lb + Wa2 - Wa3")
             tee = s.add(f"T{n}", "MTEE", 210, sy * 140, 0, sy > 0, **sp, W1=wa, W2=f"Wt{n}", W3=wa)
             tr = s.add(f"MSt{n}", "MLIN", 290, sy * 140, 0, **sp, W=f"Wt{n}", L=f"Lt{n}")

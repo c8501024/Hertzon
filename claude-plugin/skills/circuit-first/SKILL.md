@@ -32,6 +32,14 @@ When the wizard does not know the structure (a filter type, a coupler variant, a
 2. `create_circuit()`, then `edit_circuit()` with microstrip/stripline/coplanar parts (lines, tees, bends,
    coupled lines, open ends, gaps, lumped parts). Make every dimension a design variable, with names you will
    also use in 3D. `get_circuit()` shows unconnected pins; fix them first.
+   Draw it as it will be built: a 90 degree turn of a trace is a mitered bend (`MMBEND`), not a sharp corner
+   (`MCORN`), because the outer corner adds capacitance and the layout carries it into 3D. At a split into arms
+   of different width, the arms leave the end of the feed with their outer edges in line with its edges and
+   their outer corners mitered; keep the widths at the tee close, because a narrow arm off a wide tee leaves a
+   stub of copper beside it. A large width step is a quarter-wave transformer or a short line, not a bare step.
+   Look at the layout with `render_image()` and change the schematic where copper sticks out or corners are sharp. Give lumped parts on the board a `Footprint`.
+   Set the limits of an optimization wide enough (about ±30 to 50 % for lengths and widths of a hand synthesis);
+   a variable that ends on its limit means the limit was too tight.
 3. Solve the circuit (`run_simulation()` works on circuit designs and returns at once, `get_results()` kind
    `sparameters`) and compare it with the synthesis. Then optimize it on the circuit with `set_optimization()`
    (goals on its S-parameter setup; Conjugate Gradient near the start, Latin Hypercube + Nelder-Mead when the
