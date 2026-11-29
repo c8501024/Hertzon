@@ -117,9 +117,13 @@ class ProjectTree(QTreeWidget):
     def _ctx(self, pos) -> None:
         it = self.itemAt(pos)
         if it is not None:
-            if not it.isSelected():
+            d = it.data(0, ROLE)
+            # selecting a design opens it; a right click on another design must not switch the view yet
+            # (deleting it keeps the open design, the other actions open it first)
+            other_design = isinstance(d, tuple) and d[:1] == ("design",) and d[1] != self.doc.design_name
+            if not it.isSelected() and not other_design:
                 self.setCurrentItem(it)
-            self.contextRequested.emit(it.data(0, ROLE), self.viewport().mapToGlobal(pos))
+            self.contextRequested.emit(d, self.viewport().mapToGlobal(pos))
 
     def _remember(self) -> None:
         def walk(it):

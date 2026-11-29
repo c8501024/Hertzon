@@ -6,6 +6,9 @@ the GitHub release notes.
 ## Unreleased
 
 ### Fixed
+- Deleting a design no longer jumps to the first design and opens it. Deleting another design keeps the open
+  design, its view and its reports; deleting the open design shows its neighbour in the Project Manager and keeps
+  the camera. A right click on a design no longer opens it; the actions of its menu open it when needed.
 - **Imported CAD models whose initial mesh failed now mesh.** Two defects of exported CAD stopped the analysis
   at the initial mesh: two metal bodies meeting at a fraction of a degree (an air wedge of 0 to some 10 um,
   "Invalid boundary mesh (overlapping facets)"), and a body whose faces and edges disagree by micrometres (a
