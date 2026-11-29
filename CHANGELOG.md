@@ -20,6 +20,9 @@ the GitHub release notes.
   W): with two widths it is a W2 by W rectangle, flush with both lines, and the circuit model gives each arm the
   inductance of its own width. The wizard's coupler uses it; the gap between the coupled lines stays S. Corners
   without W2 and all other examples lay out and solve exactly as before.
+- Deleting a design no longer jumps to the first design and opens it. Deleting another design keeps the open
+  design, its view and its reports; deleting the open design shows its neighbour in the Project Manager and keeps
+  the camera. A right click on a design no longer opens it; the actions of its menu open it when needed.
 - **Imported CAD models whose initial mesh failed now mesh.** Two defects of exported CAD stopped the analysis
   at the initial mesh: two metal bodies meeting at a fraction of a degree (an air wedge of 0 to some 10 um,
   "Invalid boundary mesh (overlapping facets)"), and a body whose faces and edges disagree by micrometres (a
