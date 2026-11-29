@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QMainWindow, QDockWidget, QTabWidget, QSplitter, 
 
 from .. import __version__
 from ..model import groups as G
+from ..model.duplicate import duplicate as duplicate_objects
 from ..model import schema
 from ..model.design import (Project, Design, Command, Assignment, FaceRef, Setup, Sweep, InfiniteSphere, Report,
                             FieldPlot, circuit_setup, design_from_dict)
@@ -3418,31 +3419,7 @@ class MainWindow(QMainWindow):
 
     def _duplicate(self, objs: list[str], cmds_for_copy) -> None:
         self.doc.checkpoint()
-        new = []
-        copies: list[dict[str, str]] = [{} for _ in cmds_for_copy]
-        for name in objs:
-            src = self.des.obj(name)
-            for i, cmds in enumerate(cmds_for_copy, start=1):
-                c = copy.deepcopy(src)
-                c.name = self.des.unique_name(f"{name}_{i}")
-                c.history += cmds
-                tool_map = {}
-                for cmd in c.history:
-                    if "Tools" in cmd.props:
-                        tools = []
-                        for t in [x.strip() for x in cmd.props["Tools"].split(",") if x.strip()]:
-                            tc = copy.deepcopy(self.des.obj(t))
-                            tc.name = self.des.unique_name(t + f"_{i}")
-                            tc.consumed_by = c.name
-                            self.des.objects.append(tc)
-                            tool_map[t] = tc.name
-                            tools.append(tc.name)
-                        cmd.props["Tools"] = ",".join(tools)
-                self.des.objects.append(c)
-                new.append(c.name)
-                copies[i - 1][name] = c.name
-        for cp in copies:               # every copy of a group is a group of its own
-            G.copy_groups(self.des, cp)
+        new = duplicate_objects(self.des, objs, cmds_for_copy)
         self.doc.commit("model")
         self.msgs.add("info", f"Created {', '.join(new)}")
 

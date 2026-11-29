@@ -57,7 +57,7 @@ class _Client:
 
 def _env(tmp_path):
     env = dict(os.environ, HERTZON_HOME=str(tmp_path / "home"), HERTZON_MCP_MODE="file", HERTZON_NO_PRELOAD="1",
-               PYTHONPATH=str(ROOT) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+               HERTZON_MCP_PYTHON="1", PYTHONPATH=str(ROOT) + os.pathsep + os.environ.get("PYTHONPATH", ""))
     env.pop("HERTZON_MCP_LOG", None)
     return env
 

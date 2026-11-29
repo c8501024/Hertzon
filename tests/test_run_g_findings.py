@@ -38,6 +38,7 @@ def test_unknown_property_names_are_found():
 def test_run_python_refuses_a_misspelt_property(tmp_path, monkeypatch):
     monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))      # no live Hertzon window
     monkeypatch.setenv("HERTZON_MCP_MODE", "file")
+    monkeypatch.setenv("HERTZON_MCP_PYTHON", "1")                   # run_python is off by default
     p = Project()
     path = tmp_path / "p.hzn"
     p.save(path)
