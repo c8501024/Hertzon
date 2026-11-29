@@ -19,6 +19,8 @@ the GitHub release notes.
   model, so the picker no longer misses what lies beyond the old far plane (#619).
 - Deleting a Unite, Subtract or Intersect command deletes the `<tool>_tool` copies that "Clone tool objects"
   made for it; they stayed as a second copy overlapping the tool (#621).
+- Panning moves the model with the mouse also after a wheel zoom (the pan starts with the focal plane through the
+  surface under the cursor), and the orthographic view no longer comes up empty after a wheel zoom (#620).
 
 ## 0.4.12 (2026-11-29)
 
