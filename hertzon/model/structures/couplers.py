@@ -1,6 +1,7 @@
 """Couplers and hybrids of the design wizard."""
 from __future__ import annotations
 
+import itertools
 import math
 
 from .. import circuit as CK
@@ -322,7 +323,7 @@ class CoupledLineCoupler(Structure):
         # section: the strips of sections with very different gaps would not even touch at a straight step
         syn_vals = {k: ev_len(v) for k, v in circuit.variables.items() if k[:1] in "SW"}
         jog = [const(0)]
-        for (_, ga, _), (_, gb, _) in zip(secs, secs[1:]):
+        for (_, ga, _), (_, gb, _) in itertools.pairwise(secs):
             sign = 1 if syn_vals.get(ga, 0) >= syn_vals.get(gb, 0) else -1
             jog.append((var(ga) - var(gb)) * (0.5 * sign))
         jog.append(const(0))
@@ -374,7 +375,9 @@ class CoupledLineCoupler(Structure):
                 ports.append((num, P((xe + xc) * 0.5, yp), (0, sy)))
 
         # the board: to the ports, a margin where no port sits
-        num = lambda q: q.num({k: ev.length(d.variables[k]) if k else 0 for k in q})    # noqa: E731
+        def num(q) -> float:
+            return q.num({k: ev.length(d.variables[k]) if k else 0 for k in q})
+
         left = [q for n_, q, dd in ports if dd == (-1, 0)]
         right = [q for n_, q, dd in ports if dd == (1, 0)]
         ups = [q for n_, q, dd in ports if dd == (0, 1)]

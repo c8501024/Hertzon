@@ -514,7 +514,7 @@ def test_coupled_line_coupler_corners_join_strip_and_feed_flush():
         d3 = r.designs[1]
         ev = d3.evaluator(p)
 
-        def box(name):
+        def box(name, d3=d3, ev=ev):
             pts = [ev.point(q) for q in d3.obj(name).history[0].props["Points"].split(";")]
             xs, ys = [q[0] for q in pts], [q[1] for q in pts]
             return min(xs), max(xs), min(ys), max(ys)
@@ -543,8 +543,9 @@ def test_multi_section_coupler_is_flatter():
     from hertzon.model.structures.couplers import section_couplings
     assert section_couplings(0.1, 3) == pytest.approx([0.0125, 0.125])     # Pozar example 7.8
     f = [1.4, 2.45, 3.5]
-    one = db(_s(*(lambda pr: (pr[0], pr[1].designs[0]))(_made("coupled", {"c": 20})), f)[:, 2, 0])
-    three = db(_s(*(lambda pr: (pr[0], pr[1].designs[0]))(_made("coupled", {"c": 20, "n": "3"})), f)[:, 2, 0])
+    p1, r1 = _made("coupled", {"c": 20})
+    p3, r3 = _made("coupled", {"c": 20, "n": "3"})
+    one, three = db(_s(p1, r1.designs[0], f)[:, 2, 0]), db(_s(p3, r3.designs[0], f)[:, 2, 0])
     assert np.ptp(three) < 0.5 * np.ptp(one)
 
 
