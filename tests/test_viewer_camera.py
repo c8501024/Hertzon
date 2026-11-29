@@ -1,5 +1,21 @@
 """Camera: panning after a wheel zoom and the orthographic view (#620)."""
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")   # an xcb QApplication breaks the focus of later tests
+import pytest
 from PySide6.QtWidgets import QApplication
+
+_OPEN = []
+
+
+@pytest.fixture(autouse=True)
+def _close_windows():
+    """The shown windows of these tests would keep the focus and break later tests that type into widgets."""
+    yield
+    while _OPEN:
+        w = _OPEN.pop()
+        w.hide()                # close() would ask to save the project
+    QApplication.processEvents()
 
 
 def _cylinders_window():
@@ -7,6 +23,7 @@ def _cylinders_window():
     app = QApplication.instance() or QApplication([])
     import hertzon.gui.main_window as MW
     w = MW.MainWindow()
+    _OPEN.append(w)
     w.resize(900, 700)
     w.show()
     w.msgs.add = lambda *a, **k: None

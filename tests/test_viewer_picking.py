@@ -1,4 +1,7 @@
 """Picking: the outermost body can be picked after it grew the scene (#619)."""
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")   # an xcb QApplication breaks the focus of later tests
 from PySide6.QtWidgets import QApplication
 
 

@@ -1,4 +1,7 @@
 """Deleting a boolean command deletes the tool copies it made (#621)."""
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")   # an xcb QApplication breaks the focus of later tests
 from PySide6.QtWidgets import QApplication
 
 
