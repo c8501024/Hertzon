@@ -651,6 +651,10 @@ def _part_props(ctype: str, props: dict | None, base: dict) -> dict:
     from ..model import circuit as CK
     out = dict(base)
     allowed = set(CK.TYPES[ctype].props) | ({"Ports"} if ctype in CK.NPORT_TYPES else set())
+    if ctype in ("R", "L", "C", "SRLC", "PRLC"):
+        # in the 3D layout: Footprint puts the part on the pads of a package (for example "R_0402"), Gap is pad to
+        # pad without one (a part that closes a loop takes the gap it finds there)
+        allowed |= {"Footprint", "Gap"}
     for k, v in (props or {}).items():
         if k not in allowed:
             raise ToolError(f"{ctype} has no property '{k}'. Properties: {sorted(allowed)}")
@@ -1379,7 +1383,9 @@ TOOLS = [
          "(connect [{from: 'Port1:1', to: 'MS1:1'}]), draw wires by points, remove wires by index, settings "
          "AutoJunctions (True/False) and LineModel ('Closed form' or 'Full wave'), design variables. Pins on the "
          "same grid point are connected; part values may use variables. A 3D design block is type EM with "
-         "props {Design: name} (one pin per port); a Touchstone block SNP with props {File: path}.",
+         "props {Design: name} (one pin per port); a Touchstone block SNP with props {File: path}. A lumped R, L or C "
+         "that goes on the board takes props Footprint (a package such as 'R_0402', ask the user which): the 3D "
+         "layout puts it on its pads.",
          _schema({"add": {"type": "array", "items": PART}, "modify": {"type": "array", "items": PART},
                   "remove": {"type": "array", "items": {"type": "string"}},
                   "connect": {"type": "array", "items": {"type": "object", "properties": {
