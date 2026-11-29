@@ -5003,9 +5003,7 @@ def _install_log_sink() -> None:
             emit("log", level="warning" if lvl == "warning" else "error", msg=msg)
         elif lvl == "info":
             emit("emerge", msg=msg)
-        elif lvl in ("debug", "trace"):
-            emit("emerge", msg=f"[debug] {msg}")        # in solver.log and the tail shown after a crash
-    logger.add(sink, level="DEBUG")
+    logger.add(sink, level="INFO")
 
 
 def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
