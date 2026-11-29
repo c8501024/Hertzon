@@ -17,6 +17,8 @@ the GitHub release notes.
   parallel sweep stores them in solve order); the animation dialog opens for a design without variables (#618).
 - The outermost body can be picked again after a larger body was added: the camera clipping range follows the
   model, so the picker no longer misses what lies beyond the old far plane (#619).
+- Deleting a Unite, Subtract or Intersect command deletes the `<tool>_tool` copies that "Clone tool objects"
+  made for it; they stayed as a second copy overlapping the tool (#621).
 
 ## 0.4.12 (2026-11-29)
 
