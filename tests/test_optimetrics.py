@@ -306,3 +306,4 @@ def test_antenna_goals_on_a_sweep_keep_the_fields_of_the_goal_sweep(tmp_path):
     sweeps = {sw.name: sw for sw in opt._project_for({"Lp": "28mm"}).designs[0].setup("Setup1").sweeps}
     assert sweeps["Sweep"].props["SaveFields"] == "True"         # the goal sweep: fields for the antenna goals
     assert sweeps["Wide"].props["SaveFields"] == "False"         # every other sweep: no fields
+

@@ -14,6 +14,162 @@ the GitHub release notes.
   body without elements is rebuilt with its faces approximated anew. The log names the bodies and the gap. A
   model that meshes at once is not touched, so its geometry and mesh stay exactly as before.
 
+## 0.4.12 (2026-11-29)
+
+### Added
+- **Unequal Wilkinson divider in the Design Wizard.** The Wilkinson divider takes a power ratio P3/P2 (1 for the
+  equal split as before): arms of their own impedance, the isolation resistor Z0 (K + 1/K) and quarter-wave
+  transformers to the port impedance, with its 3D layout and the multi-fidelity optimization as for the others.
+  The resistor sits on the pads of a chip package (Auto picks 0603, 0402 or 0201 by frequency; any size from 0201
+  to 1206 or a plain sheet can be chosen). Its bends are mitered.
+- `edit_circuit` (MCP): a lumped R, L or C takes a `Footprint`, so a hand-drawn circuit gets its pads in the 3D
+  layout as well.
+- Assistant skill *circuit-first*: asks once for the package of lumped parts on the board (frequency default
+  otherwise), draws bends mitered and junctions as built, and closes loops in line.
+
+### Fixed
+- **3D layout of a schematic with a loop.** A resistor (or other lumped part) that closes a loop, such as the
+  resistor of a Wilkinson divider, now bridges the two ends as the layout places them. Before, it took a fixed
+  gap, so with arms of different widths it lay on a line and a thin extra trace closed the loop. If the two ends
+  are not in line, the warning says by how much and how to fix it in the schematic. A part with a footprint sits
+  centred between the two ends, joined to them by short leads; a plain sheet is as wide as the narrower end.
+  `edit_circuit` accepts the Gap of lumped parts.
+- The benchmark site accepts results whose tests solved their fixed number of passes without meeting the
+  convergence criterion; it rejected them ("did not converge but counts") although Hertzon counts them.
+
+## 0.4.11 (2026-11-28)
+
+### Changed
+- The benchmark window and the site show the suite only as *Hertzon Bench*, without a version number. The site
+  keeps only results of the current models; those of the first suite version are removed.
+
+## 0.4.10 (2026-11-28)
+
+### Fixed
+- **Hertzon Bench 2: the same work on every computer.** Every test now solves a fixed number of adaptive passes
+  (that of its reference run). On Windows the initial mesh differs slightly from Linux, so with a convergence
+  criterion tests stopped a pass earlier or later than the reference: the hairpin filter after 3 instead of 5
+  passes (a third of the mesh, so an unfairly high score and an S-parameter check that failed), the patch and the
+  waveguide post one pass earlier. The medium drone solves 3 passes (about 6.5 GB instead of 8.5 GB), so it runs
+  on a computer with 16 GB next to Windows and Hertzon. Because the models changed, the suite is now
+  *Hertzon Bench 2*; results of Hertzon Bench 1 stay on the site, separately.
+- "No score: No score: ..." under the scores of a run without a score.
+- Hertzon Bench 2: the RCS of the spheres may be up to 1 dB from the exact Mie solution (was 0.5 dB). At the
+  fixed number of passes their RCS still moves by about ±0.5 dB from pass to pass, and Windows refines a slightly
+  different mesh than Linux: on Windows both spheres ended at −0.5 dB, right at the old limit.
+- Hertzon Bench 2: the waveguide post refines with hzAURA like the other tests instead of remeshing every pass.
+  A remesh runs gmsh again each pass, and its small differences between Windows and Linux added up: with the same
+  11 passes Windows ended with 22 % fewer tetrahedra. New reference: 16.5k tetrahedra, 61 s on the reference
+  computer.
+
+## 0.4.9 (2026-11-28)
+
+### Added
+- **Hertzon Bench in two parts, RF and RCS, with workstation tests and a scaling benchmark.** The suite of
+  Tools > Solver Benchmark now has an **RF** part (microstrip, hairpin filter, patch antenna, patch on 0.1 mm,
+  waveguide post) and an **RCS** part (PEC sphere, a new dielectric sphere, both checked against the exact Mie
+  solution, and a medium drone model at 0.5 GHz, about 8.5 GB), each with its own score; the overall score is the
+  geometric mean of the parts. The parts can be run on their own, and a failed test takes the score of its part
+  only. Every scored test runs on a computer with 16 GB. Optional workstation tests for high-memory machines (RF:
+  Rotman lens array with its patch array, 11 ports, second order, about 26 GB; RCS: drone at 1 GHz, about 37 GB)
+  run only with enough memory and have their own score. A separate scaling benchmark solves the hairpin filter and
+  the PEC sphere with 1, 2, 4, ... cores and gives single-core scores, speedup and parallel efficiency; the site
+  ranks multi-core and single-core results separately.
+- **New Hertzon Bench tab.** One Run button, the options as switches, the scores at a glance and a shorter test
+  table; after a finished run Hertzon asks whether to submit the result and compare it on the site.
+
+### Changed
+- **Matrix solver "Auto" takes the fastest direct solver for every matrix size.** PARDISO on Windows and Linux;
+  on a Mac SPARTA on the CPU when it is installed, otherwise Apple Accelerate. Before, small matrices (below
+  10,000 unknowns) always went to SuperLU. Measured on Apple silicon, SPARTA solves two to three times faster than Accelerate,
+  so the Mac installer recommends it ("Install SPARTA? [Y/n]"). Windows and Linux run as fast as before.
+- **Fast sweep and tuning on a Mac many times faster.** Without PARDISO (Apple Silicon) the centre factorization of
+  a Fast sweep and of tuning now uses SPARTA on the CPU where it is installed, else Apple Accelerate, instead of
+  SuperLU, and solves all right-hand sides in one call. Measured on GitHub's Mac runners with the same S-parameters:
+  the half-wave dipole with its Fast sweep 1475–2018 s → 14–26 s (SPARTA) or 32–48 s (Accelerate); the patch on
+  0.25 mm with a 100-point Fast sweep did not finish in 40 min and now takes 2.5–3 min (SPARTA) or 3.5–5.5 min
+  (Accelerate); the fast sweep and tuning tests 54–97 min → under 2.5 min.
+
+### Faster
+- **Fast sweep with many ports two to three times faster.** The product of the system matrix with the reduced
+  basis now runs on all cores and only for the new basis vectors of a frequency, only ports that do not yet meet
+  the tolerance are enriched, and the basis is orthonormalized block by block. Rotman lens array (11 ports, 17
+  frequencies): sweep 1606 s to 561 s; patch antenna (one port, 101 frequencies): 515 s to 270 s, with the same
+  S-parameters and memory.
+
+### Fixed
+- **Fast and Discrete sweeps no longer hold every frequency in memory.** EMerge kept the solutions, right hand
+  sides and material tensors of all frequencies of a sweep until its end; it now evaluates each frequency
+  right after its solve, and the fields are kept only when the sweep saves fields or far fields. The memory
+  guard plans for that, and for the direct solves a Fast sweep falls back to. The edge-coupled filter with a
+  201-point Fast sweep now refines four passes instead of stopping after the first on a 14 GB machine; the
+  Rotman lens array needs 10.9 instead of 12.0 GB and a patch antenna with a 101-point Fast sweep 5.9 instead
+  of 7.2 GB, with the same S-parameters and run times.
+- **Add/Edit Sweep with Single value shows one Value field** (#577). The parametric sweep dialog kept showing
+  Start, Stop and "Points per octave" (greyed out) for a single value; it now shows only Value. The swept value
+  was already right.
+- **Memory guard for sweeps with many ports and in Linux containers.** A Fast or Discrete sweep keeps the
+  solution of every port at every frequency, and the guard of the adaptive passes now plans for that instead
+  of a flat 25 % (a lens beamformer with 11 ports ran out of memory in its sweep). The basis of a Fast sweep
+  stays within the free memory: it no longer copies itself while it grows, starts again from the current
+  solution when it is full, and a direct solve inside the sweep frees its factorization afterwards. On Linux
+  the memory limit of the solver's own cgroup is read (before only the top level), so containers and cloud
+  sessions with a limit are planned with the memory they really have. The forecast of the next pass learns how
+  fast the memory grows from the last two passes (it assumed a steeper growth than measured) and plans 15 %
+  instead of 25 % for an interpolating sweep, so models that still fit are no longer stopped a pass early.
+- **Remote and cloud solves of designs with imported CAD files** (#584). The job sent to the remote computer
+  now carries every file the project reads from elsewhere: imported STEP/IGES/STL files, Touchstone files of
+  lumped components and the model files of circuit parts (Touchstone, Verilog-A, SPICE). A file the solved
+  design needs but that is missing is reported before the upload. Absolute Windows paths stay absolute when a
+  project is opened on Linux or macOS, and Touchstone files of lumped components given relative to the project
+  are found from copies saved elsewhere, as imported files already were.
+
+## 0.4.8 (2026-11-26)
+
+### Changed
+- **Families against a swept variable or another trace, right in the report.** A Rectangular Plot or Data Table
+  with Families has an **X axis** choice: Frequency (as before), any swept variable of the parametric setup, or
+  any trace of the report, at a frequency chosen under **At**. The other swept variables make a family of curves.
+  Example: Families `Sweep_ratio` (ratio and epsr swept), traces `re(Zo(1))` and `-ln(mag(S(2,1)))/0.1`,
+  X axis `ratio` gives Zo and the attenuation over ratio, one curve per epsr; X axis `re(Zo(1))` gives the
+  attenuation over the impedance. Copy Data and Export write the curves as drawn.
+- **No Calculations tab in the parametric setup any more.** Quantities over the variations are plotted in
+  Results > Create Report with Families (above), and expressions belong in the report or in Output Variables.
+  The Optimization Results window of a parametric setup shows the variations and their state, and Show Selected
+  Variation as before. Calculations stored in older projects or set through MCP are kept and still computed for
+  the results table of MCP; the 0.4.7 plot of a calculation over another calculation is gone.
+
+## 0.4.7 (2026-11-26)
+
+### Added
+- **Hertzon Bench: one score for your computer, and a public site to compare it** (Diupth, #564). Tools > Solver
+  Benchmark has a new first tab that solves a fixed suite of six models (microstrip, hairpin filter, patch antenna,
+  patch on 0.1 mm, waveguide post, sphere RCS) with all cores, checks every result against a reference (the
+  S-parameters, the exact Mie solution for the sphere) and gives a score per test and an overall score (geometric
+  mean; 1000 = the reference computer). **Submit Results** shows exactly what would be sent, asks for consent and
+  sends it with one click to the comparison site, which ranks results by system, operating system, architecture,
+  solver and Hertzon version and shows per version how the same hardware changed. Sent are the times, checks and
+  scores and a description of the computer on Windows, macOS and Linux (device model, CPU, cores, clock, memory
+  size, type and speed, GPU, operating system, library versions, power source, a measured memory bandwidth); no
+  user or computer name, paths or projects. The site's code is in `bench-site/` (Cloudflare Pages with a D1
+  database). `python -m hertzon.solver.suite OUTDIR` runs the suite without the window.
+  A test stopped by the memory guard, ended for lack of memory, solved by another solver than chosen (e.g. no
+  usable GPU) or not converged does not count: it is marked with the reason and the run is marked incomplete.
+  An optional large test (Drone RCS) runs only with enough memory and has its own score. The core scaling of the
+  hairpin filter (1, 2, 4, ... cores) gives a separate single-core score. SuperLU is not offered in the suite.
+
+### Changed
+- **Parametric results: plot a calculation over another calculation.** The "over" list of the Optimization
+  Results of a parametric setup also offers the calculations, e.g. the attenuation of a coaxial line over its
+  simulated port impedance `re(Zo(1))`. The swept variable runs along the curve, other swept variables give the
+  families.
+
+### Fixed
+- **RCS (incident plane wave): the memory guard now stops the refinement before memory runs out.** The adaptive
+  passes of a plane wave had no memory guard, so a large scatterer could grow its mesh until the operating system
+  ended the solver without a result (drone RCS on 16 GB in pass 2). Like the port driven passes, the refinement
+  now stops on the last mesh that fits, with the message "Stopping refinement: ...", and that pass is the solution.
+
 ## 0.4.6 (2026-11-25)
 
 ### Added
@@ -29,17 +185,17 @@ the GitHub release notes.
   the frequencies the sweep solved directly (its support points) as open circles on each curve, in the trace
   colour; the rest of the curve is interpolated. Axis Properties > "Mark the solved frequencies of interpolating
   sweeps" switches them off. Discrete sweeps, where every point is solved, get no extra marks.
-- **The Message Manager lists the frequencies of an interpolating sweep as they are solved** (Kwang Choi, #5).
+- **The Message Manager lists the frequencies of an interpolating sweep as they are solved** (#5).
   When the sweep chooses its next frequencies it writes one line per solve, in the order they are solved, not
   ascending: one frequency per line, or the frequencies solved at the same time (Parallel) together on one line.
   Check frequencies taken from the reduced basis are listed on one line, the ones it cannot reach again as they
   are solved directly. The line with every sampled frequency in ascending order at the end of the sweep stays.
 
 ### Fixed
-- **The material list of the ribbon opens again** (Kwang Choi, #15). The list under Model / Non Model showed
+- **The material list of the ribbon opens again** (#15). The list under Model / Non Model showed
   "vacuum", but opening it listed nothing and left the field blank: it read the materials from the design instead
   of the project. It now lists every project and library material with the current one selected.
-- **Solution Data keeps the chosen view during a solve** (Kwang Choi, #16). Every new adaptive pass rebuilt the
+- **Solution Data keeps the chosen view during a solve** (#16). Every new adaptive pass rebuilt the
   window and set Matrix Data back to LastAdaptive and S. The chosen Solution (e.g. Adaptive Passes), Frequency /
   Pass, Matrix (e.g. Zo), Format and the choices of the other tabs now stay; choosing another simulation setup
   still opens on its defaults.
