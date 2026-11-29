@@ -5,7 +5,21 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Coupled-line coupler variants in the Design Wizard.** 3 or 5 symmetric quarter-wave sections with a maximally
+  flat coupling for a wider band (at 20 dB: S31 within 0.2 dB from 1.5 to 3.4 GHz in the circuit, against 1.5 dB
+  with one section); the ports up and down, along a straight through line with the coupled and isolated port
+  down, or to the left and right at 45 degrees; mitered (new default) or square corners. The 3D design is drawn
+  from polygons with the circuit's variables; where the gap changes between sections a 45 degree jog joins the
+  strips. The Mitered Bend (MMBEND) takes the second width W2 too.
+
 ### Fixed
+- **Coupled-line coupler: the feeds join the coupled lines without a step.** The coupled strip is narrower than
+  the 50 ohm feed (W 1.021 against Wf 1.081 mm at 15 dB on 0.508 mm), so the corner of strip width left the feed
+  standing 0.03 mm over each side. The microstrip corner (MCORN) takes a second width W2 for its pin 2 (empty:
+  W): with two widths it is a W2 by W rectangle, flush with both lines, and the circuit model gives each arm the
+  inductance of its own width. The wizard's coupler uses it; the gap between the coupled lines stays S. Corners
+  without W2 and all other examples lay out and solve exactly as before.
 - Deleting a design no longer jumps to the first design and opens it. Deleting another design keeps the open
   design, its view and its reports; deleting the open design shows its neighbour in the Project Manager and keeps
   the camera. A right click on a design no longer opens it; the actions of its menu open it when needed.

@@ -430,7 +430,8 @@ def value_lines(c: CK.Component) -> list[str]:
     if t == "MTEE":
         return [f"W1={p.get('W1')}  W2={p.get('W2')}", f"W3={p.get('W3')}  {p.get('Subst')}"]
     if t in ("MCORN", "MMBEND"):
-        return [f"W={p.get('W')}", f"{p.get('Subst')}"]
+        w2 = p.get("W2", "").strip()
+        return [f"W={p.get('W')}" + (f"  W2={w2}" if w2 else ""), f"{p.get('Subst')}"]
     if t == "MSTEP":
         return [f"W1={p.get('W1')}  W2={p.get('W2')}", f"{p.get('Subst')}"]
     if t == "MGAP":
