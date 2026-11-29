@@ -14,6 +14,12 @@ minutes. So the circuit is the cheap place to search, and full wave checks and c
 antennas). For an available one, `create_structure()` with the specification builds the circuit, its 3D layout
 with the same variables and an optimization on the circuit with multi-fidelity. Run that optimization directly
 with `run_simulation()` and `optimization=...`, then `apply_optimization()`.
+Read the fields of the structure: some are choices that change what gets built, such as the power ratio of a
+Wilkinson divider or the package of its resistor.
+
+Lumped parts that go on the board (the isolation resistor of a divider, chip capacitors) have a footprint in the
+3D layout. Ask the user which package they will use: it sets the pads and, at higher frequencies, how much the
+part detunes the circuit. Without an answer, take what the structure picks by frequency and say so.
 Hairpin filters and diplexers have their own assistants (`create_hairpin_filter()`, `create_hairpin_diplexer()`,
 optimizer Space Mapping).
 

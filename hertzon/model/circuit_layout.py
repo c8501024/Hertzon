@@ -297,10 +297,40 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
                 other = 1 - k
                 dd = _dir(pp[k], pp[other])
                 na, nb = nodes[c.name][k], nodes[c.name][other]
+                if t in LUMPED and nb not in pos and c.name not in waited and _in_loop(c, comps, nodes):
+                    # its far pin may close a loop over other parts (the resistor of a Wilkinson): lay those out
+                    # first, then bridge the gap between the two ends as it is
+                    waited.add(c.name)
+                    placed.discard(c.name)
+                    deferred.append(node)
+                    continue
                 if t in LUMPED:
                     fpp = _chip_pads(c, k, project, warnings)
                     if fpp is not None:            # on the pads of its footprint
                         ek, eo, g_m, wk, wo = fpp
+                        if nb and nb in pos:       # closes a loop: centred between the ends, joined by leads
+                            g, off = _bridge(here, pos[nb], dd, _values(d, project))
+                            chip = 2 * ek + g_m + 2 * eo
+                            if g is not None and off is None and g.num(_values(d, project)) >= chip - 1e-12:
+                                lead = (g - const(chip)) * 0.5
+                                if lead:
+                                    rects.append(_Rect(f"{c.name}_Lead{k + 1}", here, dd, lead, const(wk), (na,)))
+                                    rects.append(_Rect(f"{c.name}_Lead{2 - k}", pos[nb] - along(dd, lead), dd, lead,
+                                                       const(wo), (nb,)))
+                                    here = here + along(dd, lead)
+                                p1 = here
+                                rects.append(_Rect(f"{c.name}_Pad{k + 1}", p1, dd, const(2 * ek), const(wk), (na,)))
+                                node_dirs.setdefault(na, []).append((dd, const(wk)))
+                                a0 = p1 + along(dd, const(2 * ek))
+                                gaps.append((c, a0, dd, const(g_m), na, nb, const(min(wk, wo))))
+                                b0 = a0 + along(dd, const(g_m))
+                                rects.append(_Rect(f"{c.name}_Pad{2 - k}", b0, dd, const(2 * eo), const(wo), (nb,)))
+                                node_dirs.setdefault(nb, []).append(((-dd[0], -dd[1]), const(wo)))
+                                here = pos[node]
+                                continue
+                            if g is not None and off is not None:
+                                explained.add(c.name)
+                                warnings.append(_offset_warning(c.name, off, dd))
                         a0 = here + along(dd, const(2 * ek))
                         rects.append(_Rect(f"{c.name}_Pad{k + 1}", here, dd, const(2 * ek), const(wk), (na,)))
                         node_dirs.setdefault(na, []).append((dd, const(wk)))
@@ -324,30 +354,24 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
                     same.append((na, nb))
                     continue
                 if t in LUMPED:
-                    if nb not in pos and c.name not in waited and _in_loop(c, comps, nodes):
-                        # its far pin may close a loop over other parts (the resistor of a Wilkinson): lay those
-                        # out first, then bridge the gap between the two ends as it is
-                        waited.add(c.name)
-                        placed.discard(c.name)
-                        deferred.append(node)
-                        continue
                     if nb in pos:
                         g, off = _bridge(here, pos[nb], dd, _values(d, project))
                         if g is not None and off is None:
-                            # the gap follows the parts on both sides: an expression of their variables
-                            gaps.append((c, here, dd, setvar(f"{c.name}_Gap", g.text()), na, nb, None))
+                            # the gap follows the parts on both sides: an expression of their variables; the sheet
+                            # is as wide as the narrower end, so that it does not stand out over it
+                            vals = _values(d, project)
+                            ends = [max((w for _, w in node_dirs.get(n_, [])), key=lambda q: q.num(vals), default=None)
+                                    for n_ in (na, nb)]
+                            ends = [w for w in ends if w is not None]
+                            wg = min(ends, key=lambda q: q.num(vals)) if len(ends) == 2 else None
+                            gaps.append((c, here, dd, setvar(f"{c.name}_Gap", g.text()), na, nb, wg))
                             continue
                         if g is not None:
                             # bridged along its axis, the offset across it joined by a thin trace
                             gaps.append((c, here, dd, setvar(f"{c.name}_Gap", g.text()), na, nb, None))
                             routes.append((nb, here + along(dd, g), c))
                             explained.add(c.name)
-                            warnings.append(
-                                f"{c.name}: closes a loop of the circuit, but the ends it joins are "
-                                f"{abs(off) * 1e3:.3g} mm apart across its axis (along {'y' if dd[0] else 'x'}); a "
-                                "trace of Route_W (not in the schematic) joins them. Make the two paths to its pins "
-                                "end in line, for example by changing the length of a line on one side by that much, "
-                                "so that it bridges them straight")
+                            warnings.append(_offset_warning(c.name, off, dd))
                             continue
                     g = setvar(f"{c.name}_Gap", c.props.get("Gap") or GAP)     # pad to pad, an expression too
                     gaps.append((c, here, dd, g, na, nb, None))
@@ -850,6 +874,13 @@ def _in_loop(part, comps, nodes) -> bool:
                     seen.add(m)
                     todo.append(m)
     return False
+
+
+def _offset_warning(name: str, off: float, dd) -> str:
+    return (f"{name}: closes a loop of the circuit, but the ends it joins are {abs(off) * 1e3:.3g} mm apart across "
+            f"its axis (along {'y' if dd[0] else 'x'}); a trace of Route_W (not in the schematic) joins them. Make the "
+            "two paths to its pins end in line, for example by changing the length of a line on one side by that "
+            "much, so that it bridges them straight")
 
 
 def _bridge(a: Pt, b: Pt, dd, vals) -> tuple[Lin | None, float | None]:

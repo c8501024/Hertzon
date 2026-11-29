@@ -125,14 +125,23 @@ def test_unequal_wilkinson_splits_as_asked_and_its_layout_closes_the_loop():
     assert abs(syn["R_iso"] - 50 * (math.sqrt(2) + 1 / math.sqrt(2))) < 1e-6
     assert syn["Wa2"] < syn["Wa3"] and syn["Wt2"] < syn["Wt3"]
     # the resistor bridges the arm ends where the layout puts them: no trace outside the schematic, no overlap
-    ev = d3.evaluator(p)
-    assert "Route_W" not in d3.variables and ev.length(d3.variables["R1_Gap"]) > 1e-3
+    # (a 0603 chip on its pads, centred between them, joined by leads)
+    assert "Route_W" not in d3.variables
+    assert {"R1_Pad1", "R1_Pad2", "R1_Lead1", "R1_Lead2"} <= {o.name for o in d3.objects}
     # a schematic whose arms end at different x: one clear warning with the offset, the resistor still in place
     run3 = next(c for c in circ.components if c.name == "MS3")
     run3.props["L"] = "Lb + Wa2 - Wa3 + 1.5mm"
     warn = update_layout(p, d3)
     assert len(warn) == 1 and "R1" in warn[0] and "1.5 mm apart across its axis" in warn[0], warn
     assert any(b.name == "R1" for b in d3.boundaries)
+    # the package of the resistor: by frequency, or chosen; a large chip moves the arms apart so that it fits
+    pkg = lambda r_: next(c.props.get("Footprint") for c in r_.designs[0].components if c.name == "R1")  # noqa: E731
+    assert pkg(_made("wilkinson", {"k": 2, "f0": 6})[1]) == "R_0402"
+    assert pkg(_made("wilkinson", {"k": 2, "f0": 12})[1]) == "R_0201"
+    p2, r2 = _made("wilkinson", {"k": 2, "pkg": "1206"})
+    assert pkg(r2) == "R_1206" and not [w for w in r2.warnings if "R1" in w or "Route" in w]
+    p2, r2 = _made("wilkinson", {"k": 2, "pkg": "Sheet"})
+    assert pkg(r2) is None and not r2.warnings
     # equal split stays as it was
     p1, r1 = _made("wilkinson", {"k": 1})
     assert {v.name for v in r1.synthesis.variables} == {"Wa", "Lb", "La", "Wf", "lf"}

@@ -99,6 +99,21 @@ class TeeDivider(Structure):
         return a, b, 201
 
 
+PACKAGES = ("Auto", "0201", "0402", "0603", "0805", "1206", "Sheet")
+
+
+def resistor_package(spec: dict) -> str:
+    """The chip size of the isolation resistor: chosen, or by frequency (a 0603 is about 1.6 mm long, a few
+    hundredths of a wavelength at 4 GHz, too long higher up); "" for a plain sheet without pads."""
+    pick = PACKAGES[int(spec.get("pkg", 0))]
+    if pick == "Sheet":
+        return ""
+    if pick != "Auto":
+        return pick
+    f0 = spec["f0"]
+    return "0603" if f0 < 4 else "0402" if f0 < 10 else "0201"
+
+
 class Wilkinson(Structure):
     """Wilkinson divider (Pozar 7.3), equal or unequal. Equal: two quarter-wave arms of Z0 sqrt(2) and a resistor of
     2 Z0 between the outputs. Unequal (power ratio k = P3/P2 = K^2): arms of Z03 = Z0 sqrt((1 + K^2) / K^3) and
@@ -121,6 +136,9 @@ class Wilkinson(Structure):
         Field("rl", "Return loss at all ports", 20.0, "dB", 6, 50, 1),
         Field("iso", "Isolation of the outputs", 20.0, "dB", 6, 50, 1),
         Field("tol", "Split tolerance", 0.3, "dB", 0.05, 3, 2, help="Around the ideal split, the losses included"),
+        Field("pkg", "Resistor package", 0, choices=PACKAGES,
+              help="Unequal split: the chip of the isolation resistor on its pads in the 3D layout. Auto: 0603 below "
+                   "4 GHz, 0402 up to 10 GHz, 0201 above; Sheet: a lumped sheet across the gap, without pads"),
     )
 
     def default_name(self, spec: dict) -> str:
@@ -174,6 +192,17 @@ class Wilkinson(Structure):
         # La_n make up the different quarter wavelengths, the shorter one at the smallest riser
         rest = {2: q[2] - wf / 2 - 1.5 * wa[2], 3: q[3] - wf / 2 - 0.5 * wa[3] - wa[2]}
         lb = min(rest.values()) - la
+        # the chip of the resistor must fit between the ends of the output tees (each as wide as its wider line):
+        # otherwise both risers grow and the runs shrink by as much, so the arms keep their length
+        pkg = resistor_package(spec)
+        if pkg:
+            from ..footprints import CHIPS
+            gap_c, pad_l = CHIPS[pkg][:2]
+            span = gap_c + 2 * pad_l + 2 * sub.min_feature
+            ends = wf + sum(rest.values()) - 2 * lb + (wa[2] + wa[3]) / 2 \
+                - (max(wa[2], wt[2]) + max(wa[3], wt[3])) / 2
+            if ends < span:
+                lb -= (span - ends) / 2
         syn = Synthesis([
             Variable("Wa2", wa[2], f"arm to port 2: width, {z2:.1f} ohm"),
             Variable("Wa3", wa[3], f"arm to port 3: width, {z3:.1f} ohm"),
@@ -192,7 +221,8 @@ class Wilkinson(Structure):
                     f"{z3:.1f} ohm (port 3), a quarter guided wavelength each; resistor {r:.1f} ohm between their ends "
                     f"(a lumped sheet in 3D across the gap between the arms); the outputs ({z0 * math.sqrt(k):.1f} and "
                     f"{z0 / math.sqrt(k):.1f} ohm) are brought to {z0:g} ohm by {zt2:.1f} and {zt3:.1f} ohm "
-                    "quarter-wave transformers. Port 1 in (left), 2 and 3 out (right, top and bottom). The 3D solves "
+                    f"quarter-wave transformers. Resistor package: {resistor_package(spec) or 'a sheet without pads'}. "
+                    "Port 1 in (left), 2 and 3 out (right, top and bottom). The 3D solves "
                     "include what the circuit leaves out (the resistor across the gap, the junctions): the "
                     "multi-fidelity optimization corrects for it.")
         if lb < 2 * max(wa.values()):
@@ -269,7 +299,9 @@ class Wilkinson(Structure):
             s.net(f"f{n}", s.pin(tr, "right"), s.pin(feed, "left"))
             s.port(n, z, s.pin(feed, "right"), "right")
             ends.append(s.pin(tee, 2))
-        res = s.add("R1", "R", 210, 0, 90, R="R_iso")
+        # the chip on its pads, centred between the arm ends and joined to them by short leads
+        pkg = resistor_package(spec)
+        res = s.add("R1", "R", 210, 0, 90, R="R_iso", **({"Footprint": f"R_{pkg}"} if pkg else {}))
         s.net("ru", ends[0], s.pin(res, "top"))
         s.net("rd", ends[1], s.pin(res, "bottom"))
         s.build(d)
