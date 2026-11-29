@@ -5,7 +5,17 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Unequal Wilkinson divider in the Design Wizard.** The Wilkinson divider takes a power ratio P3/P2 (1 for the
+  equal split as before): arms of their own impedance, the isolation resistor Z0 (K + 1/K) and quarter-wave
+  transformers to the port impedance, with its 3D layout and the multi-fidelity optimization as for the others.
+
 ### Fixed
+- **3D layout of a schematic with a loop.** A resistor (or other lumped part) that closes a loop, such as the
+  resistor of a Wilkinson divider, now bridges the two ends as the layout places them. Before, it took a fixed
+  gap, so with arms of different widths it lay on a line and a thin extra trace closed the loop. If the two ends
+  are not in line, the warning says by how much and how to fix it in the schematic. `edit_circuit` accepts the
+  Gap of lumped parts.
 - The benchmark site accepts results whose tests solved their fixed number of passes without meeting the
   convergence criterion; it rejected them ("did not converge but counts") although Hertzon counts them.
 

@@ -36,11 +36,18 @@ When the wizard does not know the structure (a filter type, a coupler variant, a
 ## 3. Full wave: check and correct
 
 1. `circuit_layout()` action `create` turns the schematic into a 3D design with the same variables. Look at it
-   with `render_image()`: lines must meet, gaps must be open, ports at the board edges.
+   with `render_image()`: lines must meet, gaps must be open, ports at the board edges. The layout places the
+   parts end to end as the schematic connects them, so a loop (a Wilkinson or rat-race resistor, a ring) closes
+   only where the paths on both sides end in line. A warning of `create` or `update` names the part and the
+   offset: fix it in the schematic (lengths that make the paths end in line, for example a run of
+   `Lb + Wa2 - Wa3`) and update the layout again. Keep the circuit and its layout linked: a 3D model drawn by
+   hand loses the multi-fidelity optimization below.
 2. Set the circuit optimization to multi-fidelity (`set_optimization()` props `MultiFidelity` True; FineModel
    and FineSolution default to the layout and its first sweep) and run it: every round solves the layout once in
    3D, fits the circuit to it and moves the variables. Typically 3 to 6 3D solves.
-3. If the 3D result stays off, calibrate instead of optimizing in 3D: `circuit_layout()` action `calibrate`
+3. If the 3D result stays off, find out why before optimizing in 3D: what the circuit leaves out decides it (a
+   lumped resistor or capacitor across a gap adds series inductance, a wide junction adds length). Then
+   calibrate instead of optimizing in 3D: `circuit_layout()` action `calibrate`
    (Cal_L, Cal_W, Cal_Er) or replace a part the circuit cannot model by a 3D design block, then optimize the
    circuit again.
 4. Take the result with `apply_optimization()`: it sets the values in the circuit and in the layout.

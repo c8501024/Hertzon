@@ -651,6 +651,8 @@ def _part_props(ctype: str, props: dict | None, base: dict) -> dict:
     from ..model import circuit as CK
     out = dict(base)
     allowed = set(CK.TYPES[ctype].props) | ({"Ports"} if ctype in CK.NPORT_TYPES else set())
+    if ctype in ("R", "L", "C", "SRLC", "PRLC"):
+        allowed.add("Gap")              # pad to pad in the 3D layout (a part that closes a loop takes the gap there)
     for k, v in (props or {}).items():
         if k not in allowed:
             raise ToolError(f"{ctype} has no property '{k}'. Properties: {sorted(allowed)}")
