@@ -21,6 +21,9 @@ the GitHub release notes.
   made for it; they stayed as a second copy overlapping the tool (#621).
 - Panning moves the model with the mouse also after a wheel zoom (the pan starts with the focal plane through the
   surface under the cursor), and the orthographic view no longer comes up empty after a wheel zoom (#620).
+- **The overlap check finds every overlapping pair.** A solid lying completely inside another one was taken out of
+  the check after its first pair, so later pairs with it were missed (72 of 273 pairs in a model of 24 solids).
+  The Validation Check may now report overlaps it missed before (#615).
 
 ## 0.4.12 (2026-11-29)
 
