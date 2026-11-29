@@ -13,6 +13,8 @@ the GitHub release notes.
   the model once more: the air wedge between the two conductors is filled with the metal of one of them, and the
   body without elements is rebuilt with its faces approximated anew. The log names the bodies and the gap. A
   model that meshes at once is not touched, so its geometry and mesh stay exactly as before.
+- The field plot and animation dialogs list the frequencies of a solution in ascending order (a fast or
+  parallel sweep stores them in solve order); the animation dialog opens for a design without variables (#618).
 
 ## 0.4.12 (2026-11-29)
 
