@@ -30,6 +30,9 @@ the GitHub release notes.
   facing faces of two solids) gave a twisted solid with too little volume (a 2 x 2 to 1 x 1 mm taper over 3 mm:
   3 instead of 7 mm³). The second boundary now runs the same way as the first. Sheets facing the same way, as in
   the examples, give the same solid as before.
+- Connect from a polygon (for example a square) to a circle pinched into a broken solid (a 2 x 2 mm square to a
+  circle of 0.5 mm radius over 3 mm: -2 instead of 6.6 mm³). The circle is now split into arcs at the polygon's
+  corners and the loft starts at matching points.
 - The DOI badge in the README shows the concept DOI on Zenodo (all versions) instead of the per-repository badge,
   which Zenodo no longer serves. `CITATION.cff` carries that DOI and no stale version number.
 - **Coupled-line coupler: the feeds join the coupled lines without a step.** The coupled strip is narrower than

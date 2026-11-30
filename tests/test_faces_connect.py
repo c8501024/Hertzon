@@ -137,3 +137,24 @@ def test_connect_end_faces_of_two_cylinders():
     ctx = K.build_design(d, d.evaluator(p))
     assert not ctx.errors
     assert _volume(ctx, name) == pytest.approx(np.pi * 3e-3 / 3 * (1 + 0.25 + 0.5) * 1e-6, rel=1e-6)
+
+
+@pytest.mark.parametrize("facing", [False, True])
+def test_connect_square_to_circle_is_not_pinched(facing):
+    """A square sheet lofted to a circle: the circle is split at the square's corners, so the loft lies between
+    the frustum of the inscribed circle and the frustum of the squares (it used to pinch: -2 mm³)."""
+    p = Project()
+    d = p.designs[0]
+    d.add_object("CreateRectangle", "R", Position="2,0,0", Axis="X", YSize="2", ZSize="2")
+    if facing:
+        d.add_object("CreateCylinder", "C", CenterPosition="5,1,1", Axis="X", Radius="0.5", Height="2")
+        name = F.connect_faces(d, [("R", 0), ("C", _face_at_x(p, d, "C", 5))])
+    else:
+        d.add_object("CreateCircle", "C", CenterPosition="5,1,1", Axis="X", Radius="0.5")
+        d.obj("C").consumed_by = name = "R"
+        d.obj("R").history.append(Command.new("Connect", Tools="C"))
+    K.ensure_gmsh("faces_circle")
+    ctx = K.build_design(d, d.evaluator(p))
+    assert not ctx.errors
+    v = _volume(ctx, name)
+    assert 3e-3 / 3 * (np.pi + np.pi / 4 + np.pi / 2) * 1e-6 < v < 3e-3 / 3 * (4 + 1 + 2) * 1e-6
