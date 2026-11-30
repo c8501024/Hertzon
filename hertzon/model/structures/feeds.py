@@ -18,6 +18,25 @@ from .base import (
 from .circuits import Schematic
 
 OUTPUTS = ("2", "4", "8", "16", "32", "64")
+TAPERS = ("Uniform", "Taylor", "Chebyshev")
+
+
+def amplitudes(n: int, taper: str, sll: float) -> list[float]:
+    """Relative amplitudes of the n elements (left to right, the largest 1): uniform, Taylor (nbar from the side lobe
+    level, at least 2, sampled at the element positions) or Dolph-Chebyshev with side lobes sll dB down."""
+    if taper == "Uniform" or n < 3:
+        return [1.0] * n
+    from scipy.signal.windows import chebwin, taylor
+    if taper == "Taylor":
+        a_ = math.acosh(10 ** (sll / 20)) / math.pi
+        nbar = max(2, min(n // 2, math.ceil(2 * a_ * a_ + 0.5)))
+        w = taylor(n, nbar=nbar, sll=sll, norm=False)
+    else:
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            w = chebwin(n, at=sll)
+    return [float(v / max(w)) for v in w]
 
 
 class CorporateFeed(Structure):
@@ -39,6 +58,10 @@ class CorporateFeed(Structure):
         Field("n", "Outputs", 1, choices=OUTPUTS, help="Number of outputs (elements): 2 to 64. From 32 on the 3D design of the whole tree is too large for a full-wave solve on a usual computer: optimize the circuit"),
         Field("d", "Element spacing", 0.7, "lambda", 0.3, 3, 3,
               help="Distance of neighbouring outputs in free-space wavelengths at the centre frequency"),
+        Field("taper", "Amplitude taper", 0, choices=TAPERS,
+              help="Uniform: all outputs equal. Taylor or Chebyshev: the outputs fall off towards the edges for side "
+                   "lobes the given level below the main beam; the tees split unequally"),
+        Field("sll", "Side lobe level", 25.0, "dB", 13.5, 40, 1, help="Taylor or Chebyshev taper"),
         Field("z0", "Port impedance", 50.0, "ohm", 5, 300, 1),
         Field("bw", "Bandwidth", 10.0, "%", 1, 60, 1),
         Field("rl", "Return loss at the input", 20.0, "dB", 6, 50, 1),
@@ -57,7 +80,38 @@ class CorporateFeed(Structure):
         return round(math.log2(CorporateFeed.count(spec)))
 
     def default_name(self, spec: dict) -> str:
-        return f"CorporateFeed{self.count(spec)}_{spec['f0']:g}GHz"
+        t = self.taper(spec)
+        tag = "" if t == "Uniform" else f"_{t}{spec['sll']:g}dB"
+        return f"CorporateFeed{self.count(spec)}{tag}_{spec['f0']:g}GHz"
+
+    @staticmethod
+    def taper(spec: dict) -> str:
+        return TAPERS[int(spec.get("taper", 0))]
+
+    def weights(self, spec: dict) -> list[float]:
+        return amplitudes(self.count(spec), self.taper(spec), spec.get("sll", 25.0))
+
+    def plan(self, spec: dict) -> dict:
+        """The tees by (level, index from the left): the power to the left and right half of the outputs below it,
+        and the names of the quarter-wave transformers at the start of its arms (None: the arm is a plain line,
+        an equal split). A tee and its mirror image share their names: 'o' the outer arm, 'i' the inner one."""
+        n, levels = self.count(spec), self.levels(spec)
+        a = self.weights(spec)
+        out = {}
+        for lv in range(1, levels + 1):
+            tees = 2 ** (lv - 1)
+            b = n // tees
+            for k in range(tees):
+                pl = sum(v * v for v in a[k * b:k * b + b // 2])
+                pr = sum(v * v for v in a[k * b + b // 2:(k + 1) * b])
+                km = tees - 1 - k
+                arms = [None, None]
+                if abs(pl - pr) > 1e-9 * (pl + pr):
+                    u = f"{lv}_{min(k, km) + 1}"
+                    outer, inner = (f"Wo{u}", f"Lo{u}"), (f"Wi{u}", f"Li{u}")
+                    arms = [outer, inner] if k < km else [inner, outer]
+                out[(lv, k)] = {"p": (pl, pr), "arms": arms}
+        return out
 
     def spacing(self, spec: dict) -> float:
         """Element spacing in mm."""
@@ -78,6 +132,28 @@ class CorporateFeed(Structure):
                                                          f"width, {zq:.1f} ohm"))
             syn.variables.append(Variable(f"Lq{lv}", lq - wf / 2, f"transformer of level {lv}: length, lambda_g/4 "
                                                                   "to the tee centre"))
+        z_j = z0 / 2
+        seen = set()
+        for (lv, _k), t in sorted(self.plan(spec).items()):
+            m = 2 ** (self.levels(spec) - lv) / 2
+            for arm, p in zip(t["arms"], t["p"]):
+                if arm is None or arm[0] in seen:
+                    continue
+                seen.add(arm[0])
+                zt = math.sqrt(z_j * sum(t["p"]) / p * z0)
+                wt = sub.width(zt, f0)
+                lt = sub.lambda_g(wt, f0) / 4
+                side = "outer" if arm[0].startswith("Wo") else "inner"
+                syn.variables.append(Variable(arm[0], wt, f"{side} arm of the level {lv} tees: transformer width, "
+                                                          f"{zt:.1f} ohm"))
+                syn.variables.append(Variable(arm[1], lt, f"{side} arm of the level {lv} tees: transformer length, "
+                                                          "lambda_g/4"))
+                if not 20 <= zt <= 130:
+                    syn.warnings.append(f"Arm transformer of {zt:.0f} ohm at level {lv}: hard to make; use a higher "
+                                        "side lobe level")
+                if m * d - wq / 2 - wf / 2 - lt < 2 * sub.min_feature:
+                    syn.warnings.append(f"The arms of level {lv} are too short for their transformers: use a larger "
+                                        "element spacing")
         syn.variables += [
             Variable("d", d, f"element spacing, {spec['d']:g} free-space wavelengths", include=False),
             Variable("Wf", wf, f"line width, {z0:g} ohm", include=False),
@@ -90,6 +166,12 @@ class CorporateFeed(Structure):
                     f"{zq:.1f} ohm in its stem brings that to {z0:g} ohm. Equal paths: all outputs in phase. Spacing "
                     f"{d:.2f} mm. Port 1 in (bottom centre), ports 2 to {n + 1} out (top, left to right). The outputs "
                     "are not isolated from each other (no resistors).")
+        if self.taper(spec) != "Uniform":
+            a = self.weights(spec)
+            syn.note += (f" {self.taper(spec)} taper for {spec['sll']:g} dB side lobes, amplitudes from the edge to "
+                         f"the centre: {', '.join(f'{v:.3f}' for v in a[:max(1, n // 2)])}. A tee splits the power of "
+                         "its two halves: its arms start with quarter-wave transformers from sqrt(Z0/2 P/P_arm Z0) "
+                         "to Z0.")
         if n >= 32:
             syn.warnings.append(f"{n} outputs: the 3D design spans about {n * spec['d']:.0f} wavelengths, too large for "
                                 "a full-wave solve on a usual computer; optimize the circuit (multi-fidelity off)")
@@ -100,7 +182,9 @@ class CorporateFeed(Structure):
     def circuit(self, spec: dict, sub: Substrate, syn: Synthesis, name: str):
         from ..circuit import AUTO
         n, levels = self.count(spec), self.levels(spec)
-        d = new_circuit(name, sub, syn)
+        plan = self.plan(spec)
+        xs = self.positions(spec, plan)
+        d = new_circuit(name, sub, syn, {k: v for k, v in xs.items() if not k.startswith("(")})
         d.settings[AUTO] = "False"
         s = Schematic()
         sp = {"Subst": "Sub1"}
@@ -114,7 +198,7 @@ class CorporateFeed(Structure):
         below = s.pin(feed, "top")
         # the tees of a level at their x; the stem of each comes from below (the pin 'below' of its x)
         stems = {0: below}
-        ports = []
+        ports, risers = [], []
         for lv in range(1, levels + 1):
             y = y0 - (lv - 1) * dy
             half = dx * 2 ** (levels - lv) // 2           # schematic: tee centre to bend centre
@@ -127,27 +211,91 @@ class CorporateFeed(Structure):
                 s.net(f"q{tag}", pin_below, s.pin(tr, "bottom"))
                 s.net(f"s{tag}", s.pin(tr, "top"), s.pin(tee, 2))
                 for j, sx in enumerate((-1, 1)):
-                    arm = s.add(f"MS{tag}_{j + 1}", "MLIN", x + sx * (half // 2 + 15), y, 0, **sp, W="Wf",
-                                L=f"{m:g}*d - Wq{lv}/2 - Wf/2")
+                    trn = plan[(lv, k)]["arms"][j]
+                    filler = f"{m:g}*d - Wq{lv}/2 - Wf/2"
+                    if xs:
+                        # tapered: the tee sits where both paths are electrically equal (see positions)
+                        xc, xt = self.xname(lv + 1, 2 * k + j, levels, n), f"X{tag}"
+                        filler = f"{xt} - {xc} - Wq{lv}/2 - Wf/2" if sx < 0 else f"{xc} - {xt} - Wq{lv}/2 - Wf/2"
+                    if trn is None:
+                        arm = s.add(f"MS{tag}_{j + 1}", "MLIN", x + sx * (half // 2 + 15), y, 0, **sp, W="Wf",
+                                    L=filler)
+                    else:
+                        # a quarter-wave transformer from the tee, then the line of Wf to the bend
+                        tr_a = s.add(f"MSt{tag}_{j + 1}", "MLIN", x + sx * 80, y, 0, **sp, W=trn[0], L=trn[1])
+                        arm = s.add(f"MS{tag}_{j + 1}", "MLIN", x + sx * (half // 2 + 70), y, 0, **sp, W="Wf",
+                                    L=f"{filler} - {trn[1]}")
+                        s.net(f"t{tag}_{j + 1}", s.pin(tr_a, "left" if sx < 0 else "right"),
+                              s.pin(arm, "right" if sx < 0 else "left"))
+                        tee.props["W1" if sx < 0 else "W2"] = trn[0]
+                        arm_in = tr_a
                     bx = x + sx * half
                     # bend: the arm comes in from the tee side, the line leaves upward
                     bend = s.add(f"B{tag}_{j + 1}", "MMBEND", bx, y, 180 if sx < 0 else 0, sx > 0, **sp, W="Wf")
                     s.net(f"a{tag}_{j + 1}", s.pin(tee, 0 if sx < 0 else 1),
-                          s.pin(arm, "right" if sx < 0 else "left"))
+                          s.pin(arm if trn is None else arm_in, "right" if sx < 0 else "left"))
                     s.net(f"b{tag}_{j + 1}", s.pin(arm, "left" if sx < 0 else "right"),
                           s.pin(bend, "right" if sx < 0 else "left"))
                     last = lv == levels
                     up = s.add(f"MSr{tag}_{j + 1}", "MLIN", bx, y - 100, 90, **sp, W="Wf", L="lf" if last else "Lr")
                     s.net(f"u{tag}_{j + 1}", s.pin(bend, "top"), s.pin(up, "bottom"))
+                    # a tee is as high as its wider arm: the paths through tees of other widths end lower
                     if last:
                         ports.append((bx, s.pin(up, "top")))
+                        risers.append((bx, up))
                     else:
                         nxt[bx] = s.pin(up, "top")
             stems = nxt
+        if xs:
+            # tapered: each output line makes up its path's height to the highest one, so all end in a row
+            for i, (_, up) in enumerate(sorted(risers, key=lambda r: r[0])):
+                up.props["L"] = f"lf + Ho{i + 1}"
         for i, (_, at) in enumerate(sorted(ports)):
             s.port(i + 2, z, at, "right")
         s.build(d)
         return d
+
+    @staticmethod
+    def xname(lv: int, k: int, levels: int, n: int) -> str:
+        """x of the tee k (from 0) of level lv, or past the last level of the output k (a fixed expression)."""
+        return f"X{lv}_{k + 1}" if lv <= levels else f"({k - (n - 1) / 2:g}*d)"
+
+    def heights(self, spec: dict, plan: dict) -> tuple[list[str], str]:
+        """Tapered tree: per output the sum of the half heights of the tees on its path (a tee is as high as its wider
+        arm), and the largest of them; the output lines make up the difference so that all outputs end in a row."""
+        n, levels = self.count(spec), self.levels(spec)
+
+        def tall(t):
+            w = [a[0] if a else "Wf" for a in t["arms"]]
+            return f"max({w[0]}, {w[1]})/2" if w[0] != w[1] else f"{w[0]}/2"
+        sums = ["(" + " + ".join(tall(plan[(lv, i >> (levels - lv + 1))]) for lv in range(1, levels + 1)) + ")"
+                for i in range(n)]
+        return sums, f"max({', '.join(sums)})"
+
+    def positions(self, spec: dict, plan: dict) -> dict[str, str]:
+        """Tapered tree: the x of every tee (variables X<level>_<k>) so that all paths are electrically equal. The
+        arm transformers have different lengths (their widths differ), and every arm runs a quarter wave in its
+        transformer plus Wf to the next tee; a tee therefore moves off the middle of its children by half the
+        difference of their transformer lengths plus half the difference of the excess E<level>_<k> of their
+        subtrees, the length in Wf a path from a tee is longer than its straight run (an output line longer than lf
+        to end in a row counts too). Empty for a uniform tree."""
+        if all(t["arms"] == [None, None] for t in plan.values()):
+            return {}
+        n, levels = self.count(spec), self.levels(spec)
+        sums, top = self.heights(spec, plan)
+        out = {"Htop": top}
+        for i, h in enumerate(sums):
+            out[f"Ho{i + 1}"] = f"Htop - {h}"
+        for lv in range(levels, 0, -1):
+            for k in range(2 ** (lv - 1)):
+                arms = plan[(lv, k)]["arms"]
+                lt = [a[1] if a else "0mm" for a in arms]
+                xl, xr = self.xname(lv + 1, 2 * k, levels, n), self.xname(lv + 1, 2 * k + 1, levels, n)
+                el, er = (f"E{lv + 1}_{2 * k + 1}", f"E{lv + 1}_{2 * k + 2}") if lv < levels else \
+                    (f"Ho{2 * k + 1}", f"Ho{2 * k + 2}")
+                out[f"X{lv}_{k + 1}"] = f"({xl} + {xr})/2 + ({lt[0]} - {lt[1]} + {er} - {el})/2"
+                out[f"E{lv}_{k + 1}"] = f"X{lv}_{k + 1} - {xl} - {lt[0]} + {el}"
+        return out
 
     def goals(self, spec: dict) -> list[dict]:
         """Match at the input, and every output against the first one in amplitude and phase. The tree is
@@ -155,9 +303,12 @@ class CorporateFeed(Structure):
         does to it. The level of the outputs, -10 log10(N) dB less the line losses, follows from the match."""
         a, b = band(spec["f0"], spec["bw"])
         n, tol, ptol = self.count(spec), spec["tol"], spec["ptol"]
+        w = self.weights(spec)
         out = [goal("dB(S(1,1))", a, b, "<=", -spec["rl"])]
         for o in range(3, n + 2):
-            out += [goal(f"dB(S({o},1)/S(2,1))", a, b, ">=", -tol), goal(f"dB(S({o},1)/S(2,1))", a, b, "<=", tol),
+            r = 20 * math.log10(w[o - 2] / w[0])
+            out += [goal(f"dB(S({o},1)/S(2,1))", a, b, ">=", round(r - tol, 4)),
+                    goal(f"dB(S({o},1)/S(2,1))", a, b, "<=", round(r + tol, 4)),
                     goal(f"ang_deg(S({o},1)/S(2,1))", a, b, ">=", -ptol),
                     goal(f"ang_deg(S({o},1)/S(2,1))", a, b, "<=", ptol)]
         return out

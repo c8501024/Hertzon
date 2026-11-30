@@ -6,6 +6,11 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Amplitude taper for the corporate feed.** Taylor or Dolph-Chebyshev for a chosen side lobe level: the tees
+  split unequally with quarter-wave transformers at the start of their arms, mirror-image tees share their
+  variables, and each tee moves off the middle so that all paths stay electrically equal (1:16 Taylor 30 dB: the
+  outputs within 0.1 dB of the taper and 5 degrees of each other in the circuit before optimizing). The goals
+  follow the taper. A uniform feed is built exactly as before.
 - **Corporate feed 1:N in the Design Wizard** (Feed networks). An equal-phase tree of T-junctions for 2, 4, 8,
   16, 32 or 64 elements (from 32 on, the circuit alone: the 3D tree is too large for a full-wave solve) at a chosen element spacing: each tee has a quarter-wave transformer of Z0/sqrt(2) in its stem, the
   arms turn up at mitered bends, the outputs lie in a row pointing up and the input sits below the middle. The
