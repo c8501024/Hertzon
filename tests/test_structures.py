@@ -76,7 +76,8 @@ def test_branchline_impedances():
                                               ("coupled", {"c": 20}, 4), ("corporate", {}, 5),
                                               ("corporate", {"n": "2"}, 3), ("corporate", {"n": "8"}, 9),
                                               ("corporate", {"junction": "Wilkinson"}, 5), ("series", {}, 5),
-                                              ("series", {"n": 7, "taper": "Chebyshev", "sll": 20}, 8)])
+                                              ("series", {"n": 7, "taper": "Chebyshev", "sll": 20}, 8),
+                                              ("butler", {}, 8)])
 def test_circuit_3d_and_optimization_share_the_variables(key, values, ports):
     p, r = _made(key, values)
     circ, d3 = r.designs
@@ -394,6 +395,25 @@ def test_series_feed_taps_in_phase(values):
     assert len(centres) == n and np.allclose(np.diff(centres), lg, rtol=0.05)
 
 
+def test_butler_matrix_forms_four_beams():
+    from hertzon.model.structures.feeds import BUTLER_INPUT_STEPS
+    p, r = _made("butler")
+    circ, d3 = r.designs
+    assert len(d3.excitations) == 8 and not r.warnings
+    s = _s(p, circ, 2.45)[0]
+    for i, step in enumerate(BUTLER_INPUT_STEPS):
+        out = s[4:, i]
+        # matched and isolated inputs, four equal outputs (less the loss of the lines) with a constant phase step
+        assert db(s[i, i]) < -25 and (db(np.delete(s[:4, i], i)) < -20).all()
+        assert (np.abs(db(out) + 6.02) < 1.2).all() and np.ptp(db(out)) < 0.3
+        assert np.allclose(np.degrees(np.angle(out[1:] / out[:-1])), step, atol=2)
+    # the layout closes every loop by itself: inputs on the left, outputs in a line on the right
+    board, copper = ST.base.top_view(d3, p)
+    right = max(x for x, _ in board)
+    ends = {round(y, 3) for poly in copper for x, y in poly if abs(x - right) < 1e-6}
+    assert len(ends) == 8
+
+
 def test_stepped_lowpass_prototype():
     from hertzon.model.structures.filters import ripple_return_loss
     assert ripple_return_loss(0.1) == pytest.approx(16.43, abs=0.01)
@@ -448,7 +468,7 @@ def test_shorted_stub_bandpass_passes_the_band():
 
 @pytest.mark.parametrize("key", ["branchline", "tee", "stepped", "stub", "stubbp", "edge", "stubbs", "wilkinson", "coupled",
                                  "corporate", "corporate-taylor",
-                                 "corporate-wilkinson", "series"])
+                                 "corporate-wilkinson", "series", "butler"])
 def test_circuit_optimization_meets_the_goals(tmp_path, key):
     from hertzon.solver.optimize import Optimizer
     key, values = {"corporate-taylor": ("corporate", {"n": "8", "taper": "Taylor"}),

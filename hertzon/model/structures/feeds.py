@@ -657,3 +657,290 @@ class SeriesFeed(Structure):
     def sweep(self, spec: dict) -> tuple[float, float, int]:
         a, b = band(spec["f0"], max(3 * spec["bw"], 20))
         return a, b, 201
+
+
+BUTLER_STEPS = (-135.0, -45.0, 45.0, 135.0)
+BUTLER_INPUT_STEPS = (-45.0, 135.0, -135.0, 45.0)    # phase step between neighbouring outputs, inputs 1 to 4
+
+
+class ButlerMatrix(Structure):
+    """Butler matrix 4x4: four 3 dB branchline hybrids, a crossover (a three-branch 0 dB coupler) between the two
+    columns, two phase-shifter lines over and under it, and a second crossover that puts the outputs in order. Each
+    input gives four outputs of equal amplitude with a constant phase step of +-45 or +-135 degrees (one beam
+    each). Inputs 1 to 4 on the left, outputs 5 to 8 on the right, top to bottom.
+
+    The hybrids have series arms Z0/sqrt(2) (Ws, Ls) and shunt arms Z0 (Wp, Lp); the crossovers series arms
+    Z0/sqrt(2) (Wsx, Lsx), outer shunt arms Z0 (Wpx) and a middle one of Z0/2 (Wpm), all Lpx high, so a crossover is
+    exactly as high as the gap between the two hybrids of a column. The phase shifters and the two outer outputs
+    detour over (under) the crossovers: their horizontal run is fixed by the layout, their height (Lv1, Lv2) sets
+    the phase. All hybrids share their variables, both crossovers theirs."""
+    key = "butler"
+    title = "Butler matrix 4x4"
+    category = "feed"
+    description = "Hybrids, crossovers, phase shifters"
+    use = "Switched-beam antennas: four inputs, four beams of a four-element array"
+    status = AVAILABLE
+    ports = 8
+    fields = (
+        Field("f0", "Centre frequency", 2.45, "GHz", 0.05, 100),
+        Field("z0", "Port impedance", 50.0, "ohm", 5, 300, 1),
+        Field("bw", "Bandwidth", 8.0, "%", 1, 30, 1),
+        Field("rl", "Return loss and isolation", 15.0, "dB", 6, 50, 1, help="At every input, and between the "
+              "inputs"),
+        Field("il", "Insertion loss", 1.5, "dB", 0.1, 6, 2, help="Largest loss of any output below -6.02 dB (the "
+              "lines and junctions of a microstrip Butler matrix lose some 0.5 to 1 dB)"),
+        Field("tol", "Amplitude balance", 1.0, "dB", 0.1, 3, 2, help="Of every output against output 5"),
+        Field("ptol", "Phase tolerance", 10.0, "deg", 1, 45, 1, help="Of the phase step between neighbouring "
+              "outputs at the centre frequency"),
+    )
+
+    def default_name(self, spec: dict) -> str:
+        return f"Butler4x4_{spec['f0']:g}GHz"
+
+    def synthesis(self, spec: dict, sub: Substrate) -> Synthesis:
+        f0, z0 = spec["f0"], spec["z0"]
+        zs = z0 / math.sqrt(2)
+        ws, wp, wm, wf = sub.width(zs, f0), sub.width(z0, f0), sub.width(z0 / 2, f0), sub.width(z0, f0)
+        lgf = sub.lambda_g(wf, f0)
+        k = self._scale(spec, sub)
+        ls = k * sub.lambda_g(ws, f0) / 4 - wp
+        lp = k * sub.lambda_g(wp, f0) / 4 - ws
+        lsx = k * sub.lambda_g(ws, f0) / 4 - (wp + wm) / 2
+        lpx = k * sub.lambda_g(wp, f0) / 4 - ws
+        syn = Synthesis([
+            Variable("Ws", ws, f"hybrids: series arm width, {zs:.1f} ohm"),
+            Variable("Ls", ls, "hybrids: series arm length, lambda_g/4 between tee centres"),
+            Variable("Wp", wp, f"hybrids: shunt arm width, {z0:g} ohm"),
+            Variable("Lp", lp, "hybrids: shunt arm length, lambda_g/4 between tee centres"),
+            Variable("Wsx", ws, f"crossovers: series arm width, {zs:.1f} ohm"),
+            Variable("Lsx", lsx, "crossovers: series arm length, lambda_g/4 between tee centres"),
+            Variable("Wpx", wp, f"crossovers: outer shunt arm width, {z0:g} ohm"),
+            Variable("Wpm", wm, f"crossovers: middle shunt arm width, {z0 / 2:g} ohm"),
+            Variable("Lpx", lpx, "crossovers: shunt arm length, lambda_g/4 between tee centres"),
+            Variable("Lv1", lgf * 135 / 720, "phase shifters: height of the detour over (under) the crossover"),
+            Variable("Lv2", lgf * 90 / 720, "outer outputs: height of the detour over (under) the output "
+                                             "crossover"),
+            Variable("Wf", wf, f"line width, {z0:g} ohm", include=False),
+            Variable("Lg", lgf / 8, "line between a hybrid and a crossover", include=False),
+            Variable("lf", max(lgf / 8, 2 * sub.h), "input and output line length", include=False),
+        ])
+        if min(ls, lp, lsx, lpx) <= 0:
+            syn.warnings.append("The lines are too wide for their length: use a thinner substrate")
+        self._phase_lines(spec, sub, syn)
+        steps = self.steps(spec, sub, syn)
+        syn.note = (f"Hybrids: series arms {zs:.1f} ohm, shunt arms {z0:g} ohm; crossovers: series arms {zs:.1f} "
+                    f"ohm, shunt arms {z0:g} ohm and {z0 / 2:g} ohm in the middle, a quarter guided wavelength "
+                    "each between the tee centres. The phase shifters and the outer outputs detour over and under "
+                    "the crossovers; their heights are tuned at f0 for equal phase steps. Inputs 1 to 4 (left, top "
+                    "to bottom), outputs 5 to 8 (right, top to bottom); phase steps between neighbouring outputs: "
+                    + ", ".join(f"input {i}: {s:+.0f} deg" for i, s in enumerate(steps, 1)) + ".")
+        return syn
+
+    @staticmethod
+    def _scale(spec: dict, sub: Substrate) -> float:
+        """The tees of a branchline square add less length than their width: a square of quarter waves between the
+        tee centres isolates best a few per cent above f0. The factor on the lengths between the tee centres that
+        brings the best isolation of a 3 dB hybrid to f0."""
+        import numpy as np
+        from ...solver.circuit import analyze
+        from ..design import Project
+        from .couplers import Branchline
+        b = Branchline()
+        bs = b.spec({"f0": spec["f0"], "z0": spec["z0"], "c": 3.0})
+        syn = b.synthesis(bs, sub)
+        p = Project("tune")
+        c = b.circuit(bs, sub, syn, "tune")
+        p.designs = [c]
+        f = spec["f0"] * 1e9 * np.linspace(0.85, 1.15, 121)
+        try:
+            S = analyze(p, c, f).S
+        except Exception:  # noqa: BLE001
+            return 1.0
+        return float(f[int(np.argmin(np.abs(S[:, 3, 0])))] / (spec["f0"] * 1e9))
+
+    # ---- analysis at f0 ----------------------------------------------------------------------------------------
+    def _S(self, spec: dict, sub: Substrate, syn: Synthesis):
+        import numpy as np
+        from ...solver.circuit import analyze
+        from ..design import Project
+        p = Project("tune")
+        c = self.circuit(spec, sub, syn, "tune")
+        p.designs = [c]
+        return analyze(p, c, np.array([spec["f0"] * 1e9])).S[0]
+
+    @staticmethod
+    def _steps_of(S, i: int):
+        import numpy as np
+        return [float(np.degrees(np.angle(S[o + 1, i] / S[o, i]))) for o in range(4, 7)]
+
+    def _phase_lines(self, spec: dict, sub: Substrate, syn: Synthesis, rounds: int = 4) -> None:
+        """Lv1 and Lv2 for equal phase steps of input 1 at f0 (Newton on the circuit): Lv1 moves the outputs of
+        the upper output hybrid (5, 7) against those of the lower one (6, 8), Lv2 the outer outputs (5, 8)."""
+        import numpy as np
+        v = {x.name: x for x in syn.variables}
+
+        def err():
+            s = self._steps_of(self._S(spec, sub, syn), 0)
+            return np.array([(s[1] - s[0] + 180) % 360 - 180, (s[2] - s[1] + 180) % 360 - 180])
+        for _ in range(rounds):
+            e = err()
+            if np.max(np.abs(e)) < 0.2:
+                break
+            J = np.zeros((2, 2))
+            for k, n in enumerate(("Lv1", "Lv2")):
+                v[n].value += 0.2
+                J[:, k] = (err() - e) / 0.2
+                v[n].value -= 0.2
+            try:
+                d = np.linalg.solve(J, -e)
+            except np.linalg.LinAlgError:
+                break
+            lim = 0.25 * syn.value("Lg") * 8 / 4
+            d = np.clip(d, -lim, lim)
+            for k, n in enumerate(("Lv1", "Lv2")):
+                v[n].value = max(v[n].value + d[k], syn.value("Wf"))
+
+    def steps(self, spec: dict, sub: Substrate, syn: Synthesis) -> list[float]:
+        """The phase step of each input, the nearest of -135, -45, 45 and 135 degrees to what the circuit gives."""
+        import numpy as np
+        S = self._S(spec, sub, syn)
+        out = []
+        for i in range(4):
+            m = float(np.degrees(np.angle(np.mean(np.exp(1j * np.radians(self._steps_of(S, i)))))))
+            out.append(min(BUTLER_STEPS, key=lambda t: abs((m - t + 180) % 360 - 180)))
+        return out
+
+    # ---- circuit -----------------------------------------------------------------------------------------------
+    def circuit(self, spec: dict, sub: Substrate, syn: Synthesis, name: str):
+        from ..circuit import AUTO
+        d = new_circuit(name, sub, syn)
+        d.settings[AUTO] = "False"
+        s = Schematic()
+        sp = {"Subst": "Sub1"}
+        z = f"{spec['z0']:g}ohm"
+        s.parts.append(substrate_part(sub, -300, -400))
+        n = [0]
+
+        def net(a, b):
+            n[0] += 1
+            s.net(f"n{n[0]}", a, b)
+
+        def line(nm, x, y, w, ln, vertical=False):
+            return s.add(nm, "MLIN", x, y, 90 if vertical else 0, **sp, W=w, L=ln)
+
+        def square(tag, x0, y0, ws, ls, wps, lp, wf="Wf"):
+            """A branchline square (hybrid: 2 tees a row, crossover: 3) with its top left tee at x0, y0; the tees
+            by position: [top row left to right], [bottom row left to right]."""
+            cols = len(wps)
+            top, bot = [], []
+            for row, lst, mir, y in ((0, top, False, y0), (1, bot, True, y0 + 300)):
+                for k in range(cols):
+                    w1 = wf if k == 0 else ws
+                    w2 = wf if k == cols - 1 else ws
+                    lst.append(s.add(f"T{tag}{'TB'[row]}{k + 1}", "MTEE", x0 + 300 * k, y, 0, mir, **sp,
+                                     W1=w1, W2=w2, W3=wps[k]))
+                for k in range(cols - 1):
+                    m = line(f"MS{tag}{'TB'[row]}{k + 1}", x0 + 300 * k + 150, y, ws, ls)
+                    net(s.pin(lst[k], 1), s.pin(m, "left"))
+                    net(s.pin(m, "right"), s.pin(lst[k + 1], 0))
+            for k in range(cols):
+                m = line(f"MS{tag}V{k + 1}", x0 + 300 * k, y0 + 150, wps[k], lp, True)
+                net(s.pin(top[k], 2), s.pin(m, "top"))
+                net(s.pin(m, "bottom"), s.pin(bot[k], 2))
+            return top, bot
+
+        hyb = ("Ws", "Ls", ("Wp", "Wp"), "Lp")
+        crs = ("Wsx", "Lsx", ("Wpx", "Wpm", "Wpx"), "Lpx")
+        H1 = square("H1", 0, 0, hyb[0], hyb[1], hyb[2], hyb[3])
+        H2 = square("H2", 0, 600, hyb[0], hyb[1], hyb[2], hyb[3])
+        X1 = square("X1", 600, 300, crs[0], crs[1], crs[2], crs[3])
+        H3 = square("H3", 1500, 0, hyb[0], hyb[1], hyb[2], hyb[3])
+        H4 = square("H4", 1500, 600, hyb[0], hyb[1], hyb[2], hyb[3])
+        X2 = square("X2", 2100, 300, crs[0], crs[1], crs[2], crs[3])
+
+        def link(nm, a, b, x, y):
+            m = line(nm, x, y, "Wf", "Lg")
+            net(a, s.pin(m, "left"))
+            net(s.pin(m, "right"), b)
+
+        link("MSg1", s.pin(H1[1][1], 1), s.pin(X1[0][0], 0), 450, 300)     # H1 bottom right - X1 top left
+        link("MSg2", s.pin(H2[0][1], 1), s.pin(X1[1][0], 0), 450, 600)     # H2 top right - X1 bottom left
+        link("MSg3", s.pin(X1[0][2], 1), s.pin(H3[1][0], 0), 1350, 300)    # X1 top right - H3 bottom left
+        link("MSg4", s.pin(X1[1][2], 1), s.pin(H4[0][0], 0), 1350, 600)    # X1 bottom right - H4 top left
+        link("MSg5", s.pin(H3[1][1], 1), s.pin(X2[0][0], 0), 1950, 300)    # H3 bottom right - X2 top left
+        link("MSg6", s.pin(H4[0][1], 1), s.pin(X2[1][0], 0), 1950, 600)    # H4 top right - X2 bottom left
+
+        def detour(tag, start, x0, x1, y, up, h1, h2, h3, lv):
+            """From start (a pin on the left) right by h1, up (down) by lv, right by h2, down (up) by lv and right
+            by h3; returns the right end of the last line."""
+            dy = -200 if up else 200
+            l1 = line(f"MS{tag}a", x0 + 75, y, "Wf", h1)
+            b1 = s.add(f"B{tag}1", "MMBEND", x0 + 150, y, 0, up, **sp, W="Wf")          # left - up (down)
+            v1 = line(f"MS{tag}b", x0 + 150, y + dy // 2, "Wf", lv, True)
+            b2 = s.add(f"B{tag}2", "MMBEND", x0 + 150, y + dy, 270 if up else 90, not up, **sp, W="Wf")
+            l2 = line(f"MS{tag}c", (x0 + x1) // 2, y + dy, "Wf", h2)
+            b3 = s.add(f"B{tag}3", "MMBEND", x1 - 150, y + dy, 0, not up, **sp, W="Wf")
+            v2 = line(f"MS{tag}d", x1 - 150, y + dy // 2, "Wf", lv, True)
+            b4 = s.add(f"B{tag}4", "MMBEND", x1 - 150, y, 90 if up else 270, up, **sp, W="Wf")
+            l3 = line(f"MS{tag}e", x1 - 75, y, "Wf", h3)
+            near, far = ("bottom", "top") if up else ("top", "bottom")
+            net(start, s.pin(l1, "left"))
+            net(s.pin(l1, "right"), s.pin(b1, "left"))
+            net(s.pin(b1, far), s.pin(v1, near))
+            net(s.pin(v1, far), s.pin(b2, near))
+            net(s.pin(b2, "right"), s.pin(l2, "left"))
+            net(s.pin(l2, "right"), s.pin(b3, "left"))
+            net(s.pin(b3, near), s.pin(v2, far))
+            net(s.pin(v2, near), s.pin(b4, far))
+            net(s.pin(b4, "right"), s.pin(l3, "left"))
+            return s.pin(l3, "right")
+
+        # phase shifters: their run spans the crossover and the two links (fixed by the layout)
+        hs = "2*Lsx + 2*Wpx + Wpm - 2*Wf"
+        end = detour("S1", s.pin(H1[0][1], 1), 300, 1500, 0, True, "Lg", hs, "Lg", "Lv1")
+        net(end, s.pin(H3[0][0], 0))
+        end = detour("S2", s.pin(H2[1][1], 1), 300, 1500, 900, False, "Lg", hs, "Lg", "Lv1")
+        net(end, s.pin(H4[1][0], 0))
+        # outer outputs: over (under) the output crossover to the line of the other outputs
+        ho = "2*Lsx + 2*Wpx + Wpm - Lg - 2*Wf"
+        o5 = detour("O5", s.pin(H3[0][1], 1), 1800, 3000, 0, True, "Lg", ho, "Lg + lf", "Lv2")
+        o8 = detour("O8", s.pin(H4[1][1], 1), 1800, 3000, 900, False, "Lg", ho, "Lg + lf", "Lv2")
+        for num, pin_, side, x, y in ((1, s.pin(H1[0][0], 0), "left", -75, 0),
+                                      (2, s.pin(H1[1][0], 0), "left", -75, 300),
+                                      (3, s.pin(H2[0][0], 0), "left", -75, 600),
+                                      (4, s.pin(H2[1][0], 0), "left", -75, 900)):
+            f = line(f"Feed{num}", x, y, "Wf", "lf")
+            net(pin_, s.pin(f, "right"))
+            s.port(num, z, s.pin(f, "left"), "left")
+        for num, pin_, y in ((6, s.pin(X2[0][2], 1), 300), (7, s.pin(X2[1][2], 1), 600)):
+            f = line(f"Feed{num}", 2775, y, "Wf", "lf")
+            net(pin_, s.pin(f, "left"))
+            s.port(num, z, s.pin(f, "right"), "right")
+        s.port(5, z, o5, "right")
+        s.port(8, z, o8, "right")
+        s.build(d)
+        return d
+
+    def goals(self, spec: dict) -> list[dict]:
+        """Inputs 1 and 2 (3 and 4 are their mirror images): match, isolation from the other inputs and the four
+        outputs above -6.02 dB less the insertion loss and within the balance of output 5 over the band; the phase
+        steps at f0."""
+        a, b = band(spec["f0"], spec["bw"])
+        f0, tol, ptol, rl = spec["f0"], spec["tol"], spec["ptol"], spec["rl"]
+        out = []
+        for i in (1, 2):
+            out.append(goal(f"dB(S({i},{i}))", a, b, "<=", -rl))
+            out += [goal(f"dB(S({j},{i}))", a, b, "<=", -rl) for j in range(1, 5) if j != i]
+            out += [goal(f"dB(S({o},{i}))", a, b, ">=", round(-6.02 - spec["il"], 4)) for o in range(5, 9)]
+            for o in range(6, 9):
+                out += [goal(f"dB(S({o},{i})/S(5,{i}))", a, b, ">=", -tol),
+                        goal(f"dB(S({o},{i})/S(5,{i}))", a, b, "<=", tol)]
+            st = BUTLER_INPUT_STEPS[i - 1]
+            for o in range(5, 8):
+                c = f"ang_deg(S({o + 1},{i})/S({o},{i}))"
+                out += [goal(c, f0, f0, ">=", st - ptol), goal(c, f0, f0, "<=", st + ptol)]
+        return out
+
+    def sweep(self, spec: dict) -> tuple[float, float, int]:
+        a, b = band(spec["f0"], max(3 * spec["bw"], 30))
+        return a, b, 201
