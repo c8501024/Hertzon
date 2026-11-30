@@ -1147,6 +1147,16 @@ def migrate_thicken_direction(design: Design, ev: Evaluator) -> list[str]:
     return msgs
 
 
+def _sheet_plane(part: list[tuple[int, int]]) -> tuple[np.ndarray, np.ndarray] | None:
+    """Unit normal (with the face's orientation) and centre of a sheet made of one plane face, else None."""
+    faces = [t for d, t in part if d == 2]
+    if len(faces) != 1 or gmsh.model.getType(2, faces[0]) != "Plane":
+        return None
+    lo, hi = gmsh.model.getParametrizationBounds(2, faces[0])
+    n = np.asarray(gmsh.model.getNormal(faces[0], [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2]), float)[:3]
+    return n / (np.linalg.norm(n) or 1.0), np.asarray(gmsh.model.occ.getCenterOfMass(2, faces[0]), float)
+
+
 def _apply(cmd: Command, dt: list[tuple[int, int]], ctx: BuildContext, owner: str) -> list[tuple[int, int]]:
     ev, p, o = ctx.ev, cmd.props, _occ()
     k = cmd.kind
@@ -1256,9 +1266,22 @@ def _apply(cmd: Command, dt: list[tuple[int, int]], ctx: BuildContext, owner: st
         if k == "Connect":
             # Connect: loft between two sheets (-> solid) or two lines (-> sheet)
             o.synchronize()
+            p1, p2 = _sheet_plane(dt), _sheet_plane(tools)
+            flip = False
+            if p1 and p2:
+                # two plane faces whose normals point opposite ways along the loft (for example facing faces of
+                # two solids, each normal pointing out) give a twisted loft: the second boundary runs backwards
+                (n1, c1), (n2, c2) = p1, p2
+                axis = c2 - c1 if np.linalg.norm(c2 - c1) > 1e-12 else n1
+                flip = (n1 @ axis) * (n2 @ axis) < 0
             wires = []
             for part in (dt, tools):
                 dim = max(d for d, _ in part)
+                if dim == 2 and flip and part is tools:
+                    face = [t for d, t in part if d == 2][0]
+                    loop = [int(t) for t in o.getCurveLoops(face)[1][0]]    # the outer boundary, in order
+                    wires.append(o.addCurveLoop([-t for t in reversed(loop)]))
+                    continue
                 if dim == 2:
                     bnd = gmsh.model.getBoundary([d for d in part if d[0] == 2], combined=True, oriented=True)
                     curves = [abs(t) for d, t in bnd]

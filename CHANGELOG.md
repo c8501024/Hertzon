@@ -6,6 +6,13 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Connect on faces of solids.** Select one face on each of two objects (or two faces of one object) with face
+  selection (F) and choose Connect (Modeler > Surface, or right click): a new solid is lofted between the faces,
+  for example a taper between two blocks, and both objects stay as they are. Before, Connect needed two separate
+  sheets drawn exactly on the faces. The new solid takes the material of the first object and follows design
+  variables like its sources.
+- **Create Object From Face** (Modeler > Surface, or right click on faces): each selected face becomes a new sheet,
+  the object keeps the face. Detach Faces still takes the faces out of the object.
 - **Corporate feed 1:N in the Design Wizard** (Feed networks). An equal-phase tree of T-junctions for 2, 4, 8 or
   16 elements at a chosen element spacing: each tee has a quarter-wave transformer of Z0/sqrt(2) in its stem, the
   arms turn up at mitered bends, the outputs lie in a row pointing up and the input sits below the middle. The
@@ -19,6 +26,10 @@ the GitHub release notes.
   strips. The Mitered Bend (MMBEND) takes the second width W2 too.
 
 ### Fixed
+- Connect between two plane sheets whose normals point opposite ways along the loft (for example sheets on
+  facing faces of two solids) gave a twisted solid with too little volume (a 2 x 2 to 1 x 1 mm taper over 3 mm:
+  3 instead of 7 mm³). The second boundary now runs the same way as the first. Sheets facing the same way, as in
+  the examples, give the same solid as before.
 - The DOI badge in the README shows the concept DOI on Zenodo (all versions) instead of the per-repository badge,
   which Zenodo no longer serves. `CITATION.cff` carries that DOI and no stale version number.
 - **Coupled-line coupler: the feeds join the coupled lines without a step.** The coupled strip is narrower than
