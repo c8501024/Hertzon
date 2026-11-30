@@ -73,7 +73,8 @@ def test_branchline_impedances():
                                               ("edge", {}, 2), ("edge", {"n": 4}, 2), ("stubbs", {}, 2),
                                               ("stubbs", {"n": 5}, 2),
                                               ("wilkinson", {}, 3), ("coupled", {}, 4),
-                                              ("coupled", {"c": 20}, 4)])
+                                              ("coupled", {"c": 20}, 4), ("corporate", {}, 5),
+                                              ("corporate", {"n": "2"}, 3), ("corporate", {"n": "8"}, 9)])
 def test_circuit_3d_and_optimization_share_the_variables(key, values, ports):
     p, r = _made(key, values)
     circ, d3 = r.designs
@@ -302,6 +303,30 @@ def test_tee_divider_splits_as_asked():
     assert abs(db(s[1, 0]) - 10 * np.log10(1 / 3)) < 0.4 and abs(db(s[2, 0]) - 10 * np.log10(2 / 3)) < 0.4
 
 
+@pytest.mark.parametrize("n", ["2", "4", "8", "16"])
+def test_corporate_feed_splits_equally_in_phase(n):
+    p, r = _made("corporate", {"n": n})
+    circ, d3 = r.designs
+    n = int(n)
+    assert not r.warnings and len(d3.excitations) == n + 1
+    # one transformer per level of tees, shared by all tees of that level
+    levels = int(math.log2(n))
+    assert {v.name for v in r.synthesis.variables if v.include} == \
+        {f"{a}{i}" for a in ("Wq", "Lq") for i in range(1, levels + 1)}
+    s = _s(p, circ, 2.45)[0]
+    assert db(s[0, 0]) < -20
+    out = s[1:, 0]
+    assert np.allclose(np.abs(out), np.abs(out[0]), rtol=1e-6) and np.allclose(out, out[0], rtol=1e-6)
+    assert -10 * math.log10(n) - 3 < db(out[0]) < -10 * math.log10(n)
+    # the outputs in a row at the element spacing, all at the top edge of the board
+    board, copper = ST.base.top_view(d3, p)
+    top = max(y for _, y in board)
+    ends = sorted({round(x, 3) for poly in copper for x, y in poly if abs(y - top) < 1e-6})
+    d = 0.7 * 299.792458 / 2.45
+    centres = [(a + b) / 2 for a, b in zip(ends[::2], ends[1::2])]
+    assert len(centres) == n and np.allclose(np.diff(centres), d, atol=1e-3)
+
+
 def test_stepped_lowpass_prototype():
     from hertzon.model.structures.filters import ripple_return_loss
     assert ripple_return_loss(0.1) == pytest.approx(16.43, abs=0.01)
@@ -354,7 +379,8 @@ def test_shorted_stub_bandpass_passes_the_band():
     assert db(s[1, 0, 0]) < -12 and db(s[0, 1, 0]) < -10 and db(s[2, 1, 0]) < -10
 
 
-@pytest.mark.parametrize("key", ["branchline", "tee", "stepped", "stub", "stubbp", "edge", "stubbs", "wilkinson", "coupled"])
+@pytest.mark.parametrize("key", ["branchline", "tee", "stepped", "stub", "stubbp", "edge", "stubbs", "wilkinson", "coupled",
+                                 "corporate"])
 def test_circuit_optimization_meets_the_goals(tmp_path, key):
     from hertzon.solver.optimize import Optimizer
     p, r = _made(key, multi_fidelity=False)
