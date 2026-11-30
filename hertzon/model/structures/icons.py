@@ -346,6 +346,12 @@ ICONS = {
         shape("M86 6 H104 V18 H86 Z"), shape("M86 26 H104 V38 H86 Z"),
         shape("M86 42 H104 V54 H86 Z"), shape("M86 62 H104 V74 H86 Z"),
     ),
+    "series": svg(
+        line("M8 58 H112", 3),
+        line("M24 58 V30", 2), line("M56 58 V30", 2.6), line("M88 58 V30", 3.2), line("M110.5 58 V30", 3),
+        shape("M17 14 H31 V30 H17 Z"), shape("M49 14 H63 V30 H49 Z"),
+        shape("M81 14 H95 V30 H81 Z"), shape("M103 14 H117 V30 H103 Z"),
+    ),
     "butler": _butler(),
     "bias": svg(
         line("M8 58 H112", 5),

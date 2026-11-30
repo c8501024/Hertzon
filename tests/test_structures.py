@@ -75,7 +75,8 @@ def test_branchline_impedances():
                                               ("wilkinson", {}, 3), ("coupled", {}, 4),
                                               ("coupled", {"c": 20}, 4), ("corporate", {}, 5),
                                               ("corporate", {"n": "2"}, 3), ("corporate", {"n": "8"}, 9),
-                                              ("corporate", {"junction": "Wilkinson"}, 5)])
+                                              ("corporate", {"junction": "Wilkinson"}, 5), ("series", {}, 5),
+                                              ("series", {"n": 7, "taper": "Chebyshev", "sll": 20}, 8)])
 def test_circuit_3d_and_optimization_share_the_variables(key, values, ports):
     p, r = _made(key, values)
     circ, d3 = r.designs
@@ -370,6 +371,29 @@ def test_wilkinson_corporate_feed_isolates_the_outputs(n):
         ST.create_structure("corporate", {"junction": "Wilkinson", "taper": "Taylor"})
 
 
+@pytest.mark.parametrize("values", [{"n": 2}, {"n": 4}, {"n": 8}, {"n": 6, "taper": "Chebyshev", "sll": 20}])
+def test_series_feed_taps_in_phase(values):
+    from hertzon.model.structures.feeds import amplitudes
+    p, r = _made("series", values)
+    circ, d3 = r.designs
+    n = values["n"]
+    assert len(d3.excitations) == n + 1
+    s = _s(p, circ, 2.45)[0]
+    out = s[1:, 0]
+    w = np.array(amplitudes(n, values.get("taper", "Uniform"), values.get("sll", 25)))
+    assert db(s[0, 0]) < -20
+    # the shares make up for the line loss, the lines between the taps for the junctions: as asked at f0
+    assert np.allclose(db(out / out[0]), 20 * np.log10(w / w[0]), atol=0.3)
+    assert np.abs(np.degrees(np.angle(out / out[0]))).max() < 1
+    # the outputs end in a row at the top, about a guided wavelength apart
+    board, copper = ST.base.top_view(d3, p)
+    top = max(y for _, y in board)
+    ends = sorted({round(x, 3) for poly in copper for x, y in poly if abs(y - top) < 1e-6})
+    centres = np.array([(a + b) / 2 for a, b in zip(ends[::2], ends[1::2])])
+    lg = float(d3.variables["lgf"].removesuffix("mm"))
+    assert len(centres) == n and np.allclose(np.diff(centres), lg, rtol=0.05)
+
+
 def test_stepped_lowpass_prototype():
     from hertzon.model.structures.filters import ripple_return_loss
     assert ripple_return_loss(0.1) == pytest.approx(16.43, abs=0.01)
@@ -424,7 +448,7 @@ def test_shorted_stub_bandpass_passes_the_band():
 
 @pytest.mark.parametrize("key", ["branchline", "tee", "stepped", "stub", "stubbp", "edge", "stubbs", "wilkinson", "coupled",
                                  "corporate", "corporate-taylor",
-                                 "corporate-wilkinson"])
+                                 "corporate-wilkinson", "series"])
 def test_circuit_optimization_meets_the_goals(tmp_path, key):
     from hertzon.solver.optimize import Optimizer
     key, values = {"corporate-taylor": ("corporate", {"n": "8", "taper": "Taylor"}),

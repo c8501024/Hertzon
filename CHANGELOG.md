@@ -6,6 +6,10 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Series feed 1:N in the Design Wizard** (Feed networks). One line with taps a guided wavelength apart for
+  2 to 8 outputs, uniform or with a Taylor or Dolph-Chebyshev taper: each tap is a T-junction with quarter-wave
+  transformers, the shares include the line loss, and the circuit is pre-tuned at f0 so the outputs start within a
+  fraction of a dB and a few degrees. The goals hold the match and amplitudes over the band and the phases at f0.
 - **Wilkinson corporate feed.** The corporate feed of the Design Wizard can split with Wilkinson dividers instead
   of T-junctions: matched outputs, isolated from each other by a resistor of 2 Z0 per divider. The goals add the
   output match and the isolation of neighbouring outputs.
