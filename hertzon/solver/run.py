@@ -50,6 +50,8 @@ def main() -> int:
         pass
     from . import sparta_setup
     sparta_setup.prefer_mkl()          # before EMerge imports SPARTA
+    from . import openmp
+    openmp.use_own_mkl()               # EMerge loads this environment's MKL, no foreign one (#616)
     from . import bridge
     bridge.HARD_EXIT = True
     return bridge.run(*sys.argv[1:5])

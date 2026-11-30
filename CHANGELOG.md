@@ -56,6 +56,10 @@ the GitHub release notes.
 - **Cut thin cylinders and tubes are round in the 3D view.** A thin cylinder with a hole or a notch (any body
   with booleans) was drawn with 8 or 9 segments per turn (an octagon), a waist or a zigzag outline. Only the
   display mesh changes; the solver geometry and mesh stay exactly as before (#622).
+- The solver loads the MKL (PARDISO) of Hertzon's own Python environment. EMerge also searched PATH and other
+  Python installations and loaded every MKL it found there, whose second copy of the Intel OpenMP runtime aborts
+  the solver with "OMP: Error #15" (exit code 3). If that error still occurs, the message lists the OpenMP and MKL
+  runtime libraries found on the computer and marks the ones outside Hertzon (#616).
 
 ## 0.4.12 (2026-11-29)
 
