@@ -53,6 +53,9 @@ the GitHub release notes.
 - **The overlap check finds every overlapping pair.** A solid lying completely inside another one was taken out of
   the check after its first pair, so later pairs with it were missed (72 of 273 pairs in a model of 24 solids).
   The Validation Check may now report overlaps it missed before (#615).
+- **Cut thin cylinders and tubes are round in the 3D view.** A thin cylinder with a hole or a notch (any body
+  with booleans) was drawn with 8 or 9 segments per turn (an octagon), a waist or a zigzag outline. Only the
+  display mesh changes; the solver geometry and mesh stay exactly as before (#622).
 - The solver loads the MKL (PARDISO) of Hertzon's own Python environment. EMerge also searched PATH and other
   Python installations and loaded every MKL it found there, whose second copy of the Intel OpenMP runtime aborts
   the solver with "OMP: Error #15" (exit code 3). If that error still occurs, the message lists the OpenMP and MKL
