@@ -19,6 +19,8 @@ the GitHub release notes.
   strips. The Mitered Bend (MMBEND) takes the second width W2 too.
 
 ### Fixed
+- The DOI badge in the README shows the concept DOI on Zenodo (all versions) instead of the per-repository badge,
+  which Zenodo no longer serves. `CITATION.cff` carries that DOI and no stale version number.
 - **Coupled-line coupler: the feeds join the coupled lines without a step.** The coupled strip is narrower than
   the 50 ohm feed (W 1.021 against Wf 1.081 mm at 15 dB on 0.508 mm), so the corner of strip width left the feed
   standing 0.03 mm over each side. The microstrip corner (MCORN) takes a second width W2 for its pin 2 (empty:
