@@ -1808,6 +1808,29 @@ def _segment_of(e: int):
     return p[0], p[1]
 
 
+def describe_surface(tag: int, volume_owner: dict[int, list[str]]) -> str:
+    """Words for a gmsh surface number (the mesher's error messages only give that): what kind of face it is, where it
+    is in the model and which objects it bounds. volume_owner: gmsh volume tag -> object names."""
+    typ = gmsh.model.getType(2, tag)
+    x0, y0, z0, x1, y1, z1 = (round(v * 1e3, 3) + 0.0 for v in gmsh.model.getBoundingBox(2, tag))   # mm, no gmsh padding
+    parts = [f"gmsh surface {tag} is a {typ} face"]
+    if typ == "Cylinder":
+        cy = _cylinder_of(tag)
+        if cy is not None:
+            _, a, r, _ = cy
+            axis = "xyz"[int(np.argmax(np.abs(a)))] if float(np.max(np.abs(a))) > 0.999 else "an oblique direction"
+            parts.append(f"radius {r * 1e3:.4g} mm, axis along {axis}")
+    try:
+        parts.append(f"area {gmsh.model.occ.getMass(2, tag) * 1e6:.4g} mm2")
+    except Exception:  # noqa: BLE001
+        pass
+    parts.append(f"spanning x {x0:.4g}..{x1:.4g}, y {y0:.4g}..{y1:.4g}, z {z0:.4g}..{z1:.4g} mm")
+    up, _ = gmsh.model.getAdjacencies(2, tag)
+    owners = sorted({n for v in up for n in volume_owner.get(abs(int(v)), [])})
+    parts.append("it bounds " + (" and ".join(f"'{o}'" for o in owners) if owners else "no object that can be named"))
+    return ", ".join(parts)
+
+
 def near_contacts(built: dict, tol: float | None = None) -> list[tuple[str, str, str, float]]:
     """Places where two objects almost touch, in the current (synchronized) model: (a, b, kind, distance in m).
     kind 'gap': parallel plane faces of the two objects are closer than tol but not coincident (a gap or an

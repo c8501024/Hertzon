@@ -95,6 +95,45 @@ def sheet_messages(design: Design, placement) -> list[str]:
     return out
 
 
+def broken_body_notes(design: Design, tess: dict) -> list[tuple[str, str]]:
+    """(level, message) of bodies that cannot be meshed as they are: an import that came out as a surface or a curve (a STEP
+    body that is a shell or a face, not a solid), a solid without volume (a flat or open one), and a sheet that lies outside
+    every solid (EMerge can only mesh volumes: the mesh update stops with a KeyError of three node numbers). Pure Python on
+    the display tessellation (dim, bbox, volume), so the Validation Check and the solver both can run it before the mesher."""
+    out: list[tuple[str, str]] = []
+    live = [o for o in design.live_objects() if o.model and o.name in tess]
+    solids = [tess[o.name].bbox for o in live if tess[o.name].dim == 3]
+    for o in live:
+        t = tess[o.name]
+        first = o.history[0]
+        src = ""
+        if first.kind == "Import":
+            body = first.props.get("Body", "")
+            src = f" (Body {body} of {str(first.props.get('File', '')).replace(chr(92), '/').rsplit('/', 1)[-1]})"
+        bb = t.bbox
+        loose = (t.dim == 2 and bool(solids) and len(bb) == 6 and not any(
+            all(bb[k] <= b[k + 3] + 1e-6 and b[k] <= bb[k + 3] + 1e-6 for k in range(3)) for b in solids))
+        if loose:                       # one message for the object, whether it is an import or not
+            out.append(("warning", f"The sheet '{o.name}'{src} lies outside every solid: EMerge can only mesh volumes, so the "
+                                   "mesh stops with a KeyError of three node numbers. Move it onto a solid"
+                                   + (" (a STEP body that is a surface, not a solid: export a solid from the CAD program)"
+                                      if first.kind == "Import" else "") + ", or delete it"))
+        elif t.dim in (0, 1) and first.kind == "Import":
+            out.append(("warning", f"'{o.name}'{src} was imported as a {'curve' if t.dim == 1 else 'point'}, not a solid: it has "
+                                   "no volume and the mesher cannot use it. Export a solid body from the CAD program or delete it"))
+        elif t.dim == 2 and first.kind == "Import":
+            out.append(("warning", f"'{o.name}'{src} was imported as a surface (a shell or a face), not a solid: EMerge can only "
+                                   "mesh volumes, and a surface that is not part of a solid stops the mesh with a KeyError. "
+                                   "Export a solid body from the CAD program, or delete it"))
+        elif t.dim == 3 and len(bb) == 6:
+            box = max((bb[3] - bb[0]) * (bb[4] - bb[1]) * (bb[5] - bb[2]), 0.0)
+            if t.volume <= 0 or (box > 0 and t.volume < 1e-6 * box):
+                out.append(("warning", f"'{o.name}'{src} is a solid without volume (flat, open or inside out: volume "
+                                       f"{t.volume:.3g} m3 in a box of {box:.3g} m3): the mesher cannot mesh it. Repair it in "
+                                       "the CAD program or delete it"))
+    return out
+
+
 def contact_messages(placement) -> list[str]:
     """Messages for objects that almost touch (kernel.occ.near_contacts, listed by sheet_placement as
     "gap:<m>" / "tangent:<m>"): the mesher can fail there ("Unknown model face", "Invalid boundary mesh") or
@@ -191,6 +230,8 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
                     add("3D Model", "warning", f"Objects '{a}' and '{b}' may intersect; partial overlaps of "
                                                "different materials are only allowed for a metal in a dielectric "
                                                "(material override)")
+    for lv, m in broken_body_notes(design, tess or {}):
+        add("3D Model", lv, m)
     for m in sheet_messages(design, sheets):
         add("3D Model", "warning", m)
     for lv, m in contact_notes(sheets):

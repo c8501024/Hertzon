@@ -308,19 +308,29 @@ def _tee_net(z1: complex, z2: complex, zs: complex) -> np.ndarray:
 
 
 @lru_cache(maxsize=8192)     # pure: a circuit analysis asks for the same values many times
-def corner_y(f: float, w: float, h: float, er: float, mitered: bool = False) -> np.ndarray:
+def corner_y(f: float, w: float, h: float, er: float, mitered: bool = False, w2: float | None = None) -> np.ndarray:
     """2x2 Y of a 90 degree microstrip corner (unmitered or 50 % mitered), pins at the edges of the corner
-    square: a series inductance on each arm and a shunt capacitance."""
+    square: a series inductance on each arm and a shunt capacitance. A corner may join two widths
+    (w at pin 1, w2 at pin 2, a w2 by w rectangle): each arm has the inductance of its own width, the
+    capacitance is that of a square of the same area (the geometric mean width)."""
     om = 2 * math.pi * max(f, 1.0)
-    u = w / h
-    if mitered:
-        c = w * ((3.93 * er + 0.62) * u + (7.6 * er + 3.80)) * 1e-12
-        ind = 440 * h * (1 - 1.062 * math.exp(-0.177 * u ** 0.947)) * 1e-9
-    else:
-        c = w * ((10.35 * er + 2.5) * u + (2.6 * er + 5.64)) * 1e-12
-        ind = 220 * h * (1 - 1.35 * math.exp(-0.18 * u ** 1.39)) * 1e-9
-    zl = 1j * om * ind                      # Z11 = jwL + 1/(jwC): the inductance L in each arm
-    return _tee_net(zl, zl, 1 / (1j * om * max(c, 1e-18)))
+
+    def lc(wi: float, wc: float) -> tuple[float, float]:
+        u, uc = wi / h, wc / h
+        if mitered:
+            c = wc * ((3.93 * er + 0.62) * uc + (7.6 * er + 3.80)) * 1e-12
+            ind = 440 * h * (1 - 1.062 * math.exp(-0.177 * u ** 0.947)) * 1e-9
+        else:
+            c = wc * ((10.35 * er + 2.5) * uc + (2.6 * er + 5.64)) * 1e-12
+            ind = 220 * h * (1 - 1.35 * math.exp(-0.18 * u ** 1.39)) * 1e-9
+        return ind, c
+
+    w2 = w if w2 is None else w2
+    wc = math.sqrt(w * w2)
+    l1, c = lc(w, wc)
+    l2, _ = lc(w2, wc)
+    # Z11 = jwL + 1/(jwC): the inductance L in each arm
+    return _tee_net(1j * om * l1, 1j * om * l2, 1 / (1j * om * max(c, 1e-18)))
 
 
 def step_y(f: float, w1: float, w2: float, h: float, t: float, er: float, tand: float, cond: float) -> np.ndarray:

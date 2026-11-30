@@ -246,6 +246,26 @@ class Bridge:
     def __post_init__(self):
         self.ev = self.design.evaluator(self.project)
         self.store = ResultStore(self.out)
+        _ACTIVE[:] = [self]                          # explain_failure names the objects of a gmsh error by its tag
+
+    def _face_owners(self) -> dict:
+        """gmsh face tag -> name of the object the face belongs to, for the geometry before commit_geometry (merging and
+        splitting changes the tags: a failure then names a tag that only this map can still tell)."""
+        out: dict = {}
+        try:
+            import gmsh
+            for name, g in self.geos.items():
+                tags = [int(t) for t in getattr(g, "tags", [])]
+                dim = getattr(g, "dim", None)
+                if dim == 2 or isinstance(g, GeoSurface):
+                    for t in tags:
+                        out.setdefault(t, name)
+                else:
+                    for d_, t in gmsh.model.getBoundary([(3, t) for t in tags], combined=False, oriented=False):
+                        out.setdefault(abs(int(t)), name)
+        except Exception:  # noqa: BLE001
+            pass
+        return out
 
     def step(self, name: str, t_start: float) -> None:
         self.profile.append({"task": name, "elapsed": time.time() - t_start, "total": time.time() - self.t0,
@@ -292,10 +312,15 @@ class Bridge:
             except MeshRetry:
                 raise
             except Exception as e:  # noqa: BLE001
+                # the surface numbers of the mesher's message mean something only in this model: named before the
+                # sheet check, which builds the whole model once more in a scratch model
+                surfaces = self.surface_hints(e)
+                if isinstance(e, KeyError) and len(e.args) == 1 and isinstance(e.args[0], tuple) and len(e.args[0]) == 3:
+                    surfaces = self.loose_triangle_hints(m, e.args[0]) + surfaces
                 # the sheet check builds the whole model once more: only after a failure, not before every run
                 if not hasattr(self, "sheet_hints"):
                     self.check_sheets()
-                hints = self.sheet_hints
+                hints = surfaces + self.sheet_hints
                 if hints:
                     raise RuntimeError(f"{type(e).__name__}: {e}\nPossible cause in the model:\n- "
                                        + "\n- ".join(hints)) from e
@@ -346,8 +371,15 @@ class Bridge:
         info(f"Using {threads} core(s)")
         self.probe()
         self.build_model()
+        try:
+            from ..model.validate import broken_body_notes
+            for _, note in broken_body_notes(self.design, self.tess):      # named before the mesher fails on them
+                warn(note)
+        except Exception:  # noqa: BLE001 - a hint must never stop a run
+            pass
         self.step("Geometry", t)
         t = time.time()
+        self.face_owner = self._face_owners()        # before the objects are merged and split: tag -> object, for explain_failure
         m.commit_geometry()
         self.check_overlaps()
         emit("progress", value=8, text="Mapping boundaries to the solver model")
@@ -704,6 +736,63 @@ class Bridge:
         self.overlap_vols = [(obj, g, cond) for g, obj, _, cond in vols if obj.history[0].kind != "CreateRegion"]
         self.build_auto_open()
         K._occ().synchronize()
+
+    def surface_hints(self, exc) -> list[str]:
+        """The gmsh surfaces named in an error message ("... on surface 264 surface 264") in words: kind of face, size,
+        place and the objects it bounds."""
+        import re
+        tags = sorted({int(t) for t in re.findall(r"surface (\d+)", str(exc))})[:4]
+        if not tags:
+            return []
+        owner: dict[int, list[str]] = {}
+        for name, g in self.geos.items():
+            try:
+                for d, t in g.dimtags:
+                    if d == 3:
+                        owner.setdefault(int(t), []).append(name)
+            except Exception:  # noqa: BLE001
+                continue
+        out = []
+        for t in tags:
+            try:
+                out.append(K.describe_surface(t, owner))
+            except Exception:  # noqa: BLE001
+                continue
+        return out
+
+    def loose_triangle_hints(self, m, ids) -> list[str]:
+        """EMerge's mesh update fails with KeyError (n1, n2, n3), the mesh nodes of a surface triangle that no tetrahedron has: a
+        sheet or face that is not part of a solid (outside every solid, or an import that holds a surface). Says where it
+        is and which objects lie there (the nodes are read while the simulation is still open)."""
+        try:
+            import numpy as np
+            c = np.asarray(m.mesh.nodes, float)[:, [int(i) for i in ids]].mean(axis=1)
+        except Exception:  # noqa: BLE001 - an explanation must never hide the real error
+            return []
+        out = [f"A surface of the mesh at ({c[0] * 1e3:.4g}, {c[1] * 1e3:.4g}, {c[2] * 1e3:.4g}) mm has no solid behind it: a "
+               "sheet or face that sticks out of the simulation domain (EMerge can only mesh volumes)"]
+        # the objects whose SURFACE passes through that point (a bounding box says little: bodies lie inside each other)
+        ranked, sheets = [], []
+        for name, t in (getattr(self, "tess", None) or {}).items():
+            d = surface_distance(c, getattr(t, "points", None), getattr(t, "tris", None))
+            bb = getattr(t, "bbox", None)
+            diag = max(((bb[3] - bb[0]) ** 2 + (bb[4] - bb[1]) ** 2 + (bb[5] - bb[2]) ** 2) ** 0.5, 1e-9) if bb and len(bb) == 6 else 1e-3
+            if d is not None and d <= 0.01 * diag + 1e-6:           # the display mesh of a curved face is a little off
+                ranked.append((d, name))
+            if getattr(t, "dim", 3) == 2:
+                sheets.append(name)
+        ranked.sort()
+        if ranked:
+            out.append("The surface of " + ", ".join(f"'{n}' ({d * 1e3:.3g} mm away)" for d, n in ranked[:4])
+                       + (" ..." if len(ranked) > 4 else "") + " passes through that place: the first is the body that holds "
+                       "the loose surface (a sheet, a shell that is not closed, or a face left over by an import). Hide it "
+                       "(Ctrl+H) and run again, or repair / delete it")
+        elif sheets:
+            out.append(f"No object surface passes there; the sheets of the model are: {', '.join(sorted(sheets)[:8])}")
+        else:
+            out.append("No object surface of the model passes there: look for a sheet or a surface body of an import (the "
+                       "model tree lists them under Sheets / Non Model)")
+        return out
 
     def check_sheets(self) -> None:
         """Sheets through conductors or ending inside solids, named in the error message when meshing or solving
@@ -4953,6 +5042,11 @@ def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
     except Exception as ex:  # noqa: BLE001
         msg, tb = failure_message(ex), traceback.format_exc()
         emit("log", level="error", msg=f"{type(ex).__name__}: {msg}")
+        why = explain_failure(ex)
+        for line in why:                                    # which objects: the tag of gmsh means nothing to the user
+            emit("log", level="error", msg=line)
+        if why:
+            msg = f"{msg} - {why[0]}"
         emit("traceback", text=tb)
         tune = os.environ.get("HERTZON_TUNING")
         if not tune:
@@ -4972,6 +5066,105 @@ def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
                 pass
         emit("failed", error=msg)
         return 1
+
+
+def surface_distance(p, points, tris):
+    """Smallest distance (m) from the point p to the triangles (tris indexes points), or None without a mesh: the distance to the
+    plane where the point projects into the triangle, else to the nearest edge, for all triangles at once."""
+    import numpy as np
+    if points is None or tris is None or len(tris) == 0:
+        return None
+    P = np.asarray(points, float)
+    T = np.asarray(tris, int)
+    a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
+    p = np.asarray(p, float)
+
+    def edge(u, w):
+        e = w - u
+        t = np.clip(((p - u) * e).sum(1) / np.maximum((e * e).sum(1), 1e-300), 0.0, 1.0)
+        return np.sqrt(((u + e * t[:, None] - p) ** 2).sum(1))
+    d_edge = np.minimum(np.minimum(edge(a, b), edge(b, c)), edge(c, a))
+    ab, ac, ap = b - a, c - a, p - a
+    n = np.cross(ab, ac)
+    nn2 = np.maximum((n * n).sum(1), 1e-300)
+    # barycentric coordinates of the projection of p
+    v = (np.cross(ap, ac) * n).sum(1) / nn2
+    w = (np.cross(ab, ap) * n).sum(1) / nn2
+    inside = (v >= 0) & (w >= 0) & (v + w <= 1)
+    d_plane = np.abs((ap * n).sum(1)) / np.sqrt(nn2)
+    return float(np.where(inside, d_plane, d_edge).min())
+
+
+_ACTIVE: list = []          # the Bridge of this process (explain_failure looks at its objects)
+
+_GMSH_KINDS = {"face": 2, "surface": 2, "edge": 1, "curve": 1, "region": 3, "volume": 3, "point": 0, "vertex": 0}
+
+
+def explain_failure(ex: BaseException) -> list[str]:
+    """What the failure of the geometry or the mesher says about WHERE it is: gmsh reports "Unknown model face with tag 392" and
+    the like for a face, edge or volume it cannot find or process. The tag means nothing to the user: this names the objects
+    that have that face (its volume neighbours) or lie at its place, and the usual cause - two objects that overlap, touch
+    tangentially or leave a sliver of a gap there - so that the Validation Check / the object can be looked at."""
+    import re
+    m = re.search(r"(?:model )?(face|surface|edge|curve|region|volume|point|vertex)\s+(?:with tag\s+|tag\s+|#)?(\d+)", str(ex),
+                  re.I)
+    if m is None or not _ACTIVE:
+        return []
+    dim, tag = _GMSH_KINDS[m.group(1).lower()], int(m.group(2))
+    b = _ACTIVE[-1]
+    out: list[str] = []
+    if dim == 3:
+        # The objects keep the volume tags of the merged and split geometry, also when gmsh is shut down already (the
+        # error of commit_geometry comes after that): the piece that is missing belongs to these objects.
+        holders = sorted(n for n, g in (b.geos or {}).items()
+                         if tag in {int(t) for t in (getattr(g, "tags", None) or [])})
+        if holders:
+            return [f"Volume {tag} is a piece of {', '.join(holders)}, and the mesher does not find it after the objects were "
+                    "merged and split: usually a sliver of that object between two others that overlap or touch (a hidden "
+                    "or leftover copy of a tool body, a body of an import that lies in another one). Run the Validation "
+                    f"Check (Modeler) and look at the pairs with {holders[0]}; hide or delete the object you do not need"]
+    try:
+        import gmsh
+        exists = (dim, tag) in gmsh.model.getEntities(dim)
+        if not exists:
+            was = (getattr(b, "face_owner", None) or {}).get(tag) if dim == 2 else None
+            return [f"{m.group(1).capitalize()} {tag}" + (f" was a face of '{was}' before the objects were merged and split"
+                                                       if was else " does not exist any more in the geometry the mesher worked on")
+                    + ": objects that overlap or touch each other by a sliver are the usual cause - run the Validation Check "
+                    "(Modeler) and look at the pairs it names" + (f"; start with '{was}'" if was else "")]
+        x0, y0, z0, x1, y1, z1 = gmsh.model.getBoundingBox(dim, tag)
+        c = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+        diag = max(((x1 - x0) ** 2 + (y1 - y0) ** 2 + (z1 - z0) ** 2) ** 0.5, 1e-9)
+        owners: list[str] = []
+        if dim == 2:
+            vols = {int(t) for t in gmsh.model.getAdjacencies(2, tag)[0]}
+            for name, g in (b.geos or {}).items():
+                try:
+                    if vols & {int(t) for t in g.tags}:
+                        owners.append(name)
+                except Exception:  # noqa: BLE001
+                    continue
+        near = []
+        tol = 1e-3 * diag + 1e-7
+        for name, t in (b.tess or {}).items():
+            bb = getattr(t, "bbox", None)
+            if bb is None or len(bb) != 6 or name in owners:
+                continue
+            if all(bb[i] - tol <= c[i] <= bb[i + 3] + tol for i in range(3)):
+                near.append(name)
+        where = f"at ({c[0] * 1e3:.4g}, {c[1] * 1e3:.4g}, {c[2] * 1e3:.4g}) mm, about {diag * 1e3:.3g} mm across"
+        if owners:
+            out.append(f"{m.group(1).capitalize()} {tag} {where} belongs to: {', '.join(sorted(owners))}")
+        else:
+            out.append(f"{m.group(1).capitalize()} {tag} {where}")
+        if near:
+            out.append(f"Objects whose extent contains that place: {', '.join(sorted(near)[:8])}"
+                       + (" ..." if len(near) > 8 else ""))
+        out.append("A mesher failure at one face is usually two objects that overlap, touch tangentially or leave a sliver "
+                   "of a gap there: the Validation Check (Modeler) names such pairs; select the objects named above")
+    except Exception:  # noqa: BLE001 - an explanation must never hide the real error
+        return out
+    return out
 
 
 def failure_message(ex: BaseException) -> str:

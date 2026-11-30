@@ -251,11 +251,13 @@ def _fill(bp: BoardPart, c, ev, width, subs, pdir, notes) -> None:
         return
     if t in ("MCORN", "MMBEND"):
         w, _ = width(c, "W")
+        # a corner of two widths (W2 at pin 2): a W2 by W rectangle, flush with both lines
+        w2 = width(c, "W2")[0] if p.get("W2", "").strip() else w
         if t == "MCORN":
-            bp.copper.append(Copper(rect(-w / 2, -w / 2, w / 2, w / 2), 0, c.name))
+            bp.copper.append(Copper(rect(-w2 / 2, -w / 2, w2 / 2, w / 2), 0, c.name))
         else:                                  # 50 % miter: the outer corner (top right... here: left-down arms)
-            bp.copper.append(Copper([(-w / 2, -w / 2), (w / 2, -w / 2), (-w / 2, w / 2)], 0, c.name))
-        bp.pins = [Pin(-w / 2, 0, (-1, 0), w), Pin(0, -w / 2, (0, -1), w)]
+            bp.copper.append(Copper([(-w2 / 2, -w / 2), (w2 / 2, -w / 2), (-w2 / 2, w / 2)], 0, c.name))
+        bp.pins = [Pin(-w2 / 2, 0, (-1, 0), w), Pin(0, -w / 2, (0, -1), w2)]
         return
     if t == "MCROSS":
         ws = [width(c, f"W{k}")[0] for k in (1, 2, 3, 4)]

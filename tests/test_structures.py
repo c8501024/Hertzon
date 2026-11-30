@@ -73,7 +73,8 @@ def test_branchline_impedances():
                                               ("edge", {}, 2), ("edge", {"n": 4}, 2), ("stubbs", {}, 2),
                                               ("stubbs", {"n": 5}, 2),
                                               ("wilkinson", {}, 3), ("coupled", {}, 4),
-                                              ("coupled", {"c": 20}, 4)])
+                                              ("coupled", {"c": 20}, 4), ("corporate", {}, 5),
+                                              ("corporate", {"n": "2"}, 3), ("corporate", {"n": "8"}, 9)])
 def test_circuit_3d_and_optimization_share_the_variables(key, values, ports):
     p, r = _made(key, values)
     circ, d3 = r.designs
@@ -302,6 +303,30 @@ def test_tee_divider_splits_as_asked():
     assert abs(db(s[1, 0]) - 10 * np.log10(1 / 3)) < 0.4 and abs(db(s[2, 0]) - 10 * np.log10(2 / 3)) < 0.4
 
 
+@pytest.mark.parametrize("n", ["2", "4", "8", "16"])
+def test_corporate_feed_splits_equally_in_phase(n):
+    p, r = _made("corporate", {"n": n})
+    circ, d3 = r.designs
+    n = int(n)
+    assert not r.warnings and len(d3.excitations) == n + 1
+    # one transformer per level of tees, shared by all tees of that level
+    levels = int(math.log2(n))
+    assert {v.name for v in r.synthesis.variables if v.include} == \
+        {f"{a}{i}" for a in ("Wq", "Lq") for i in range(1, levels + 1)}
+    s = _s(p, circ, 2.45)[0]
+    assert db(s[0, 0]) < -20
+    out = s[1:, 0]
+    assert np.allclose(np.abs(out), np.abs(out[0]), rtol=1e-6) and np.allclose(out, out[0], rtol=1e-6)
+    assert -10 * math.log10(n) - 3 < db(out[0]) < -10 * math.log10(n)
+    # the outputs in a row at the element spacing, all at the top edge of the board
+    board, copper = ST.base.top_view(d3, p)
+    top = max(y for _, y in board)
+    ends = sorted({round(x, 3) for poly in copper for x, y in poly if abs(y - top) < 1e-6})
+    d = 0.7 * 299.792458 / 2.45
+    centres = [(a + b) / 2 for a, b in zip(ends[::2], ends[1::2])]
+    assert len(centres) == n and np.allclose(np.diff(centres), d, atol=1e-3)
+
+
 def test_stepped_lowpass_prototype():
     from hertzon.model.structures.filters import ripple_return_loss
     assert ripple_return_loss(0.1) == pytest.approx(16.43, abs=0.01)
@@ -354,7 +379,8 @@ def test_shorted_stub_bandpass_passes_the_band():
     assert db(s[1, 0, 0]) < -12 and db(s[0, 1, 0]) < -10 and db(s[2, 1, 0]) < -10
 
 
-@pytest.mark.parametrize("key", ["branchline", "tee", "stepped", "stub", "stubbp", "edge", "stubbs", "wilkinson", "coupled"])
+@pytest.mark.parametrize("key", ["branchline", "tee", "stepped", "stub", "stubbp", "edge", "stubbs", "wilkinson", "coupled",
+                                 "corporate"])
 def test_circuit_optimization_meets_the_goals(tmp_path, key):
     from hertzon.solver.optimize import Optimizer
     p, r = _made(key, multi_fidelity=False)
@@ -505,3 +531,53 @@ def test_every_card_has_a_well_formed_picture():
         assert pic, f"{s.key} has no picture"
         root = ET.fromstring(pic)
         assert root.get("viewBox") == "0 0 120 80"
+
+
+def test_coupled_line_coupler_corners_join_strip_and_feed_flush():
+    """The corners join the coupled strip (W) and the 50 ohm feed (Wf) without a step, the gap stays S."""
+    for corner in ("Square", "Mitered"):
+        p, r = _made("coupled", {"c": 10, "corner": corner})
+        d3 = r.designs[1]
+        ev = d3.evaluator(p)
+
+        def box(name, d3=d3, ev=ev):
+            pts = [ev.point(q) for q in d3.obj(name).history[0].props["Points"].split(";")]
+            xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+            return min(xs), max(xs), min(ys), max(ys)
+
+        w, s, wf = (ev.length(d3.variables[k]) for k in ("W", "S", "Wf"))
+        for n, sy in ((1, 1), (2, 1), (3, -1), (4, -1)):
+            c, f = box(f"C{n}"), box(f"Feed{n}")
+            assert c[:2] == pytest.approx(f[:2], abs=1e-12) and c[1] - c[0] == pytest.approx(wf)
+            assert sorted((sy * c[2], sy * c[3])) == pytest.approx([s / 2, s / 2 + w])
+
+
+@pytest.mark.parametrize("values", [{"arr": "Through"}, {"arr": "Ports left"}, {"n": "3", "c": 20},
+                                    {"n": "5", "c": 20, "arr": "Ports left", "corner": "Square"}])
+def test_coupled_line_coupler_variants(values):
+    p, r = _made("coupled", values)
+    circ, d3 = r.designs
+    assert len(d3.excitations) == 4 and len(circ.optimetrics[0].variables) >= 5
+    s = _s(p, circ, [2.0, 2.45, 2.9])
+    c = values.get("c", 15)
+    assert np.all(abs(db(s[:, 2, 0]) + c) < 0.6) and np.all(db(s[:, 0, 0]) < -25)
+    board, copper = ST.base.top_view(d3, p)
+    assert board and len(copper) >= 6
+
+
+def test_multi_section_coupler_is_flatter():
+    from hertzon.model.structures.couplers import section_couplings
+    assert section_couplings(0.1, 3) == pytest.approx([0.0125, 0.125])     # Pozar example 7.8
+    f = [1.4, 2.45, 3.5]
+    p1, r1 = _made("coupled", {"c": 20})
+    p3, r3 = _made("coupled", {"c": 20, "n": "3"})
+    one, three = db(_s(p1, r1.designs[0], f)[:, 2, 0]), db(_s(p3, r3.designs[0], f)[:, 2, 0])
+    assert np.ptp(three) < 0.5 * np.ptp(one)
+
+
+def test_corner_of_two_widths():
+    from hertzon.solver import tlines as TL
+    a = TL.corner_y(2e9, 1e-3, 0.5e-3, 3.66)
+    assert np.allclose(a, TL.corner_y(2e9, 1e-3, 0.5e-3, 3.66, w2=1e-3))
+    b = TL.corner_y(2e9, 1e-3, 0.5e-3, 3.66, w2=1.2e-3)
+    assert not np.allclose(a, b) and np.allclose(b[::-1, ::-1], TL.corner_y(2e9, 1.2e-3, 0.5e-3, 3.66, w2=1e-3))
