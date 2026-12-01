@@ -6,6 +6,11 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Amplitude taper for the corporate feed.** Taylor or Dolph-Chebyshev for a chosen side lobe level: the tees
+  split unequally with quarter-wave transformers at the start of their arms, mirror-image tees share their
+  variables, and each tee moves off the middle so that all paths stay electrically equal (1:16 Taylor 30 dB: the
+  outputs within 0.1 dB of the taper and 5 degrees of each other in the circuit before optimizing). The goals
+  follow the taper. A uniform feed is built exactly as before.
 - **Connect on faces of solids.** Select one face on each of two objects (or two faces of one object) with face
   selection (F) and choose Connect (Modeler > Surface, or right click): a new solid is lofted between the faces,
   for example a taper between two blocks, and both objects stay as they are. Before, Connect needed two separate

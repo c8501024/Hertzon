@@ -57,7 +57,7 @@ the next structure.
 | Coupled-line coupler | f0, coupling, port impedance, bandwidth, return loss, isolation, coupling tolerance, sections (1, 3, 5), port arrangement, corners | width `W`, gap `S`, length `L` (3 or 5 sections: `W1..`, `S1..`, `L1..` from the outside to the centre) | S11, S41 (isolation), S31 within the tolerance |
 | Branchline coupler | f0, coupling (3 dB or unequal), port impedance, bandwidth, return loss and isolation, amplitude and phase tolerance | series arms `Ws`, `Ls`, shunt arms `Wp`, `Lp` | S11 and S41 (isolation), S21 and S31 within the tolerance, S31/S21 at −90° |
 | Rat-race coupler | f0, port impedance, bandwidth, return loss and isolation, amplitude tolerance | ring width `Wr`, mean radius `Rm` | S11, S44 and S41 (isolation), S21 and S31 at −3.01 dB within the tolerance |
-| Corporate feed 1:N | f0, outputs (2 to 64, powers of two), element spacing in wavelengths, port impedance, bandwidth, return loss, amplitude and phase balance | width `Wq1..` and length `Lq1..` of the transformer of each level of tees | S11, every output against output 1 within the amplitude and phase balance |
+| Corporate feed 1:N | f0, outputs (2 to 64, powers of two), element spacing in wavelengths, amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, bandwidth, return loss, amplitude and phase balance | width `Wq1..` and length `Lq1..` of the transformer of each level of tees; with a taper also the arm transformers `Wo..`, `Lo..` (outer) and `Wi..`, `Li..` (inner) | S11, every output against output 1 within the amplitude (of the taper) and phase balance |
 
 The Wilkinson divider has arms of Z0·√2 and a resistor of 2 Z0. The arms rise from the input tee by `La`, turn and
 run in parallel to the resistor; in the 3D design the resistor is a lumped RLC sheet of length 2 La + Wa between
@@ -165,6 +165,17 @@ stays symmetric while it is optimized, so the balance goals hold in the circuit 
 what the coupling of the lines does to them. The outputs are not isolated (no resistors). From 32
 outputs the 3D design of the whole tree spans some 20 wavelengths or more, too large for a full-wave solve on a
 usual computer; the wizard warns, and the circuit is optimized alone (multi-fidelity off).
+
+With a Taylor or Dolph-Chebyshev taper the outputs fall off towards the edges for side lobes the given level below
+the main beam (Taylor: n̄ from the side lobe level, at least 2, sampled at the element positions; with few elements
+it cannot reach the level, Chebyshev does). Each tee splits the power of the two halves of the outputs below it:
+the stem still brings Z0/2 to Z0, and each arm starts with a quarter-wave transformer from Z0/2 · P/P_arm to Z0.
+Mirror-image tees share their variables, so the taper stays symmetric. The transformers of the two arms have
+different lengths (their widths differ), so a tee moves off the middle of its two children until both paths are
+electrically equal (design variables `X<level>_<k>` for the position, `E<level>_<k>` for the excess length of a
+subtree); a tee is as high as its wider arm, and the output lines make up the difference so that all outputs end
+in a row (`Ho1..`). What is left of the phase error comes from the junctions (a few degrees in the circuit); the
+optimization takes it out.
 
 ## AI assistants (MCP)
 

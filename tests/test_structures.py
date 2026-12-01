@@ -328,6 +328,30 @@ def test_corporate_feed_splits_equally_in_phase(n):
     assert len(centres) == n and np.allclose(np.diff(centres), d, atol=1e-3)
 
 
+@pytest.mark.parametrize("n,taper,sll", [("4", "Taylor", 25), ("8", "Chebyshev", 30), ("16", "Taylor", 30)])
+def test_tapered_corporate_feed_follows_the_taper_in_phase(n, taper, sll):
+    from hertzon.model.structures.feeds import amplitudes
+    p, r = _made("corporate", {"n": n, "taper": taper, "sll": sll})
+    circ, d3 = r.designs
+    n = int(n)
+    assert not r.warnings
+    w = np.array(amplitudes(n, taper, sll))
+    assert np.allclose(w, w[::-1]) and w.max() == 1 and w[0] < 0.6                  # symmetric, falls to the edges
+    s = _s(p, circ, 2.45)[0]
+    out = s[1:, 0]
+    assert db(s[0, 0]) < -20
+    assert np.allclose(db(out / out[0]), 20 * np.log10(w / w[0]), atol=0.25)
+    # the tees sit where both paths are electrically equal: a few degrees left from the junctions
+    assert np.abs(np.degrees(np.angle(out / out[0]))).max() < 6
+    assert {"X1_1", "E1_1"} <= set(d3.variables)
+    # the circuit is a tree whose outputs stay in a row at the element spacing
+    board, copper = ST.base.top_view(d3, p)
+    top = max(y for _, y in board)
+    ends = sorted({round(x, 3) for poly in copper for x, y in poly if abs(y - top) < 1e-6})
+    centres = [(a + b) / 2 for a, b in zip(ends[::2], ends[1::2])]
+    assert len(centres) == n and np.allclose(np.diff(centres), 0.7 * 299.792458 / 2.45, atol=1e-3)
+
+
 def test_stepped_lowpass_prototype():
     from hertzon.model.structures.filters import ripple_return_loss
     assert ripple_return_loss(0.1) == pytest.approx(16.43, abs=0.01)
@@ -381,10 +405,11 @@ def test_shorted_stub_bandpass_passes_the_band():
 
 
 @pytest.mark.parametrize("key", ["branchline", "tee", "stepped", "stub", "stubbp", "edge", "stubbs", "wilkinson", "coupled",
-                                 "corporate"])
+                                 "corporate", "corporate-taylor"])
 def test_circuit_optimization_meets_the_goals(tmp_path, key):
     from hertzon.solver.optimize import Optimizer
-    p, r = _made(key, multi_fidelity=False)
+    key, values = {"corporate-taylor": ("corporate", {"n": "8", "taper": "Taylor"})}.get(key, (key, {}))
+    p, r = _made(key, values, multi_fidelity=False)
     path = tmp_path / "b.hzn"
     p.save(path)
     out = tmp_path / "o"
