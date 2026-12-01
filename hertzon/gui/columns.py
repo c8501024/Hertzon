@@ -15,7 +15,7 @@ left edge stays draggable.
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, QTimer
-from PySide6.QtWidgets import QHeaderView, QTableWidget
+from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget
 
 
 class FitColumns(QObject):
@@ -81,3 +81,18 @@ class FitColumns(QObject):
                     t.setColumnWidth(c, w)
         finally:
             self._fitting = False
+
+
+class StableTable(QTableWidget):
+    """A table that does not scroll when a cell is clicked, double-clicked or edited. Qt scrolls to the current cell then, and
+    with a column wider than the panel that moved the table sideways: the Name column was hidden, and the view jumped back
+    and forth while a variable was edited. The scroll position only changes when the user scrolls, or when the current cell
+    is completely out of view (arrow keys)."""
+
+    def scrollTo(self, index, hint=QAbstractItemView.EnsureVisible) -> None:
+        rect = self.visualRect(index)
+        if rect.isValid() and not rect.isEmpty() and self.viewport().rect().intersects(rect):
+            return                                  # in view, at least partly: stay where we are
+        h = self.horizontalScrollBar().value()
+        super().scrollTo(index, hint)
+        self.horizontalScrollBar().setValue(h)      # a cell out of view comes into view vertically only
