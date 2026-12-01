@@ -1,6 +1,6 @@
 # Hertzon
 
-[![DOI](https://zenodo.org/badge/1427567849.svg)](https://zenodo.org/badge/latestdoi/1427567849)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23525537.svg)](https://doi.org/10.5281/zenodo.23525537)
 [![Release](https://img.shields.io/github/v/release/c8501024/Hertzon)](https://github.com/c8501024/Hertzon/releases/latest)
 [![Release build](https://github.com/c8501024/Hertzon/actions/workflows/release.yml/badge.svg)](https://github.com/c8501024/Hertzon/actions/workflows/release.yml)
 [![Downloads](https://img.shields.io/github/downloads/c8501024/Hertzon/total)](https://github.com/c8501024/Hertzon/releases)
@@ -456,7 +456,9 @@ To add someone, comment on an issue or pull request, for example
 
 If you use Hertzon in a publication, please cite it. GitHub shows a ready-made reference under
 **Cite this repository** on the repository page (from `CITATION.cff`), as APA or BibTeX. Every release
-is archived on Zenodo with its own DOI; the badge at the top links to the latest one. Please also cite
+is archived on Zenodo. To cite Hertzon as a whole, use the concept DOI
+[10.5281/zenodo.23525537](https://doi.org/10.5281/zenodo.23525537) (the badge at the top), which covers all
+versions and resolves to the latest; each release also has a DOI of its own on that page. Please also cite
 [EMerge](https://github.com/FennisRobert/EMerge) by Robert Fennis, the FEM solver core of
 Hertzon: DOI [10.5281/zenodo.17025518](https://doi.org/10.5281/zenodo.17025518).
 

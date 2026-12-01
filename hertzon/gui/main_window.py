@@ -418,6 +418,7 @@ class MainWindow(QMainWindow):
         s.addAction("Cover Lines", lambda: self.add_command_to_selection("Cover", {}))
         s.addAction("Uncover Faces", lambda: self.face_op("UncoverFaces"))
         s.addAction("Detach Faces", self.detach_faces)
+        s.addAction("Create Object From Face", self.object_from_faces)
         s.addAction("Sweep Faces Along Normal...", lambda: self.face_op("SweepFacesAlongNormal"))
         s.addAction("Section...", self.section)
         s.addAction("Connect", lambda: self.two_object_op("Connect"))
@@ -3276,7 +3277,10 @@ class MainWindow(QMainWindow):
 
     def two_object_op(self, kind: str) -> None:
         """Sweep Along Path (profile, then path), Connect (two sheets or lines), Imprint (blank, tool).
-        The second object is consumed."""
+        The second object is consumed. Connect with faces selected makes a new solid (connect_faces)."""
+        if kind == "Connect" and self.doc.selection_mode == "face":
+            self.connect_faces()
+            return
         objs = self.selected_objects(2)
         if not objs:
             return
@@ -3331,6 +3335,39 @@ class MainWindow(QMainWindow):
         src.history.append(Command("UncoverFaces", {"Faces": faces}))
         self.doc.commit("model")
         self.msgs.add("info", f"Detached {', '.join(new)}")
+
+    def object_from_faces(self) -> None:
+        """Create Object From Face: the selected faces become new sheet objects, the object is unchanged."""
+        obj, faces = self._selected_faces()
+        if not obj:
+            return
+        from ..model import faces as F
+        self.doc.checkpoint()
+        new = F.object_from_faces(self.des, obj, [int(f) for f in faces.split(",") if f])
+        self.doc.commit("model")
+        self.msgs.add("info", f"Created {', '.join(new)}")
+        self.set_mode("object")
+        self.doc.select([Pick(n) for n in new])
+
+    def connect_faces(self) -> None:
+        """Connect on faces: a new solid lofted between the selected faces of two objects (or two faces of one
+        object); the objects stay as they are."""
+        from ..model import faces as F
+        picks = [(p.obj, p.index) for p in self.doc.selection] if self.doc.selection_mode == "face" else []
+        try:
+            F.face_profiles(picks)
+        except ValueError as e:
+            QMessageBox.information(self, "Connect", str(e))
+            return
+        self.doc.checkpoint()
+        name = F.connect_faces(self.des, picks)
+        self.doc.commit("model")
+        if name in self.doc.errors:
+            self.msgs.add("error", f"Connect: {self.doc.errors[name]}")
+        else:
+            self.msgs.add("info", f"Connected the faces into {name}")
+        self.set_mode("object")
+        self.doc.select([Pick(name)])
 
     def separate_bodies(self) -> None:
         """Separate Bodies: one object per disjoint body."""
@@ -7307,6 +7344,8 @@ class MainWindow(QMainWindow):
             elif mode == "face":
                 m.addAction("Uncover Faces", lambda: self.face_op("UncoverFaces"))
                 m.addAction("Detach Faces", self.detach_faces)
+                m.addAction("Create Object From Face", self.object_from_faces)
+                m.addAction("Connect", self.connect_faces)
                 m.addAction("Sweep Faces Along Normal...", lambda: self.face_op("SweepFacesAlongNormal"))
             m.addSeparator()
         m.addAction(self.a_paste)
