@@ -5874,6 +5874,15 @@ class MainWindow(QMainWindow):
         fp = next((p for p in self.des.field_plots if p.name == name), None)
         if fp is None:
             return False
+        if fp.quantity != "RadiationField":
+            from .trees import solution_state
+            if not solution_state(self.doc, fp.solution.split(" : ")[0].strip()):
+                # a plot of a project that is not saved yet or not solved (an imported AEDT project with its field plots):
+                # nothing to draw, and not an error - the plot appears when the setup has been analyzed
+                self._overlay_info[name] = "no solution yet: analyze the setup first"
+                if loud:
+                    self.msgs.add("info", f"Field plot '{name}': no solution yet - analyze '{fp.solution.split(' : ')[0].strip()}' first")
+                return False
         if fp.quantity == "Mesh":
             try:
                 meshes, info = F.mesh_overlay(self.doc, self.view, fp.solution, fp.objects,
