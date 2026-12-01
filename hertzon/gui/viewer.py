@@ -1660,8 +1660,21 @@ class ModelerView(QWidget):
         self._cs_actors = []
         self.update_grid()
 
+    def _camera_state(self) -> tuple:
+        cam = self.plotter.camera
+        return (cam.GetPosition(), cam.GetFocalPoint(), cam.GetViewUp(), cam.GetParallelScale(), cam.GetViewAngle())
+
+    def _restore_camera(self, st: tuple) -> None:
+        cam = self.plotter.camera
+        cam.SetPosition(*st[0])
+        cam.SetFocalPoint(*st[1])
+        cam.SetViewUp(*st[2])
+        cam.SetParallelScale(st[3])
+        cam.SetViewAngle(st[4])
+
     def refresh_geometry(self) -> None:
         des = self.doc.design
+        camera = self._camera_state()          # a changed variable or a rebuilt body must not move the view
         try:
             self.refresh_cs()
         except Exception:  # noqa: BLE001
@@ -1681,12 +1694,20 @@ class ModelerView(QWidget):
         self.refresh_selection(full=True)
         self._refresh_assignments()
         self.plotter.renderer.ResetCameraClippingRange()    # a body that grew the scene must not lie beyond the far plane
+        # The view is fitted when the first body appears, and when the model is emptied (back to the 10 cm working area).
+        # A model whose bodies only failed to build for a moment (a variable value that makes every one of them fail, typed
+        # on the way to the value that is meant) is not an empty model: refitting then, and again when the bodies are back,
+        # moved the camera after every change of a variable.
+        has_bodies = any(o.model for o in live.values())
         if self._first_fit and self.doc.tess:
             self._first_fit = False
             self.fit_all()
-        elif not self.doc.tess and not self._first_fit:
+        elif not has_bodies and not self._first_fit:
             self._first_fit = True      # model emptied: back to the 10 cm working area
             self.fit_all()
+        else:
+            self._restore_camera(camera)
+            self.plotter.renderer.ResetCameraClippingRange()
         self.request_render()
 
     def _remove_obj(self, name: str) -> None:
