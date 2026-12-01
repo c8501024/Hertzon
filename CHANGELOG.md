@@ -6,6 +6,13 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Connect on faces of solids.** Select one face on each of two objects (or two faces of one object) with face
+  selection (F) and choose Connect (Modeler > Surface, or right click): a new solid is lofted between the faces,
+  for example a taper between two blocks, and both objects stay as they are. Before, Connect needed two separate
+  sheets drawn exactly on the faces. The new solid takes the material of the first object and follows design
+  variables like its sources.
+- **Create Object From Face** (Modeler > Surface, or right click on faces): each selected face becomes a new sheet,
+  the object keeps the face. Detach Faces still takes the faces out of the object.
 - **Corporate feed 1:N in the Design Wizard** (Feed networks). An equal-phase tree of T-junctions for 2, 4, 8,
   16, 32 or 64 elements (from 32 on, the circuit alone: the 3D tree is too large for a full-wave solve) at a chosen element spacing: each tee has a quarter-wave transformer of Z0/sqrt(2) in its stem, the
   arms turn up at mitered bends, the outputs lie in a row pointing up and the input sits below the middle. The
@@ -19,6 +26,15 @@ the GitHub release notes.
   strips. The Mitered Bend (MMBEND) takes the second width W2 too.
 
 ### Fixed
+- Connect between two plane sheets whose normals point opposite ways along the loft (for example sheets on
+  facing faces of two solids) gave a twisted solid with too little volume (a 2 x 2 to 1 x 1 mm taper over 3 mm:
+  3 instead of 7 mm³). The second boundary now runs the same way as the first. Sheets facing the same way, as in
+  the examples, give the same solid as before.
+- Connect from a polygon (for example a square) to a circle pinched into a broken solid (a 2 x 2 mm square to a
+  circle of 0.5 mm radius over 3 mm: -2 instead of 6.6 mm³). The circle is now split into arcs at the polygon's
+  corners and the loft starts at matching points.
+- The DOI badge in the README shows the concept DOI on Zenodo (all versions) instead of the per-repository badge,
+  which Zenodo no longer serves. `CITATION.cff` carries that DOI and no stale version number.
 - **Coupled-line coupler: the feeds join the coupled lines without a step.** The coupled strip is narrower than
   the 50 ohm feed (W 1.021 against Wf 1.081 mm at 15 dB on 0.508 mm), so the corner of strip width left the feed
   standing 0.03 mm over each side. The microstrip corner (MCORN) takes a second width W2 for its pin 2 (empty:
@@ -51,6 +67,13 @@ the GitHub release notes.
 - **The overlap check finds every overlapping pair.** A solid lying completely inside another one was taken out of
   the check after its first pair, so later pairs with it were missed (72 of 273 pairs in a model of 24 solids).
   The Validation Check may now report overlaps it missed before (#615).
+- **Cut thin cylinders and tubes are round in the 3D view.** A thin cylinder with a hole or a notch (any body
+  with booleans) was drawn with 8 or 9 segments per turn (an octagon), a waist or a zigzag outline. Only the
+  display mesh changes; the solver geometry and mesh stay exactly as before (#622).
+- The solver loads the MKL (PARDISO) of Hertzon's own Python environment. EMerge also searched PATH and other
+  Python installations and loaded every MKL it found there, whose second copy of the Intel OpenMP runtime aborts
+  the solver with "OMP: Error #15" (exit code 3). If that error still occurs, the message lists the OpenMP and MKL
+  runtime libraries found on the computer and marks the ones outside Hertzon (#616).
 
 ## 0.4.12 (2026-11-29)
 
