@@ -416,17 +416,19 @@ class UpdateChecker(QObject):
         threading.Thread(target=self._run, name="hertzon-update-check", daemon=True).start()
 
     def _run(self) -> None:
+        # the window can be closed before the answer comes: safe_emit drops it then
+        from .qt_safe import safe_emit
         try:
             rs = fetch_releases()
         except Exception as e:  # noqa: BLE001 - offline, proxy, rate limit, bad answer: no hint
-            self.failed.emit(str(e) or type(e).__name__)
+            safe_emit(self.failed, str(e) or type(e).__name__)
             return
         r = newer_release(rs, self.current)
         if r is None:
-            self.up_to_date.emit()
+            safe_emit(self.up_to_date)
             return
-        self.available.emit(dict(r, version=r["tag_name"].lstrip("v"), url=r.get("html_url") or RELEASES_PAGE,
-                                 notes=notes_since(rs, self.current, r)))
+        safe_emit(self.available, dict(r, version=r["tag_name"].lstrip("v"), url=r.get("html_url") or RELEASES_PAGE,
+                                       notes=notes_since(rs, self.current, r)))
 
 
 class UpdateDialog(QDialog):
