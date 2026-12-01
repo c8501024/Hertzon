@@ -85,6 +85,7 @@ class MainWindow(QMainWindow):
         from .dialogs import apply_kicad_dirs
         apply_kicad_dirs(self.settings)
         self.doc = Document(project)
+        self.doc.live_runner = self._rebuild_in_thread
         self.solver = SolveManager(self)
         self.edit_new_primitives = self.settings.value("edit_new_primitives", True, type=bool)
         self.new_objects_model = self.settings.value("modeler/new_objects_model", True, type=bool)
@@ -1355,6 +1356,37 @@ class MainWindow(QMainWindow):
         self.view.request_render()
         self.model_tree.rebuild()
         self._sync_cs_combo()
+
+    def _rebuild_in_thread(self, fn) -> None:
+        """The build and tessellation after an edit (a changed variable ...) in a worker thread; the window keeps painting
+        meanwhile (wait cursor, a message in the status bar, no user input), instead of freezing until the geometry is
+        built ("not responding" on a large model). gmsh is used by this one thread only, as when a project is opened."""
+        import threading
+        from PySide6.QtWidgets import QApplication
+        from PySide6.QtCore import QEventLoop
+        if threading.current_thread() is not threading.main_thread():
+            fn()
+            return
+        err = []
+
+        def work():
+            try:
+                fn()
+            except BaseException as e:  # noqa: BLE001
+                err.append(e)
+        th = threading.Thread(target=work, name="hertzon-rebuild", daemon=True)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        self.statusBar().showMessage("Rebuilding the model ...")
+        th.start()
+        try:
+            while th.is_alive():
+                th.join(0.03)
+                QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
+        finally:
+            QApplication.restoreOverrideCursor()
+            self.statusBar().clearMessage()
+        if err:
+            raise err[0]
 
     def _add_variable_from_field(self, name: str, value: str) -> None:
         """a name typed into a value field becomes a design variable (Add Variable dialog)."""

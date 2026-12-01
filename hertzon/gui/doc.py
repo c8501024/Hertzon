@@ -162,7 +162,15 @@ class Document(QObject):
     # ---- geometry --------------------------------------------------------------------------------
     # pure gmsh/numpy work (build + tessellation); the window replaces this with a runner that keeps
     # the GUI responsive while a large geometry loads
-    run_heavy = staticmethod(lambda fn: fn())
+    live_runner = None                   # the window: runs fn in a worker thread and keeps itself alive meanwhile
+
+    def run_heavy(self, fn) -> None:
+        """Run the build of the changed objects. Plain here; with a window (``live_runner``) in a worker thread, so that a
+        rebuild after an edit does not freeze the whole window."""
+        if self.live_runner is not None:
+            self.live_runner(fn)
+        else:
+            fn()
 
     def rebuild(self) -> None:
         """Rebuild display tessellation for objects whose definition changed."""
