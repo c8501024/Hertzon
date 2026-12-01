@@ -6,6 +6,10 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Butler matrix 4x4 in the Design Wizard** (Feed networks). Four branchline hybrids, two three-branch
+  crossovers and phase-shifter detours whose height is solved at f0: each input gives four equal outputs with a
+  phase step of −45°, +135°, −135° or +45°. The circuit meets the goals over 8 % within seconds of optimizing; circuit,
+  3D layout and multi-fidelity optimization share the variables of the hybrids, the crossovers and the detours.
 - **Series feed 1:N in the Design Wizard** (Feed networks). One line with taps a guided wavelength apart for
   2 to 8 outputs, uniform or with a Taylor or Dolph-Chebyshev taper: each tap is a T-junction with quarter-wave
   transformers, the shares include the line loss, and the circuit is pre-tuned at f0 so the outputs start within a

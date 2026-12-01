@@ -59,6 +59,7 @@ the next structure.
 | Rat-race coupler | f0, port impedance, bandwidth, return loss and isolation, amplitude tolerance | ring width `Wr`, mean radius `Rm` | S11, S44 and S41 (isolation), S21 and S31 at −3.01 dB within the tolerance |
 | Corporate feed 1:N | f0, outputs (2 to 64, powers of two), element spacing in wavelengths, junction (T-junction or Wilkinson), amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, bandwidth, return loss, amplitude and phase balance | width `Wq1..` and length `Lq1..` of the transformer of each level of tees; with a taper also the arm transformers `Wo..`, `Lo..` (outer) and `Wi..`, `Li..` (inner); with Wilkinson junctions the arm width `Wa1..` and run `Lb1..` of each level | S11, every output against output 1 within the amplitude (of the taper) and phase balance; Wilkinson: also the output match and the isolation of neighbouring outputs |
 | Series feed 1:N | f0, outputs (2 to 8), amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, bandwidth, return loss, amplitude and phase balance | per tap the line transformer `Wq1..`, `Lq1..`, the tap transformer `Wa1..`, `La1..`, the transformer on along the line `Wb1..`, `Lb1..` and the line to the next tap `Lc1..` | S11 and every output against output 1 within the amplitude (of the taper) over the band; the phases against output 1 at f0 |
+| Butler matrix 4x4 | f0, port impedance, bandwidth, return loss and isolation, insertion loss, amplitude balance, phase tolerance | hybrids `Ws`, `Ls`, `Wp`, `Lp`; crossovers `Wsx`, `Lsx`, `Wpx`, `Wpm`, `Lpx`; heights of the phase-shifter detours `Lv1` and of the outer outputs `Lv2` | inputs 1 and 2 (3 and 4 are their mirror images): match, isolation from the other inputs, every output above −6.02 dB less the insertion loss and within the balance of output 5 over the band; the phase steps (−45°, +135°, −135°, +45° for inputs 1 to 4) at f0 |
 
 The Wilkinson divider has arms of Z0·√2 and a resistor of 2 Z0. The arms rise from the input tee by `La`, turn and
 run in parallel to the resistor; in the 3D design the resistor is a lumped RLC sheet of length 2 La + Wa between
@@ -194,6 +195,16 @@ the junctions leave; so the circuit starts within a fraction of a dB and a few d
 (`Ho1..`), and the line between two taps is shorter by what the next output line is longer. The series feed is
 narrower than a corporate feed of the same N; with 8 outputs the amplitudes over a 5 % band are close to the
 tolerance (3 % meets them).
+
+The Butler matrix 4x4 has four 3 dB branchline hybrids in two columns, a crossover between the columns and a
+second one that puts the outputs in order. The crossovers are three-branch 0 dB couplers (series arms Z0/√2, outer
+shunt arms Z0, a middle one of Z0/2), exactly as high as the gap between the two hybrids of a column, so the layout
+closes by itself. The phase shifters run over (under) the first crossover and the two outer outputs over (under)
+the second: their horizontal run is fixed by the layout, the height of the detour (`Lv1`, `Lv2`) sets the phase and
+is solved at f0 for equal phase steps. The quarter-wave lengths are scaled by what the tees add (a square of quarter
+waves between tee centres isolates best a few per cent above f0). Inputs 1 to 4 on the left, outputs 5 to 8 on the
+right, top to bottom; input 1 gives a phase step of −45° between neighbouring outputs, input 2 +135°, input 3 −135°,
+input 4 +45° (four beams of a four-element array). The lines and junctions lose some 0.5 to 1 dB.
 
 ## AI assistants (MCP)
 
