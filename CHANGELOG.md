@@ -42,6 +42,7 @@ the GitHub release notes.
   strips. The Mitered Bend (MMBEND) takes the second width W2 too.
 
 ### Fixed
+- **The window stays responsive during edits, imports and solves.** An edit builds the geometry in a worker thread and rebuilds only the objects that use a changed variable; field plots and reports are redrawn after the adaptive passes without freezing the window; a second analysis no longer freezes it at its start; a busy solver log no longer makes it stop responding; a CAD import no longer hangs at 98 %. The camera stays where it is when a variable changes, a field plot of a project without a solution is skipped instead of failing, tables keep their scroll position, and closing the window no longer raises "Signal source has been deleted".
 - Connect between two plane sheets whose normals point opposite ways along the loft (for example sheets on
   facing faces of two solids) gave a twisted solid with too little volume (a 2 x 2 to 1 x 1 mm taper over 3 mm:
   3 instead of 7 mm³). The second boundary now runs the same way as the first. Sheets facing the same way, as in
