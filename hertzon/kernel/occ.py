@@ -2895,8 +2895,12 @@ def object_key(design: Design, obj: GeoObject, ev: Evaluator) -> str:
                         seen.add(t)
                         res.append(hist(design.obj(t), seen))
         return res
-    payload = [hist(obj, {obj.name}), design.units, sorted(ev.variables.items()),
-               [(c.name, c.reference, c.props) for c in design.coord_systems]]
+    shape = [hist(obj, {obj.name}), design.units, [(c.name, c.reference, c.props) for c in design.coord_systems]]
+    text = json.dumps(shape, sort_keys=True, default=str)
+    # only the variables the shape depends on (the object, its tools, the coordinate systems, and the variables those use):
+    # the key of every object changed with any variable, so changing one variable rebuilt the whole model
+    from ..model.expr import used_variables
+    payload = [text, sorted(used_variables(ev.variables, text).items())]
     return hashlib.sha1(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
 
