@@ -441,3 +441,219 @@ class CorporateFeed(Structure):
     def sweep(self, spec: dict) -> tuple[float, float, int]:
         a, b = band(spec["f0"], max(2 * spec["bw"], 40))
         return a, b, 201
+
+
+class SeriesFeed(Structure):
+    """Series feed 1:N, N = 2 to 8: one line with N - 1 taps, each a T-junction. A quarter-wave transformer of
+    Z0/sqrt(2) on the line brings each junction to Z0/2; from there the tap and the line on take their share of the
+    power through quarter-wave transformers back to Z0 (tap: sqrt(Z0/2 r Z0), r the remaining power over the tap's
+    share; on: sqrt(Z0/2 r/(r - 1) Z0)). The last output ends the line after a bend, with a quarter wave of Z0 so
+    that every output path has one. The taps lie one guided wavelength apart (in phase at broadside): half a
+    wavelength of line between the two transformers. A tap is as high as its wider line transformer; the output
+    lines make up the difference so that the outputs end in a row, and the line between two taps is shorter by
+    what the next output line is longer, so that all outputs stay in phase. Uniform or tapered amplitudes."""
+    key = "series"
+    title = "Series feed 1:N"
+    category = "feed"
+    description = "Taps along one line, a guided wavelength apart"
+    use = "Compact linear arrays fed from one end; narrowband (the beam squints with frequency)"
+    status = AVAILABLE
+    ports = 5
+    fields = (
+        Field("f0", "Centre frequency", 2.45, "GHz", 0.05, 100),
+        Field("n", "Outputs", 4, "", 2, 8, 0, integer=True),
+        Field("taper", "Amplitude taper", 0, choices=TAPERS,
+              help="Uniform: all outputs equal. Taylor or Chebyshev: the outputs fall off towards the ends for side "
+                   "lobes the given level below the main beam"),
+        Field("sll", "Side lobe level", 25.0, "dB", 13.5, 40, 1, help="Taylor or Chebyshev taper"),
+        Field("z0", "Port impedance", 50.0, "ohm", 5, 300, 1),
+        Field("bw", "Bandwidth", 5.0, "%", 1, 30, 1, help="Of the match and the amplitudes; the phases are "
+                                                         "optimized at the centre frequency (the beam squints)"),
+        Field("rl", "Return loss at the input", 20.0, "dB", 6, 50, 1),
+        Field("tol", "Amplitude balance", 0.5, "dB", 0.05, 3, 2,
+              help="Largest difference of any output from its share against output 1 (port 2)"),
+        Field("ptol", "Phase balance", 5.0, "deg", 0.5, 45, 1,
+              help="Largest phase difference of any output from output 1 (port 2) at the centre frequency"),
+    )
+
+    def default_name(self, spec: dict) -> str:
+        t = CorporateFeed.taper(spec)
+        tag = "" if t == "Uniform" else f"_{t}{spec['sll']:g}dB"
+        return f"SeriesFeed{int(spec['n'])}{tag}_{spec['f0']:g}GHz"
+
+    def weights(self, spec: dict) -> list[float]:
+        return amplitudes(int(spec["n"]), CorporateFeed.taper(spec), spec.get("sll", 25.0))
+
+    def ratios(self, spec: dict, loss: float = 1.0, w: list[float] | None = None) -> list[float]:
+        """r of each tap: the power still on the line over the tap's share. loss is the power ratio a section of
+        line between two taps loses: an output further on needs that much more from the line."""
+        a2 = [v * v for v in (w or self.weights(spec))]
+        return [sum(p * loss ** j for j, p in enumerate(a2[i:])) / a2[i] for i in range(len(a2) - 1)]
+
+    @staticmethod
+    def section_loss(spec: dict, sub: Substrate) -> float:
+        """Power ratio lost on a guided wavelength of the Z0 line (conductor and dielectric)."""
+        from ...solver.tlines import microstrip
+        f = spec["f0"] * 1e9
+        w = sub.width(spec["z0"], spec["f0"]) * 1e-3
+        _, g = microstrip(f, w, sub.h * 1e-3, sub.t * 1e-6, sub.er, sub.tand, sub.sigma)
+        return math.exp(2 * g.real * 2 * math.pi / g.imag)
+
+    def synthesis(self, spec: dict, sub: Substrate) -> Synthesis:
+        """The closed formulas, then a few rounds on the circuit at f0: the shares asked of the taps are corrected by
+        what the outputs got (the narrow transformers of a strong taper lose and reflect more than the formulas
+        say), and the lines between the taps by the phase step they leave."""
+        w = self.weights(spec)
+        syn = self._synthesis(spec, sub, w)
+        if int(spec["n"]) < 2:
+            return syn
+        for _ in range(5):
+            out = self._outputs(spec, sub, syn)
+            got = [abs(v) / abs(out[0]) for v in out]
+            want = [v / w[0] for v in self.weights(spec)]
+            w = [a * t / g for a, t, g in zip(w, want, got)]
+            lc = {v.name: v.value for v in syn.variables if v.name.startswith("Lc")}
+            syn = self._synthesis(spec, sub, w)
+            for v in syn.variables:
+                if v.name in lc:
+                    v.value = lc[v.name]
+            self._phase_lines(spec, sub, syn)
+        return syn
+
+    def _outputs(self, spec: dict, sub: Substrate, syn: Synthesis):
+        import numpy as np
+
+        from ...solver.circuit import analyze
+        from ..design import Project
+        p = Project("tune")
+        c = self.circuit(spec, sub, syn, "tune")
+        p.designs = [c]
+        return analyze(p, c, np.array([spec["f0"] * 1e9])).S[0, 1:, 0]
+
+    def _synthesis(self, spec: dict, sub: Substrate, w: list[float]) -> Synthesis:
+        f0, z0, n = spec["f0"], spec["z0"], int(spec["n"])
+        zj = z0 / 2
+        zq = math.sqrt(z0 * zj)
+        wf, wq = sub.width(z0, f0), sub.width(zq, f0)
+        syn = Synthesis()
+        loss = self.section_loss(spec, sub)
+        lgf = sub.lambda_g(wf, f0)
+        rs = self.ratios(spec, loss, w)
+        for i, r in enumerate(rs, 1):
+            za, zb = math.sqrt(zj * r * z0), math.sqrt(zj * r / (r - 1) * z0)
+            wa, wb = sub.width(za, f0), sub.width(zb, f0)
+            syn.variables += [
+                Variable(f"Wq{i}", wq, f"tap {i}: line transformer before the junction, width, {zq:.1f} ohm"),
+                Variable(f"Lq{i}", sub.lambda_g(wq, f0) / 4, f"tap {i}: line transformer before, length"),
+                Variable(f"Wa{i}", wa, f"tap {i}: transformer up to the output, width, {za:.1f} ohm"),
+                Variable(f"La{i}", sub.lambda_g(wa, f0) / 4, f"tap {i}: transformer up to the output, length"),
+                Variable(f"Wb{i}", wb, f"tap {i}: line transformer after the junction, width, {zb:.1f} ohm"),
+                Variable(f"Lb{i}", sub.lambda_g(wb, f0) / 4, f"tap {i}: line transformer after, length"),
+            ]
+            if i < n - 1:
+                syn.variables.append(Variable(f"Lc{i}", lgf / 2 - (wa + sub.width(math.sqrt(zj * rs[i] * z0), f0))
+                                              / 2, f"line from tap {i} to tap {i + 1} between their transformers: "
+                    "half a guided wavelength less the junctions"))
+            else:
+                syn.variables.append(Variable(f"Lc{i}", 3 * lgf / 4 - wa / 2 - wf, f"line from tap {i} to the "
+                                              "last output: three quarters of a guided wavelength less the "
+                                              "junction and the bend"))
+            for z, what in ((za, "tap"), (zb, "line")):
+                if not 20 <= z <= 130:
+                    syn.warnings.append(f"Tap {i}: {what} transformer of {z:.0f} ohm, hard to make; use fewer outputs "
+                                        "or a higher side lobe level")
+        syn.variables += [
+            Variable(f"La{n}", lgf / 4, "last output: a quarter wave of Z0 (as every output has)", include=False),
+            Variable("Wf", wf, f"line width, {z0:g} ohm", include=False),
+            Variable("lgf", lgf, "guided wavelength of the Z0 line", include=False),
+            Variable("lf", max(lgf / 8, 2 * sub.h), "input and output line length", include=False),
+        ]
+        d = lgf
+        syn.note = (f"{n} outputs on one line, one guided wavelength apart (about {d:.1f} mm = "
+                    f"{d * f0 / 299.792458:.2f} free-space wavelengths), all in phase at {f0:g} GHz. Each junction "
+                    f"sits at Z0/2 behind a {zq:.1f} ohm quarter-wave transformer; the tap and the line on take their "
+                    "share through quarter-wave transformers; the shares make up for the loss of the line ("
+                    f"{10 * math.log10(loss):.2f} dB a section). Port 1 in (left), ports 2 to "
+                    f"{n + 1} out (top, left to right). The beam squints with frequency; the outputs are not isolated.")
+        self._phase_lines(spec, sub, syn)
+        if CorporateFeed.taper(spec) != "Uniform":
+            syn.note += (f" {CorporateFeed.taper(spec)} taper for {spec['sll']:g} dB side lobes, amplitudes: "
+                         f"{', '.join(f'{v:.3f}' for v in self.weights(spec))}.")
+        return syn
+
+    def _phase_lines(self, spec: dict, sub: Substrate, syn: Synthesis, steps: int = 2) -> None:
+        """The junctions add a little phase that the closed formulas leave out: solve the circuit at f0 and shorten
+        or lengthen each line between two taps by the phase step it leaves."""
+        import numpy as np
+        n, lgf = int(spec["n"]), syn.value("lgf")
+        for _ in range(steps):
+            ph = np.degrees(np.unwrap(np.angle(self._outputs(spec, sub, syn))))
+            for i in range(1, n):
+                v = next(v for v in syn.variables if v.name == f"Lc{i}")
+                v.value += (ph[i] - ph[i - 1]) / 360 * lgf
+
+    def circuit(self, spec: dict, sub: Substrate, syn: Synthesis, name: str):
+        from ..circuit import AUTO
+        n = int(spec["n"])
+        # heights of the taps above the line (a tee is as high as its wider line transformer), the largest, and
+        # what each output line adds; the line between two taps is shorter by the difference
+        h = [f"max(Wq{i}, Wb{i})/2 + La{i}" for i in range(1, n)] + [f"Wf/2 + La{n}"]
+        extra = {"Htop": f"max({', '.join(f'({x})' for x in h)})"}
+        for i, x in enumerate(h, 1):
+            extra[f"Ho{i}"] = f"Htop - ({x})"
+        d = new_circuit(name, sub, syn, extra)
+        d.settings[AUTO] = "False"
+        s = Schematic()
+        sp = {"Subst": "Sub1"}
+        z = f"{spec['z0']:g}ohm"
+        dx = 480
+        s.parts.append(substrate_part(sub, -300, 200))
+        feed = s.add("Feed1", "MLIN", -150, 0, 0, **sp, W="Wf", L="lf")
+        s.port(1, z, s.pin(feed, "left"), "left")
+        prev = s.pin(feed, "right")
+        for i in range(1, n + 1):
+            x = (i - 1) * dx
+            if i < n:
+                q = s.add(f"MSq{i}", "MLIN", x - 90, 0, 0, **sp, W=f"Wq{i}", L=f"Lq{i}")
+                tee = s.add(f"T{i}", "MTEE", x, 0, 0, True, **sp, W1=f"Wq{i}", W2=f"Wb{i}", W3=f"Wa{i}")
+                s.net(f"i{i}", prev, s.pin(q, "left"))
+                s.net(f"q{i}", s.pin(q, "right"), s.pin(tee, 0))
+                up_from = s.pin(tee, 2)
+                b = s.add(f"MSb{i}", "MLIN", x + 90, 0, 0, **sp, W=f"Wb{i}", L=f"Lb{i}")
+                fil = s.add(f"MSf{i}", "MLIN", x + 230, 0, 0, **sp, W="Wf", L=f"Lc{i} - (Ho{i + 1} - Ho{i})")
+                s.net(f"b{i}", s.pin(tee, 1), s.pin(b, "left"))
+                s.net(f"f{i}", s.pin(b, "right"), s.pin(fil, "left"))
+                prev = s.pin(fil, "right")
+                wa = f"Wa{i}"
+            else:
+                bend = s.add("B_end", "MMBEND", x, 0, 0, True, **sp, W="Wf")
+                s.net("end", prev, s.pin(bend, "left"))
+                up_from = s.pin(bend, "top")
+                wa = "Wf"
+            a = s.add(f"MSa{i}", "MLIN", x, -100, 90, **sp, W=wa, L=f"La{i}")
+            o = s.add(f"MSo{i}", "MLIN", x, -220, 90, **sp, W="Wf", L=f"lf + Ho{i}")
+            s.net(f"a{i}", up_from, s.pin(a, "bottom"))
+            s.net(f"o{i}", s.pin(a, "top"), s.pin(o, "bottom"))
+            s.port(i + 1, z, s.pin(o, "top"), "right")
+        s.build(d)
+        return d
+
+    def goals(self, spec: dict) -> list[dict]:
+        """Match at the input and the outputs at their share against the first one over the band; the phases at
+        the centre frequency only (a series feed squints: the phase between taps grows with frequency)."""
+        a, b = band(spec["f0"], spec["bw"])
+        pa = pb = spec["f0"]
+        n, tol, ptol = int(spec["n"]), spec["tol"], spec["ptol"]
+        w = self.weights(spec)
+        out = [goal("dB(S(1,1))", a, b, "<=", -spec["rl"])]
+        for o in range(3, n + 2):
+            r = 20 * math.log10(w[o - 2] / w[0])
+            out += [goal(f"dB(S({o},1)/S(2,1))", a, b, ">=", round(r - tol, 4)),
+                    goal(f"dB(S({o},1)/S(2,1))", a, b, "<=", round(r + tol, 4)),
+                    goal(f"ang_deg(S({o},1)/S(2,1))", pa, pb, ">=", -ptol),
+                    goal(f"ang_deg(S({o},1)/S(2,1))", pa, pb, "<=", ptol)]
+        return out
+
+    def sweep(self, spec: dict) -> tuple[float, float, int]:
+        a, b = band(spec["f0"], max(3 * spec["bw"], 20))
+        return a, b, 201

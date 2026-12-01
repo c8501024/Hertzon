@@ -58,6 +58,7 @@ the next structure.
 | Branchline coupler | f0, coupling (3 dB or unequal), port impedance, bandwidth, return loss and isolation, amplitude and phase tolerance | series arms `Ws`, `Ls`, shunt arms `Wp`, `Lp` | S11 and S41 (isolation), S21 and S31 within the tolerance, S31/S21 at −90° |
 | Rat-race coupler | f0, port impedance, bandwidth, return loss and isolation, amplitude tolerance | ring width `Wr`, mean radius `Rm` | S11, S44 and S41 (isolation), S21 and S31 at −3.01 dB within the tolerance |
 | Corporate feed 1:N | f0, outputs (2 to 64, powers of two), element spacing in wavelengths, junction (T-junction or Wilkinson), amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, bandwidth, return loss, amplitude and phase balance | width `Wq1..` and length `Lq1..` of the transformer of each level of tees; with a taper also the arm transformers `Wo..`, `Lo..` (outer) and `Wi..`, `Li..` (inner); with Wilkinson junctions the arm width `Wa1..` and run `Lb1..` of each level | S11, every output against output 1 within the amplitude (of the taper) and phase balance; Wilkinson: also the output match and the isolation of neighbouring outputs |
+| Series feed 1:N | f0, outputs (2 to 8), amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, bandwidth, return loss, amplitude and phase balance | per tap the line transformer `Wq1..`, `Lq1..`, the tap transformer `Wa1..`, `La1..`, the transformer on along the line `Wb1..`, `Lb1..` and the line to the next tap `Lc1..` | S11 and every output against output 1 within the amplitude (of the taper) over the band; the phases against output 1 at f0 |
 
 The Wilkinson divider has arms of Z0·√2 and a resistor of 2 Z0. The arms rise from the input tee by `La`, turn and
 run in parallel to the resistor; in the 3D design the resistor is a lumped RLC sheet of length 2 La + Wa between
@@ -182,6 +183,17 @@ go sideways by `La`, turn up and run `Lb` to the output tees (a quarter guided w
 resistor of 2 Z0 bridges (a lumped sheet in 3D, its length where the layout puts the arm ends). Above, each output
 goes up by `Lr`, turns outward at a mitered bend and runs to the next divider or output. The outputs are matched
 and isolated from each other. The taper is built with T-junctions only.
+
+The series feed is one line with a tap for each output but the last, a guided wavelength apart, so the outputs are in
+phase at broadside (at f0: off the centre frequency the beam squints, so the phase goals hold at f0 only). Each tap is
+a T-junction: a quarter-wave transformer of Z0/√2 on the line before it brings the junction to Z0/2, and from there the
+tap and the line on take their shares through quarter-wave transformers back to Z0. The last output ends the line
+after a mitered bend. The shares include the loss of the line (an output further on needs more) and, from the closed
+formulas, a few rounds on the circuit correct what the narrow transformers of a strong taper lose and the phase step
+the junctions leave; so the circuit starts within a fraction of a dB and a few degrees. The outputs end in a row
+(`Ho1..`), and the line between two taps is shorter by what the next output line is longer. The series feed is
+narrower than a corporate feed of the same N; with 8 outputs the amplitudes over a 5 % band are close to the
+tolerance (3 % meets them).
 
 ## AI assistants (MCP)
 
