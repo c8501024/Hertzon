@@ -160,18 +160,11 @@ class SolveManager(QObject):
         elif job.parametric:
             pass                    # solved variations are reused while their keys match
         elif out.exists():
-            # the adaptive mesh state lets the solver continue the passes (more passes, tighter Delta S)
-            try:
-                keep = (out / "amr_state.npz").read_bytes()
-            except OSError:
-                keep = None
-            # Windows: files of a just killed solver can stay locked for a moment; retry, because a
-            # stale ABORT or convergence.json would stop or hide the passes of the new run
-            for _ in range(20):
-                shutil.rmtree(out, ignore_errors=True)
-                if not out.exists():
-                    break
-                time.sleep(0.1)
+            # the adaptive mesh state lets the solver continue the passes (more passes, tighter Delta S). The old results go
+            # aside and are deleted in the background, the state is moved, not read: see results.start_fresh. A stale ABORT
+            # or convergence.json would stop or hide the passes of the new run.
+            from ..solver.results import start_fresh, delete_in_background
+            delete_in_background(start_fresh(out))
         out.mkdir(parents=True, exist_ok=True)
         try:
             (out / "ABORT").unlink(missing_ok=True)

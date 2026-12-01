@@ -5230,7 +5230,8 @@ class MainWindow(QMainWindow):
         if self.anim_bar.frames:
             return                                # the animation shows its own precomputed frames
         if msg:                                   # during the solve: later, and not more often than the window can bear
-            self._live_refresh(plots=True)
+            if not getattr(self, "_live_plots_paused", False):
+                self._live_refresh(plots=True)
             return
         self._redraw_field_plots()
 
@@ -5266,11 +5267,21 @@ class MainWindow(QMainWindow):
         t = time.perf_counter()
         if todo["plots"] and not self.anim_bar.frames:
             self._redraw_field_plots()
+            slow = time.perf_counter() - t
+            if slow > self.LIVE_PLOT_LIMIT and self.solver.busy and not getattr(self, "_live_plots_paused", False):
+                # computing the field of a large model takes seconds, with every core, in this process: it freezes the window
+                # and slows the solver down at each adaptive pass. The plots are drawn when the analysis is finished.
+                self._live_plots_paused = True
+                self.msgs.add("info", f"Field plots are not updated during this analysis (a redraw takes {slow:.1f} s and slows "
+                                      "it down); they are drawn when it is finished")
         if todo["reports"]:
             self._refresh_reports()
         self._live_cost = time.perf_counter() - t
 
+    LIVE_PLOT_LIMIT = 1.5      # seconds a field plot may take to redraw during an analysis
+
     def _solve_finished(self, key: str, ok: bool) -> None:
+        self._live_plots_paused = False
         self.project_tree.rebuild()
         if ok:
             self._pass_data(key, {})                  # field plots on screen show the final solution

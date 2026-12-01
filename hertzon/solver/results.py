@@ -10,6 +10,9 @@ Layout: <project>.hznresults/<design>/<setup>/
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import threading
 import time
 import re
 from pathlib import Path
@@ -423,3 +426,53 @@ def exit_reason(code: int, crashed: bool = True) -> str:
         return ("The solver process was killed, most likely because it ran out of memory. "
                 "Lower 'Maximum Refinement' or the number of passes.")
     return ""
+
+
+def start_fresh(out, keep: tuple = ("amr_state.npz",)) -> list:
+    """Empty the results folder ``out`` of an analysis that starts again, without waiting for the disk: the old folder is
+    renamed aside (instant) and deleted later (``delete_in_background``), the files in ``keep`` (the adaptive mesh state,
+    hundreds of MB on a large model) are moved into the new folder, not read and written again. Deleting gigabytes of
+    fields and reading the state back in froze the window at the start of every second analysis. Returns the folders to
+    delete (also those a closed Hertzon left behind)."""
+    out = Path(out)
+    trash = []
+    kept = {}
+    if out.exists():
+        aside = out.with_name(f"{out.name}.trash-{os.getpid()}-{time.time_ns()}")
+        try:
+            out.rename(aside)
+            trash.append(aside)
+        except OSError:        # Windows: a file of a just killed solver is still locked; the slow way, with retries
+            for name in keep:
+                try:
+                    kept[name] = (out / name).read_bytes()
+                except OSError:
+                    pass
+            for _ in range(20):
+                shutil.rmtree(out, ignore_errors=True)
+                if not out.exists():
+                    break
+                time.sleep(0.1)
+    out.mkdir(parents=True, exist_ok=True)
+    for old in trash:
+        for name in keep:
+            try:
+                os.replace(old / name, out / name)
+            except OSError:
+                pass
+    for name, data in kept.items():
+        (out / name).write_bytes(data)
+    trash += [p for p in out.parent.glob(f"{out.name}.trash-*") if p.is_dir() and p not in trash]
+    return trash
+
+
+def delete_in_background(folders) -> None:
+    """Delete folders in a low priority thread (the window does not wait for the disk)."""
+    folders = [Path(f) for f in folders]
+    if not folders:
+        return
+
+    def work():
+        for f in folders:
+            shutil.rmtree(f, ignore_errors=True)
+    threading.Thread(target=work, name="hertzon-delete-results", daemon=True).start()
