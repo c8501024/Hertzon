@@ -24,6 +24,7 @@ def solver_python() -> str:
 TAG = "@@HZN "
 NO_RESULT = -999_999          # end code of a remote analysis that produced no solver exit code
 from ..solver.results import OOM_CODES, exit_reason  # noqa: E402,F401  (plain words for exit codes)
+from ..solver.openmp import ERROR_15, error_15_message  # noqa: E402  (two OpenMP runtimes, #616)
 SERVER_LOST = -999_998        # end code of a cloud analysis whose server disappeared while it ran
 
 
@@ -181,6 +182,7 @@ class SolveManager(QObject):
         self._buf = b""
         self._failed = False
         self._completed = False
+        self._omp_error_15 = False
         self._aborted = False
         self._tail = collections.deque(maxlen=80)       # the last lines of the solver: shown when it crashes
         try:
@@ -336,6 +338,8 @@ class SolveManager(QObject):
             return
         data = bytes(self.proc.readAllStandardError()).decode("utf-8", errors="replace")
         for line in data.splitlines():
+            if ERROR_15 in line:
+                self._omp_error_15 = True
             self._note(line)
             if self.show_emerge_log and line.strip():
                 self.message.emit("debug", line)
@@ -352,6 +356,8 @@ class SolveManager(QObject):
         if self.job is None:
             return
         line = line.rstrip("\r")
+        if ERROR_15 in line:
+            self._omp_error_15 = True
         if not line.startswith(TAG):
             self._note(line)
             if self.show_emerge_log and line.strip():
@@ -399,6 +405,7 @@ class SolveManager(QObject):
 
     def _done(self, code, status) -> None:
         self._read()
+        self._read_err()
         if getattr(self, "_logf", None) is not None:
             try:
                 self._logf.flush()
@@ -436,6 +443,8 @@ class SolveManager(QObject):
         elif not ok and not getattr(self, "_failed", False):
             crashed = (status == QProcess.CrashExit or code < 0 or code > 128) and not self._aborted
             why = exit_reason(code, crashed)
+            if getattr(self, "_omp_error_15", False):
+                why = error_15_message()
             hint = f" {why}" if why else ""
             self.message.emit("error", f"{key}: the remote analysis did not finish" if code == NO_RESULT else
                               f"{key}: solver process ended with code {code}.{hint}")

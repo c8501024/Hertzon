@@ -31,6 +31,8 @@ def preload() -> None:
     """The imports of a solver process before it builds the geometry (run.main and Bridge.run)."""
     from . import sparta_setup
     sparta_setup.prefer_mkl()          # the same libraries as the solver: SPARTA then loads MKL
+    from . import openmp
+    openmp.use_own_mkl()               # as run.main: EMerge loads this environment's MKL (#616)
     import emerge                      # noqa: F401
     import gmsh                        # noqa: F401
     from . import bridge               # noqa: F401

@@ -1147,6 +1147,70 @@ def migrate_thicken_direction(design: Design, ev: Evaluator) -> list[str]:
     return msgs
 
 
+def _sheet_plane(part: list[tuple[int, int]]) -> tuple[np.ndarray, np.ndarray] | None:
+    """Unit normal (with the face's orientation) and centre of a sheet made of one plane face, else None."""
+    faces = [t for d, t in part if d == 2]
+    if len(faces) != 1 or gmsh.model.getType(2, faces[0]) != "Plane":
+        return None
+    lo, hi = gmsh.model.getParametrizationBounds(2, faces[0])
+    n = np.asarray(gmsh.model.getNormal(faces[0], [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2]), float)[:3]
+    return n / (np.linalg.norm(n) or 1.0), np.asarray(gmsh.model.occ.getCenterOfMass(2, faces[0]), float)
+
+
+def _circle_as_arcs(loop: list[int], other: list[int]) -> list[int] | None:
+    """For a loft of a full circle (one closed curve) to a polygon of 2 to 64 curves: wires of circular arcs that
+    end where the polygon's corners, seen from its centre, meet the circle, for each start corner and both senses
+    (the caller keeps the largest loft). None otherwise."""
+    if len(loop) != 1 or not 2 <= len(other) <= 64 or gmsh.model.getType(1, abs(loop[0])) not in ("Circle",
+                                                                                                    "Ellipse"):
+        return None
+    o, c = _occ(), abs(loop[0])
+    lo, hi = gmsh.model.getParametrizationBounds(1, c)
+    P = np.asarray(gmsh.model.getValue(1, c, list(np.linspace(lo[0], hi[0], 9)[:8])), float).reshape(-1, 3)
+    ctr = np.asarray(o.getCenterOfMass(1, c), float)
+    rr = np.linalg.norm(P - ctr, axis=1)
+    r = float(rr.mean())
+    end = np.asarray(gmsh.model.getValue(1, c, [hi[0]]), float)
+    if not r or np.ptp(rr) > 1e-6 * r or np.linalg.norm(P[0] - end) > 1e-6 * r:
+        return None                                                     # an ellipse or an arc, not a full circle
+    n = np.cross(P[1] - P[0], P[2] - P[0])
+    n /= np.linalg.norm(n) or 1.0
+    corners = []
+    for t in other:
+        for _, v in gmsh.model.getBoundary([(1, abs(t))], oriented=False):
+            x = np.asarray(gmsh.model.getValue(0, abs(v), []), float)
+            if not any(np.linalg.norm(x - y) < 1e-9 * (r or 1) for y in corners):
+                corners.append(x)
+    if len(corners) < 2:
+        return None
+    co = np.mean(corners, axis=0)
+    e1 = (P[0] - ctr) / r
+    e2 = np.cross(n, e1)
+    ang = []
+    for x in corners:
+        d = x - co
+        d -= (d @ n) * n
+        if np.linalg.norm(d) > 1e-12:
+            ang.append(float(np.arctan2(d @ e2, d @ e1)) % (2 * np.pi))
+    ang = sorted(set(round(a, 12) for a in ang))
+    full = []                                                           # arcs below 180 degrees
+    for a, b in zip(ang, ang[1:] + [ang[0] + 2 * np.pi]):
+        full.append(a)
+        if b - a > np.pi - 1e-6:
+            full.append((a + b) / 2)
+    if len(full) < 2:
+        return None
+    centre = o.addPoint(*ctr)
+    pts = [o.addPoint(*(ctr + r * (np.cos(a) * e1 + np.sin(a) * e2))) for a in full]
+    # every start corner in both senses (the loft starts at the first point of each wire; only the right pair
+    # is not twisted); for many corners only the two senses
+    starts = range(len(pts)) if len(pts) <= 16 else [0]
+    seqs = [pts[k:] + pts[:k] for k in starts]
+    seqs += [s_[::-1] for s_ in seqs]
+    return [o.addWire([o.addCircleArc(seq[i], centre, seq[(i + 1) % len(seq)]) for i in range(len(seq))])
+            for seq in seqs]
+
+
 def _apply(cmd: Command, dt: list[tuple[int, int]], ctx: BuildContext, owner: str) -> list[tuple[int, int]]:
     ev, p, o = ctx.ev, cmd.props, _occ()
     k = cmd.kind
@@ -1256,17 +1320,56 @@ def _apply(cmd: Command, dt: list[tuple[int, int]], ctx: BuildContext, owner: st
         if k == "Connect":
             # Connect: loft between two sheets (-> solid) or two lines (-> sheet)
             o.synchronize()
-            wires = []
+            p1, p2 = _sheet_plane(dt), _sheet_plane(tools)
+            flip = False
+            if p1 and p2:
+                # two plane faces whose normals point opposite ways along the loft (for example facing faces of
+                # two solids, each normal pointing out) give a twisted loft: the second boundary runs backwards
+                (n1, c1), (n2, c2) = p1, p2
+                axis = c2 - c1 if np.linalg.norm(c2 - c1) > 1e-12 else n1
+                flip = (n1 @ axis) * (n2 @ axis) < 0
+            wires, loops = [], []
             for part in (dt, tools):
                 dim = max(d for d, _ in part)
+                if dim == 2 and flip and part is tools:
+                    face = [t for d, t in part if d == 2][0]
+                    loop = [int(t) for t in o.getCurveLoops(face)[1][0]]    # the outer boundary, in order
+                    wires.append(o.addCurveLoop([-t for t in reversed(loop)]))
+                    loops.append(loop)
+                    continue
                 if dim == 2:
                     bnd = gmsh.model.getBoundary([d for d in part if d[0] == 2], combined=True, oriented=True)
                     curves = [abs(t) for d, t in bnd]
                 else:
                     curves = [t for d, t in part if d == 1]
                 wires.append(o.addWire(curves))
+                loops.append(curves)
             solid = max(d for d, _ in dt) == 2
-            out = o.addThruSections(wires, makeSolid=solid, makeRuled=p.get("Ruled", "False") == "True")
+            ruled = p.get("Ruled", "False") == "True"
+            out = None
+            for i in (0, 1):
+                arcs = _circle_as_arcs(loops[i], loops[1 - i])
+                if arcs:
+                    # a circle against a polygon: the circle in as many arcs as the polygon has corners, else
+                    # the loft pinches; of the starts and senses the one that gives the largest (untwisted) loft
+                    best = None
+                    for w in arcs:
+                        ws = list(wires)
+                        ws[i] = w
+                        cand = o.addThruSections(ws, makeSolid=solid, makeRuled=ruled)
+                        o.synchronize()
+                        top = max(d for d, _ in cand)
+                        size = sum(o.getMass(*d) for d in cand if d[0] == top)
+                        if best is None or size > best[0]:
+                            if best:
+                                o.remove(best[1], recursive=True)
+                            best = (size, cand)
+                        else:
+                            o.remove(cand, recursive=True)
+                    out = best[1]
+                    break
+            if out is None:
+                out = o.addThruSections(wires, makeSolid=solid, makeRuled=ruled)
             o.remove(dt + tools, recursive=True)
             top = max(d for d, _ in out)
             return [d for d in out if d[0] == top]
@@ -2503,6 +2606,25 @@ def _cut_tube_strip(e, ends: list[list[int]]) -> tuple[np.ndarray, np.ndarray]:
     return X, T
 
 
+ROUND_FACE_BUDGET = 3600           # display triangles one cut cylinder face may cost
+
+
+def _round_segments(e, curv: float) -> float:
+    """Segments per turn for the interior of a cut cylinder face: as many as the triangle budget allows between 8 (the
+    coarse pipe sizing) and min(curv, 24), in steps of 8 / 12 / 16 / 24."""
+    try:
+        _, _, r, (t0, t1) = _cylinder_of(e[1])
+        length = max(abs(t1 - t0), 1e-12)
+        n = math.sqrt(ROUND_FACE_BUDGET * math.pi * r / length)   # triangles ~ n**2 * length / (pi * r)
+    except Exception:  # noqa: BLE001
+        return 8.0
+    top = min(curv, 24.0)
+    for step in (24.0, 16.0, 12.0):
+        if n >= step and step <= top:
+            return step
+    return 8.0 if top >= 8 else top
+
+
 def _generate_planar_first() -> None:
     """Display mesh in passes. Thin tubes (helix wire, swept pipes, wires, bondwires: see _thin_tube) get a
     coarser curvature sizing: it is isotropic, so the thin tube radius would also set the size along the
@@ -2533,18 +2655,41 @@ def _generate_planar_first() -> None:
             lo, hi = gmsh.model.getParametrizationBounds(1, c)
             if gmsh.model.getType(1, c) == "Circle" and abs(hi[0] - lo[0] - 2 * np.pi) <= 1e-6:
                 gmsh.model.mesh.setTransfiniteCurve(c, n_rim + 1)
+    # A thin cylinder that is cut (a hole or a notch in it, tubes united across each other: every body with many
+    # booleans) is no plain tube, but with the coarse sizing of pipes alone its rims came out with 8 or 9 segments per
+    # turn, an octagon. Its round boundary curves get the same number of segments per turn as any cylinder, the
+    # interior stays coarse: the triangles between them are long, the face is round.
+    cut_round = [e for e in swept if gmsh.model.getType(*e) == "Cylinder"]
+    if cut_round:
+        swept = [e for e in swept if e not in cut_round]
+        bounds = {(1, abs(t)) for _, t in gmsh.model.getBoundary(cut_round, combined=False, oriented=False)}
+        _resolve_planar_curves(sorted(bounds), curv / 2)
     try:
-        if swept and rest:
-            _mesh_faces(swept, min(curv, 8), last=False)
-            # edges shared with the pipe keep its node count, so both sides of the seam match
-            seam = [e for e in set(_closure(swept)) & set(_closure(rest))
-                    if e[0] == 1 and e in _PASS_CACHE and gmsh.model.getType(*e) != "Line"]
-            for _, t in seam:
-                gmsh.model.mesh.setTransfiniteCurve(t, len(_PASS_CACHE[(1, t)]))
-            _mesh_faces(rest, curv, last=True, loose=loose, fixed=seam)
-        else:
-            _mesh_faces(swept or rest, min(curv, 8) if swept else curv, last=True, loose=loose,
-                        alone=not (tubes or cut))
+        # Cut thin cylinders: the interior sizing is the number of segments per turn that keeps the face within a
+        # triangle budget (_round_segments), so a thick tube is smooth (24 per turn) and a very long thin one falls
+        # back towards the coarse sizing of pipes. 8 per turn alone put an octagon into the middle of a tube whose
+        # rims were round (a waist); no interior nodes at all gave triangles spanning a quarter of the circle.
+        buckets: dict[float, list] = {}
+        for e in cut_round:
+            buckets.setdefault(_round_segments(e, curv), []).append(e)
+        groups = [(buckets[n], float(n)) for n in sorted(buckets, reverse=True)] + \
+                 ([(swept, min(curv, 8))] if swept else []) + ([(rest, curv)] if rest else [])
+        before: list = []
+        for i, (faces, c) in enumerate(groups):
+            last = i == len(groups) - 1
+            if last:
+                fixed = []
+                if before:
+                    # edges shared with an earlier pass keep its node count, so both sides of the seam match
+                    fixed = [e for e in set(_closure(before)) & set(_closure(faces))
+                             if e[0] == 1 and e in _PASS_CACHE and gmsh.model.getType(*e) != "Line"]
+                    for _, t in fixed:
+                        gmsh.model.mesh.setTransfiniteCurve(t, len(_PASS_CACHE[(1, t)]))
+                _mesh_faces(faces, c, last=True, loose=loose, fixed=fixed,
+                            alone=not (tubes or cut) and not before and not (c and faces is swept))
+            else:
+                _mesh_faces(faces, c, last=False)
+                before = before + faces
         for e, rims in tubes.items():
             _PASS_CACHE[e] = _tube_strip(rims)
         for e, ends in cut.items():
@@ -2628,6 +2773,63 @@ def _mesh_skipping_bad(ctx: BuildContext) -> None:
         gmsh.model.setVisibility(gmsh.model.getEntities(), 1)
 
 
+SAG_TOL = 0.02              # a display edge of a cylinder face may cut at most this fraction of the radius
+
+
+def _refine_cylinder(X: np.ndarray, T: np.ndarray, c, a, r: float):
+    """Split the interior edges of a cylinder face that cut the circle too deep (relative sag > SAG_TOL), the new node
+    on the exact cylinder. The mesh of a cut thin tube has few nodes along its length, so its triangles are long and
+    connect nodes far apart in angle: their chords made the outline of the tube a zigzag and the tube a waist. Boundary
+    edges stay (they are shared with the neighbouring faces), so seams still match."""
+    X, T = np.asarray(X, float), np.asarray(T, np.int64)
+    c, a = np.asarray(c, float), np.asarray(a, float)
+    for _ in range(5):
+        if len(T) == 0 or len(T) > 150000:
+            break
+        E = np.sort(np.stack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]], axis=1).reshape(-1, 2), axis=1)
+        n = len(X)
+        key = E[:, 0] * n + E[:, 1]
+        uk, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
+        i, j = uk // n, uk % n
+        m = (X[i] + X[j]) / 2 - c
+        ax = m @ a
+        q = m - np.outer(ax, a)
+        rd = np.linalg.norm(q, axis=1)
+        mark = (cnt == 2) & (rd < (1 - SAG_TOL) * r) & (rd > 1e-12 * r)
+        if not mark.any():
+            break
+        new = np.full(len(uk), -1, np.int64)
+        idx = np.flatnonzero(mark)
+        new[idx] = n + np.arange(len(idx))
+        X = np.vstack([X, c + np.outer(ax[idx], a) + q[idx] / rd[idx, None] * r])
+        M = new[inv].reshape(-1, 3)             # new node on edge k of every triangle, or -1
+        bits = (M >= 0) @ np.array([1, 2, 4])
+        parts = [T[bits == 0]]
+        rot = lambda sel, s: (np.take_along_axis(T[sel], (np.arange(3)[None, :] + s[:, None]) % 3, 1),
+                              np.take_along_axis(M[sel], (np.arange(3)[None, :] + s[:, None]) % 3, 1))
+        for b, edge in ((1, 0), (2, 1), (4, 2)):                          # one marked edge: two triangles
+            sel = bits == b
+            if sel.any():
+                v, mm = rot(sel, np.full(sel.sum(), edge))
+                parts += [np.stack([v[:, 0], mm[:, 0], v[:, 2]], 1), np.stack([mm[:, 0], v[:, 1], v[:, 2]], 1)]
+        for b, un in ((3, 2), (6, 0), (5, 1)):                            # two marked edges, edge `un` is not
+            sel = bits == b
+            if sel.any():
+                v, mm = rot(sel, np.full(sel.sum(), (un + 1) % 3))
+                A, B, C, m0, m1 = v[:, 0], v[:, 1], v[:, 2], mm[:, 0], mm[:, 1]
+                d1 = np.linalg.norm(X[A] - X[m1], axis=1) <= np.linalg.norm(X[m0] - X[C], axis=1)
+                parts += [np.stack([m0, B, m1], 1),
+                          np.where(d1[:, None], np.stack([A, m0, m1], 1), np.stack([A, m0, C], 1)),
+                          np.where(d1[:, None], np.stack([A, m1, C], 1), np.stack([m0, m1, C], 1))]
+        sel = bits == 7
+        if sel.any():
+            v, mm = T[sel], M[sel]
+            parts += [np.stack([v[:, 0], mm[:, 0], mm[:, 2]], 1), np.stack([mm[:, 0], v[:, 1], mm[:, 1]], 1),
+                      np.stack([mm[:, 2], mm[:, 1], v[:, 2]], 1), mm]
+        T = np.vstack(parts)
+    return X, T
+
+
 def _tess_object(dt: list[tuple[int, int]]) -> Tess:
     dim = max(d for d, _ in dt)
     faces = object_faces(dt)
@@ -2636,6 +2838,13 @@ def _tess_object(dt: list[tuple[int, int]]) -> Tess:
     areas, normals, centers = [], [], []
     for i, f in enumerate(faces):
         X, T = _entity_tris(2, f)
+        if len(T) and gmsh.model.getType(2, f) == "Cylinder":
+            try:
+                cyl = _cylinder_of(f)
+                if cyl is not None:
+                    X, T = _refine_cylinder(X, T, cyl[0], cyl[1], cyl[2])
+            except Exception:  # noqa: BLE001
+                pass
         pts.append(X)
         tris.append(T + off)
         tf.append(np.full(len(T), i, np.int32))
