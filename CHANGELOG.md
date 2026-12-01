@@ -6,6 +6,9 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Wilkinson corporate feed.** The corporate feed of the Design Wizard can split with Wilkinson dividers instead
+  of T-junctions: matched outputs, isolated from each other by a resistor of 2 Z0 per divider. The goals add the
+  output match and the isolation of neighbouring outputs.
 - **Amplitude taper for the corporate feed.** Taylor or Dolph-Chebyshev for a chosen side lobe level: the tees
   split unequally with quarter-wave transformers at the start of their arms, mirror-image tees share their
   variables, and each tee moves off the middle so that all paths stay electrically equal (1:16 Taylor 30 dB: the

@@ -74,7 +74,8 @@ def test_branchline_impedances():
                                               ("stubbs", {"n": 5}, 2),
                                               ("wilkinson", {}, 3), ("coupled", {}, 4),
                                               ("coupled", {"c": 20}, 4), ("corporate", {}, 5),
-                                              ("corporate", {"n": "2"}, 3), ("corporate", {"n": "8"}, 9)])
+                                              ("corporate", {"n": "2"}, 3), ("corporate", {"n": "8"}, 9),
+                                              ("corporate", {"junction": "Wilkinson"}, 5)])
 def test_circuit_3d_and_optimization_share_the_variables(key, values, ports):
     p, r = _made(key, values)
     circ, d3 = r.designs
@@ -352,6 +353,23 @@ def test_tapered_corporate_feed_follows_the_taper_in_phase(n, taper, sll):
     assert len(centres) == n and np.allclose(np.diff(centres), 0.7 * 299.792458 / 2.45, atol=1e-3)
 
 
+@pytest.mark.parametrize("n", ["2", "4", "8"])
+def test_wilkinson_corporate_feed_isolates_the_outputs(n):
+    p, r = _made("corporate", {"n": n, "junction": "Wilkinson"})
+    circ, d3 = r.designs
+    n = int(n)
+    assert not r.warnings and "Wilkinson" in d3.name and len(d3.excitations) == n + 1
+    # a resistor per divider, bridging the arm ends where the layout puts them
+    assert len([b for b in d3.boundaries if b.name.startswith("R")]) == n - 1
+    s = _s(p, circ, 2.45)[0]
+    out = s[1:, 0]
+    assert db(s[0, 0]) < -30 and (db(np.diag(s)[1:]) < -30).all()
+    assert all(db(s[o + 1, o]) < -40 for o in range(1, n))
+    assert np.allclose(out, out[0], rtol=1e-6)
+    with pytest.raises(ValueError, match="T-junctions"):
+        ST.create_structure("corporate", {"junction": "Wilkinson", "taper": "Taylor"})
+
+
 def test_stepped_lowpass_prototype():
     from hertzon.model.structures.filters import ripple_return_loss
     assert ripple_return_loss(0.1) == pytest.approx(16.43, abs=0.01)
@@ -405,10 +423,12 @@ def test_shorted_stub_bandpass_passes_the_band():
 
 
 @pytest.mark.parametrize("key", ["branchline", "tee", "stepped", "stub", "stubbp", "edge", "stubbs", "wilkinson", "coupled",
-                                 "corporate", "corporate-taylor"])
+                                 "corporate", "corporate-taylor",
+                                 "corporate-wilkinson"])
 def test_circuit_optimization_meets_the_goals(tmp_path, key):
     from hertzon.solver.optimize import Optimizer
-    key, values = {"corporate-taylor": ("corporate", {"n": "8", "taper": "Taylor"})}.get(key, (key, {}))
+    key, values = {"corporate-taylor": ("corporate", {"n": "8", "taper": "Taylor"}),
+                   "corporate-wilkinson": ("corporate", {"junction": "Wilkinson"})}.get(key, (key, {}))
     p, r = _made(key, values, multi_fidelity=False)
     path = tmp_path / "b.hzn"
     p.save(path)
