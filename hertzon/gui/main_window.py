@@ -5197,13 +5197,46 @@ class MainWindow(QMainWindow):
         """Mesh and fields of the current adaptive pass were saved: redraw what is on screen."""
         if self.anim_bar.frames:
             return                                # the animation shows its own precomputed frames
+        if msg:                                   # during the solve: later, and not more often than the window can bear
+            self._live_refresh(plots=True)
+            return
+        self._redraw_field_plots()
+
+    def _pass_finished(self, key: str, msg: dict) -> None:
+        """Refresh reports after every adaptive pass (LastAdaptive is available while solving)."""
+        self._live_refresh(reports=True)
+
+    def _redraw_field_plots(self) -> None:
         for p in list(self.des.field_plots):
             if p.name in self.view.overlay_actors:
                 self._draw_field_plot(p.name, loud=False)
 
-    def _pass_finished(self, key: str, msg: dict) -> None:
-        """Refresh reports after every adaptive pass (LastAdaptive is available while solving)."""
-        self._refresh_reports()
+    def _live_refresh(self, plots: bool = False, reports: bool = False) -> None:
+        """The field plots on screen and the reports are redrawn in the window's thread (they read the stored solution),
+        and a large model takes seconds for it: after every adaptive pass that froze the window while the solver was
+        running. The redraw is deferred and waits at least five times as long as the last one took, and passes that
+        come in the meantime are covered by one redraw."""
+        todo = getattr(self, "_live_todo", None)
+        if todo is None:
+            todo = self._live_todo = {"plots": False, "reports": False}
+            self._live_cost = 0.0
+            self._live_timer = QTimer(self)
+            self._live_timer.setSingleShot(True)
+            self._live_timer.timeout.connect(self._live_run)
+        todo["plots"] = todo["plots"] or plots
+        todo["reports"] = todo["reports"] or reports
+        if not self._live_timer.isActive():
+            self._live_timer.start(int(max(400, 5000 * self._live_cost)))
+
+    def _live_run(self) -> None:
+        import time
+        todo, self._live_todo = dict(self._live_todo), {"plots": False, "reports": False}
+        t = time.perf_counter()
+        if todo["plots"] and not self.anim_bar.frames:
+            self._redraw_field_plots()
+        if todo["reports"]:
+            self._refresh_reports()
+        self._live_cost = time.perf_counter() - t
 
     def _solve_finished(self, key: str, ok: bool) -> None:
         self.project_tree.rebuild()
