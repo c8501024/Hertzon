@@ -5,12 +5,36 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Corporate feed 1:N in the Design Wizard** (Feed networks). An equal-phase tree of T-junctions for 2, 4, 8 or
+  16 elements at a chosen element spacing: each tee has a quarter-wave transformer of Z0/sqrt(2) in its stem, the
+  arms turn up at mitered bends, the outputs lie in a row pointing up and the input sits below the middle. The
+  circuit, its 3D layout and the multi-fidelity optimization share one transformer width and length per level of
+  tees; goals are the match at the input and the amplitude and phase balance of the outputs.
+- **Coupled-line coupler variants in the Design Wizard.** 3 or 5 symmetric quarter-wave sections with a maximally
+  flat coupling for a wider band (at 20 dB: S31 within 0.2 dB from 1.5 to 3.4 GHz in the circuit, against 1.5 dB
+  with one section); the ports up and down, along a straight through line with the coupled and isolated port
+  down, or to the left and right at 45 degrees; mitered (new default) or square corners. The 3D design is drawn
+  from polygons with the circuit's variables; where the gap changes between sections a 45 degree jog joins the
+  strips. The Mitered Bend (MMBEND) takes the second width W2 too.
+
 ### Changed
 - **Contributing: issue first.** Larger changes start with an issue so the approach can be agreed before a
   pull request; small fixes such as typos can go straight to a pull request. New pull request and issue
   templates, and the contributing guide explains the rule.
 
 ### Fixed
+- The DOI badge in the README shows the concept DOI on Zenodo (all versions) instead of the per-repository badge,
+  which Zenodo no longer serves. `CITATION.cff` carries that DOI and no stale version number.
+- **Coupled-line coupler: the feeds join the coupled lines without a step.** The coupled strip is narrower than
+  the 50 ohm feed (W 1.021 against Wf 1.081 mm at 15 dB on 0.508 mm), so the corner of strip width left the feed
+  standing 0.03 mm over each side. The microstrip corner (MCORN) takes a second width W2 for its pin 2 (empty:
+  W): with two widths it is a W2 by W rectangle, flush with both lines, and the circuit model gives each arm the
+  inductance of its own width. The wizard's coupler uses it; the gap between the coupled lines stays S. Corners
+  without W2 and all other examples lay out and solve exactly as before.
+- Deleting a design no longer jumps to the first design and opens it. Deleting another design keeps the open
+  design, its view and its reports; deleting the open design shows its neighbour in the Project Manager and keeps
+  the camera. A right click on a design no longer opens it; the actions of its menu open it when needed.
 - **Imported CAD models whose initial mesh failed now mesh.** Two defects of exported CAD stopped the analysis
   at the initial mesh: two metal bodies meeting at a fraction of a degree (an air wedge of 0 to some 10 um,
   "Invalid boundary mesh (overlapping facets)"), and a body whose faces and edges disagree by micrometres (a
@@ -18,6 +42,11 @@ the GitHub release notes.
   the model once more: the air wedge between the two conductors is filled with the metal of one of them, and the
   body without elements is rebuilt with its faces approximated anew. The log names the bodies and the gap. A
   model that meshes at once is not touched, so its geometry and mesh stay exactly as before.
+- **Mesher and solver failures name the objects.** A gmsh surface or volume number, a surface without a solid
+  behind it ("KeyError (n, n, n)") and a lost region are traced to the bodies and the place in mm. The
+  Validation Check and the solver flag imports that came out as a surface or a curve, solids without volume and
+  sheets outside every solid. A solver that crashes in native code reports its Python stack, its last lines and
+  where its log is (solver.log, solver_crash.log in the results folder) (#617).
 - The field plot and animation dialogs list the frequencies of a solution in ascending order (a fast or
   parallel sweep stores them in solve order); the animation dialog opens for a design without variables (#618).
 - The outermost body can be picked again after a larger body was added: the camera clipping range follows the
@@ -29,6 +58,13 @@ the GitHub release notes.
 - **The overlap check finds every overlapping pair.** A solid lying completely inside another one was taken out of
   the check after its first pair, so later pairs with it were missed (72 of 273 pairs in a model of 24 solids).
   The Validation Check may now report overlaps it missed before (#615).
+- **Cut thin cylinders and tubes are round in the 3D view.** A thin cylinder with a hole or a notch (any body
+  with booleans) was drawn with 8 or 9 segments per turn (an octagon), a waist or a zigzag outline. Only the
+  display mesh changes; the solver geometry and mesh stay exactly as before (#622).
+- The solver loads the MKL (PARDISO) of Hertzon's own Python environment. EMerge also searched PATH and other
+  Python installations and loaded every MKL it found there, whose second copy of the Intel OpenMP runtime aborts
+  the solver with "OMP: Error #15" (exit code 3). If that error still occurs, the message lists the OpenMP and MKL
+  runtime libraries found on the computer and marks the ones outside Hertzon (#616).
 
 ## 0.4.12 (2026-11-29)
 

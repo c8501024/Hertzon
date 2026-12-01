@@ -1,8 +1,10 @@
 """Couplers and hybrids of the design wizard."""
 from __future__ import annotations
 
+import itertools
 import math
 
+from .. import circuit as CK
 from .. import schema
 from ..microstrip import C0
 from .base import (
@@ -127,13 +129,34 @@ class Branchline(Structure):
         return a, b, 201
 
 
+ARRANGEMENTS = ("Feeds up and down", "Through line straight", "Ports left and right")
+CORNERS = ("Mitered", "Square")
+SECTIONS = ("1", "3", "5")
+_C45 = 0.7071067811865476
+
+
+def section_couplings(c0: float, n: int) -> list[float]:
+    """Voltage coupling of the sections of a symmetric n-section coupler (n = 1, 3, 5), from the outside to the
+    centre, with the coupling c0 at the centre frequency and a maximally flat response there (Pozar 7.6):
+    C(theta) = 2 sin(theta) [c1 cos((n-1) theta) + c2 cos((n-3) theta) + ... + c_m / 2], flat at theta = 90 deg."""
+    if n == 1:
+        return [c0]
+    if n == 3:
+        return [c0 / 8, 10 * c0 / 8]
+    if n == 5:
+        return [3 * c0 / 128, 28 * c0 / 128, 178 * c0 / 128]
+    raise ValueError("1, 3 or 5 sections")
+
+
 class CoupledLineCoupler(Structure):
     """Quarter-wave coupled-line directional coupler (Pozar 7.6): Z0e,o = Z0 sqrt((1 +- c) / (1 -+ c)) with
-    c = 10^(-C/20). Backward coupling: port 1 in, 2 through, 3 coupled (beside the input), 4 isolated."""
+    c = 10^(-C/20). Backward coupling: port 1 in, 2 through, 3 coupled (beside the input), 4 isolated. Three or
+    five symmetric sections give a maximally flat coupling over a wider band. The feeds leave up and down, along
+    the through line (coupled ports down) or to the left and right at 45 degrees."""
     key = "coupled"
     title = "Coupled-line coupler"
     category = "coupler"
-    description = "Quarter-wave directional coupler, 6-25 dB"
+    description = "Quarter-wave directional coupler, 6-25 dB, 1, 3 or 5 sections"
     use = "Power monitoring, sampling ports"
     status = AVAILABLE
     ports = 4
@@ -141,63 +164,282 @@ class CoupledLineCoupler(Structure):
         Field("f0", "Centre frequency", 2.45, "GHz", 0.05, 100),
         Field("c", "Coupling", 15.0, "dB", 6, 30, 2),
         Field("z0", "Port impedance", 50.0, "ohm", 5, 300, 1),
-        Field("bw", "Bandwidth", 20.0, "%", 1, 60, 1),
+        Field("bw", "Bandwidth", 20.0, "%", 1, 120, 1),
         Field("rl", "Return loss", 20.0, "dB", 6, 50, 1),
         Field("iso", "Isolation", 20.0, "dB", 6, 60, 1, help="Microstrip limits the directivity: the even and odd "
               "modes travel at different speeds"),
         Field("tol", "Coupling tolerance", 0.5, "dB", 0.05, 3, 2),
+        Field("n", "Sections", 0, choices=SECTIONS, help="3 or 5 quarter-wave sections, symmetric and maximally "
+              "flat: a wider band (the centre section is coupled more tightly than one section alone)"),
+        Field("arr", "Ports", 0, choices=ARRANGEMENTS, help="Feeds up and down: 1 and 2 up, 3 and 4 down. Through "
+              "line straight: 1 left, 2 right, 3 and 4 down. Ports left and right: 1 and 3 left, 2 and 4 right, "
+              "the feeds leave at 45 degrees"),
+        Field("corner", "Corners", 0, choices=CORNERS, help="The 90 degree corners of the feeds, mitered or "
+              "square; they join the strip and the feed width flush"),
     )
 
     def default_name(self, spec: dict) -> str:
-        return f"Coupler_{spec['c']:g}dB_{spec['f0']:g}GHz"
+        n = int(SECTIONS[int(spec.get("n", 0))])
+        return f"Coupler_{spec['c']:g}dB_{spec['f0']:g}GHz" + (f"_{n}sec" if n > 1 else "")
 
     @staticmethod
     def impedances(z0: float, c_db: float) -> tuple[float, float]:
         c = 10 ** (-c_db / 20)
         return z0 * math.sqrt((1 + c) / (1 - c)), z0 * math.sqrt((1 - c) / (1 + c))
 
+    @staticmethod
+    def sections(spec: dict) -> list[tuple[str, str, str]]:
+        """The variables (width, gap, length) of every section from left to right (symmetric)."""
+        n = int(SECTIONS[int(spec.get("n", 0))])
+        if n == 1:
+            return [("W", "S", "L")]
+        half = [(f"W{k}", f"S{k}", f"L{k}") for k in range(1, (n + 1) // 2 + 1)]
+        return half + half[-2::-1]
+
     def synthesis(self, spec: dict, sub: Substrate) -> Synthesis:
         from .filters import coupled_lines
         f0, z0 = spec["f0"], spec["z0"]
-        ze, zo = self.impedances(z0, spec["c"])
-        w, s, ee = coupled_lines(sub, ze, zo, f0)
+        n = int(SECTIONS[int(spec.get("n", 0))])
+        c0 = 10 ** (-spec["c"] / 20)
+        cs = section_couplings(c0, n)
+        if max(cs) >= 0.95:
+            raise ValueError(f"{spec['c']:g} dB with {n} sections needs a centre coupling of {max(cs):.2f}: "
+                             "use weaker coupling or fewer sections")
+        variables, gaps = [], []
+        for k, ck in enumerate(cs, 1):
+            ze, zo = z0 * math.sqrt((1 + ck) / (1 - ck)), z0 * math.sqrt((1 - ck) / (1 + ck))
+            w, s, ee = coupled_lines(sub, ze, zo, f0)
+            sfx = "" if n == 1 else str(k)
+            where = "" if n == 1 else (" (centre)" if k == len(cs) else " (outer)" if k == 1 else "")
+            variables += [
+                Variable(f"W{sfx}", w, f"strip width{where}, Z0e/Z0o {ze:.1f}/{zo:.1f} ohm"),
+                Variable(f"S{sfx}", s, f"gap{where}"),
+                Variable(f"L{sfx}", C0 / (f0 * 1e9) / math.sqrt(ee) * 1e3 / 4,
+                         "length, a quarter wavelength of the mean phase constant"),
+            ]
+            gaps.append(s)
         wf = sub.width(z0, f0)
-        syn = Synthesis([
-            Variable("W", w, f"strip width, Z0e/Z0o {ze:.1f}/{zo:.1f} ohm"),
-            Variable("S", s, "gap"),
-            Variable("L", C0 / (f0 * 1e9) / math.sqrt(ee) * 1e3 / 4, "length, a quarter wavelength of the mean "
-                     "phase constant"),
-            Variable("Wf", wf, f"feed width, {z0:g} ohm", include=False),
-            Variable("lf", max(sub.lambda_g(wf, f0) / 8, 2 * sub.h), "feed line length", include=False),
-        ])
-        syn.note = (f"Coupling {spec['c']:g} dB: Z0e = {ze:.1f} ohm, Z0o = {zo:.1f} ohm, a quarter wavelength long. "
-                    "The feeds turn away from the coupled section with corners. Port 1 in, 2 through, 3 coupled, "
-                    "4 isolated.")
-        if s < sub.min_feature:
-            syn.warnings.append(f"The gap {s:.3f} mm is below the smallest gap: use weaker coupling or a thinner "
-                                "substrate (or a Lange coupler)")
+        variables += [Variable("Wf", wf, f"feed width, {z0:g} ohm", include=False),
+                      Variable("lf", max(sub.lambda_g(wf, f0) / 8, 2 * sub.h), "feed line length", include=False)]
+        syn = Synthesis(variables)
+        if n == 1:
+            ze, zo = self.impedances(z0, spec["c"])
+            syn.note = f"Coupling {spec['c']:g} dB: Z0e = {ze:.1f} ohm, Z0o = {zo:.1f} ohm, a quarter wavelength long. "
+        else:
+            syn.note = (f"Coupling {spec['c']:g} dB with {n} symmetric quarter-wave sections, maximally flat: "
+                        f"section couplings {', '.join(f'{20 * math.log10(1 / c):.1f}' for c in cs)} dB "
+                        "(outer to centre). ")
+        syn.note += ("The strip is narrower than the feed: the corners join both widths flush. Port 1 in, "
+                     "2 through, 3 coupled, 4 isolated.")
+        if min(gaps) < sub.min_feature:
+            syn.warnings.append(f"The gap {min(gaps):.3f} mm is below the smallest gap: use weaker coupling, fewer "
+                                "sections or a thinner substrate (or a Lange coupler)")
         return syn
 
+    # ---- circuit
     def circuit(self, spec: dict, sub: Substrate, syn: Synthesis, name: str):
         d = new_circuit(name, sub, syn)
         s = Schematic()
         s.parts.append(substrate_part(sub, -260, -200))
         sp = {"Subst": "Sub1"}
         z = f"{spec['z0']:g}ohm"
-        cl = s.add("CL1", "MCLIN", 0, 0, 0, **sp, W="W", S="S", L="L")
-        # (pin of the coupled lines, corner rotation and mirror, vertical direction, port number, side)
-        ends = ((0, 90, True, -1, 1, "left"), (1, 0, True, -1, 2, "right"), (2, 270, False, 1, 3, "left"),
-                (3, 0, False, 1, 4, "right"))
-        for pin, rot, mir, sy, num, side in ends:
+        arr = int(spec.get("arr", 0))
+        corner_type = "MMBEND" if int(spec.get("corner", 0)) == 0 else "MCORN"
+        secs = self.sections(spec)
+        cls = []
+        for k, (w, g, ln) in enumerate(secs):
+            cl = s.add(f"CL{k + 1}", "MCLIN", 80 * k, 0, 0, **sp, W=w, S=g, L=ln)
+            if cls:
+                s.net(f"a{k}", s.pin(cls[-1], 1), s.pin(cl, 0))
+                s.net(f"b{k}", s.pin(cls[-1], 3), s.pin(cl, 2))
+            cls.append(cl)
+        w_end = secs[0][0]
+        # (coupled-line part and pin, corner rotation and mirror, vertical direction, port number, side)
+        ends = ((cls[0], 0, 90, True, -1, 1, "left"), (cls[-1], 1, 0, True, -1, 2, "right"),
+                (cls[0], 2, 270, False, 1, 3, "left"), (cls[-1], 3, 0, False, 1, 4, "right"))
+        for cl, pin, rot, mir, sy, num, side in ends:
             px, py = s.pin(cl, pin)
             dx = -30 if side == "left" else 30
-            corner = s.add(f"C{num}", "MCORN", px + dx, py, rot, mir, **sp, W="W")
+            if arr == 2 or (arr == 1 and sy < 0):        # a straight feed along the line
+                fx = px + (-40 if side == "left" else 40)
+                feed = s.add(f"Feed{num}", "MLIN", fx, py, 0, **sp, W="Wf", L="lf")
+                s.net(f"e{num}", (px, py), s.pin(feed, "right" if side == "left" else "left"))
+                s.port(num, z, s.pin(feed, side), side)
+                continue
+            corner = s.add(f"C{num}", corner_type, px + dx, py, rot, mir, **sp, W=w_end)
+            # the corner joins the strip and the feed flush: the strip width at the pin to the coupled lines
+            to_lines = s.pin(corner, "right" if side == "left" else "left")
+            if CK.pins(corner).index(to_lines) == 1:
+                corner.props.update(W="Wf", W2=w_end)
+            else:
+                corner.props.update(W2="Wf")
             feed = s.add(f"Feed{num}", "MLIN", px + dx, py + sy * 70, 90, **sp, W="Wf", L="lf")
-            s.net(f"e{num}", (px, py), s.pin(corner, "right" if side == "left" else "left"))
+            s.net(f"e{num}", (px, py), to_lines)
             s.net(f"f{num}", s.pin(corner, "top" if sy < 0 else "bottom"), s.pin(feed, "bottom" if sy < 0 else "top"))
             s.port(num, z, s.pin(feed, "top" if sy < 0 else "bottom"), side)
         s.build(d)
+        if arr == 2:
+            d.notes = ("The feeds leave the coupled lines at 45 degrees in the 3D design; the circuit has them as "
+                       "straight lines of the same length (the bends are not modelled).")
         return d
+
+    # ---- 3D design
+    def design3d(self, project, circuit, spec: dict, sub: Substrate, name: str):
+        """The coupled sections symmetric about the x axis from x = 0 to the sum of their lengths, the feeds
+        joined flush at the ends (mitered or square corners, straight, or at 45 degrees), each ending on a board
+        edge square to it, where a lumped port sits. The variables are the circuit's (same names)."""
+        from ..circuit_layout import Pt, const, var
+        from ..design import Command, Design, Setup, Sweep
+        from ..materials import Material
+        d = Design(name=name, units="mm")
+        d.variables = dict(circuit.variables)
+        d.variables["Margin"] = "5mm"
+        d.settings.update(AutoOpen="Auto Open - Filter", FilterAirMargin="10mm", MaterialOverride="True")
+        ev = d.evaluator(project)
+
+        def ev_len(text: str) -> float:
+            try:
+                return ev.length(text)
+            except Exception:  # noqa: BLE001
+                return 0.0
+
+        arr, mitered = int(spec.get("arr", 0)), int(spec.get("corner", 0)) == 0
+        secs = self.sections(spec)
+        h = var("h")
+        Wf, lf, M = var("Wf"), var("lf"), var("Margin")
+        xs = [const(0)]
+        for _, _, ln in secs:
+            xs.append(xs[-1] + var(ln))
+        x_end = {-1: xs[0], 1: xs[-1]}
+
+        def P(x, y):
+            return Pt(x, y)
+
+        def mirror(pts):
+            return [P(q.x, q.y * -1) for q in pts]
+
+        # the upper strip: along its outer edge from left to right, back along the gap. Where the gap changes
+        # between sections, a 45 degree jog (as long as the inner edge moves) takes half its length from each
+        # section: the strips of sections with very different gaps would not even touch at a straight step
+        syn_vals = {k: ev_len(v) for k, v in circuit.variables.items() if k[:1] in "SW"}
+        jog = [const(0)]
+        for (_, ga, _), (_, gb, _) in itertools.pairwise(secs):
+            sign = 1 if syn_vals.get(ga, 0) >= syn_vals.get(gb, 0) else -1
+            jog.append((var(ga) - var(gb)) * (0.5 * sign))
+        jog.append(const(0))
+        top, bot = [], []
+        for k, (w, g, _) in enumerate(secs):
+            yi, yo = var(g) * 0.5, var(g) * 0.5 + var(w)
+            a, b = xs[k] + jog[k] * 0.5, xs[k + 1] - jog[k + 1] * 0.5
+            top += [P(a, yo), P(b, yo)]
+            bot += [P(a, yi), P(b, yi)]
+        upper = top + bot[::-1]
+        polys = [("Strip_A", upper), ("Strip_B", mirror(upper))]
+        w1, s1 = var(secs[0][0]), var(secs[0][1])
+        inner, outer = s1 * 0.5, s1 * 0.5 + w1
+        ports = []                       # (number, centre of the port edge, direction out of the board)
+        names = {(-1, 1): 1, (1, 1): 2, (-1, -1): 3, (1, -1): 4}
+        for (sx, sy), num in names.items():
+            xe = x_end[sx]
+            if arr == 2:                 # at 45 degrees: a chamfered join, a diagonal and a horizontal piece
+                o = P(xe, outer * sy)
+                ux, uy = sx * _C45, sy * _C45                   # along the diagonal
+                nx, ny = sx * _C45, -sy * _C45                  # across it, towards the gap
+                a_in = P(o.x + Wf * nx, o.y + Wf * ny)
+                ld = lf * 0.5
+                cd = P(o.x + Wf * (0.5 * nx) + ld * ux, o.y + Wf * (0.5 * ny) + ld * uy)
+                end_out = P(cd.x - Wf * (0.5 * nx), cd.y - Wf * (0.5 * ny))
+                end_in = P(cd.x + Wf * (0.5 * nx), cd.y + Wf * (0.5 * ny))
+                xp = cd.x + lf * (0.5 * sx)
+                polys.append((f"Join{num}", [P(xe, inner * sy), o, a_in]))
+                polys.append((f"Diag{num}", [o, end_out, end_in, a_in]))
+                polys.append((f"Bend{num}", [cd, end_out, P(cd.x, cd.y + Wf * (0.5 * sy))]))
+                polys.append((f"Feed{num}", [P(cd.x, cd.y - Wf * 0.5), P(xp, cd.y - Wf * 0.5),
+                                             P(xp, cd.y + Wf * 0.5), P(cd.x, cd.y + Wf * 0.5)]))
+                ports.append((num, P(xp, cd.y), (sx, 0)))
+            elif arr == 1 and sy > 0:    # the through line: straight feeds of the feed width
+                yc = (inner + outer) * 0.5
+                xp = xe + lf * sx
+                polys.append((f"Feed{num}", [P(xe, yc - Wf * 0.5), P(xp, yc - Wf * 0.5), P(xp, yc + Wf * 0.5),
+                                             P(xe, yc + Wf * 0.5)]))
+                ports.append((num, P(xp, yc), (sx, 0)))
+            else:                        # a corner of the feed by the strip width, then the feed away from the gap
+                xc = xe + Wf * sx
+                yp = (outer + lf) * sy
+                if mitered:              # the triangle on the inside of the corner
+                    polys.append((f"C{num}", [P(xe, outer * sy), P(xe, inner * sy), P(xc, outer * sy)]))
+                else:
+                    polys.append((f"C{num}", [P(xe, inner * sy), P(xc, inner * sy), P(xc, outer * sy),
+                                              P(xe, outer * sy)]))
+                polys.append((f"Feed{num}", [P(xe, outer * sy), P(xc, outer * sy), P(xc, yp), P(xe, yp)]))
+                ports.append((num, P((xe + xc) * 0.5, yp), (0, sy)))
+
+        # the board: to the ports, a margin where no port sits
+        def num(q) -> float:
+            return q.num({k: ev.length(d.variables[k]) if k else 0 for k in q})
+
+        left = [q for n_, q, dd in ports if dd == (-1, 0)]
+        right = [q for n_, q, dd in ports if dd == (1, 0)]
+        ups = [q for n_, q, dd in ports if dd == (0, 1)]
+        downs = [q for n_, q, dd in ports if dd == (0, -1)]
+        allx = [q.x for _, poly in polys for q in poly]
+        ally = [q.y for _, poly in polys for q in poly]
+        x0 = left[0].x if left else min(allx, key=num) - M
+        x1 = right[0].x if right else max(allx, key=num) + M
+        y1 = ups[0].y if ups else max(ally, key=num) + M
+        y0 = downs[0].y if downs else min(ally, key=num) - M
+        mat = f"Sub1_Er{sub.er:g}"
+        outline = [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)]
+        pts = ";".join(f"{q.x.text()},{q.y.text()},0" for q in outline)
+        board = d.add_object("CreatePolyline", name="Substrate", material=mat, Points=pts, Closed="True",
+                             Covered="True")
+        board.history.append(Command.new("SweepAlongVector", Vector="0,0,h"))
+        gnd = d.add_object("CreatePolyline", name="Ground", Points=pts, Closed="True", Covered="True")
+
+        def area(poly):
+            v = [(num(q.x), num(q.y)) for q in poly]
+            return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(v, v[1:] + v[:1]))
+
+        objs = []
+        for nm, poly in polys:
+            if area(poly) < 0:           # counter-clockwise: the normal points up
+                poly = poly[::-1]
+            objs.append(d.add_object("CreatePolyline", name=nm, Points=";".join(
+                f"{q.x.text()},{q.y.text()},{h.text()}" for q in poly), Closed="True", Covered="True"))
+        traces = []
+        for k, sy in ((0, 1), (1, -1)):  # one conductor per strip with its feeds
+            o = objs[k]
+            for other, (nm, _) in zip(objs[2:], polys[2:]):
+                n_ = int("".join(ch for ch in nm if ch.isdigit()))
+                if (n_ in (1, 2)) == (sy > 0):
+                    o.history.append(Command.new("Unite", Tools=other.name, KeepOriginals="False"))
+                    other.consumed_by = o.name
+            traces.append(o.name)
+        for n_, q, dd in sorted(ports, key=lambda p_: p_[0]):
+            across = (0, 1) if dd[0] else (1, 0)
+            a = P(q.x - Wf * (0.5 * across[0]), q.y - Wf * (0.5 * across[1]))
+            b = P(q.x + Wf * (0.5 * across[0]), q.y + Wf * (0.5 * across[1]))
+            o = d.add_object("CreatePolyline", name=f"Port{n_}", Closed="True", Covered="True",
+                             Points=f"{a.x.text()},{a.y.text()},0;{b.x.text()},{b.y.text()},0;"
+                                    f"{b.x.text()},{b.y.text()},h;{a.x.text()},{a.y.text()},h")
+            xy = f"{q.x.text()},{q.y.text()}"
+            _assign(d.excitations, schema.EXCITATIONS, "Lumped Port", str(n_), [o.name], PortNumber=str(n_),
+                    Impedance=f"{spec['z0']:g}ohm", IntegrationLine=f"{xy},0;{xy},h")
+        cu = {"UseMaterial": "False", "Conductivity": f"{sub.sigma:g}", "UseThickness": "True", "Thickness": "t_cu",
+              "TwoSided": "True"}
+        _assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper_Traces", traces, **cu)
+        _assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper_Ground", [gnd.name], **cu)
+        gaps = sorted({g for _, g, _ in secs})
+        _assign(d.mesh_ops, schema.MESH_OPS, "Length Based On Selection", "Length_Traces", traces,
+                MaxLength=gaps[0] if len(gaps) == 1 else f"min({', '.join(gaps)})")
+        st = Setup("Setup1")
+        st.props.update(MaximumPasses="10", MaximumDeltaS="0.02")
+        st.sweeps.append(Sweep("Sweep"))
+        d.setups.append(st)
+        if not any(m.name == mat for m in project.materials):
+            project.materials.append(Material(mat, permittivity=f"{sub.er:g}", loss_tangent=f"{sub.tand:g}",
+                                              color="#2e7d32", description=f"Substrate of {circuit.name}"))
+        return d, []
 
     def goals(self, spec: dict) -> list[dict]:
         a, b = band(spec["f0"], spec["bw"])
@@ -208,7 +450,7 @@ class CoupledLineCoupler(Structure):
 
     def sweep(self, spec: dict) -> tuple[float, float, int]:
         a, b = band(spec["f0"], max(3 * spec["bw"], 60))
-        return a, b, 201
+        return max(a, 0.05 * spec["f0"]), b, 201
 
 
 class RatRace(Structure):

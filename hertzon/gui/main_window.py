@@ -370,7 +370,7 @@ class MainWindow(QMainWindow):
         m.addAction("Insert Design", self.insert_design)
         m.addAction("Copy Design", self.copy_design)
         m.addAction("Rename Design...", self.rename_design)
-        m.addAction("Delete Design", self.delete_design)
+        m.addAction("Delete Design", lambda: self.delete_design())
         m.addSeparator()
         m.addAction("Project Variables...", lambda: self.edit_variables(True))
         m.addAction("Design Properties...", lambda: self.edit_variables(False))
@@ -6116,11 +6116,7 @@ class MainWindow(QMainWindow):
         elif kind == "sweep":
             self.props.show_sweep(data[1], data[2])
         elif kind == "design":
-            if data[1] != self.doc.design_name:
-                self._close_reports()
-                self.view.clear_overlays()
-                self.doc.set_design(data[1])
-                self.view._first_fit = True
+            self._open_design(data[1])
             self.props.show_design()
         elif kind == "connector":
             from ..model import connectors as CN
@@ -6187,6 +6183,14 @@ class MainWindow(QMainWindow):
         elif kind in ("model", "schematic"):
             self.tabs.setCurrentIndex(0)
 
+    def _open_design(self, name: str, fit: bool = True) -> None:
+        """Show the design `name`; `fit` fits the view to it (off: keep the camera as it is)."""
+        if name != self.doc.design_name:
+            self._close_reports()
+            self.view.clear_overlays()
+            self.doc.set_design(name)
+            self.view._first_fit = fit
+
     def _project_context(self, data, pos) -> None:
         m = QMenu(self)
         if not data:
@@ -6198,14 +6202,19 @@ class MainWindow(QMainWindow):
             m.addAction("Rename...", self.rename_project)
             m.addAction("Project Variables...", lambda: self.edit_variables(True))
         elif kind == "design":
-            m.addAction("Solution Type...", self.solution_type)
-            m.addAction("Design Properties...", lambda: self.edit_variables(False))
-            m.addAction("Validation Check...", self.validation_check)
-            m.addAction("Analyze All", self.analyze_all)
+            name = data[1]
+
+            def opened(fn):
+                # a right click does not open another design; an action on it opens it first
+                return lambda *_: (self._open_design(name), fn())
+            m.addAction("Solution Type...", opened(self.solution_type))
+            m.addAction("Design Properties...", opened(lambda: self.edit_variables(False)))
+            m.addAction("Validation Check...", opened(self.validation_check))
+            m.addAction("Analyze All", opened(self.analyze_all))
             m.addSeparator()
-            m.addAction("Rename...", self.rename_design)
-            m.addAction("Copy Design", self.copy_design)
-            m.addAction("Delete Design", self.delete_design)
+            m.addAction("Rename...", lambda: self.rename_design(name))
+            m.addAction("Copy Design", opened(self.copy_design))
+            m.addAction("Delete Design", lambda: self.delete_design(name))
         elif kind == "autoopen":
             m.addAction("Auto Open / Solution Type...", self.solution_type)
             m.addAction("Plot Mesh", self.plot_mesh_auto_open)
@@ -7192,17 +7201,29 @@ class MainWindow(QMainWindow):
             self.doc.project.name = new.strip()
             self.doc.commit("all", geometry=False)
 
-    def delete_design(self) -> None:
-        if len(self.doc.project.designs) < 2:
+    def delete_design(self, name: str | None = None) -> None:
+        """Delete the design `name` (default: the open one) without jumping to another place.
+
+        Deleting another design keeps the open design and the view as they are. Deleting the open design
+        shows its neighbour in the Project Manager (the next one, or the previous one if it was the last) and
+        keeps the camera, instead of jumping to the first design."""
+        name = name or self.doc.design_name
+        names = [d.name for d in self.doc.project.designs]
+        if name not in names:
+            return
+        if len(names) < 2:
             QMessageBox.information(self, "Delete Design", "A project needs at least one design.")
             return
-        if QMessageBox.question(self, "Delete Design", f"Delete design '{self.doc.design_name}'?") != QMessageBox.Yes:
+        if QMessageBox.question(self, "Delete Design", f"Delete design '{name}'?") != QMessageBox.Yes:
             return
         self.doc.checkpoint()
-        self.doc.project.designs = [d for d in self.doc.project.designs if d.name != self.doc.design_name]
-        self._close_reports()
-        self.doc.set_design(self.doc.project.designs[0].name)
-        self.doc.commit("all")
+        i = names.index(name)
+        self.doc.project.designs = [d for d in self.doc.project.designs if d.name != name]
+        self.doc.design_caches.pop(name, None)
+        if name == self.doc.design_name:
+            self._open_design(names[i + 1] if i + 1 < len(names) else names[i - 1], fit=False)
+            self.doc.design_caches.pop(name, None)
+        self.doc.commit("all", geometry=False)
 
     def edit_variables(self, project_level: bool) -> None:
         dlg = VariablesDialog(self.doc, self, project_level)

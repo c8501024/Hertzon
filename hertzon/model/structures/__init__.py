@@ -20,6 +20,7 @@ from .base import (
 )
 from .couplers import Branchline, CoupledLineCoupler, RatRace
 from .dividers import TeeDivider, Wilkinson
+from .feeds import CorporateFeed
 from .filters import (
     EdgeCoupledBandpass,
     ShortedStubBandpass,
@@ -111,8 +112,7 @@ CATALOG: list[Structure] = [
              "Two or three bands on one antenna; space mapping with its circuit", "filter_diplexer", "diplex",
              ports=3),
     # ---- feed networks
-    Planned("corporate", "Corporate feed 1:N", "feed", "Equal phase tree for patch arrays", "Feeding 2-16 elements",
-            "corp", priority=2, ports=5),
+    _built(CorporateFeed, "corp"),
     Planned("butler", "Butler matrix 4x4", "feed", "Hybrids, crossovers, phase shifters", "Switched-beam antennas",
             "butler", priority=3, ports=8),
     # ---- misc

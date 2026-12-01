@@ -97,12 +97,15 @@ TYPES: dict[str, TypeInfo] = {
                      [(-30, 0), (30, 0), (0, 30)],
                      "T junction of microstrip lines (Hammerstad): W1 and W2 the main line, W3 the branch. The "
                      "lines attach at its edges", "Transmission Lines"),
-    "MCORN": TypeInfo("Microstrip Corner", "MCN", {**_SUB, "W": "1.1mm"}, [(-30, 0), (0, 30)],
+    "MCORN": TypeInfo("Microstrip Corner", "MCN", {**_SUB, "W": "1.1mm", "W2": ""}, [(-30, 0), (0, 30)],
                       "90 degree corner of a microstrip line, not mitered (Kirschning, Jansen, Koster). The lines "
-                      "attach at the edges of the corner square", "Transmission Lines"),
-    "MMBEND": TypeInfo("Mitered Bend", "MB", {**_SUB, "W": "1.1mm"}, [(-30, 0), (0, 30)],
+                      "attach at the edges of the corner square. W is the width of the line at pin 1, W2 the one "
+                      "at pin 2 (empty: W): with two widths the corner is a W2 by W rectangle, flush with both "
+                      "lines", "Transmission Lines"),
+    "MMBEND": TypeInfo("Mitered Bend", "MB", {**_SUB, "W": "1.1mm", "W2": ""}, [(-30, 0), (0, 30)],
                        "90 degree microstrip bend with a 50 % miter (Kirschning, Jansen, Koster). The lines attach "
-                       "at the edges of the corner square", "Transmission Lines"),
+                       "at the edges of the corner square. W is the width of the line at pin 1, W2 the one at pin "
+                       "2 (empty: W)", "Transmission Lines"),
     "MSTEP": TypeInfo("Microstrip Step", "MSP", {**_SUB, "W1": "2mm", "W2": "1.1mm"}, [(-30, 0), (30, 0)],
                       "Width step from W1 to W2 at one reference plane", "Transmission Lines"),
     "MGAP": TypeInfo("Microstrip Gap", "MG", {**_SUB, "W1": "1.1mm", "W2": "1.1mm", "S": "0.2mm"},

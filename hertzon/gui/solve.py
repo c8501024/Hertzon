@@ -1,6 +1,7 @@
 """Runs analysis setups in a separate solver process and relays progress."""
 from __future__ import annotations
 
+import collections
 import json
 import os
 import shutil
@@ -23,6 +24,7 @@ def solver_python() -> str:
 TAG = "@@HZN "
 NO_RESULT = -999_999          # end code of a remote analysis that produced no solver exit code
 from ..solver.results import OOM_CODES, exit_reason  # noqa: E402,F401  (plain words for exit codes)
+from ..solver.openmp import ERROR_15, error_15_message  # noqa: E402  (two OpenMP runtimes, #616)
 SERVER_LOST = -999_998        # end code of a cloud analysis whose server disappeared while it ran
 
 
@@ -100,6 +102,8 @@ class SolveManager(QObject):
         self.proc: QProcess | None = None
         self.job: Job | None = None
         self._buf = b""
+        self._tail = collections.deque(maxlen=80)
+        self._logf = None
         self.show_emerge_log = False
         self.cores = 0              # 0 = all cores
         self.sweep_workers = 2
@@ -178,7 +182,13 @@ class SolveManager(QObject):
         self._buf = b""
         self._failed = False
         self._completed = False
+        self._omp_error_15 = False
         self._aborted = False
+        self._tail = collections.deque(maxlen=80)       # the last lines of the solver: shown when it crashes
+        try:
+            self._logf = open(out / "solver.log", "w", encoding="utf-8", errors="replace")
+        except OSError:
+            self._logf = None
         if self.remote is not None:
             self._start_remote(job, out)
             return
@@ -285,11 +295,52 @@ class SolveManager(QObject):
             return
         self.proc.kill()
 
+    def _note(self, line: str) -> None:
+        """Every line the solver prints goes to solver.log (results folder) and into the tail kept for a crash."""
+        if not line.strip():
+            return
+        self._tail.append(line)
+        if self._logf is not None:
+            try:
+                self._logf.write(line + "\n")
+                self._logf.flush()
+            except (OSError, ValueError):
+                self._logf = None
+
+    def _explain_crash(self, key: str, code) -> None:
+        """The solver ended without reporting why (no traceback: a crash in native code). Show what is left of it: the
+        Python stack at the crash (faulthandler), the last lines it printed, and where the full log is."""
+        out = self.job.out if self.job is not None else None
+        dump = ""
+        try:
+            dump = (out / "solver_crash.log").read_text(encoding="utf-8", errors="replace").strip() if out else ""
+        except OSError:
+            pass
+        if dump:
+            self.message.emit("error", f"{key}: the solver process crashed in native code. Python stack at the crash "
+                                       "(most recent call first):")
+            for line in dump.splitlines()[:40]:
+                self.message.emit("error", f"    {line}")
+        else:
+            self.message.emit("error", f"{key}: the solver left no crash information (it was killed from outside, "
+                                       "or died before it could write any)")
+        tail = list(getattr(self, "_tail", []))[-20:]
+        if tail:
+            self.message.emit("warning", f"{key}: the last lines of the solver before it ended:")
+            for line in tail:
+                self.message.emit("warning", f"    {line[:300]}")
+        if out is not None:
+            self.message.emit("warning", f"{key}: full solver output: {out / 'solver.log'}"
+                                         + (f", crash stack: {out / 'solver_crash.log'}" if dump else ""))
+
     def _read_err(self) -> None:
         if not isinstance(self.proc, QProcess):
             return
         data = bytes(self.proc.readAllStandardError()).decode("utf-8", errors="replace")
         for line in data.splitlines():
+            if ERROR_15 in line:
+                self._omp_error_15 = True
+            self._note(line)
             if self.show_emerge_log and line.strip():
                 self.message.emit("debug", line)
 
@@ -305,7 +356,10 @@ class SolveManager(QObject):
         if self.job is None:
             return
         line = line.rstrip("\r")
+        if ERROR_15 in line:
+            self._omp_error_15 = True
         if not line.startswith(TAG):
+            self._note(line)
             if self.show_emerge_log and line.strip():
                 self.message.emit("debug", line)
             return
@@ -318,6 +372,10 @@ class SolveManager(QObject):
     def _handle(self, msg: dict) -> None:
         key = self.job.key if self.job else ""
         t = msg.get("type")
+        if t in ("log", "emerge"):
+            self._note(f"[{msg.get('level', 'emerge')}] {msg.get('msg', '')}")
+        elif t == "progress":
+            self._note(f"[progress {msg.get('value', 0):.0f} %] {msg.get('text', '')}")
         if t == "progress":
             self.progress.emit(key, float(msg.get("value", 0)), msg.get("text", ""))
         elif t == "log":
@@ -347,6 +405,12 @@ class SolveManager(QObject):
 
     def _done(self, code, status) -> None:
         self._read()
+        self._read_err()
+        if getattr(self, "_logf", None) is not None:
+            try:
+                self._logf.flush()
+            except (OSError, ValueError):
+                pass
         key = self.job.key if self.job else ""
         ok = code == 0 and not getattr(self, "_failed", False)
         if not ok and getattr(self, "_completed", False) and not getattr(self, "_failed", False):
@@ -379,9 +443,12 @@ class SolveManager(QObject):
         elif not ok and not getattr(self, "_failed", False):
             crashed = (status == QProcess.CrashExit or code < 0 or code > 128) and not self._aborted
             why = exit_reason(code, crashed)
+            if getattr(self, "_omp_error_15", False):
+                why = error_15_message()
             hint = f" {why}" if why else ""
             self.message.emit("error", f"{key}: the remote analysis did not finish" if code == NO_RESULT else
                               f"{key}: solver process ended with code {code}.{hint}")
+            self._explain_crash(key, code)
             if self.job is not None and not self.job.tuning:
                 try:
                     (self.job.out / "status.json").write_text(json.dumps({
