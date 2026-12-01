@@ -2698,12 +2698,31 @@ class MainWindow(QMainWindow):
         prog.setValue(0)
         body = [0]
 
+        import threading
+        import time as _time
+        started = _time.time()
+        state = {"frac": 0.0, "text": "Reading the file ..."}
+
+        def show() -> None:
+            """The progress in the dialog: on the window's thread only (from the timer below or a call there)."""
+            prog.setValue(min(prog.maximum() - 1, 100 * body[0] + int(99 * state["frac"])))
+            prog.setLabelText(f"{Path(path).name}: body {min(body[0] + 1, len(bodies))}/{len(bodies)}\n{state['text']}"
+                              f"  ({_time.time() - started:.0f} s)")
+
         def on_prog(frac: float, text: str) -> None:
-            if frac == 0 and prog.value() > 0:
+            # the build runs in a worker thread (_rebuild_in_thread): Qt and processEvents from there could hang the
+            # import ("Building the display mesh" at 98 %, window not responding); the thread only notes the state,
+            # the timer shows it
+            if frac == 0 and state["frac"] > 0:
                 body[0] += 1
-            prog.setValue(min(prog.maximum() - 1, 100 * body[0] + int(99 * frac)))
-            prog.setLabelText(f"{Path(path).name}: body {min(body[0] + 1, len(bodies))}/{len(bodies)}\n{text}")
-            QApplication.processEvents()
+            state["frac"], state["text"] = frac, text
+            if threading.current_thread() is threading.main_thread():
+                show()
+                QApplication.processEvents()
+        from PySide6.QtCore import QTimer
+        ticker = QTimer(self)
+        ticker.timeout.connect(show)
+        ticker.start(200)
         K.PROGRESS = on_prog
         QApplication.processEvents()
         for i, (dim, tag) in enumerate(bodies):
@@ -2716,6 +2735,7 @@ class MainWindow(QMainWindow):
             self.doc.commit("model")
         finally:
             K.PROGRESS = None
+            ticker.stop()
             self.doc.__dict__.pop("run_heavy", None)
             prog.close()
             QApplication.restoreOverrideCursor()
