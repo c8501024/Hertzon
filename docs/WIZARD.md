@@ -57,7 +57,7 @@ the next structure.
 | Coupled-line coupler | f0, coupling, port impedance, bandwidth, return loss, isolation, coupling tolerance, sections (1, 3, 5), port arrangement, corners | width `W`, gap `S`, length `L` (3 or 5 sections: `W1..`, `S1..`, `L1..` from the outside to the centre) | S11, S41 (isolation), S31 within the tolerance |
 | Branchline coupler | f0, coupling (3 dB or unequal), port impedance, bandwidth, return loss and isolation, amplitude and phase tolerance | series arms `Ws`, `Ls`, shunt arms `Wp`, `Lp` | S11 and S41 (isolation), S21 and S31 within the tolerance, S31/S21 at −90° |
 | Rat-race coupler | f0, port impedance, bandwidth, return loss and isolation, amplitude tolerance | ring width `Wr`, mean radius `Rm` | S11, S44 and S41 (isolation), S21 and S31 at −3.01 dB within the tolerance |
-| Corporate feed 1:N | f0, outputs (2, 4, 8, 16), element spacing in wavelengths, port impedance, bandwidth, return loss, amplitude and phase balance | width `Wq1..` and length `Lq1..` of the transformer of each level of tees | S11, every output against output 1 within the amplitude and phase balance |
+| Corporate feed 1:N | f0, outputs (2 to 64, powers of two), element spacing in wavelengths, port impedance, bandwidth, return loss, amplitude and phase balance | width `Wq1..` and length `Lq1..` of the transformer of each level of tees | S11, every output against output 1 within the amplitude and phase balance |
 
 The Wilkinson divider has arms of Z0·√2 and a resistor of 2 Z0. The arms rise from the input tee by `La`, turn and
 run in parallel to the resistor; in the 3D design the resistor is a lumped RLC sheet of length 2 La + Wa between
@@ -156,13 +156,15 @@ port 4 is isolated. In the circuit the ring is four lines with the arc lengths b
 needed: a line does not know it is bent); the 3D design draws the ring as an annulus with vertical feeds to the
 top and bottom board edges and shares the variables `Wr` and `Rm`.
 
-The corporate feed is a binary tree of T-junctions for N = 2, 4, 8 or 16 elements. Each tee splits into two arms of
+The corporate feed is a binary tree of T-junctions for N = 2, 4, 8, 16, 32 or 64 elements. Each tee splits into two arms of
 the port impedance (Z0/2 in parallel); a quarter-wave transformer of Z0/√2 in its stem brings that back to Z0. The
 arms run sideways to mitered bends and up to the next level, so all paths are equally long and the outputs are in
 phase; the outputs lie in a row at the element spacing, all pointing up, the input below the middle. All tees of
 one level share their transformer (`Wq1`, `Lq1` for the root tee, `Wq2`, `Lq2` for the next level, ...): the tree
 stays symmetric while it is optimized, so the balance goals hold in the circuit by themselves and the 3D solves show
-what the coupling of the lines does to them. The outputs are not isolated (no resistors).
+what the coupling of the lines does to them. The outputs are not isolated (no resistors). From 32
+outputs the 3D design of the whole tree spans some 20 wavelengths or more, too large for a full-wave solve on a
+usual computer; the wizard warns, and the circuit is optimized alone (multi-fidelity off).
 
 ## AI assistants (MCP)
 

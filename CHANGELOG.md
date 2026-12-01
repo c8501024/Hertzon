@@ -13,8 +13,8 @@ the GitHub release notes.
   variables like its sources.
 - **Create Object From Face** (Modeler > Surface, or right click on faces): each selected face becomes a new sheet,
   the object keeps the face. Detach Faces still takes the faces out of the object.
-- **Corporate feed 1:N in the Design Wizard** (Feed networks). An equal-phase tree of T-junctions for 2, 4, 8 or
-  16 elements at a chosen element spacing: each tee has a quarter-wave transformer of Z0/sqrt(2) in its stem, the
+- **Corporate feed 1:N in the Design Wizard** (Feed networks). An equal-phase tree of T-junctions for 2, 4, 8,
+  16, 32 or 64 elements (from 32 on, the circuit alone: the 3D tree is too large for a full-wave solve) at a chosen element spacing: each tee has a quarter-wave transformer of Z0/sqrt(2) in its stem, the
   arms turn up at mitered bends, the outputs lie in a row pointing up and the input sits below the middle. The
   circuit, its 3D layout and the multi-fidelity optimization share one transformer width and length per level of
   tees; goals are the match at the input and the amplitude and phase balance of the outputs.

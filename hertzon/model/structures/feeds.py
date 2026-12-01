@@ -17,11 +17,11 @@ from .base import (
 )
 from .circuits import Schematic
 
-OUTPUTS = ("2", "4", "8", "16")
+OUTPUTS = ("2", "4", "8", "16", "32", "64")
 
 
 class CorporateFeed(Structure):
-    """Corporate (parallel) feed 1:N, N = 2, 4, 8 or 16: a binary tree of T-junctions with equal paths, so every
+    """Corporate (parallel) feed 1:N, N = 2, 4, ..., 64: a binary tree of T-junctions with equal paths, so every
     output gets the same amplitude and phase. Each tee splits into two port-impedance lines (Z0 / 2 in parallel);
     a quarter-wave transformer of Z0 / sqrt(2) in its stem brings that back to Z0. The arms of a tee run sideways
     to mitered bends and up to the next tee; the outputs lie in a row at the element spacing, all pointing up
@@ -31,12 +31,12 @@ class CorporateFeed(Structure):
     title = "Corporate feed 1:N"
     category = "feed"
     description = "Equal phase tree of T-junctions for patch arrays"
-    use = "Feeding 2-16 elements of an array in phase"
+    use = "Feeding 2-64 elements of an array in phase"
     status = AVAILABLE
     ports = 5
     fields = (
         Field("f0", "Centre frequency", 2.45, "GHz", 0.05, 100),
-        Field("n", "Outputs", 1, choices=OUTPUTS, help="Number of outputs (elements): 2, 4, 8 or 16"),
+        Field("n", "Outputs", 1, choices=OUTPUTS, help="Number of outputs (elements): 2 to 64. From 32 on the 3D design of the whole tree is too large for a full-wave solve on a usual computer: optimize the circuit"),
         Field("d", "Element spacing", 0.7, "lambda", 0.3, 3, 3,
               help="Distance of neighbouring outputs in free-space wavelengths at the centre frequency"),
         Field("z0", "Port impedance", 50.0, "ohm", 5, 300, 1),
@@ -90,6 +90,9 @@ class CorporateFeed(Structure):
                     f"{zq:.1f} ohm in its stem brings that to {z0:g} ohm. Equal paths: all outputs in phase. Spacing "
                     f"{d:.2f} mm. Port 1 in (bottom centre), ports 2 to {n + 1} out (top, left to right). The outputs "
                     "are not isolated from each other (no resistors).")
+        if n >= 32:
+            syn.warnings.append(f"{n} outputs: the 3D design spans about {n * spec['d']:.0f} wavelengths, too large for "
+                                "a full-wave solve on a usual computer; optimize the circuit (multi-fidelity off)")
         if d / 2 - wq / 2 - wf / 2 < 2 * sub.min_feature:
             syn.warnings.append("The element spacing is too small for the tees of the last level: use a larger one")
         return syn
