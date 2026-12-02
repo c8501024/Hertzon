@@ -19,6 +19,13 @@ the GitHub release notes.
   Hertzon reads back, and warns that other programs read the data as referred to the file's real R.
 
 ### Fixed
+- Field plots of an example opened as a copy, or of a project that was not analyzed yet, no longer show an error
+  ("... not 'NoneType'", "enable 'Save fields'"); the message window says that the setup has to be analyzed first
+  (#652).
+- The view keeps its camera when a variable value makes every body fail to build for a moment; it is fitted only
+  for the first body and for a model without objects (#653).
+- Closing the window while the analysis queue polls the solver service or the update check runs no longer prints
+  "Signal source has been deleted" (#654).
 - **Edit Sources, field plots and far fields with renormalized ports.** The port fields of the solver refer to
   the solver's port impedances, the S-parameters to the renormalized ones. Powers and phases of Edit Sources (and
   From Circuit) now refer to the renormalized impedances and are converted to the solver's waves, with the other

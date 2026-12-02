@@ -1684,8 +1684,11 @@ class ModelerView(QWidget):
         if self._first_fit and self.doc.tess:
             self._first_fit = False
             self.fit_all()
-        elif not self.doc.tess and not self._first_fit:
-            self._first_fit = True      # model emptied: back to the 10 cm working area
+        elif not live and not self._first_fit:
+            # model emptied: back to the 10 cm working area. Bodies that only failed to build for a moment (a variable
+            # value typed on the way to the one that is meant) are not an empty model: refitting then, and again when
+            # they were back, moved the camera.
+            self._first_fit = True
             self.fit_all()
         self.request_render()
 
