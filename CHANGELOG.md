@@ -12,7 +12,8 @@ the GitHub release notes.
   the load is the conjugate impedance, and 1 − |S11|², accepted power and realized gain count the power the
   source with Zr delivers. Real reference impedances give the same numbers as before to the last bit. Z and Y
   parameters, mixed-mode references, terminal solutions, Derivative Tuning, EM blocks in circuits, the MCP
-  impedance diagnostics and From Circuit follow the complex references. The solver itself is unchanged (the sheet
+  impedance diagnostics and From Circuit follow the complex references. A design variable may hold a complex
+  impedance (`zchip = 12-150j ohm`) for these fields. The solver itself is unchanged (the sheet
   of a lumped port is the real part), so meshes and run times stay the same.
 - **Touchstone export with complex references** writes the data as shown, with the references in a comment that
   Hertzon reads back, and warns that other programs read the data as referred to the file's real R.
@@ -24,6 +25,9 @@ the GitHub release notes.
   ports terminated in their reference impedances. Before, a renormalized multi-port design superposed the fields
   with the waves of the wrong reference, so its accepted power, efficiency and realized gain were slightly off.
   Designs without renormalization are unchanged.
+- **Edit Sources with an excitation list out of port-number order.** The accepted power (and with it efficiency
+  and realized gain) paired the powers of the list with the S-parameter rows of other ports when the excitations
+  were not listed in port number order; they are now matched by port number.
 
 ## 0.4.13 (2026-12-02)
 
