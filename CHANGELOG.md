@@ -17,6 +17,23 @@ the GitHub release notes.
   of a lumped port is the real part), so meshes and run times stay the same.
 - **Touchstone export with complex references** writes the data as shown, with the references in a comment that
   Hertzon reads back, and warns that other programs read the data as referred to the file's real R.
+- **Edit Sources from a feed network** (Edit Sources > From Circuit, MCP `set_sources` with `from_circuit`). Put
+  the 3D design of an array (one port per element) as an EM block behind its feed network in a circuit design:
+  Hertzon solves the circuit at one frequency and writes the waves it sends into the elements as the powers and
+  phases of Edit Sources, with the coupling between the elements, their active reflection and the mismatch of
+  the network included. Field plots, far fields and gain of the array then follow the feed without a new 3D
+  solve, so a large array can be solved as elements plus circuit instead of one model with the feed lines. The
+  result lists per element the power, phase and active reflection, and the power lost in the network.
+- **Edit Sources for AI assistants (`set_sources`).** The MCP tool reads and sets the power and phase of every
+  port (or terminal and port mode) by name or port number, switches the other ports off or goes back to the first
+  port alone. Field plots, Fields Calculator values, far fields, gain and reports then show the superposition of
+  the port solutions without a new solve, so an assistant can steer or taper an array with one port per element.
+  With a Hertzon window it applies them like the Edit Sources dialog (one undo step, shown plots follow).
+- **Example and tutorial: a 4×4 patch array as elements plus feed network** (`examples/PatchArray4x4_10G.hzn`,
+  tutorial section 17). Sixteen probe-fed patches at 10 GHz with one port each, uniform and Taylor corporate feeds
+  of the Design Wizard as circuits in front of them, and the far field of either feed from the one 16-port solve
+  via From Circuit. The tutorial also shows the memory the elements alone need. The Claude plugin's antenna skill
+  splits large arrays the same way.
 
 ### Fixed
 - Field plots of an example opened as a copy, or of a project that was not analyzed yet, no longer show an error
@@ -50,23 +67,6 @@ the GitHub release notes.
 ## 0.4.13 (2026-12-02)
 
 ### Added
-- **Edit Sources from a feed network** (Edit Sources > From Circuit, MCP `set_sources` with `from_circuit`). Put
-  the 3D design of an array (one port per element) as an EM block behind its feed network in a circuit design:
-  Hertzon solves the circuit at one frequency and writes the waves it sends into the elements as the powers and
-  phases of Edit Sources, with the coupling between the elements, their active reflection and the mismatch of
-  the network included. Field plots, far fields and gain of the array then follow the feed without a new 3D
-  solve, so a large array can be solved as elements plus circuit instead of one model with the feed lines. The
-  result lists per element the power, phase and active reflection, and the power lost in the network.
-- **Edit Sources for AI assistants (`set_sources`).** The MCP tool reads and sets the power and phase of every
-  port (or terminal and port mode) by name or port number, switches the other ports off or goes back to the first
-  port alone. Field plots, Fields Calculator values, far fields, gain and reports then show the superposition of
-  the port solutions without a new solve, so an assistant can steer or taper an array with one port per element.
-  With a Hertzon window it applies them like the Edit Sources dialog (one undo step, shown plots follow).
-- **Example and tutorial: a 4×4 patch array as elements plus feed network** (`examples/PatchArray4x4_10G.hzn`,
-  tutorial section 17). Sixteen probe-fed patches at 10 GHz with one port each, uniform and Taylor corporate feeds
-  of the Design Wizard as circuits in front of them, and the far field of either feed from the one 16-port solve
-  via From Circuit. The tutorial also shows the memory the elements alone need. The Claude plugin's antenna skill
-  splits large arrays the same way.
 - **Butler matrix 4x4 in the Design Wizard** (Feed networks). Four branchline hybrids, two three-branch
   crossovers and phase-shifter detours whose height is solved at f0: each input gives four equal outputs with a
   phase step of −45°, +135°, −135° or +45°. The circuit meets the goals over 8 % within seconds of optimizing; circuit,
