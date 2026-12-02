@@ -33,6 +33,10 @@ the GitHub release notes.
   end of the analysis draws the final solution at once (#657).
 - A busy solver log ("Show EMerge solver log") no longer makes the window stop responding: debug lines are added in
   batches every 100 ms; the list keeps its newest 3000 lines as before (#658).
+- Changing a variable rebuilds only the objects that use it (directly, through other variables, their tool objects
+  or the coordinate systems) instead of the whole model; the air region only when its definition or the box of the
+  model changes (#655). A sweep along a path, Connect and Imprint are now also rebuilt when the objects they use
+  change.
 - **Edit Sources, field plots and far fields with renormalized ports.** The port fields of the solver refer to
   the solver's port impedances, the S-parameters to the renormalized ones. Powers and phases of Edit Sources (and
   From Circuit) now refer to the renormalized impedances and are converted to the solver's waves, with the other
