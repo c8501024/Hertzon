@@ -1,6 +1,8 @@
 """Long work in a worker thread while the window stays alive: it repaints, its timers run, and a pulsing Hertzon symbol
-next to the mouse pointer shows that it is busy. Clicks and keys are not accepted meanwhile (they are dropped, not
-queued, so nothing happens behind the user's back when the work is done).
+next to the mouse pointer shows that it is busy. Clicks and keys are not accepted meanwhile: until the symbol shows
+they wait in the queue, then the symbol is an application-modal window (transparent, input goes through it to the
+blocked windows below), so Qt drops them. Nothing happens behind the user's back when the work is done. No event
+filter on the whole application: PySide can crash in one (#547, tests/test_columns.py).
 
 Used for the rebuild of the model after an edit (a changed variable, a new object): before it ran in the window's
 thread, and a large model froze the window ("not responding") until the geometry was built.
@@ -15,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRectF, Qt, QTimer
+from PySide6.QtCore import QEventLoop, QPoint, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -26,31 +28,13 @@ PULSE = 1.1
 SIZE = 44                       # the symbol, pixels (logical)
 OFFSET = QPoint(16, 18)         # from the mouse pointer to the symbol's top left corner
 
-_INPUT = {QEvent.MouseButtonPress, QEvent.MouseButtonRelease, QEvent.MouseButtonDblClick, QEvent.Wheel,
-          QEvent.KeyPress, QEvent.KeyRelease, QEvent.Shortcut, QEvent.ShortcutOverride, QEvent.ContextMenu,
-          QEvent.TabletPress, QEvent.TabletRelease, QEvent.TouchBegin, QEvent.TouchUpdate, QEvent.TouchEnd,
-          QEvent.DragEnter, QEvent.DragMove, QEvent.Drop}
-
-
-class _InputBlocker(QObject):
-    """Drops the user's input to every window while the work runs; a close of the window waits too."""
-
-    def eventFilter(self, obj, ev) -> bool:  # noqa: N802 - Qt name
-        t = ev.type()
-        if t in _INPUT:
-            return True
-        if t == QEvent.Close and ev.spontaneous():
-            ev.ignore()
-            return True
-        return False
-
-
 class PulseBadge(QWidget):
     """The Hertzon symbol next to the mouse pointer, pulsing: it grows and fades a little, with a ring going out."""
 
     def __init__(self):
-        super().__init__(None, Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
                          | Qt.WindowTransparentForInput | Qt.NoDropShadowWindowHint)
+        self.setWindowModality(Qt.ApplicationModal)      # the other windows take no input while it shows
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -139,12 +123,10 @@ class BusyRunner:
             except BaseException as e:  # noqa: BLE001 - handed to the caller below
                 err.append(e)
         th = threading.Thread(target=work, name="hertzon-rebuild", daemon=True)
-        blocker = _InputBlocker()
         global _ACTIVE
         self.running = True
         _ACTIVE += 1
         self.last_shown = False
-        app.installEventFilter(blocker)
         t0 = time.perf_counter()
         th.start()
         try:
@@ -158,10 +140,11 @@ class BusyRunner:
                     QApplication.setOverrideCursor(Qt.BusyCursor)
                     if self.status:
                         self.status(text)
-                app.processEvents()
+                # before the symbol shows, input waits; while it shows (modal), Qt drops input to the windows
+                app.processEvents(QEventLoop.AllEvents if self.last_shown else QEventLoop.ExcludeUserInputEvents)
         finally:
-            app.removeEventFilter(blocker)
             if self.last_shown:
+                app.processEvents()           # input that waited goes to the blocked windows: dropped
                 self._badge.stop()
                 QApplication.restoreOverrideCursor()
                 if self.status:

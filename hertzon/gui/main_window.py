@@ -2475,6 +2475,9 @@ class MainWindow(QMainWindow):
         self._fill_recent()
 
     def closeEvent(self, ev) -> None:
+        if self.doc.busy:                     # the model is being built (gui.busy): close when it is done
+            ev.ignore()
+            return
         if self.maybe_save():
             cloud = self._cloud_close_decision()
             if cloud is None:

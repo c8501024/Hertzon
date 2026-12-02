@@ -39,25 +39,17 @@ def test_short_work_shows_nothing(app):
     assert not run.last_shown and run._badge is None
 
 
-def test_input_during_the_work_is_dropped_not_queued(app):
-    from PySide6.QtCore import QEvent, Qt
-    from PySide6.QtGui import QKeyEvent
-    from PySide6.QtWidgets import QLineEdit
+def test_the_symbol_blocks_input_while_it_shows(app):
+    # input to the windows is dropped by Qt while the (input-transparent) symbol is the modal window; no event filter
+    # on the application (PySide can crash in one, #547)
+    from PySide6.QtCore import QTimer
     from hertzon.gui.busy import BusyRunner
-    w = QLineEdit()
-    w.show()
-
-    def work():
-        time.sleep(0.1)
-        # a key typed while the model is built (posted from the "outside", as the system does)
-        app.postEvent(w, QKeyEvent(QEvent.KeyPress, Qt.Key_A, Qt.NoModifier, "a"))
-        time.sleep(0.3)
-    BusyRunner()(work)
-    app.processEvents()
-    assert w.text() == ""                                  # not typed afterwards either
-    app.postEvent(w, QKeyEvent(QEvent.KeyPress, Qt.Key_B, Qt.NoModifier, "b"))
-    app.processEvents()
-    assert w.text() == "b"                                 # input works again
+    run, seen = BusyRunner(), []
+    QTimer.singleShot(150, lambda: seen.append(app.activeModalWidget()))      # before SHOW_AFTER: nothing modal
+    QTimer.singleShot(550, lambda: seen.append(app.activeModalWidget()))      # while the symbol shows
+    run(lambda: time.sleep(0.8))
+    assert seen == [None, run._badge]
+    assert app.activeModalWidget() is None                                     # input works again
 
 
 def test_an_error_of_the_work_reaches_the_caller(app):
@@ -125,6 +117,9 @@ def test_the_window_rebuilds_an_edit_in_the_worker(app, monkeypatch):
     w.doc.commit("model")
     assert threads == ["hertzon-rebuild"] and "Box" in w.doc.tess and not w.doc.busy
     w.doc.dirty = False
+    w.doc._rebuilding = True                  # a close while the model is built waits
+    assert not w.close()
+    w.doc._rebuilding = False
     w.close()
 
 
