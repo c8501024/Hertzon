@@ -204,6 +204,7 @@ def header(prefix: str, active: str) -> str:
 {a('docs/tutorial.html', 'Tutorial', 'tutorial')}
 {a('docs/circuit.html', 'Docs', 'docs')}
 {a('docs/feature-matrix.html', 'Features', 'features')}
+<a href="https://hertzon-bench.pages.dev">Benchmark</a>
 <a href="{REPO}/releases/latest">Download</a>
 </nav>
 <button class="search-btn" onclick="hzSearch.open()" aria-label="Search">{ICON['search']}<span>Search docs</span><kbd>/</kbd></button>
