@@ -104,10 +104,19 @@ class PulseBadge(QWidget):
         qp.end()
 
 
+_ACTIVE = 0          # runners whose worker thread is building now (all windows of the process share one gmsh)
+
+
+def building() -> bool:
+    """A worker thread of any window is building geometry: nobody else may use gmsh until it is done."""
+    return _ACTIVE > 0
+
+
 class BusyRunner:
     """Runs ``fn`` in a worker thread; meanwhile the window keeps working (repaints, timers) without user input, and
-    after SHOW_AFTER seconds the pulsing symbol follows the mouse pointer. Called from a worker thread, or while it is
-    already running, ``fn`` simply runs in place."""
+    after SHOW_AFTER seconds the pulsing symbol follows the mouse pointer. Called from a worker thread, ``fn`` simply
+    runs in place. Only one build runs at a time in the whole process (gmsh is shared by all windows): a second call
+    while one runs is an error; ``Document.rebuild`` checks ``building()`` and waits."""
 
     def __init__(self, status=None):
         self.status = status            # callable(text) for the status bar, or None
@@ -117,9 +126,11 @@ class BusyRunner:
 
     def __call__(self, fn, text: str = "Building the model ...") -> None:
         app = QApplication.instance()
-        if app is None or self.running or threading.current_thread() is not threading.main_thread():
+        if app is None or threading.current_thread() is not threading.main_thread():
             fn()
             return
+        if self.running or building():
+            raise RuntimeError("geometry is being built in another thread")   # Document.rebuild waits instead
         err: list[BaseException] = []
 
         def work() -> None:
@@ -129,7 +140,9 @@ class BusyRunner:
                 err.append(e)
         th = threading.Thread(target=work, name="hertzon-rebuild", daemon=True)
         blocker = _InputBlocker()
+        global _ACTIVE
         self.running = True
+        _ACTIVE += 1
         self.last_shown = False
         app.installEventFilter(blocker)
         t0 = time.perf_counter()
@@ -154,5 +167,6 @@ class BusyRunner:
                 if self.status:
                     self.status("")
             self.running = False
+            _ACTIVE -= 1
         if err:
             raise err[0]

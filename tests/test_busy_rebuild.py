@@ -126,3 +126,40 @@ def test_the_window_rebuilds_an_edit_in_the_worker(app, monkeypatch):
     assert threads == ["hertzon-rebuild"] and "Box" in w.doc.tess and not w.doc.busy
     w.doc.dirty = False
     w.close()
+
+
+def test_two_windows_never_build_at_the_same_time(app, monkeypatch):
+    # all windows share one gmsh: a rebuild of another window while one builds waits until it is done
+    pytest.importorskip("gmsh")
+    from PySide6.QtCore import QTimer
+    from hertzon.gui.busy import BusyRunner, building
+    from hertzon.gui.doc import Document
+    from hertzon.kernel import occ as K
+    from hertzon.model.design import Project
+
+    def doc_with_box(name):
+        p = Project()
+        p.designs[0].add_object("CreateBox", name=name, XSize="1mm", YSize="1mm", ZSize="1mm")
+        d = Document(p)
+        d.live_runner = BusyRunner()
+        return d
+    a, b = doc_with_box("A"), doc_with_box("B")
+    spans, orig = [], K.build_design
+
+    def spy(des, ev, names=None, **kw):
+        t0 = time.perf_counter()
+        if names == ["A"]:
+            time.sleep(0.5)                       # a large model
+        r = orig(des, ev, names=names, **kw)
+        spans.append((names[0], t0, time.perf_counter()))
+        return r
+    monkeypatch.setattr(K, "build_design", spy)
+    QTimer.singleShot(150, b.rebuild)             # the other window's rebuild comes while A builds
+    a.rebuild()
+    deadline = time.time() + 5
+    while "B" not in b.tess and time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert "A" in a.tess and "B" in b.tess and not building()
+    (n1, s1, e1), (n2, s2, e2) = spans
+    assert (n1, n2) == ("A", "B") and s2 >= e1          # one after the other
