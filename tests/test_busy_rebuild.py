@@ -1,0 +1,160 @@
+"""The rebuild after an edit runs in a worker thread: the window keeps repainting and running its timers, the user's
+input is dropped meanwhile, and a pulsing symbol shows at the pointer when it takes longer than SHOW_AFTER."""
+import os
+import threading
+import time
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("hertzon.gui.busy", exc_type=ImportError)       # Qt needs its system libraries
+
+
+@pytest.fixture(scope="module")
+def app():
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+def test_slow_work_keeps_the_window_alive_and_shows_the_symbol(app):
+    from PySide6.QtCore import QTimer
+    from hertzon.gui.busy import BusyRunner
+    ticks, where, status = [], [], []
+    t = QTimer()
+    t.timeout.connect(lambda: ticks.append(1))
+    t.start(20)
+    run = BusyRunner(status.append)
+    run(lambda: (where.append(threading.current_thread().name), time.sleep(0.8)))
+    t.stop()
+    assert where == ["hertzon-rebuild"]                    # the work ran in the worker thread
+    assert len(ticks) >= 15                                # the window's timers kept running (about 40 in 0.8 s)
+    assert run.last_shown and not run._badge.isVisible() and not run.running
+    assert status[0].startswith("Building") and status[-1] == ""
+
+
+def test_short_work_shows_nothing(app):
+    from hertzon.gui.busy import BusyRunner
+    run = BusyRunner()
+    run(lambda: time.sleep(0.05))
+    assert not run.last_shown and run._badge is None
+
+
+def test_the_symbol_blocks_input_while_it_shows(app):
+    # input to the windows is dropped by Qt while the (input-transparent) symbol is the modal window; no event filter
+    # on the application (PySide can crash in one, #547)
+    from PySide6.QtCore import QTimer
+    from hertzon.gui.busy import BusyRunner
+    run, seen = BusyRunner(), []
+    QTimer.singleShot(150, lambda: seen.append(app.activeModalWidget()))      # before SHOW_AFTER: nothing modal
+    QTimer.singleShot(550, lambda: seen.append(app.activeModalWidget()))      # while the symbol shows
+    run(lambda: time.sleep(0.8))
+    assert seen == [None, run._badge]
+    assert app.activeModalWidget() is None                                     # input works again
+
+
+def test_an_error_of_the_work_reaches_the_caller(app):
+    from hertzon.gui.busy import BusyRunner
+
+    def boom():
+        raise ValueError("bad geometry")
+    with pytest.raises(ValueError, match="bad geometry"):
+        BusyRunner()(boom)
+
+
+def test_the_symbol_pulses(app):
+    from hertzon.gui.busy import PulseBadge
+    b = PulseBadge()
+    b.start()
+    b.t0 -= 0.3
+    img1 = b.grab().toImage()
+    b.t0 -= 0.4
+    img2 = b.grab().toImage()
+    b.stop()
+    assert img1 != img2 and not b.isVisible()
+
+
+def test_a_rebuild_asked_for_during_a_rebuild_follows_it(app):
+    pytest.importorskip("gmsh")
+    from hertzon.gui.doc import Document
+    from hertzon.model.design import Project
+    p = Project()
+    d = p.designs[0]
+    d.variables["a"] = "1mm"
+    d.add_object("CreateBox", name="Box", XSize="a", YSize="1mm", ZSize="1mm")
+    doc = Document(p)
+    calls = []
+
+    def runner(fn):
+        calls.append(1)
+        if len(calls) == 1:
+            d.variables["a"] = "3mm"       # a timer changes the model while the first build runs ...
+            doc.rebuild()                  # ... and asks for a rebuild: it is not started now
+            assert len(calls) == 1
+        fn()
+    doc.live_runner = runner
+    doc.rebuild()
+    assert len(calls) == 2 and not doc.busy                   # done right after the first one
+    assert abs(doc.tess["Box"].bbox[3] - doc.tess["Box"].bbox[0] - 3e-3) < 1e-9 or \
+        abs(doc.tess["Box"].bbox[3] - doc.tess["Box"].bbox[0] - 3) < 1e-6
+
+
+def test_the_window_rebuilds_an_edit_in_the_worker(app, monkeypatch):
+    pytest.importorskip("gmsh")
+    from hertzon.gui.main_window import MainWindow
+    from hertzon.kernel import occ as K
+    w = MainWindow()
+    w.des.variables["a"] = "1mm"
+    w.des.add_object("CreateBox", name="Box", XSize="a", YSize="1mm", ZSize="1mm")
+    w.doc.commit("model")
+    threads = []
+    orig = K.build_design
+
+    def spy(*a, **k):
+        threads.append(threading.current_thread().name)
+        return orig(*a, **k)
+    monkeypatch.setattr(K, "build_design", spy)
+    w.des.variables["a"] = "2mm"
+    w.doc.commit("model")
+    assert threads == ["hertzon-rebuild"] and "Box" in w.doc.tess and not w.doc.busy
+    w.doc.dirty = False
+    w.doc._rebuilding = True                  # a close while the model is built waits
+    assert not w.close()
+    w.doc._rebuilding = False
+    w.close()
+
+
+def test_two_windows_never_build_at_the_same_time(app, monkeypatch):
+    # all windows share one gmsh: a rebuild of another window while one builds waits until it is done
+    pytest.importorskip("gmsh")
+    from PySide6.QtCore import QTimer
+    from hertzon.gui.busy import BusyRunner, building
+    from hertzon.gui.doc import Document
+    from hertzon.kernel import occ as K
+    from hertzon.model.design import Project
+
+    def doc_with_box(name):
+        p = Project()
+        p.designs[0].add_object("CreateBox", name=name, XSize="1mm", YSize="1mm", ZSize="1mm")
+        d = Document(p)
+        d.live_runner = BusyRunner()
+        return d
+    a, b = doc_with_box("A"), doc_with_box("B")
+    spans, orig = [], K.build_design
+
+    def spy(des, ev, names=None, **kw):
+        t0 = time.perf_counter()
+        if names == ["A"]:
+            time.sleep(0.5)                       # a large model
+        r = orig(des, ev, names=names, **kw)
+        spans.append((names[0], t0, time.perf_counter()))
+        return r
+    monkeypatch.setattr(K, "build_design", spy)
+    QTimer.singleShot(150, b.rebuild)             # the other window's rebuild comes while A builds
+    a.rebuild()
+    deadline = time.time() + 5
+    while "B" not in b.tess and time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert "A" in a.tess and "B" in b.tess and not building()
+    (n1, s1, e1), (n2, s2, e2) = spans
+    assert (n1, n2) == ("A", "B") and s2 >= e1          # one after the other

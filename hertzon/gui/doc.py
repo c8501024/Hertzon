@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import gmsh
 import numpy as np
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from ..model import schema
 from ..model.design import Project, Design, project_from_dict
@@ -160,12 +160,55 @@ class Document(QObject):
         return out
 
     # ---- geometry --------------------------------------------------------------------------------
-    # pure gmsh/numpy work (build + tessellation); the window replaces this with a runner that keeps
-    # the GUI responsive while a large geometry loads
-    run_heavy = staticmethod(lambda fn: fn())
+    # pure gmsh/numpy work (build + tessellation). Opening a project replaces run_heavy with its own runner (progress
+    # dialog); otherwise the window's live_runner (gui.busy.BusyRunner) runs it in a worker thread, the window keeps
+    # repainting without user input and shows a pulsing symbol at the pointer
+    live_runner = None
+    _rebuilding = False
+    _rebuild_again = False
+
+    def run_heavy(self, fn) -> None:
+        if self.live_runner is not None:
+            self.live_runner(fn)
+        else:
+            fn()
+
+    @property
+    def busy(self) -> bool:
+        """The geometry is being built (in a worker thread): nothing else may use gmsh or change the model now."""
+        return self._rebuilding
 
     def rebuild(self) -> None:
-        """Rebuild display tessellation for objects whose definition changed."""
+        """Rebuild display tessellation for objects whose definition changed. A rebuild asked for while one runs (a
+        timer while the window waits for the worker thread) is done right after it, not at the same time."""
+        if self._rebuilding:
+            self._rebuild_again = True
+            return
+        if self.live_runner is not None:
+            from .busy import building
+            if building():
+                # another window builds right now (one gmsh per process): this rebuild follows when it is done
+                if not self._rebuild_waiting:
+                    self._rebuild_waiting = True
+                    QTimer.singleShot(30, self._rebuild_later)
+                return
+        self._rebuilding = True
+        try:
+            while True:
+                self._rebuild_again = False
+                self._rebuild_once()
+                if not self._rebuild_again:
+                    break
+        finally:
+            self._rebuilding = False
+
+    _rebuild_waiting = False
+
+    def _rebuild_later(self) -> None:
+        self._rebuild_waiting = False
+        self.rebuild()
+
+    def _rebuild_once(self) -> None:
         t0 = time.time()
         des = self.design
         ev = self.evaluator()
