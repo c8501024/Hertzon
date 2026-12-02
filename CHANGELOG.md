@@ -26,6 +26,13 @@ the GitHub release notes.
   for the first body and for a model without objects (#653).
 - Closing the window while the analysis queue polls the solver service or the update check runs no longer prints
   "Signal source has been deleted" (#654).
+- The window no longer freezes at the start of a repeated analysis: the old results are moved aside and deleted in
+  the background, and the adaptive mesh state is moved instead of read and written again (#656).
+- During an analysis the field plots on screen and the reports are refreshed deferred and grouped instead of after
+  every adaptive pass in the window's thread; the window spends at most about a fifth of its time on it, and the
+  end of the analysis draws the final solution at once (#657).
+- A busy solver log ("Show EMerge solver log") no longer makes the window stop responding: debug lines are added in
+  batches every 100 ms; the list keeps its newest 3000 lines as before (#658).
 - **Edit Sources, field plots and far fields with renormalized ports.** The port fields of the solver refer to
   the solver's port impedances, the S-parameters to the renormalized ones. Powers and phases of Edit Sources (and
   From Circuit) now refer to the renormalized impedances and are converted to the solver's waves, with the other
