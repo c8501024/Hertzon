@@ -627,8 +627,27 @@ class Optimizer:
         # 1. the goals on the circuit
         emit("progress", value=0, text=f"Optimizing the circuit {coarse.name} on the goals")
         t = time.time()
-        u, c_cost, nev = TR.minimize_box(coarse.cost, np.zeros(len(self.vars)), np.ones(len(self.vars)), starts=2)
-        target = np.clip(u, 0, 1)
+        # from the design (the solved values), not from the lower bounds: minimize_box starts at offset 0
+        x0 = self.vars.x0()
+        c_cost = coarse.cost(x0)
+        if c_cost == 0:          # the design meets the goals in the circuit already: it is the circuit optimum
+            target, nev = x0.copy(), 1
+        else:
+            # the search stops at the first circuit that meets every goal: the 3D rounds take it from there, and
+            # Powell would go on looking for a deeper point of the zero region for minutes
+            class _Met(Exception):
+                pass
+
+            def cost(d):
+                c = coarse.cost(x0 + d)
+                if c == 0:
+                    raise _Met(np.array(d, float))
+                return c
+            try:
+                du, c_cost, nev = TR.minimize_box(cost, -x0, 1 - x0, starts=2)
+            except _Met as met:
+                du, c_cost, nev = np.asarray(met.args[0], float), 0.0, coarse.evals
+            target = np.clip(x0 + du, 0, 1)
         log(f"Circuit optimum: cost {c_cost:.6g} after {nev} circuit evaluations in {time.time() - t:.1f} s: "
             + ", ".join(f"{k}={v}" for k, v in self.vars.texts(target).items()))
         if self.aborted():

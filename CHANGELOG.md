@@ -47,6 +47,11 @@ the GitHub release notes.
   templates, and the contributing guide explains the rule.
 
 ### Fixed
+- The multi-fidelity optimization (space mapping) optimized its circuit from the lower bounds of all variables
+  instead of from the design. With many variables the circuit stage took very long and could end worse than the
+  design (series feed 1:4 from the wizard, 21 variables: cost 0.77 after 10 minutes, the design itself meets every
+  goal). It now starts from the design, keeps a design that meets the goals in the circuit already, and stops at
+  the first circuit that meets them (Butler matrix 4x4 at 8 %: cost 0 after 67 circuit evaluations, 23 s).
 - Connect between two plane sheets whose normals point opposite ways along the loft (for example sheets on
   facing faces of two solids) gave a twisted solid with too little volume (a 2 x 2 to 1 x 1 mm taper over 3 mm:
   3 instead of 7 mm³). The second boundary now runs the same way as the first. Sheets facing the same way, as in
