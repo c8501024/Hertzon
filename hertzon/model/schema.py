@@ -13,7 +13,8 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Prop:
     name: str
-    type: str                 # length point vector angle freq expr int float bool choice material text points objects color
+    type: str                 # length point vector angle freq expr impedance int float bool choice material text points objects color
+                              # (impedance: an expression that may be complex, such as 12-150j ohm)
     default: str = ""
     label: str = ""
     choices: tuple[str, ...] = ()
@@ -248,7 +249,9 @@ EXCITATIONS: dict[str, list[Prop]] = {
                          "tab of the port dialog sets a line per mode (New Line... draws it in the 3D view). Not "
                          "used in a terminal solution"),
                   P("Renormalize", "bool", "False", tab="Post Processing"),
-                  P("RenormImpedance", "expr", "50ohm", tab="Post Processing", visible_if=("Renormalize", "True")),
+                  P("RenormImpedance", "impedance", "50ohm", tab="Post Processing", visible_if=("Renormalize", "True"),
+                    help="Reference impedance of the S-parameters, may be complex (12-150j ohm): power waves, so a "
+                         "load of the conjugate impedance is matched (S11 = 0)"),
                   P("Deembed", "bool", "False", tab="Post Processing"),
                   P("DeembedDistance", "length", "0", tab="Post Processing", visible_if=("Deembed", "True")),
                   P("ReferenceConductor", "text", "", label="Reference conductor", tab="Terminals",
@@ -256,7 +259,11 @@ EXCITATIONS: dict[str, list[Prop]] = {
                          "the terminals, as an object or boundary name. Empty: the largest conductor. Every "
                          "other conductor touching the port face is one terminal; the terminals refer to the "
                          "renormalization impedance when Renormalize is on, else to 50 ohm")],
-    "Lumped Port": [P("PortNumber", "int", "1"), P("Impedance", "expr", "50ohm", label="Full port impedance"),
+    "Lumped Port": [P("PortNumber", "int", "1"),
+                    P("Impedance", "impedance", "50ohm", label="Full port impedance",
+                      help="Reference impedance of the port, may be complex (12-150j ohm, e.g. a chip): the S-parameters "
+                           "are power waves, so S11 = 0 when the structure is the conjugate impedance. The resistive "
+                           "sheet of the solver uses the real part"),
                     P("IntegrationLine", "points", "", help="Start;End of the voltage line, from one conductor to the other. Set "
                      "automatically between the two conductors touching the sheet (empty = auto); right click the "
                      "port to draw it in the 3D view or to place it automatically again. Given in the coordinates of the sheet as "

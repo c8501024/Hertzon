@@ -1010,6 +1010,11 @@ class SolutionDataDialog(QDialog):
             if path:
                 file_folders.remember_touchstone(path, settings)
                 self.st.write_touchstone(sol.currentText(), d["freq"], d["S"], d["z0"], path)
+                from ..solver.results import touchstone_note
+                note = touchstone_note(d["z0"], n)
+                if note:
+                    from PySide6.QtWidgets import QMessageBox
+                    QMessageBox.information(self, "Export Touchstone", note)
 
         def export_csv():
             from PySide6.QtWidgets import QFileDialog

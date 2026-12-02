@@ -273,9 +273,26 @@ def source_vector(doc, st, fields: dict, grid, which: str, fi: int, port: int) -
         E = s["mag"] * rot * phase * e[None, :]
         inc = E if which == "E" else np.cross(k[None, :], E) / 376.730313668
         return inc if ftype == "Incident" else tot - inc
+    nums = [p.get("number") for p in pmap]
+    if srcs is None:
+        a = np.array([1.0 if n == port else 0.0 for n in nums], complex)
+    else:
+        a = np.array([np.sqrt(s["mag"]) * np.exp(1j * np.radians(s["phase"])) if (s := srcs.get(p.get("name")))
+                      else 0.0 for p in pmap], complex)
+    # renormalized ports: the waves refer to the port's reference impedance and the other ports are terminated
+    # in theirs, which is a superposition of the solved port fields (results.fem_waves)
+    from ..solver.results import field_waves
+    a0 = field_waves(st, float(fields[f"freq_{fi}"][0]), a) if f"freq_{fi}" in fields and len(a) else None
+    out = None
+    if a0 is not None:
+        for n, w in zip(nums, a0):
+            kk = f"{which}_{fi}_{n}"
+            if w != 0 and kk in fields:
+                v = fields[kk].astype(np.complex128) * w
+                out = v if out is None else out + v
+        return out if out is not None else 0 * fields[key].astype(np.complex128)
     if srcs is None:
         return fields[key].astype(np.complex128)
-    out = None
     for p in pmap:
         s = srcs.get(p.get("name"))
         kk = f"{which}_{fi}_{p.get('number')}"

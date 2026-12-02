@@ -11,12 +11,25 @@ import numpy as np
 from .ffquant import ANTENNA_POWER
 
 
+def ref_impedances(data: dict, n: int) -> np.ndarray:
+    """Reference impedance of every port of the solution data: real (as before) unless one is complex."""
+    from .terminals import is_complex_ref
+    z = np.ravel(data["z0"])
+    z0 = z.astype(complex) if is_complex_ref(z) else np.real(z)
+    if z0.size < n:
+        z0 = np.full(n, z0[0] if z0.size else 50.0)
+    return z0
+
+
 def network(data: dict, cat: str) -> np.ndarray:
     S = data["S"]
     n = S.shape[1]
-    z0 = np.real(np.ravel(data["z0"]))
-    if z0.size < n:
-        z0 = np.full(n, z0[0] if z0.size else 50.0)
+    z0 = ref_impedances(data, n)
+    if cat in ("Y Parameter", "Z Parameter") and np.iscomplexobj(z0):
+        # complex references: the S-parameters are power waves (terminals.z_from_s)
+        from .terminals import z_from_s
+        Z = z_from_s(S, z0)
+        return Z if cat == "Z Parameter" else np.linalg.inv(Z)
     if cat in ("Y Parameter", "Z Parameter"):
         I = np.eye(n)
         sq = np.diag(np.sqrt(z0))
@@ -68,9 +81,7 @@ def mixed_data(data: dict) -> tuple[np.ndarray, np.ndarray, list]:
         raise ValueError("No differential pairs defined (Simulation > Differential Pairs)")
     S = data["S"]
     n = S.shape[1]
-    z0 = np.real(np.ravel(data["z0"]))
-    if z0.size < n:
-        z0 = np.full(n, z0[0] if z0.size else 50.0)
+    z0 = ref_impedances(data, n)
     idx = [(int(q["pos"]) - 1, int(q["neg"]) - 1) for q in pairs]
     zd = [_ohm(q.get("zdiff", ""), 2 * z0[a]) for q, (a, _) in zip(pairs, idx)]
     zc = [_ohm(q.get("zcomm", ""), z0[a] / 2) for q, (a, _) in zip(pairs, idx)]

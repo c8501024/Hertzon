@@ -1358,7 +1358,10 @@ class Bridge:
                     self.mode_lines(e, num, nmodes, zdef)
             elif e.kind == "Lumped Port":
                 w, h, d = self.port_geometry(e, tags)
-                port = mw.bc.LumpedPort(sel, num, width=w, height=h, direction=d, Z0=ev.value(p["Impedance"]))
+                zl = lumped_impedance(ev, p)
+                # the sheet of the FEM model is resistive (Re Z); a complex Z is the reference the S-parameters
+                # are referred to afterwards (power waves), like the renormalization of a wave port
+                port = mw.bc.LumpedPort(sel, num, width=w, height=h, direction=d, Z0=float(np.real(zl)))
                 line = self.lumped_voltage_line(e, tags)
                 if line is not None:
                     port.voltage_integration_line.append(line)
@@ -1370,18 +1373,22 @@ class Bridge:
                     tp["bc"] = port
                     term.ports.append(tp)
                 elif e.kind == "Lumped Port":
-                    z = ev.value(p["Impedance"])
-                    term.ports.append({"name": e.name, "number": num, "kind": "lumped", "z0": z,
+                    z = lumped_impedance(ev, p)
+                    term.ports.append({"name": e.name, "number": num, "kind": "lumped", "z0": float(np.real(z)),
                                        "terminals": [e.name], "zref": [z]})
                 else:
                     raise RuntimeError(f"Port '{e.name}': {e.kind}s are not available in a terminal solution")
                 if p.get("Deembed") == "True":
                     DEEMBED[num] = ev.length(p["DeembedDistance"])
             modes = nmodes if e.kind == "Wave Port" else len(getattr(port, "port_modes", None) or [1])
+            renorm, renorm_ohm = None, None
+            if p.get("Renormalize") == "True" and e.kind == "Wave Port":
+                renorm, renorm_ohm = p.get("RenormImpedance"), ohm_json(reference_impedance(ev, p["RenormImpedance"]))
+            elif e.kind == "Lumped Port" and np.imag(lumped_impedance(ev, p)):
+                renorm, renorm_ohm = p.get("Impedance"), ohm_json(lumped_impedance(ev, p))
             self.port_map.append({"name": e.name, "number": num, "kind": e.kind, "modes": modes,
                                   "mode_names": FLOQUET_MODES[:modes] if e.kind == "Floquet Port" else None,
-                                  "renorm": p.get("RenormImpedance") if p.get("Renormalize") == "True" else None,
-                                  "renorm_ohm": ev.value(p["RenormImpedance"]) if p.get("Renormalize") == "True" else None,
+                                  "renorm": renorm, "renorm_ohm": renorm_ohm,
                                   "deembed": ev.length(p["DeembedDistance"]) if p.get("Deembed") == "True" else 0.0})
             info(f"Excitation '{e.name}' ({e.kind}) port {num} on {len(tags)} face(s)")
         pw = self.plane_wave()
@@ -1496,7 +1503,8 @@ class Bridge:
             seen[g["name"]] = seen.get(g["name"], 0) + 1
             names.append(f"{e.name}_{g['name']}" + (f"_{seen[g['name']]}" if seen[g["name"]] > 1 else ""))
         p = e.props
-        zr = self.ev.value(p.get("RenormImpedance", "50ohm") or "50ohm") if p.get("Renormalize") == "True" else 50.0
+        zr = reference_impedance(self.ev, p.get("RenormImpedance", "50ohm") or "50ohm") \
+            if p.get("Renormalize") == "True" else 50.0
         lines = [voltage_line(g["points"], groups[ref]["points"]) for g in sig]
         info(f"Port '{e.name}': reference conductor '{groups[ref]['name']}', terminals " + ", ".join(names))
         return {"name": e.name, "number": self.ev.integer(p["PortNumber"]), "kind": "wave", "terminals": names,
@@ -2147,13 +2155,15 @@ class Bridge:
                         z0[i] = zo[0, i]
             except Exception:  # noqa: BLE001
                 pass
+        z_solver = solver_reference(z0, self.port_map)
         try:
             S, z0 = postprocess_ports(f, S, z0, self.port_map)
         except Exception as e:  # noqa: BLE001
             warn(f"Port de-embedding/renormalization skipped: {e}")
+            z_solver = None
         self.store.save_sparams(name, f, S, z0, self.port_map, solved=solved, gamma=gamma, zo=zo,
                                 terminals=TERMINALS.info() if TERMINALS is not None else None,
-                                ports_only=ports_only)
+                                ports_only=ports_only, z0_solver=z_solver)
 
     def wave_ports(self) -> list[tuple[dict, object]]:
         """(port_map entry, EMerge port) of every wave port."""
@@ -3920,7 +3930,7 @@ def excite(fld, port: dict) -> None:
 def terminal_excitation(fld, t: int) -> dict:
     """Mode amplitudes of the solution fld for 1 W incident on terminal t, all terminals terminated in their
     reference impedances: with V = D (a + S a), I = D^-T (a - S a) the incident terminal waves are
-    (V + Zr I) / (2 sqrt(Zr)) (terminals.py)."""
+    (V + Zr I) / (2 sqrt(Re Zr)) (power waves, terminals.py)."""
     keys = [pm.smat_index for pm in fld.port_modes]
     D, _, _ = TERMINALS._blocks(2 * np.pi * float(fld.freq) / C0, keys)
     S = np.asarray(fld._Sp, complex)
@@ -3928,7 +3938,7 @@ def terminal_excitation(fld, t: int) -> dict:
     I = np.eye(len(keys))
     A = D @ (I + S) + np.diag(zr) @ np.linalg.solve(D.T, I - S)
     rhs = np.zeros(len(zr), complex)
-    rhs[t] = 2 * np.sqrt(zr[t])
+    rhs[t] = 2 * np.sqrt(zr[t].real) if zr[t].imag else 2 * np.sqrt(zr[t])
     return dict(zip(keys, np.linalg.solve(A, rhs)))
 
 
@@ -4289,10 +4299,11 @@ def _save_pass_results(out: Path, fa: list[float], Ss: list, z0, passes: list, m
         store = ResultStore(out)
         ports = store.read_json("ports.json", []) or []
         S = np.array(Ss)
+        z_solver = solver_reference(z0, ports)
         S, z = postprocess_ports(np.asarray(fa, float), S, z0, ports)
         gamma, zo = port_data(fa)
         store.save_sparams("LastAdaptive", np.asarray(fa, float), S, z, ports, gamma=gamma, zo=zo,
-                           terminals=TERMINALS.info() if TERMINALS is not None else None)
+                           terminals=TERMINALS.info() if TERMINALS is not None else None, z0_solver=z_solver)
         store.write_json("convergence.json", {"passes": passes, "converged": False, "max_delta_s": max_ds,
                                               "frequencies": list(fa), "running": True})
     except Exception as e:  # noqa: BLE001
@@ -4946,6 +4957,32 @@ def port_beta(freq: np.ndarray, nports: int) -> np.ndarray:
         coef, *_ = np.linalg.lstsq(A, B[:, i] ** 2, rcond=None)
         out[:, i] = decaying_root(coef[0] * (np.asarray(freq, float) / 1e9) ** 2 + coef[1])
     return out
+
+
+def reference_impedance(ev, text: str) -> complex | float:
+    """A reference impedance (ohm) that may be complex, e.g. ``12-150j ohm``; its real part must be positive."""
+    z = ev.complex_value(text)
+    if not np.real(z) > 0:
+        raise RuntimeError(f"Reference impedance '{text}': the real part must be positive")
+    return z
+
+
+def lumped_impedance(ev, props: dict) -> complex | float:
+    """Full port impedance of a lumped port (complex allowed: the S-parameters refer to it as power waves)."""
+    return reference_impedance(ev, props["Impedance"])
+
+
+def ohm_json(z) -> float | str:
+    """An impedance for ports.json: a float when it is real (as before), else its complex text."""
+    return float(np.real(z)) if not np.imag(z) else str(complex(z))
+
+
+def solver_reference(z0, port_map: list):
+    """The solver's port impedances z0 when the port post-processing renormalizes S (stored with the
+    S-parameters for Edit Sources, results.fem_waves), else None."""
+    if TERMINALS is not None or not any(q.get("renorm_ohm") is not None for q in port_map):
+        return None
+    return np.array(z0, complex)
 
 
 def postprocess_ports(freq, S, z0, port_map: list) -> tuple[np.ndarray, np.ndarray]:

@@ -41,6 +41,11 @@ def evaluate_display(prop: Prop, text: str, ev: Evaluator | None) -> tuple[str, 
             return str(ev.integer(text)), True
         if prop.type in ("expr", "float"):
             return f"{ev.value(text):.6g}", True
+        if prop.type == "impedance":
+            z = ev.complex_value(text)
+            if not z.real > 0:
+                return "the real part must be positive", False
+            return (f"{z.real:.6g}{z.imag:+.6g}j" if isinstance(z, complex) else f"{z:.6g}"), True
     except Exception as e:  # noqa: BLE001
         return str(e), False
     return "", True
@@ -265,7 +270,8 @@ class PropertyGrid(QWidget):
         the field's previous value (empty if there was none). Cancel restores the old text."""
         p = next((p for p in self.props if p.name == name), None)
         if (p is None or self.ev is None or ADD_VARIABLE_HOOK is None
-                or p.type not in ("length", "point", "vector", "points", "freq", "angle", "int", "expr", "float")):
+                or p.type not in ("length", "point", "vector", "points", "freq", "angle", "int", "expr", "float",
+                                       "impedance")):
             return True
         from PySide6.QtWidgets import QInputDialog
         probe = Evaluator(dict(self.ev.variables), self.ev.model_unit)

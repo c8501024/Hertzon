@@ -2846,6 +2846,10 @@ class MainWindow(QMainWindow):
             file_folders.remember_touchstone(path, self.settings)
             st.write_touchstone(s, data["freq"], data["S"], data["z0"], path)
             self.msgs.add("info", f"Exported {path}")
+            from ..solver.results import touchstone_note
+            note = touchstone_note(data["z0"], n)
+            if note:
+                self.msgs.add("warning", note)
 
     def export_script(self) -> None:
         from ..solver.script import design_to_script

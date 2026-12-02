@@ -3290,6 +3290,10 @@ class ReportWindow(QWidget):
                 self.info.setText(raise_msg)
                 return
             st.write_touchstone(sol, data["freq"], data["S"], data["z0"], path)
+            from ..solver.results import touchstone_note
+            note = touchstone_note(data["z0"], np.asarray(data["S"]).shape[1])
+            if note:
+                self.info.setText(note)
             return
         header, rows = self._export_rows()
         from ..export.table import write_csv

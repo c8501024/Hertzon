@@ -25,11 +25,52 @@ C0 = 299792458.0
 
 
 # ---- numerics ------------------------------------------------------------------------------------
+# S-parameters are power waves (Kurokawa): a = (V + Zr I) / (2 sqrt(Re Zr)), b = (V - Zr* I) / (2 sqrt(Re Zr)),
+# so a port terminated in Zr* reflects nothing and |a|^2 - |b|^2 is the power into the port. With real
+# reference impedances the old formulas are used unchanged (same numbers to the last bit).
+def is_complex_ref(zref) -> bool:
+    """True when a reference impedance has an imaginary part (power waves with a complex reference)."""
+    z = np.asarray(zref, complex)
+    return bool(z.size) and bool(np.any(z.imag != 0))
+
+
+def check_ref(zref) -> None:
+    z = np.asarray(zref, complex)
+    if np.any(z.real <= 0):
+        raise ValueError("A reference impedance needs a positive real part")
+
+
+def _power_wave_s(Z: np.ndarray, zr: np.ndarray) -> np.ndarray:
+    """S = F (Z - Zr*) (Z + Zr)^-1 F^-1 with F = diag(1 / (2 sqrt(Re Zr))), for Z[..., n, n]."""
+    check_ref(zr)
+    F = 1 / (2 * np.sqrt(zr.real))
+    R, Rc = np.diag(zr), np.diag(np.conj(zr))
+    out = np.empty_like(Z)
+    for k in np.ndindex(Z.shape[:-2]):
+        X = np.linalg.solve((Z[k] + R).T, (Z[k] - Rc).T).T
+        out[k] = F[:, None] * X / F[None, :]
+    return out
+
+
+def _power_wave_z(S: np.ndarray, zr: np.ndarray) -> np.ndarray:
+    """Inverse of _power_wave_s: Z = (I - S')^-1 (S' Zr + Zr*) with S' = F^-1 S F."""
+    check_ref(zr)
+    F = 1 / (2 * np.sqrt(zr.real))
+    I = np.eye(S.shape[-1])
+    out = np.empty_like(S)
+    for k in np.ndindex(S.shape[:-2]):
+        Sp = S[k] / F[:, None] * F[None, :]
+        out[k] = np.linalg.solve(I - Sp, Sp * zr[None, :] + np.diag(np.conj(zr)))
+    return out
+
+
 def s_from_z(Z: np.ndarray, zref) -> np.ndarray:
-    """S-parameters (power waves, real reference impedances) of an impedance matrix Z[..., n, n]."""
+    """S-parameters (power waves) of an impedance matrix Z[..., n, n] with the reference impedances zref."""
     Z = np.asarray(Z, complex)
     n = Z.shape[-1]
     zr = np.resize(np.asarray(zref, complex).ravel(), n)
+    if is_complex_ref(zr):
+        return _power_wave_s(Z, zr)
     sq = np.diag(1 / np.sqrt(zr))
     I = np.eye(n)
     out = np.empty_like(Z)
@@ -40,10 +81,12 @@ def s_from_z(Z: np.ndarray, zref) -> np.ndarray:
 
 
 def z_from_s(S: np.ndarray, zref) -> np.ndarray:
-    """Impedance matrix of S-parameters with the reference impedances zref (one per port)."""
+    """Impedance matrix of S-parameters (power waves) with the reference impedances zref (one per port)."""
     S = np.asarray(S, complex)
     n = S.shape[-1]
     zr = np.resize(np.asarray(zref, complex).ravel(), n)
+    if is_complex_ref(zr):
+        return _power_wave_z(S, zr)
     sq = np.diag(np.sqrt(zr))
     I = np.eye(n)
     out = np.empty_like(S)
@@ -190,7 +233,7 @@ class Terminals:
 
     def info(self) -> list[dict]:
         return [{"port": p["name"], "number": p["number"], "terminals": p["terminals"],
-                 "reference": p.get("reference", ""), "zref": [float(np.real(z)) for z in p["zref"]]}
+                 "reference": p.get("reference", ""), "zref": [float(np.real(z)) if not np.imag(z) else str(complex(z)) for z in p["zref"]]}
                 for p in self.ports]
 
     def _blocks(self, k0: float, portnumbers: list) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

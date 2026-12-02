@@ -27,9 +27,14 @@ def _r(x, n=4):
 
 
 def port_z0(data: dict, i: int) -> np.ndarray:
-    """Reference impedance of port i per frequency (real part), from a stored S-parameter solution."""
+    """Reference impedance of port i per frequency (real part; complex when the solution has a complex
+    reference impedance), from a stored S-parameter solution."""
     nf = len(np.atleast_1d(data["freq"]))
     z0 = np.asarray(data.get("z0", 50.0))
+    if np.iscomplexobj(z0) and np.any(np.imag(z0) != 0):
+        z = z0.reshape(-1, z0.shape[-1]) if z0.ndim == 2 else np.resize(z0.ravel(), max(i + 1, z0.size))[None, :]
+        col = z[:, i] if z.shape[1] > i else z[:, 0]
+        return np.resize(col.astype(complex), nf)
     if z0.ndim == 0 or z0.size == 0:
         v = float(np.real(z0)) if z0.size else 50.0
         return np.full(nf, v)
@@ -82,7 +87,10 @@ def port_impedance(data: dict, i: int = 0):
     S = np.asarray(data["S"])[:, i, i]
     z0 = port_z0(data, i)
     with np.errstate(divide="ignore", invalid="ignore"):
-        Z = z0 * (1 + S) / (1 - S)
+        if np.iscomplexobj(z0):         # power waves: S11 = (Z - z0*) / (Z + z0)
+            Z = (np.conj(z0) + S * z0) / (1 - S)
+        else:
+            Z = z0 * (1 + S) / (1 - S)
     return f, Z, q_yaghjian(f, Z), z0
 
 
@@ -218,7 +226,9 @@ def impedance_rows(f, S11, Z, Q, z0, idx) -> list[dict]:
     for k in idx:
         rows.append({"freq_GHz": _r(f[k] / 1e9, 6), "S11_dB": _r(20 * np.log10(max(abs(S11[k]), 1e-30))),
                      "R_ohm": _r(Z[k].real), "X_ohm": _r(Z[k].imag), "Q_Z": _r(Q[k], 3),
-                     "mismatch_efficiency": _r(1 - abs(S11[k]) ** 2), "z0_ohm": _r(z0[k])})
+                     "mismatch_efficiency": _r(1 - abs(S11[k]) ** 2), "z0_ohm": _r(np.real(z0[k]))})
+        if np.iscomplexobj(z0):
+            rows[-1]["z0_imag_ohm"] = _r(np.imag(z0[k]))
     return rows
 
 
