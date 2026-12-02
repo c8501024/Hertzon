@@ -5224,4 +5224,6 @@ def failure_message(ex: BaseException) -> str:
     step = (_PROGRESS.get("text") or "").strip()
     if step and step not in msg:
         msg = f"{msg} (in step '{step}')"
-    return msg
+    from .results import long_path_hint
+    hint = long_path_hint(ex)
+    return f"{msg}. {hint}" if hint else msg

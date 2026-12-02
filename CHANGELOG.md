@@ -36,6 +36,11 @@ the GitHub release notes.
   splits large arrays the same way.
 
 ### Fixed
+- **Parametric runs below long project paths on Windows** (#663). A variation could fail at the end with
+  "No such file or directory" when its results path reached the 260 characters Windows allows without long
+  paths. Variation folders are now short (`v-<hash>`, the values are in the table; folders of earlier runs are
+  still reused), the results folder handles longer paths on Windows itself, and a path that is still too long is
+  named as such in the error, with what to do.
 - The window no longer hangs while the model is rebuilt after an edit: the geometry is built in a worker thread,
   the window keeps repainting, clicks and keys are not accepted meanwhile, and a rebuild longer than 0.3 s shows a
   pulsing Hertzon symbol next to the mouse pointer (#664).
