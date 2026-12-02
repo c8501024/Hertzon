@@ -41,6 +41,11 @@ the GitHub release notes.
   from polygons with the circuit's variables; where the gap changes between sections a 45 degree jog joins the
   strips. The Mitered Bend (MMBEND) takes the second width W2 too.
 
+### Changed
+- **Contributing: issue first.** Larger changes start with an issue so the approach can be agreed before a
+  pull request; small fixes such as typos can go straight to a pull request. New pull request and issue
+  templates, and the contributing guide explains the rule.
+
 ### Fixed
 - Connect between two plane sheets whose normals point opposite ways along the loft (for example sheets on
   facing faces of two solids) gave a twisted solid with too little volume (a 2 x 2 to 1 x 1 mm taper over 3 mm:
