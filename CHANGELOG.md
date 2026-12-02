@@ -6,6 +6,11 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Edit Sources for AI assistants (`set_sources`).** The MCP tool reads and sets the power and phase of every
+  port (or terminal and port mode) by name or port number, switches the other ports off or goes back to the first
+  port alone. Field plots, Fields Calculator values, far fields, gain and reports then show the superposition of
+  the port solutions without a new solve, so an assistant can steer or taper an array with one port per element.
+  With a Hertzon window it applies them like the Edit Sources dialog (one undo step, shown plots follow).
 - **Butler matrix 4x4 in the Design Wizard** (Feed networks). Four branchline hybrids, two three-branch
   crossovers and phase-shifter detours whose height is solved at f0: each input gives four equal outputs with a
   phase step of −45°, +135°, −135° or +45°. The circuit meets the goals over 8 % within seconds of optimizing; circuit,
