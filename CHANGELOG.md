@@ -3,6 +3,17 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- Field plots of an example opened as a copy, or of a project that was not analyzed yet, no longer show an error
+  ("... not 'NoneType'", "enable 'Save fields'"); the message window says that the setup has to be analyzed first
+  (#652).
+- The view keeps its camera when a variable value makes every body fail to build for a moment; it is fitted only
+  for the first body and for a model without objects (#653).
+- Closing the window while the analysis queue polls the solver service or the update check runs no longer prints
+  "Signal source has been deleted" (#654).
+
 ## 0.4.13 (2026-12-02)
 
 ### Added
