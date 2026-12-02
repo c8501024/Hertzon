@@ -3,7 +3,7 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## 0.4.13 (2026-12-02)
+## Unreleased
 
 ### Added
 - **Edit Sources from a feed network** (Edit Sources > From Circuit, MCP `set_sources` with `from_circuit`). Put
@@ -23,6 +23,10 @@ the GitHub release notes.
   of the Design Wizard as circuits in front of them, and the far field of either feed from the one 16-port solve
   via From Circuit. The tutorial also shows the memory the elements alone need. The Claude plugin's antenna skill
   splits large arrays the same way.
+
+## 0.4.13 (2026-12-02)
+
+### Added
 - **Butler matrix 4x4 in the Design Wizard** (Feed networks). Four branchline hybrids, two three-branch
   crossovers and phase-shifter detours whose height is solved at f0: each input gives four equal outputs with a
   phase step of −45°, +135°, −135° or +45°. The circuit meets the goals over 8 % within seconds of optimizing; circuit,
