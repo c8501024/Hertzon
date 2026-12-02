@@ -5197,15 +5197,53 @@ class MainWindow(QMainWindow):
         """Mesh and fields of the current adaptive pass were saved: redraw what is on screen."""
         if self.anim_bar.frames:
             return                                # the animation shows its own precomputed frames
+        if msg:                                   # during the analysis: deferred, see _live_refresh
+            self._live_refresh(plots=True)
+            return
+        self._redraw_field_plots()
+
+    def _redraw_field_plots(self) -> None:
         for p in list(self.des.field_plots):
             if p.name in self.view.overlay_actors:
                 self._draw_field_plot(p.name, loud=False)
 
     def _pass_finished(self, key: str, msg: dict) -> None:
         """Refresh reports after every adaptive pass (LastAdaptive is available while solving)."""
-        self._refresh_reports()
+        self._live_refresh(reports=True)
+
+    LIVE_MIN_MS = 400          # the shortest wait before a live redraw during an analysis
+    LIVE_FACTOR = 5            # ... and at least this many times the time the last one took
+
+    def _live_refresh(self, plots: bool = False, reports: bool = False) -> None:
+        """Redraw the field plots on screen and refresh the reports during an analysis (#657). They read the stored
+        solution in the window's thread, seconds on a large model; after every adaptive pass that kept the window busy
+        while the solver ran. The redraw is deferred: passes that come in the meantime are covered by one redraw, and
+        the window spends at most about 1/LIVE_FACTOR of its time on it. The end of the analysis draws at once."""
+        if getattr(self, "_live_timer", None) is None:
+            self._live_todo = {"plots": False, "reports": False}
+            self._live_cost = 0.0
+            self._live_timer = QTimer(self)
+            self._live_timer.setSingleShot(True)
+            self._live_timer.timeout.connect(self._live_run)
+        self._live_todo["plots"] |= plots
+        self._live_todo["reports"] |= reports
+        if not self._live_timer.isActive():
+            self._live_timer.start(int(max(self.LIVE_MIN_MS, 1000 * self.LIVE_FACTOR * self._live_cost)))
+
+    def _live_run(self) -> None:
+        import time
+        todo, self._live_todo = self._live_todo, {"plots": False, "reports": False}
+        t = time.perf_counter()
+        if todo["plots"] and not self.anim_bar.frames:
+            self._redraw_field_plots()
+        if todo["reports"]:
+            self._refresh_reports()
+        self._live_cost = time.perf_counter() - t
 
     def _solve_finished(self, key: str, ok: bool) -> None:
+        if getattr(self, "_live_timer", None) is not None:
+            self._live_timer.stop()               # drawn below with the final solution
+            self._live_todo = {"plots": False, "reports": False}
         self.project_tree.rebuild()
         if ok:
             self._pass_data(key, {})                  # field plots on screen show the final solution

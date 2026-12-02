@@ -3,6 +3,17 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- The window no longer freezes at the start of a repeated analysis: the old results are moved aside and deleted in
+  the background, and the adaptive mesh state is moved instead of read and written again (#656).
+- During an analysis the field plots on screen and the reports are refreshed deferred and grouped instead of after
+  every adaptive pass in the window's thread; the window spends at most about a fifth of its time on it, and the
+  end of the analysis draws the final solution at once (#657).
+- A busy solver log ("Show EMerge solver log") no longer makes the window stop responding: debug lines are added in
+  batches every 100 ms; the list keeps its newest 3000 lines as before (#658).
+
 ## 0.4.13 (2026-12-02)
 
 ### Added
