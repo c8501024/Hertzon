@@ -109,7 +109,10 @@ An array with its feed network in one 3D model needs the most memory of all: man
 and the adaptive mesh on all of them. Before solving one, split it (tutorial section 17):
 
 - **Elements:** one 3D design with all elements and one lumped port per element (probe or a short stub), no feed
-  lines. Its solution holds the coupling between the elements. Converge it on the S-parameters of all ports.
+  lines. Its solution holds the coupling between the elements. Tune one element alone first (same substrate,
+  ground and port, converged), then put all of them in; converge on the S-parameters of all ports. Even without
+  feed lines this needs about N times the mesh of one element: if the memory guard stops it, compare each
+  element's S11 and resonance with the converged single element and say how far they are off.
 - **Feed network:** a circuit design, from the Design Wizard where one fits (`create_structure()` with
   "corporate", "series" or "butler"), designed and optimized as a circuit in milliseconds.
 - **Together:** put the elements' 3D design as an EM block behind the feed in a circuit design, then
