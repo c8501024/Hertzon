@@ -36,6 +36,11 @@ the GitHub release notes.
   splits large arrays the same way.
 
 ### Fixed
+- **Parametric runs below long project paths on Windows** (#663). A variation could fail at the end with
+  "No such file or directory" when its results path reached the 260 characters Windows allows without long
+  paths. Variation folders are now short (`v-<hash>`, the values are in the table; folders of earlier runs are
+  still reused), the results folder handles longer paths on Windows itself, and a path that is still too long is
+  named as such in the error, with what to do.
 - Field plots of an example opened as a copy, or of a project that was not analyzed yet, no longer show an error
   ("... not 'NoneType'", "enable 'Save fields'"); the message window says that the setup has to be analyzed first
   (#652).
