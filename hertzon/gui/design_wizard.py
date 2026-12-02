@@ -161,24 +161,73 @@ def _num(v: float, unit: str) -> str:
 
 
 def goal_text(goals: list[dict]) -> str:
-    """The goals as short lines; a >= and <= pair on the same quantity and range becomes one band."""
+    """The goals as short lines; a >= and <= pair on the same quantity and range becomes one band, and goals that
+    differ only in a port number (the outputs of a feed network) become one line with n running over the ports."""
     import html
-    lines, i = [], 0
+    import re
+    items, i = [], 0
     while i < len(goals):
         g = goals[i]
-        rng = f"{g['start']}\u2013{g['stop']}".replace("GHz", "")
         nxt = goals[i + 1] if i + 1 < len(goals) else None
-        calc = html.escape(g["calc"])
         if nxt and nxt["calc"] == g["calc"] and nxt["start"] == g["start"] and nxt["stop"] == g["stop"] and \
                 {g["cond"], nxt["cond"]} == {">=", "<="}:
             lo, hi = sorted((float(g["value"]), float(nxt["value"])))
-            text = f"{lo:g} \u2264 <code>{calc}</code> \u2264 {hi:g}"
+            bound = ("band", f"{lo:g}", f"{hi:g}")
             i += 2
         else:
-            cond = {"<=": "\u2264", ">=": "\u2265"}.get(g["cond"], html.escape(g["cond"]))
-            text = f"<code>{calc}</code> {cond} {g['value']}"
+            bound = ("one", g["cond"], str(g["value"]))
             i += 1
-        lines.append(f"{text} <span style='color:{MUTED}'>({rng} GHz)</span>")
+        items.append((g["calc"], bound, g["start"], g["stop"]))
+    port = re.compile(r"S\((\d+),(\d+)\)")
+
+    def pattern(nums: list[tuple]) -> dict | None:
+        """{position: offset from n} of the positions that vary, all in step with the first one; None when they
+        do not (the members cannot be written with one n)."""
+        cols = list(zip(*nums))
+        vary = [k for k, c in enumerate(cols) if len(set(c)) > 1]
+        if not vary:
+            return None
+        offs = {k: {v - f for v, f in zip(cols[k], cols[vary[0]])} for k in vary}
+        return {k: o.pop() for k, o in offs.items()} if all(len(o) == 1 for o in offs.values()) else None
+
+    groups: dict = {}
+    for calc, bound, a, b in items:
+        nums = tuple(int(x) for m in port.finditer(calc) for x in m.groups())
+        subs = groups.setdefault((port.sub("S(#,#)", calc), len(nums), bound, a, b), [])
+        for sub in subs:           # joins the first group it can be written with (same n for all)
+            if nums and pattern([n for _, n in sub] + [nums]) is not None:
+                sub.append((calc, nums))
+                break
+        else:
+            subs.append([(calc, nums)])
+
+    def ports(vals: list[int]) -> str:
+        if len(vals) > 2 and vals == list(range(vals[0], vals[-1] + 1)):
+            return f"{vals[0]}\u2026{vals[-1]}"
+        if len(vals) > 6:
+            return f"{vals[0]}, {vals[1]}, \u2026, {vals[-1]}"
+        return ", ".join(str(v) for v in vals)
+
+    lines = []
+    for (tpl, _, bound, a, b), subs in groups.items():
+        rng = f"{a}\u2013{b}".replace("GHz", "") if a != b else str(a).replace("GHz", "")
+        for members in subs:
+            calc, note = members[0][0], ""
+            if len(members) > 1:
+                pat = pattern([n for _, n in members])
+                k0 = min(pat)
+                parts = tpl.split("#")
+                calc = parts[0]
+                for k, chunk in enumerate(parts[1:]):
+                    calc += ("n" + (f"{pat[k]:+d}" if pat[k] else "") if k in pat else str(members[0][1][k])) + chunk
+                note = f", n = {ports(sorted(n[k0] for _, n in members))}"
+            calc = html.escape(calc)
+            if bound[0] == "band":
+                text = f"{bound[1]} \u2264 <code>{calc}</code> \u2264 {bound[2]}"
+            else:
+                cond = {"<=": "\u2264", ">=": "\u2265"}.get(bound[1], html.escape(bound[1]))
+                text = f"<code>{calc}</code> {cond} {bound[2]}"
+            lines.append(f"{text} <span style='color:{MUTED}'>({rng} GHz{note})</span>")
     return "<br>".join(lines)
 
 
@@ -515,8 +564,16 @@ class DesignWizard(QDialog):
         self.goals = QLabel()
         self.goals.setWordWrap(True)
         self.goals.setTextFormat(Qt.RichText)
-        rl.addWidget(self.goals)
-        rl.addStretch(1)
+        self.goals.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        # a feed network with many outputs (an amplitude taper: one band per output) scrolls instead of
+        # stretching the dialog
+        goals = QScrollArea()
+        goals.setWidget(self.goals)
+        goals.setWidgetResizable(True)
+        goals.setFrameShape(QFrame.NoFrame)
+        goals.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        goals.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: #ffffff; }")
+        rl.addWidget(goals, 1)
         body.addWidget(right)
         lay.addLayout(body, 1)
 
@@ -651,9 +708,7 @@ class DesignWizard(QDialog):
                 f"same variables, lumped ports</span></p>"
                 f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>"
                 + ("circuit coarse, 3D fine (space mapping)" if mf else "on the circuit only") + "</span></p>")
-        self.goals.setText("<br>".join(f"<code>{g['calc']}</code> {g['cond']} {g['value']}"
-                                       f" <span style='color:{MUTED}'>({g['start']}–{g['stop']})</span>"
-                                       for g in op.goals))
+        self.goals.setText(goal_text(op.goals))
         self.name.setPlaceholderText(d3.name)
         self._draw(d3, circ)
 

@@ -563,6 +563,20 @@ def test_wizard_dialog_creates_a_structure(monkeypatch):
     assert dlg.designer == "antenna_patch"
     text = goal_text(ST.structure("branchline").goals(ST.structure("branchline").spec()))
     assert "≤ <code>dB(S(2,1))</code> ≤" in text and "&lt;" not in text
+    # goals that differ only in a port number become one line: a 1:64 feed shows 3 lines, not 253 goals
+    feed = ST.structure("corporate")
+    text = goal_text(feed.goals(feed.spec({"n": "64"})))
+    assert text.count("<br>") == 2 and "<code>dB(S(n,1)/S(2,1))</code>" in text and "n = 3…65" in text
+    text = goal_text(feed.goals(feed.spec({"n": "8", "junction": "Wilkinson"})))
+    assert "<code>dB(S(n,n))</code> ≤ -20" in text and "<code>dB(S(n,n-1))</code>" in text
+    butler = ST.structure("butler")
+    text = goal_text(butler.goals(butler.spec()))
+    assert "<code>ang_deg(S(n,1)/S(n-1,1))</code>" in text and text.count("<br>") == 7
+    dlg = DesignWizard(None, Project("t"), None, start="corporate")
+    dlg._next()
+    dlg.fields["n"].setCurrentIndex(5)
+    dlg.refresh()
+    assert dlg.goals.text().count("<br>") == 2          # the wizard shows the short form
 
 
 def test_main_window_inserts_the_wizard_designs(monkeypatch):
