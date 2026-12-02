@@ -29,7 +29,7 @@ ALL_UNITS: dict[str, float] = {**LENGTH_UNITS, **FREQ_UNITS, **ANGLE_UNITS, **OT
 # Longest unit names first so that "mm" wins over "m".
 _UNIT_PATTERN = "|".join(sorted((re.escape(u) for u in ALL_UNITS), key=len, reverse=True))
 _NUM_UNIT = re.compile(
-    r"(?<![A-Za-z_\d.])((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(" + _UNIT_PATTERN + r")(?![A-Za-z_\d])"
+    r"(?<![A-Za-z_\d.])((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?j?)\s*(" + _UNIT_PATTERN + r")(?![A-Za-z_\d])"
 )
 
 _FUNCS = {
@@ -145,23 +145,33 @@ class Evaluator:
     def unit_scale(self) -> float:
         return LENGTH_UNITS[self.model_unit]
 
-    def _var(self, name: str) -> tuple[float, bool]:
+    def _var(self, name: str, allow_complex: bool = False) -> tuple[float, bool]:
         if name in self._cache:
             return self._cache[name]
+        ckey = (name, "complex")          # a complex variable (zchip = 12-150j ohm), only for complex fields
+        if allow_complex and ckey in self._cache:
+            return self._cache[ckey]
         if name in self._stack:
             raise ExprError(f"Circular variable reference: {' -> '.join(self._stack + [name])}")
         if name not in self.variables:
             raise ExprError(f"Unknown variable '{name}'")
         self._stack.append(name)
         try:
-            res = self._eval(self.variables[name])
+            try:
+                res = self._eval(self.variables[name])
+            except ExprError:
+                if not allow_complex:
+                    raise
+                res = self._eval(self.variables[name], allow_complex=True)
+                self._cache[ckey] = res
+                return res
         finally:
             self._stack.pop()
         self._cache[name] = res
         return res
 
-    def _eval(self, text: str) -> tuple[float, bool]:
-        """Returns (value, carries_unit)."""
+    def _eval(self, text: str, allow_complex: bool = False) -> tuple[float, bool]:
+        """Returns (value, carries_unit). allow_complex: the result may be complex (``12-150j ohm``)."""
         if isinstance(text, (int, float)):
             return float(text), False
         text = str(text).strip()
@@ -170,7 +180,7 @@ class Evaluator:
         code, refs, has_unit = _compiled(text, tuple(sorted(self._scale.items())) if self._scale else ())
         names: dict[str, float] = {}
         for name in refs:
-            v, u = self._var(name)
+            v, u = self._var(name, allow_complex)
             names[name] = v
             has_unit = has_unit or u
         try:
@@ -185,6 +195,8 @@ class Evaluator:
             raise ExprError(f"Cannot evaluate '{text}': {e}") from e
         if isinstance(val, bool):
             val = float(val)
+        if allow_complex and isinstance(val, complex):
+            return (val if val.imag else val.real), has_unit
         if not isinstance(val, (int, float)):
             raise ExprError(f"Expression '{text}' is not a number")
         return float(val), has_unit
@@ -192,6 +204,11 @@ class Evaluator:
     def value(self, text: str) -> float:
         """Raw SI value (no model-unit scaling)."""
         return self._eval(text)[0]
+
+    def complex_value(self, text: str) -> complex | float:
+        """Raw SI value that may be complex, such as a reference impedance ``12-150j ohm`` or ``(12-150j)*1ohm``
+        (j is the imaginary unit after a number). A real result is returned as the float of ``value``."""
+        return self._eval(text, allow_complex=True)[0]
 
     def dimension(self, text: str) -> dict[str, int] | None:
         """The powers of length and frequency the value of an expression carries, e.g. {"length": 1,
@@ -271,9 +288,9 @@ class Evaluator:
     def integer(self, text: str) -> int:
         return int(round(self.value(text)))
 
-    def check(self, text: str) -> str | None:
+    def check(self, text: str, allow_complex: bool = False) -> str | None:
         try:
-            self._eval(text)
+            self._eval(text, allow_complex)
         except ExprError as e:
             return str(e)
         return None

@@ -123,10 +123,12 @@ HELP: dict[str, str] = {
     "ModeType": "Mode solver type of the port.",
     "ImpedanceDefinition": "How the characteristic impedance Zo of the port is defined (Zpi, Zpv, Zvi).",
     "Renormalize": "Renormalize S-parameters to the reference impedance below.",
-    "RenormImpedance": "Reference impedance for renormalization (usually 50 Ohm).",
+    "RenormImpedance": "Reference impedance for renormalization (usually 50 Ohm); may be complex (12-150j ohm), "
+                       "the S-parameters are then power waves.",
     "Deembed": "Shift the port reference plane.",
     "DeembedDistance": "De-embedding distance; positive values move the reference plane into the port.",
-    "Impedance": "Port reference impedance (Ohm).",
+    "Impedance": "Port reference impedance (Ohm); may be complex (12-150j ohm), the S-parameters are then power "
+                 "waves (S11 = 0 for the conjugate load).",
     "Permittivity": "Relative permittivity of the medium at the Floquet port. EMerge's Floquet port assumes free "
                     "space (1): put the port in air or vacuum.",
     "Theta": "Incidence angle theta.",
