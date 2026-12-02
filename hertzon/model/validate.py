@@ -190,7 +190,7 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
     # Design settings / variables
     bad = False
     for name, expr in {**project.variables, **design.variables}.items():
-        err = ev.check(expr)
+        err = ev.check(expr) and ev.check(expr, allow_complex=True)    # complex: for reference impedances
         if err:
             add("Design Settings", "error", f"Variable '{name}': {err}")
             bad = True

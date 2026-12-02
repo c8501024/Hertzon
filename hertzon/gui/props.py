@@ -40,7 +40,15 @@ def evaluate_display(prop: Prop, text: str, ev: Evaluator | None) -> tuple[str, 
         if prop.type in ("int",):
             return str(ev.integer(text)), True
         if prop.type in ("expr", "float"):
-            return f"{ev.value(text):.6g}", True
+            try:
+                return f"{ev.value(text):.6g}", True
+            except Exception:  # noqa: BLE001
+                if prop.type != "expr":
+                    raise
+                z = ev.complex_value(text)      # a complex design variable (for reference impedances)
+                if not isinstance(z, complex):
+                    raise
+                return f"{z.real:.6g}{z.imag:+.6g}j", True
         if prop.type == "impedance":
             z = ev.complex_value(text)
             if not z.real > 0:

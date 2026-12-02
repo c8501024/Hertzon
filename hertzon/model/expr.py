@@ -145,16 +145,26 @@ class Evaluator:
     def unit_scale(self) -> float:
         return LENGTH_UNITS[self.model_unit]
 
-    def _var(self, name: str) -> tuple[float, bool]:
+    def _var(self, name: str, allow_complex: bool = False) -> tuple[float, bool]:
         if name in self._cache:
             return self._cache[name]
+        ckey = (name, "complex")          # a complex variable (zchip = 12-150j ohm), only for complex fields
+        if allow_complex and ckey in self._cache:
+            return self._cache[ckey]
         if name in self._stack:
             raise ExprError(f"Circular variable reference: {' -> '.join(self._stack + [name])}")
         if name not in self.variables:
             raise ExprError(f"Unknown variable '{name}'")
         self._stack.append(name)
         try:
-            res = self._eval(self.variables[name])
+            try:
+                res = self._eval(self.variables[name])
+            except ExprError:
+                if not allow_complex:
+                    raise
+                res = self._eval(self.variables[name], allow_complex=True)
+                self._cache[ckey] = res
+                return res
         finally:
             self._stack.pop()
         self._cache[name] = res
@@ -170,7 +180,7 @@ class Evaluator:
         code, refs, has_unit = _compiled(text, tuple(sorted(self._scale.items())) if self._scale else ())
         names: dict[str, float] = {}
         for name in refs:
-            v, u = self._var(name)
+            v, u = self._var(name, allow_complex)
             names[name] = v
             has_unit = has_unit or u
         try:
