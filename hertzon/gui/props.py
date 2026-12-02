@@ -100,7 +100,8 @@ class PropertyGrid(QWidget):
 
     def __init__(self, parent=None, show_evaluated: bool = True):
         super().__init__(parent)
-        self.table = QTableWidget(0, 3 if show_evaluated else 2, self)
+        from .columns import StableTable
+        self.table = StableTable(0, 3 if show_evaluated else 2, self)
         self.table.setHorizontalHeaderLabels(["Name", "Value", "Evaluated Value"][: self.table.columnCount()])
         self.table.verticalHeader().setVisible(False)
         # every column edge can be dragged (#545); Name and Value fit their content (Value at least 120 px to

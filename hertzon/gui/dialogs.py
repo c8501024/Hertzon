@@ -432,7 +432,8 @@ class VariablesDialog(QDialog):
         self.vars = dict(doc.project.variables if project_level else doc.design.variables)
         self.setWindowTitle("Project Variables" if project_level else f"Design Properties: {doc.design.name}")
         lay = QVBoxLayout(self)
-        self.table = QTableWidget(0, 3)
+        from .columns import StableTable
+        self.table = StableTable(0, 3)
         self.table.setHorizontalHeaderLabels(["Name", "Value", "Evaluated Value"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.itemChanged.connect(self._changed)

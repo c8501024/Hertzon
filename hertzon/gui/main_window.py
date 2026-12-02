@@ -85,6 +85,7 @@ class MainWindow(QMainWindow):
         from .dialogs import apply_kicad_dirs
         apply_kicad_dirs(self.settings)
         self.doc = Document(project)
+        self.doc.live_runner = self._rebuild_in_thread
         self.solver = SolveManager(self)
         self.edit_new_primitives = self.settings.value("edit_new_primitives", True, type=bool)
         self.new_objects_model = self.settings.value("modeler/new_objects_model", True, type=bool)
@@ -1355,6 +1356,37 @@ class MainWindow(QMainWindow):
         self.view.request_render()
         self.model_tree.rebuild()
         self._sync_cs_combo()
+
+    def _rebuild_in_thread(self, fn) -> None:
+        """The build and tessellation after an edit (a changed variable ...) in a worker thread; the window keeps painting
+        meanwhile (wait cursor, a message in the status bar, no user input), instead of freezing until the geometry is
+        built ("not responding" on a large model). gmsh is used by this one thread only, as when a project is opened."""
+        import threading
+        from PySide6.QtWidgets import QApplication
+        from PySide6.QtCore import QEventLoop
+        if threading.current_thread() is not threading.main_thread():
+            fn()
+            return
+        err = []
+
+        def work():
+            try:
+                fn()
+            except BaseException as e:  # noqa: BLE001
+                err.append(e)
+        th = threading.Thread(target=work, name="hertzon-rebuild", daemon=True)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        self.statusBar().showMessage("Rebuilding the model ...")
+        th.start()
+        try:
+            while th.is_alive():
+                th.join(0.03)
+                QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
+        finally:
+            QApplication.restoreOverrideCursor()
+            self.statusBar().clearMessage()
+        if err:
+            raise err[0]
 
     def _add_variable_from_field(self, name: str, value: str) -> None:
         """a name typed into a value field becomes a design variable (Add Variable dialog)."""
@@ -2666,12 +2698,31 @@ class MainWindow(QMainWindow):
         prog.setValue(0)
         body = [0]
 
+        import threading
+        import time as _time
+        started = _time.time()
+        state = {"frac": 0.0, "text": "Reading the file ..."}
+
+        def show() -> None:
+            """The progress in the dialog: on the window's thread only (from the timer below or a call there)."""
+            prog.setValue(min(prog.maximum() - 1, 100 * body[0] + int(99 * state["frac"])))
+            prog.setLabelText(f"{Path(path).name}: body {min(body[0] + 1, len(bodies))}/{len(bodies)}\n{state['text']}"
+                              f"  ({_time.time() - started:.0f} s)")
+
         def on_prog(frac: float, text: str) -> None:
-            if frac == 0 and prog.value() > 0:
+            # the build runs in a worker thread (_rebuild_in_thread): Qt and processEvents from there could hang the
+            # import ("Building the display mesh" at 98 %, window not responding); the thread only notes the state,
+            # the timer shows it
+            if frac == 0 and state["frac"] > 0:
                 body[0] += 1
-            prog.setValue(min(prog.maximum() - 1, 100 * body[0] + int(99 * frac)))
-            prog.setLabelText(f"{Path(path).name}: body {min(body[0] + 1, len(bodies))}/{len(bodies)}\n{text}")
-            QApplication.processEvents()
+            state["frac"], state["text"] = frac, text
+            if threading.current_thread() is threading.main_thread():
+                show()
+                QApplication.processEvents()
+        from PySide6.QtCore import QTimer
+        ticker = QTimer(self)
+        ticker.timeout.connect(show)
+        ticker.start(200)
         K.PROGRESS = on_prog
         QApplication.processEvents()
         for i, (dim, tag) in enumerate(bodies):
@@ -2684,6 +2735,7 @@ class MainWindow(QMainWindow):
             self.doc.commit("model")
         finally:
             K.PROGRESS = None
+            ticker.stop()
             self.doc.__dict__.pop("run_heavy", None)
             prog.close()
             QApplication.restoreOverrideCursor()
@@ -5197,15 +5249,59 @@ class MainWindow(QMainWindow):
         """Mesh and fields of the current adaptive pass were saved: redraw what is on screen."""
         if self.anim_bar.frames:
             return                                # the animation shows its own precomputed frames
+        if msg:                                   # during the solve: later, and not more often than the window can bear
+            if not getattr(self, "_live_plots_paused", False):
+                self._live_refresh(plots=True)
+            return
+        self._redraw_field_plots()
+
+    def _pass_finished(self, key: str, msg: dict) -> None:
+        """Refresh reports after every adaptive pass (LastAdaptive is available while solving)."""
+        self._live_refresh(reports=True)
+
+    def _redraw_field_plots(self) -> None:
         for p in list(self.des.field_plots):
             if p.name in self.view.overlay_actors:
                 self._draw_field_plot(p.name, loud=False)
 
-    def _pass_finished(self, key: str, msg: dict) -> None:
-        """Refresh reports after every adaptive pass (LastAdaptive is available while solving)."""
-        self._refresh_reports()
+    def _live_refresh(self, plots: bool = False, reports: bool = False) -> None:
+        """The field plots on screen and the reports are redrawn in the window's thread (they read the stored solution),
+        and a large model takes seconds for it: after every adaptive pass that froze the window while the solver was
+        running. The redraw is deferred and waits at least five times as long as the last one took, and passes that
+        come in the meantime are covered by one redraw."""
+        todo = getattr(self, "_live_todo", None)
+        if todo is None:
+            todo = self._live_todo = {"plots": False, "reports": False}
+            self._live_cost = 0.0
+            self._live_timer = QTimer(self)
+            self._live_timer.setSingleShot(True)
+            self._live_timer.timeout.connect(self._live_run)
+        todo["plots"] = todo["plots"] or plots
+        todo["reports"] = todo["reports"] or reports
+        if not self._live_timer.isActive():
+            self._live_timer.start(int(max(400, 5000 * self._live_cost)))
+
+    def _live_run(self) -> None:
+        import time
+        todo, self._live_todo = dict(self._live_todo), {"plots": False, "reports": False}
+        t = time.perf_counter()
+        if todo["plots"] and not self.anim_bar.frames:
+            self._redraw_field_plots()
+            slow = time.perf_counter() - t
+            if slow > self.LIVE_PLOT_LIMIT and self.solver.busy and not getattr(self, "_live_plots_paused", False):
+                # computing the field of a large model takes seconds, with every core, in this process: it freezes the window
+                # and slows the solver down at each adaptive pass. The plots are drawn when the analysis is finished.
+                self._live_plots_paused = True
+                self.msgs.add("info", f"Field plots are not updated during this analysis (a redraw takes {slow:.1f} s and slows "
+                                      "it down); they are drawn when it is finished")
+        if todo["reports"]:
+            self._refresh_reports()
+        self._live_cost = time.perf_counter() - t
+
+    LIVE_PLOT_LIMIT = 1.5      # seconds a field plot may take to redraw during an analysis
 
     def _solve_finished(self, key: str, ok: bool) -> None:
+        self._live_plots_paused = False
         self.project_tree.rebuild()
         if ok:
             self._pass_data(key, {})                  # field plots on screen show the final solution
@@ -5874,6 +5970,15 @@ class MainWindow(QMainWindow):
         fp = next((p for p in self.des.field_plots if p.name == name), None)
         if fp is None:
             return False
+        if fp.quantity != "RadiationField":
+            from .trees import solution_state
+            if not solution_state(self.doc, fp.solution.split(" : ")[0].strip()):
+                # a plot of a project that is not saved yet or not solved (an imported AEDT project with its field plots):
+                # nothing to draw, and not an error - the plot appears when the setup has been analyzed
+                self._overlay_info[name] = "no solution yet: analyze the setup first"
+                if loud:
+                    self.msgs.add("info", f"Field plot '{name}': no solution yet - analyze '{fp.solution.split(' : ')[0].strip()}' first")
+                return False
         if fp.quantity == "Mesh":
             try:
                 meshes, info = F.mesh_overlay(self.doc, self.view, fp.solution, fp.objects,

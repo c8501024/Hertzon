@@ -328,16 +328,62 @@ class MessageManager(QListWidget):
         a.setEnabled(self.count() > 0)
         m.exec(self.viewport().mapToGlobal(pos))
 
+    MAX_ITEMS = 3000
+    FLUSH_MS = 100
+    MAX_DEBUG_PER_FLUSH = 300      # more debug lines than this in one flush are a flood: the rest is dropped
+
     def add(self, level: str, text: str) -> None:
+        """Debug lines (EMerge's log: thousands per second in a solve) are collected and shown every 100 ms, newest ones;
+        every other message goes in at once (after the debug lines before it, to keep the order). Adding every log line
+        to the list at once (and scrolling) kept the window busy for tens of seconds: no redraw, "not responding"."""
         if level == "debug" and not getattr(self, "show_debug", False):
             return
         stamp = time.strftime("%H:%M:%S")
-        it = QListWidgetItem(f"{self.ICONS.get(level, '')} [{stamp}] {text}")
-        it.setData(Qt.UserRole, text)
-        it.setForeground(QBrush(QColor(self.COLORS.get(level, "#000"))))
-        self.addItem(it)
-        if self.count() > 3000:
-            self.takeItem(0)
+        if level == "debug":
+            pend = self.__dict__.setdefault("_pending", [])
+            pend.append((level, stamp, text))
+            if len(pend) > 4 * self.MAX_DEBUG_PER_FLUSH:         # do not even keep a flood in memory
+                self._dropped = getattr(self, "_dropped", 0) + len(pend) - self.MAX_DEBUG_PER_FLUSH
+                del pend[:-self.MAX_DEBUG_PER_FLUSH]
+            t = self.__dict__.get("_flush_timer")
+            if t is None:
+                from PySide6.QtCore import QTimer
+                t = self._flush_timer = QTimer(self)
+                t.setSingleShot(True)
+                t.timeout.connect(self.flush)
+            if not t.isActive():
+                t.start(self.FLUSH_MS)
+            return
+        self.flush()
+        self._append([(level, stamp, text)])
+
+    def flush(self) -> None:
+        """Show the collected debug lines now."""
+        pend = self.__dict__.get("_pending")
+        if not pend:
+            return
+        rows, self._pending = pend, []
+        dropped, self._dropped = getattr(self, "_dropped", 0), 0
+        if len(rows) > self.MAX_DEBUG_PER_FLUSH:
+            dropped += len(rows) - self.MAX_DEBUG_PER_FLUSH
+            rows = rows[-self.MAX_DEBUG_PER_FLUSH:]
+        if dropped:
+            rows.insert(0, ("debug", rows[0][1], f"({dropped} debug lines skipped: too many at once)"))
+        self._append(rows)
+
+    def _append(self, rows: list) -> None:
+        self.setUpdatesEnabled(False)
+        try:
+            for level, stamp, text in rows:
+                it = QListWidgetItem(f"{self.ICONS.get(level, '')} [{stamp}] {text}")
+                it.setData(Qt.UserRole, text)
+                it.setForeground(QBrush(QColor(self.COLORS.get(level, "#000"))))
+                self.addItem(it)
+            extra = self.count() - self.MAX_ITEMS
+            if extra > 0:
+                self.model().removeRows(0, extra)
+        finally:
+            self.setUpdatesEnabled(True)
         self.scrollToBottom()
 
 
@@ -413,7 +459,8 @@ class ProgressPanel(QWidget):
                 jobs = local.hosted_jobs() or []
             except Exception:  # noqa: BLE001
                 jobs = []
-            self.hostedFetched.emit(jobs)
+            from .qt_safe import safe_emit
+            safe_emit(self.hostedFetched, jobs)     # the window may have been closed meanwhile
         threading.Thread(target=fetch, daemon=True).start()
 
     def _set_hosted(self, jobs: list) -> None:

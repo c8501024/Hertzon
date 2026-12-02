@@ -162,7 +162,15 @@ class Document(QObject):
     # ---- geometry --------------------------------------------------------------------------------
     # pure gmsh/numpy work (build + tessellation); the window replaces this with a runner that keeps
     # the GUI responsive while a large geometry loads
-    run_heavy = staticmethod(lambda fn: fn())
+    live_runner = None                   # the window: runs fn in a worker thread and keeps itself alive meanwhile
+
+    def run_heavy(self, fn) -> None:
+        """Run the build of the changed objects. Plain here; with a window (``live_runner``) in a worker thread, so that a
+        rebuild after an edit does not freeze the whole window."""
+        if self.live_runner is not None:
+            self.live_runner(fn)
+        else:
+            fn()
 
     def rebuild(self) -> None:
         """Rebuild display tessellation for objects whose definition changed."""
@@ -203,12 +211,15 @@ class Document(QObject):
                     bb = (*b[:, :3].min(0), *b[:, 3:].max(0))
                 else:
                     bb = None
-                gmsh.model.remove()
-                gmsh.model.add("hertzon_gui")
-                ctx = K.build_design(des, ev, names=regions, extra_bbox=bb)
-                tess = K.tessellate(ctx, self.display_quality) if ctx.built else {}
-                for n in regions:
-                    self.cache[n] = CacheEntry(keys[n] + str(bb), tess.get(n), ctx.errors.get(n))
+                # only the regions whose definition or box changed: they were built again at every change of the model
+                again = [n for n in regions if n not in self.cache or self.cache[n].key != keys[n] + str(bb)]
+                if again:
+                    gmsh.model.remove()
+                    gmsh.model.add("hertzon_gui")
+                    ctx = K.build_design(des, ev, names=again, extra_bbox=bb)
+                    tess = K.tessellate(ctx, self.display_quality) if ctx.built else {}
+                    for n in again:
+                        self.cache[n] = CacheEntry(keys[n] + str(bb), tess.get(n), ctx.errors.get(n))
 
         self.run_heavy(heavy)
         # drop stale entries
