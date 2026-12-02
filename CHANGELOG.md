@@ -36,6 +36,9 @@ the GitHub release notes.
   splits large arrays the same way.
 
 ### Fixed
+- The window no longer hangs while the model is rebuilt after an edit: the geometry is built in a worker thread,
+  the window keeps repainting, clicks and keys are not accepted meanwhile, and a rebuild longer than 0.3 s shows a
+  pulsing Hertzon symbol next to the mouse pointer (#664).
 - Field plots of an example opened as a copy, or of a project that was not analyzed yet, no longer show an error
   ("... not 'NoneType'", "enable 'Save fields'"); the message window says that the setup has to be analyzed first
   (#652).

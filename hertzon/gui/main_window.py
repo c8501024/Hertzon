@@ -85,6 +85,8 @@ class MainWindow(QMainWindow):
         from .dialogs import apply_kicad_dirs
         apply_kicad_dirs(self.settings)
         self.doc = Document(project)
+        from .busy import BusyRunner
+        self.doc.live_runner = BusyRunner(lambda t: self.statusBar().showMessage(t) if t else self.statusBar().clearMessage())
         self.solver = SolveManager(self)
         self.edit_new_primitives = self.settings.value("edit_new_primitives", True, type=bool)
         self.new_objects_model = self.settings.value("modeler/new_objects_model", True, type=bool)
@@ -2666,12 +2668,26 @@ class MainWindow(QMainWindow):
         prog.setValue(0)
         body = [0]
 
+        import threading
+        state = {"frac": 0.0, "text": ""}
+
+        def show() -> None:
+            prog.setValue(min(prog.maximum() - 1, 100 * body[0] + int(99 * state["frac"])))
+            prog.setLabelText(f"{Path(path).name}: body {min(body[0] + 1, len(bodies))}/{len(bodies)}\n{state['text']}")
+
         def on_prog(frac: float, text: str) -> None:
-            if frac == 0 and prog.value() > 0:
+            if frac == 0 and state["frac"] > 0:
                 body[0] += 1
-            prog.setValue(min(prog.maximum() - 1, 100 * body[0] + int(99 * frac)))
-            prog.setLabelText(f"{Path(path).name}: body {min(body[0] + 1, len(bodies))}/{len(bodies)}\n{text}")
-            QApplication.processEvents()
+            state["frac"], state["text"] = frac, text
+            # the build runs in the rebuild's worker thread (gui.busy): Qt only from the window's thread, where the
+            # runner keeps the events going and the timer below shows the progress
+            if threading.current_thread() is threading.main_thread():
+                show()
+                QApplication.processEvents()
+        from PySide6.QtCore import QTimer as _QTimer
+        ticker = _QTimer(prog)
+        ticker.timeout.connect(show)
+        ticker.start(150)
         K.PROGRESS = on_prog
         QApplication.processEvents()
         for i, (dim, tag) in enumerate(bodies):
@@ -2684,6 +2700,7 @@ class MainWindow(QMainWindow):
             self.doc.commit("model")
         finally:
             K.PROGRESS = None
+            ticker.stop()
             self.doc.__dict__.pop("run_heavy", None)
             prog.close()
             QApplication.restoreOverrideCursor()
