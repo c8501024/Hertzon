@@ -134,7 +134,8 @@ Details in [CIRCUIT.md](CIRCUIT.md).
 | 3D designs as blocks | Drag from the Project Manager, Data > 3D Design | ✔ | Solved S-parameters with a picture; *From Project File* or a dragged `.hzn` copies 3D designs with results from another project |
 | Linear analysis | Simulation > Analyze | ✔ | S-parameters over the sweep, reports, Smith chart, data table, Touchstone export |
 | Schematic → 3D layout and back | Simulation > 3D Layout | ◐ | Create / Update 3D Layout, Update Schematic; 3D blocks built in with their geometry (vertical edge ports, same substrate height); coplanar lines as centre strip only; Touchstone, attenuator, coax, DC feed have no layout |
-| Transient, harmonic balance, push excitations to 3D | | ✖ | [ROADMAP.md](ROADMAP.md#step-3-circuit-design) |
+| Push excitations to 3D | Edit Sources > From Circuit (MCP `set_sources` with `from_circuit`) | ✔ | The waves a feed network sends into the ports of a 3D design's EM block become its Edit Sources: fields, far field and gain of an array fed by the circuit, element coupling and network mismatch included; one set of powers and phases for all frequencies |
+| Transient, harmonic balance | | ✖ | [ROADMAP.md](ROADMAP.md#step-3-circuit-design) |
 
 ## Results and post-processing
 

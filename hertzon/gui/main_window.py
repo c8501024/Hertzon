@@ -5963,7 +5963,8 @@ class MainWindow(QMainWindow):
             self._apply_sources(sources, ftype)
 
         from .terminal_dialogs import field_source_labels
-        dlg = EditSourcesDialog(self, self.des, on_apply=apply, names=names, labels=field_source_labels(self.doc))
+        dlg = EditSourcesDialog(self, self.des, on_apply=apply, names=names, labels=field_source_labels(self.doc),
+                                project=self.doc.project)
         if dlg.exec() == QDialog.Accepted:
             apply(*dlg.values())
 
