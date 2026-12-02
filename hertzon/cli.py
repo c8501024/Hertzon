@@ -254,17 +254,25 @@ def _num(ev, text: str, kind: str = "value"):
         return None
 
 
+def _set_ohm(q: dict, ev, text: str) -> None:
+    """z0_ohm of a port; a complex reference impedance also gets z0_imag_ohm."""
+    z = _num(ev, text, "complex_value")
+    q["z0_ohm"] = float(z.real) if isinstance(z, complex) else z
+    if isinstance(z, complex):
+        q["z0_imag_ohm"] = float(z.imag)
+
+
 def _ports_3d(des, ev) -> list[dict]:
     out = []
     for p in des.ports():
         q = {"number": int(p.props.get("PortNumber", "0") or 0), "name": p.name, "kind": p.kind}
         if p.kind == "Lumped Port":
             q["modes"] = 1
-            q["z0_ohm"] = _num(ev, p.props.get("Impedance", "50ohm"))
+            _set_ohm(q, ev, p.props.get("Impedance", "50ohm"))
         else:
             q["modes"] = int(p.props.get("NumberOfModes", "1") or 1)
             if p.kind == "Wave Port" and p.props.get("Renormalize") == "True":
-                q["z0_ohm"] = _num(ev, p.props.get("RenormImpedance", "50ohm"))
+                _set_ohm(q, ev, p.props.get("RenormImpedance", "50ohm"))
             else:
                 q["z0_ohm"] = None       # S is normalized to the impedance of the port mode
             if p.kind == "Wave Port" and p.props.get("Deembed") == "True":

@@ -38,6 +38,7 @@ class NPortData:
     z0: np.ndarray                    # (F, N) real reference impedances
     names: list[str] = field(default_factory=list)
     dc: "CircuitModel | None" = None  # the circuit model that gives the DC point of a bias analysis
+    zshown: np.ndarray | None = None  # (N,) complex references of the solution (S was referred to their real parts)
 
     def at(self, f: float) -> tuple[np.ndarray, np.ndarray, bool]:
         """S and z0 at f, linear in real and imaginary part; outside the data the nearest point (flag True)."""
@@ -53,6 +54,22 @@ class NPortData:
         i = int(np.searchsorted(fr, f)) - 1
         t = (f - fr[i]) / (fr[i + 1] - fr[i])
         return (1 - t) * self.S[i] + t * self.S[i + 1], (1 - t) * self.z0[i] + t * self.z0[i + 1], False
+
+
+def real_reference(S: np.ndarray, z0, power=None) -> tuple[np.ndarray, np.ndarray]:
+    """S-parameters whose rows of the mask power are power waves to complex reference impedances, referred
+    to the real parts of those impedances instead, which the circuit network works with; the network itself
+    does not change, the other rows keep their waves. Data without such rows are returned as they are."""
+    from .terminals import mixed_s_from_z, mixed_z_from_s
+    if power is None or not np.any(power):
+        return S, z0
+    nf, n = S.shape[0], S.shape[1]
+    pw = np.resize(np.asarray(power, bool), n)
+    z = np.asarray(z0, complex)
+    z = np.tile(np.resize(z.ravel(), n), (nf, 1)) if z.ndim < 2 else z.reshape(nf, n)
+    zr = np.where(pw[None, :], z.real, z)
+    out = np.array([mixed_s_from_z(mixed_z_from_s(S[k], z[k], pw), zr[k], np.zeros(n, bool)) for k in range(nf)])
+    return out, zr
 
 
 def _z0_matrix(z0, nf: int, n: int) -> np.ndarray:
@@ -120,8 +137,14 @@ def load_em(project: Project, c: CK.Component) -> NPortData:
     S = np.asarray(d["S"], complex)
     order = np.argsort(d["freq"])
     nf, n = S.shape[0], S.shape[1]
-    return NPortData(np.asarray(d["freq"], float)[order], S[order], _z0_matrix(d["z0"], nf, n)[order],
-                     em_port_names(project, name, sol))
+    pw = d.get("power_waves")
+    S, z0 = real_reference(S, d["z0"], pw)
+    shown = None
+    if pw is not None and np.any(pw):
+        z = np.asarray(d["z0"], complex)
+        shown = np.where(np.resize(np.asarray(pw, bool), n), np.resize(z.ravel(), n) if z.ndim < 2 else z[0], np.nan)
+    return NPortData(np.asarray(d["freq"], float)[order], S[order], _z0_matrix(z0, nf, n)[order],
+                     em_port_names(project, name, sol), zshown=shown)
 
 
 def load_snp(c: CK.Component, base: Path | None) -> NPortData:

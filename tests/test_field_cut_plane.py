@@ -27,7 +27,7 @@ def plot(tmp_path, monkeypatch):
                 obj_names=np.array(["Lower", "Upper"]))
     st.save_npz("fields_LastAdaptive.npz", tet4=np.array([1]), freq_0=np.array([1e9]), E_0_1=E, H_0_1=E / 377)
     monkeypatch.setattr(F, "store_for", lambda doc, solution: (ResultStore(tmp_path), "LastAdaptive"))
-    monkeypatch.setattr(F, "source_vector", lambda doc, st, fields, grid, which, fi, port:
+    monkeypatch.setattr(F, "source_vector", lambda doc, st, fields, grid, which, fi, port, solution=None:
                         fields[f"{which}_{fi}_{port}"].astype(np.complex128))
     F._cache.clear()
     doc = types.SimpleNamespace(design=types.SimpleNamespace(units="mm"))

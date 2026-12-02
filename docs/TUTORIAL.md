@@ -350,7 +350,11 @@ Results are the input impedance (about 73 Ω at resonance), S11, the radiation p
 
 1. Select `Gap` (**O**), **Simulation > Excitations > Assign > Lumped Port** (or the **Lumped Port**
    ribbon button).
-2. **Full port impedance**: `73ohm` (or `50ohm`, if you want S11 against a 50 Ω generator).
+2. **Full port impedance**: `73ohm` (or `50ohm`, if you want S11 against a 50 Ω generator). The impedance may
+   be complex, for example `12-150j ohm` for an antenna that feeds a chip: the S-parameters are then power waves
+   referred to it, so S11 = 0 when the antenna is the conjugate impedance `12+150j ohm`, and 1 − |S11|² and the
+   realized gain count the power the chip delivers. The resistive sheet of the solver uses the real part. The
+   **Renormalize** impedance of a wave port takes complex values the same way.
 3. **Integration line** (**Modes** tab): Hertzon places the line between the two conductors that touch the
    sheet, from the centre of one contact to the centre of the other, here from one arm to the other along Z:
    `0,0,-g/2;0,0,g/2`. The line is drawn as an arrow on the model. To set it yourself, choose **New Line...**

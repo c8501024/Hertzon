@@ -13,6 +13,9 @@ FREQ_UNITS = {"HZ": 1.0, "KHZ": 1e3, "MHZ": 1e6, "GHZ": 1e9}
 MOUNTS = ("Series", "Shunt")
 
 
+CREF_TAG = "Hertzon complex reference impedances (re im per port):"
+
+
 def read(path: str | Path) -> tuple[np.ndarray, np.ndarray, float]:
     """Frequencies (Hz), S (F, N, N) and the reference impedance of a Touchstone 1.x file with N ports
     (from the extension .sNp)."""
@@ -24,7 +27,14 @@ def read(path: str | Path) -> tuple[np.ndarray, np.ndarray, float]:
         raise ValueError(f"{path.name}: not a Touchstone file (.s1p, .s2p ...)") from None
     unit, fmt, z0 = 1e9, "MA", 50.0
     nums: list[float] = []
+    cref = None                # complex reference impedances of a Hertzon export (power waves)
     for raw in path.read_text(errors="replace").splitlines():
+        if "!" in raw and CREF_TAG in raw:
+            try:
+                v = [float(x) for x in raw.split(CREF_TAG, 1)[1].split()]
+                cref = np.array(v[0::2]) + 1j * np.array(v[1::2])
+            except ValueError:
+                cref = None
         line = raw.split("!", 1)[0].strip()
         if not line:
             continue
@@ -62,6 +72,10 @@ def read(path: str | Path) -> tuple[np.ndarray, np.ndarray, float]:
     S = s.reshape(-1, n, n)
     if n == 2:
         S = S.transpose(0, 2, 1)            # 2 ports are listed S11 S21 S12 S22 (column major)
+    if cref is not None and len(cref) == n:
+        # data referred to complex impedances: the same network referred to the file's real R
+        from ..solver.terminals import s_from_z, z_from_s
+        S = s_from_z(z_from_s(S, cref), np.full(n, z0))
     return f, S, z0
 
 
