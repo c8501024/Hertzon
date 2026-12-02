@@ -53,7 +53,7 @@ def test_jsurf_on_conductor_with_solve_inside(tmp_path, monkeypatch, material, s
                 obj_names=np.array(["Air", "Metal"]))
     st.save_npz("fields_LastAdaptive.npz", tet4=np.array([1]), freq_0=np.array([1e9]), E_0_1=H * 377, H_0_1=H)
     monkeypatch.setattr(F, "store_for", lambda doc, solution: (ResultStore(tmp_path), "LastAdaptive"))
-    monkeypatch.setattr(F, "source_vector", lambda doc, st, fields, grid, which, fi, port:
+    monkeypatch.setattr(F, "source_vector", lambda doc, st, fields, grid, which, fi, port, solution=None:
                         fields[f"{which}_{fi}_{port}"].astype(np.complex128))
     F._cache.clear()
     ob = types.SimpleNamespace(name="Metal", material=material, solve_inside=solve_inside, model=True, dim=3)

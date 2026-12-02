@@ -218,8 +218,18 @@ def _extract(project: Project, design: Design) -> Board:
         if len(pts) != 2:
             b.notes.append(f"port {e.name}: no integration line")
             continue
+        z_txt = e.props.get("Impedance", "50ohm")
+        try:
+            z = ev.complex_value(z_txt)
+        except Exception:  # noqa: BLE001
+            z = 0.0
+        if isinstance(z, complex):
+            # circuit ports have real impedances: the real part, and a note (the S-parameters of the circuit
+            # then refer to it, not to the complex impedance of the 3D port)
+            b.notes.append(f"port {e.name}: complex impedance {z_txt} taken as {z.real:g} ohm (circuit ports are real)")
+            z_txt = f"{z.real:g}ohm"
         b.ports.append((e.props.get("PortNumber", e.name), Point(pts[0][0] * 1e3, pts[0][1] * 1e3),
-                        e.props.get("Impedance", "50ohm"), list(e.objects)))
+                        z_txt, list(e.objects)))
     for a in design.boundaries:
         if a.kind != "Lumped RLC":
             continue
