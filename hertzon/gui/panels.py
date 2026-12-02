@@ -453,7 +453,10 @@ class ProgressPanel(QWidget):
                 jobs = local.hosted_jobs() or []
             except Exception:  # noqa: BLE001
                 jobs = []
-            self.hostedFetched.emit(jobs)
+            try:
+                self.hostedFetched.emit(jobs)
+            except RuntimeError:                       # the window was closed meanwhile
+                pass
         threading.Thread(target=fetch, daemon=True).start()
 
     def _set_hosted(self, jobs: list) -> None:

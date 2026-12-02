@@ -27,7 +27,7 @@ from ..model.materials import is_conductor, normalize_color
 from ..solver.results import results_dir, ResultStore
 from .doc import Document, Pick, material_targets, result_dir
 from .viewer import ModelerView, PLANE_NORMAL
-from .trees import ProjectTree, ModelTree, ROLE as TREE_ROLE
+from .trees import ProjectTree, ModelTree, ROLE as TREE_ROLE, solution_state
 from .panels import PropertiesPanel, MessageManager, ProgressPanel, SolutionDataDialog, rename_object
 from .dialogs import (edit_assignment, edit_setup, edit_sweep, edit_sphere, ObjectPropertiesDialog, VariablesDialog,
                       MaterialsDialog, SolutionTypeDialog, ValidationDialog, GridDialog, NamedPropsDialog,
@@ -5911,10 +5911,33 @@ class MainWindow(QMainWindow):
                 self.anim_plot = n
                 break
 
+    def _field_plot_setup(self, fp) -> str | None:
+        """The setup whose solution a field plot shows ("Setup1 : LastAdaptive"; a radiation plot names only the
+        solution, its setup is the first one with far field data, or the first setup)."""
+        setup = fp.solution.split(":")[0].strip() if ":" in (fp.solution or "") else ""
+        if not setup and self.des.setups:
+            setup = self.des.setups[0].name
+            if self.doc.project.path:
+                for s in self.des.setups:
+                    if solution_state(self.doc, s.name):
+                        setup = s.name
+                        break
+        return setup or None
+
     def _draw_field_plot(self, name: str, loud: bool = True) -> bool:
         """Compute and draw one field overlay; loud: errors and warnings go to the message window."""
         fp = next((p for p in self.des.field_plots if p.name == name), None)
         if fp is None:
+            return False
+        setup = self._field_plot_setup(fp)
+        if setup is None or not solution_state(self.doc, setup):
+            # an example opened as a copy (not saved), a project that was never analyzed: nothing to draw, and not an
+            # error ("argument should be a str ... not NoneType", "enable 'Save fields'"). The plot appears once the
+            # setup has been analyzed.
+            self._overlay_info[name] = "no solution yet: analyze the setup first"
+            if loud:
+                self.msgs.add("info", f"Field plot '{name}': no solution yet, analyze "
+                                      f"{repr(setup) if setup else 'the setup'} first")
             return False
         if fp.quantity == "Mesh":
             try:
@@ -5946,7 +5969,6 @@ class MainWindow(QMainWindow):
             if loud:
                 self.msgs.add("error", f"Field plot '{name}': {e}")
             return False
-        from .trees import solution_state
         if solution_state(self.doc, fp.solution.split(" : ")[0].strip()) == "outdated":
             if loud:
                 self.msgs.add("warning", f"Field plot '{name}' shows an outdated solution: the model or setup "
