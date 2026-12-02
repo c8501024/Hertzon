@@ -159,3 +159,36 @@ def test_filter_assistant_inserts_the_circuit_model(monkeypatch):
     sm = next(o for o in w.doc.project.design("Hairpin_N3_2").optimetrics if o.name == "HairpinSM")
     assert sm.props["CoarseModel"] == "Hairpin_N3_2_Circuit"
     assert w.doc.design_name == "Hairpin_N3_2"
+
+
+@pytest.mark.parametrize("bw, most", [(5, 1), (8, 400)])
+def test_space_mapping_optimizes_the_circuit_from_the_design(tmp_path, monkeypatch, bw, most):
+    """The circuit stage of a multi-fidelity optimization starts from the design's values (the synthesis of the
+    wizard), not from the lower bounds of the variables, and stops at the first circuit that meets every goal: a
+    design that meets them already is kept as it is (5 %), one close to them is found in a few hundred circuit
+    evaluations (8 %; from the lower bounds the search was still at cost 15 after 900)."""
+    from hertzon.model import structures as ST
+    from hertzon.model.design import Project
+    from hertzon.solver import optimize as O
+    p = Project("t")
+    r = ST.create_structure("butler", {"bw": bw}, project=p)
+    p.designs += r.designs
+    p.materials += r.materials
+    path = tmp_path / "b.hzn"
+    p.save(path)
+    out = tmp_path / "o"
+    out.mkdir()
+    opt = O.Optimizer(str(path), r.main, r.optimization, out)
+    seen = []
+    cost = O.CoarseModel.cost
+
+    def spy(self, x):
+        c = cost(self, x)
+        seen.append((np.array(x, float), c))
+        return c
+    monkeypatch.setattr(O.CoarseModel, "cost", spy)
+    monkeypatch.setattr(O.Optimizer, "_solve_batch", lambda self, points, phase, it: [0.0] * len(points))
+    opt.run()
+    x0 = opt.vars.x0()
+    assert np.allclose(seen[0][0], x0) and seen[0][0].min() > 0.05      # the design, inside the box
+    assert len(seen) <= most and seen[-1][1] == 0                        # stops at the first circuit at cost 0

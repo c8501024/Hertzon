@@ -1011,6 +1011,29 @@ class ModelerView(QWidget):
         self.style.FindPokedRenderer(x, y)
         self.style.StartDolly()
 
+    def _start_pan(self) -> None:
+        """Before a pan: the focal plane goes through the surface under the cursor (through the model centre over empty space);
+        the view does not change. VTK's pan moves what lies on the focal plane 1:1 with the mouse and everything farther away
+        slower. The wheel zoom puts the focal plane on the surface next to the camera (down to a ten-thousandth of the model
+        size), and after some work the model followed the mouse at a hundredth of its speed or less."""
+        try:
+            ren = self.plotter.renderer
+            cam = ren.GetActiveCamera()
+            if not cam.GetParallelProjection():
+                cp = np.array(cam.GetPosition())
+                dop = np.array(cam.GetDirectionOfProjection())
+                S = self._surface_point(self._event_pos(), see_through=True)
+                depth = float(np.dot(S - cp, dop)) if S is not None else 0.0
+                if not depth > 1e-9:
+                    c = self._scale_center()
+                    depth = float(np.dot(np.asarray(c, float) - cp, dop)) if c is not None else 0.0
+                if depth > 1e-9:
+                    cam.SetFocalPoint(*(cp + dop * depth))
+                    ren.ResetCameraClippingRange()
+        except Exception:  # noqa: BLE001 - a pan must start whatever went wrong here
+            pass
+        self.style.OnMiddleButtonDown()
+
     def _on_middle_press(self, obj, ev):
         # middle drag rotates (also while drawing, the snap stays active),
         # Ctrl + middle pans, Shift + middle zooms
@@ -1018,7 +1041,7 @@ class ModelerView(QWidget):
         iren = self.plotter.iren.interactor
         self._mid_mode = "pan" if iren.GetControlKey() else "zoom" if iren.GetShiftKey() else "rotate"
         if self._mid_mode == "pan":
-            self.style.OnMiddleButtonDown()
+            ModelerView._start_pan(self)
         elif self._mid_mode == "zoom":
             self._start_dolly()
         else:
@@ -1051,7 +1074,7 @@ class ModelerView(QWidget):
             elif self.plotter.iren.interactor.GetShiftKey():
                 self._navigating.add("left")
                 self._panning = True
-                self.style.OnMiddleButtonDown()
+                ModelerView._start_pan(self)
             return
         iren = self.plotter.iren.interactor
         self._rot_last = None
@@ -1062,7 +1085,7 @@ class ModelerView(QWidget):
         if self.nav_mode == "pan":
             self._navigating.add("left")
             self._panning = True
-            self.style.OnMiddleButtonDown()
+            ModelerView._start_pan(self)
             return
         if _alt_key() and iren.GetShiftKey():
             self._start_dolly()
@@ -1074,7 +1097,7 @@ class ModelerView(QWidget):
         elif iren.GetShiftKey():
             self._dolly = False
             self._panning = True
-            self.style.OnMiddleButtonDown()     # Shift + left drag pans
+            ModelerView._start_pan(self)                   # Shift + left drag pans
         else:
             self._dolly = False                 # plain left drag: box selection (rotate with the middle button)
             self._show_band(None)               # a rectangle whose release was lost goes, it is not left behind
@@ -1241,6 +1264,9 @@ class ModelerView(QWidget):
         solid face, e.g. a trace on a substrate) count as the same depth and the sheet comes first,
         as it is drawn on top."""
         ren = self.plotter.renderer
+        # the picker sees only what lies between the clipping planes: after a body that grew the scene they still
+        # held the old range, and the outermost body could not be picked (#619)
+        ren.ResetCameraClippingRange()
         cam = np.array(ren.GetActiveCamera().GetPosition())
         hits, disabled = [], []
         try:
@@ -1654,6 +1680,7 @@ class ModelerView(QWidget):
         self.update_grid()
         self.refresh_selection(full=True)
         self._refresh_assignments()
+        self.plotter.renderer.ResetCameraClippingRange()    # a body that grew the scene must not lie beyond the far plane
         if self._first_fit and self.doc.tess:
             self._first_fit = False
             self.fit_all()
@@ -2122,11 +2149,30 @@ class ModelerView(QWidget):
     def set_orthographic(self, on: bool) -> None:
         """Orthographic (parallel) or perspective projection; the model keeps its size on screen."""
         cam = self.plotter.camera
+        refit = False
         if bool(cam.GetParallelProjection()) != on:
             if on:
-                d = float(np.linalg.norm(np.array(cam.GetFocalPoint()) - np.array(cam.GetPosition())))
+                cp = np.array(cam.GetPosition())
+                d = float(np.linalg.norm(np.array(cam.GetFocalPoint()) - cp))
+                try:
+                    c = self._scale_center()
+                except AttributeError:         # a stand-in view without a model
+                    c = None
+                if c is not None:
+                    dm = float(np.dot(np.asarray(c, float) - cp, np.array(cam.GetDirectionOfProjection())))
+                    if dm <= 0:
+                        refit = True                # the model is behind the camera: nothing to keep the size of
+                    elif d < 0.2 * dm:
+                        # the focal plane sits on a surface right in front of the camera (the wheel zoom leaves it there): the
+                        # window would be a fraction of a millimetre wide and the view empty. The model decides then.
+                        d = dm
                 cam.SetParallelScale(max(d, 1e-12) * math.tan(math.radians(cam.GetViewAngle() / 2)))
             cam.SetParallelProjection(on)
+            ren = getattr(self.plotter, "renderer", None)           # a stand-in view has none
+            if ren is not None:
+                ren.ResetCameraClippingRange()
+            if refit:
+                self.fit_all()
         if self.on_projection is not None:
             self.on_projection(on)
         self.request_render()

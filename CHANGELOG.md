@@ -3,6 +3,105 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## 0.4.13 (2026-12-02)
+
+### Added
+- **Butler matrix 4x4 in the Design Wizard** (Feed networks). Four branchline hybrids, two three-branch
+  crossovers and phase-shifter detours whose height is solved at f0: each input gives four equal outputs with a
+  phase step of −45°, +135°, −135° or +45°. The circuit meets the goals over 8 % within seconds of optimizing; circuit,
+  3D layout and multi-fidelity optimization share the variables of the hybrids, the crossovers and the detours.
+- **Series feed 1:N in the Design Wizard** (Feed networks). One line with taps a guided wavelength apart for
+  2 to 8 outputs, uniform or with a Taylor or Dolph-Chebyshev taper: each tap is a T-junction with quarter-wave
+  transformers, the shares include the line loss, and the circuit is pre-tuned at f0 so the outputs start within a
+  fraction of a dB and a few degrees. The goals hold the match and amplitudes over the band and the phases at f0.
+- **Wilkinson corporate feed.** The corporate feed of the Design Wizard can split with Wilkinson dividers instead
+  of T-junctions: matched outputs, isolated from each other by a resistor of 2 Z0 per divider. The goals add the
+  output match and the isolation of neighbouring outputs.
+- **Amplitude taper for the corporate feed.** Taylor or Dolph-Chebyshev for a chosen side lobe level: the tees
+  split unequally with quarter-wave transformers at the start of their arms, mirror-image tees share their
+  variables, and each tee moves off the middle so that all paths stay electrically equal (1:16 Taylor 30 dB: the
+  outputs within 0.1 dB of the taper and 5 degrees of each other in the circuit before optimizing). The goals
+  follow the taper. A uniform feed is built exactly as before.
+- **Connect on faces of solids.** Select one face on each of two objects (or two faces of one object) with face
+  selection (F) and choose Connect (Modeler > Surface, or right click): a new solid is lofted between the faces,
+  for example a taper between two blocks, and both objects stay as they are. Before, Connect needed two separate
+  sheets drawn exactly on the faces. The new solid takes the material of the first object and follows design
+  variables like its sources.
+- **Create Object From Face** (Modeler > Surface, or right click on faces): each selected face becomes a new sheet,
+  the object keeps the face. Detach Faces still takes the faces out of the object.
+- **Corporate feed 1:N in the Design Wizard** (Feed networks). An equal-phase tree of T-junctions for 2, 4, 8,
+  16, 32 or 64 elements (from 32 on, the circuit alone: the 3D tree is too large for a full-wave solve) at a chosen element spacing: each tee has a quarter-wave transformer of Z0/sqrt(2) in its stem, the
+  arms turn up at mitered bends, the outputs lie in a row pointing up and the input sits below the middle. The
+  circuit, its 3D layout and the multi-fidelity optimization share one transformer width and length per level of
+  tees; goals are the match at the input and the amplitude and phase balance of the outputs.
+- **Coupled-line coupler variants in the Design Wizard.** 3 or 5 symmetric quarter-wave sections with a maximally
+  flat coupling for a wider band (at 20 dB: S31 within 0.2 dB from 1.5 to 3.4 GHz in the circuit, against 1.5 dB
+  with one section); the ports up and down, along a straight through line with the coupled and isolated port
+  down, or to the left and right at 45 degrees; mitered (new default) or square corners. The 3D design is drawn
+  from polygons with the circuit's variables; where the gap changes between sections a 45 degree jog joins the
+  strips. The Mitered Bend (MMBEND) takes the second width W2 too.
+
+### Changed
+- **Contributing: issue first.** Larger changes start with an issue so the approach can be agreed before a
+  pull request; small fixes such as typos can go straight to a pull request. New pull request and issue
+  templates, and the contributing guide explains the rule.
+- The README and the website link to the Hertzon Bench results.
+
+### Fixed
+- The multi-fidelity optimization (space mapping) optimized its circuit from the lower bounds of all variables
+  instead of from the design. With many variables the circuit stage took very long and could end worse than the
+  design (series feed 1:4 from the wizard, 21 variables: cost 0.77 after 10 minutes, the design itself meets every
+  goal). It now starts from the design, keeps a design that meets the goals in the circuit already, and stops at
+  the first circuit that meets them (Butler matrix 4x4 at 8 %: cost 0 after 67 circuit evaluations, 23 s).
+- Connect between two plane sheets whose normals point opposite ways along the loft (for example sheets on
+  facing faces of two solids) gave a twisted solid with too little volume (a 2 x 2 to 1 x 1 mm taper over 3 mm:
+  3 instead of 7 mm³). The second boundary now runs the same way as the first. Sheets facing the same way, as in
+  the examples, give the same solid as before.
+- Connect from a polygon (for example a square) to a circle pinched into a broken solid (a 2 x 2 mm square to a
+  circle of 0.5 mm radius over 3 mm: -2 instead of 6.6 mm³). The circle is now split into arcs at the polygon's
+  corners and the loft starts at matching points.
+- The DOI badge in the README shows the concept DOI on Zenodo (all versions) instead of the per-repository badge,
+  which Zenodo no longer serves. `CITATION.cff` carries that DOI and no stale version number.
+- **Coupled-line coupler: the feeds join the coupled lines without a step.** The coupled strip is narrower than
+  the 50 ohm feed (W 1.021 against Wf 1.081 mm at 15 dB on 0.508 mm), so the corner of strip width left the feed
+  standing 0.03 mm over each side. The microstrip corner (MCORN) takes a second width W2 for its pin 2 (empty:
+  W): with two widths it is a W2 by W rectangle, flush with both lines, and the circuit model gives each arm the
+  inductance of its own width. The wizard's coupler uses it; the gap between the coupled lines stays S. Corners
+  without W2 and all other examples lay out and solve exactly as before.
+- Deleting a design no longer jumps to the first design and opens it. Deleting another design keeps the open
+  design, its view and its reports; deleting the open design shows its neighbour in the Project Manager and keeps
+  the camera. A right click on a design no longer opens it; the actions of its menu open it when needed.
+- **Imported CAD models whose initial mesh failed now mesh.** Two defects of exported CAD stopped the analysis
+  at the initial mesh: two metal bodies meeting at a fraction of a degree (an air wedge of 0 to some 10 um,
+  "Invalid boundary mesh (overlapping facets)"), and a body whose faces and edges disagree by micrometres (a
+  hole wall standing out of a flex board), whose volume got no elements. After such a failure the solver builds
+  the model once more: the air wedge between the two conductors is filled with the metal of one of them, and the
+  body without elements is rebuilt with its faces approximated anew. The log names the bodies and the gap. A
+  model that meshes at once is not touched, so its geometry and mesh stay exactly as before.
+- **Mesher and solver failures name the objects.** A gmsh surface or volume number, a surface without a solid
+  behind it ("KeyError (n, n, n)") and a lost region are traced to the bodies and the place in mm. The
+  Validation Check and the solver flag imports that came out as a surface or a curve, solids without volume and
+  sheets outside every solid. A solver that crashes in native code reports its Python stack, its last lines and
+  where its log is (solver.log, solver_crash.log in the results folder) (#617).
+- The field plot and animation dialogs list the frequencies of a solution in ascending order (a fast or
+  parallel sweep stores them in solve order); the animation dialog opens for a design without variables (#618).
+- The outermost body can be picked again after a larger body was added: the camera clipping range follows the
+  model, so the picker no longer misses what lies beyond the old far plane (#619).
+- Deleting a Unite, Subtract or Intersect command deletes the `<tool>_tool` copies that "Clone tool objects"
+  made for it; they stayed as a second copy overlapping the tool (#621).
+- Panning moves the model with the mouse also after a wheel zoom (the pan starts with the focal plane through the
+  surface under the cursor), and the orthographic view no longer comes up empty after a wheel zoom (#620).
+- **The overlap check finds every overlapping pair.** A solid lying completely inside another one was taken out of
+  the check after its first pair, so later pairs with it were missed (72 of 273 pairs in a model of 24 solids).
+  The Validation Check may now report overlaps it missed before (#615).
+- **Cut thin cylinders and tubes are round in the 3D view.** A thin cylinder with a hole or a notch (any body
+  with booleans) was drawn with 8 or 9 segments per turn (an octagon), a waist or a zigzag outline. Only the
+  display mesh changes; the solver geometry and mesh stay exactly as before (#622).
+- The solver loads the MKL (PARDISO) of Hertzon's own Python environment. EMerge also searched PATH and other
+  Python installations and loaded every MKL it found there, whose second copy of the Intel OpenMP runtime aborts
+  the solver with "OMP: Error #15" (exit code 3). If that error still occurs, the message lists the OpenMP and MKL
+  runtime libraries found on the computer and marks the ones outside Hertzon (#616).
+
 ## 0.4.12 (2026-11-29)
 
 ### Added
@@ -15,6 +114,20 @@ the GitHub release notes.
   layout as well.
 - Assistant skill *circuit-first*: asks once for the package of lumped parts on the board (frequency default
   otherwise), draws bends mitered and junctions as built, and closes loops in line.
+
+### Added
+- **apply_history (MCP): many model edits in one call.** An assistant sends a list of steps (add_object,
+  add_operation, duplicate, assign, set_design ...) with the same arguments as the single tools. Hertzon checks
+  every step and builds the new objects before it writes anything: when a step fails or an object does not build,
+  nothing is changed and the error names the step. One write, one undo step in the window.
+- **duplicate (MCP)** makes copies as Duplicate in the modeler: along a line, around an axis or mirrored, with
+  the source's history and tool objects.
+
+### Changed
+- **run_python (MCP) is off by default.** It runs any Python code with the user's rights. It is offered to the
+  assistant only after *Allow Python scripts* is turned on under Tools > AI Assistants (or with
+  `HERTZON_MCP_PYTHON=1`), and it is marked as a tool with side effects. apply_history and duplicate cover the
+  layouts it was used for.
 
 ### Fixed
 - **3D layout of a schematic with a loop.** A resistor (or other lumped part) that closes a loop, such as the

@@ -77,7 +77,8 @@ class FieldPlotDialog(QDialog):
         self.had_targets = bool(fp is not None and (fp.faces or fp.objects))
         if fp is not None:
             p = fp.props
-            self.freq.setCurrentIndex(min(int(p.get("freq", 0)), self.freq.count() - 1))
+            i = self.freq.findData(int(p.get("freq", 0)))
+            self.freq.setCurrentIndex(i if i >= 0 else min(int(p.get("freq", 0)), self.freq.count() - 1))
             self.phase.setValue(float(p.get("phase", 0)))
             self._set_port(int(p.get("port", 1) or 1))
             if fp.plane:
@@ -155,8 +156,12 @@ class FieldPlotDialog(QDialog):
             from ..solver.lazy_fields import frequencies
             eigen = bool(st.read_json("eigenmodes.json"))
             # an eigenmode solution has one frequency per mode: its eigenfrequency
-            self.freq.addItems([(f"Mode {i + 1}: " if eigen else "") + f"{fr / 1e9:.6g} GHz"
-                                for i, fr in enumerate(frequencies(st, sl))])
+            freqs = frequencies(st, sl)
+            # the solver stores the frequencies in the order it solved them (a fast or parallel sweep: not ascending);
+            # the list shows them by frequency, each entry keeps the index of its stored field. Modes stay in order.
+            order = range(len(freqs)) if eigen else sorted(range(len(freqs)), key=lambda i: freqs[i])
+            for i in order:
+                self.freq.addItem((f"Mode {i + 1}: " if eigen else "") + f"{freqs[i] / 1e9:.6g} GHz", i)
         except Exception:  # noqa: BLE001
             eigen = False
         if self.freq.count() == 0:
@@ -177,7 +182,9 @@ class FieldPlotDialog(QDialog):
         pl = "" if sel else f"{self.where.currentText()}@{self.pval.text()}"
         return {"name": self.name.text().strip(), "quantity": self.qty.currentText(),
                 "solution": self.sol.currentText(), "plane": pl, "keep": self.keep.isChecked(),
-                "props": {"port": str(self.port.currentData() or self.port.currentText().split(":")[0]), "freq": str(max(0, self.freq.currentIndex())),
+                "props": {"port": str(self.port.currentData() or self.port.currentText().split(":")[0]),
+                          "freq": str(max(0, self.freq.currentData() if self.freq.currentData() is not None
+                                          else self.freq.currentIndex())),
                           "phase": f"{self.phase.value():g}", "Volume": str(self.where.currentIndex() == 1)}}
 
 

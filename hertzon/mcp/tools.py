@@ -47,6 +47,7 @@ Workflow
    solve queue. Do everything through these tools: do not edit .hzn files or start the solver yourself.
 2. set_design: units, variables, solution settings (AutoOpen for antennas and scattering).
 3. add_object for solids and sheets, add_operation for booleans and transforms, import_geometry for CAD.
+   For many objects (layouts, arrays) send the edits as one list with apply_history, and copies with duplicate.
 4. get_geometry to see face indices, centres and normals; render_image to look at the model.
 5. assign boundaries, excitations (ports, plane wave) and mesh operations to objects or faces.
 6. set_setup (solution frequency, passes) with sweeps; set_far_field_sphere for gain/RCS.
@@ -231,7 +232,24 @@ def _window_with(path: str):
     return _launch_window(path)
 
 
+_BATCH: "Ctx | None" = None      # the project of a running apply_history
+
+
+def _batch_ctx(args: dict) -> Ctx:
+    b = _BATCH
+    path = args.get("project")
+    if path and not (b.proj.path and live.same_path(_abspath(path), b.proj.path)):
+        raise ToolError("All steps of apply_history work on one project; leave out 'project' in the steps")
+    dname = args.get("design") or b.des.name
+    try:
+        return Ctx(b.proj, b.proj.design(dname), b.gui)
+    except KeyError:
+        raise ToolError(f"Design '{dname}' not found; designs: {[d.name for d in b.proj.designs]}") from None
+
+
 def load(args: dict, design_required: bool = True) -> Ctx:
+    if _BATCH is not None:                     # inside apply_history: every step works on the same project
+        return _batch_ctx(args)
     path = args.get("project")
     path = _abspath(path) if path else None
     gui, hello = _gui_for(path)
@@ -275,6 +293,8 @@ def load(args: dict, design_required: bool = True) -> Ctx:
 
 def commit(ctx: Ctx, label: str) -> dict:
     """Write the changed project back (window or file). Returns geometry errors reported by the window."""
+    if _BATCH is not None:                     # apply_history writes once, after the last step
+        return {}
     if ctx.gui is not None:
         r = ctx.gui.call("set_project", project=ctx.proj.to_dict(), design=ctx.des.name, label=label) or {}
         return r.get("errors") or {}
@@ -2685,6 +2705,11 @@ def _unknown_props(d) -> set[tuple[str, str, str]]:
 def t_run_python(args):
     import contextlib
     import io
+    from . import settings
+    if not settings.python_allowed():
+        raise ToolError("run_python is turned off: it runs any Python code with the user's rights. Use "
+                        "apply_history (a list of tool steps in one call) and duplicate instead. The user can "
+                        "turn it on in Hertzon under Tools > AI Assistants (Allow Python scripts).")
     ctx = load(args)
     d = ctx.des
     buf = io.StringIO()
@@ -2706,6 +2731,123 @@ def t_run_python(args):
     commit(ctx, "script edit")
     added = [o.name for o in d.objects if o.name not in before]
     return {"output": buf.getvalue()[-20000:], "objects_added": added}
+
+
+# ------------------------------------------------------------------------------------------------
+# tools: duplicate, many steps in one call
+# ------------------------------------------------------------------------------------------------
+def t_duplicate(args):
+    from ..model import duplicate as DUP
+    ctx = load(args)
+    d = ctx.des
+    objs = args["objects"] if isinstance(args.get("objects"), list) else [args["object"]]
+    _check_objects(d, objs)
+    mode = args.get("mode", "line")
+    ev = d.evaluator(ctx.proj)
+    total = args.get("total", 2)
+    try:
+        n = int(round(float(ev.integer(_s(total)))))
+    except Exception:  # noqa: BLE001
+        raise ToolError(f"total '{total}' is not a whole number") from None
+    if mode in ("line", "axis") and not 2 <= n <= 10000:
+        raise ToolError("total counts the original too: 2 .. 10000")
+    if mode == "line":
+        vec = _s(args.get("vector", ""))
+        if len([x for x in vec.split(",") if x.strip()]) != 3:
+            raise ToolError("mode=line needs vector 'dx,dy,dz' (expressions allowed)")
+        cmds = DUP.along_line(vec, n)
+    elif mode == "axis":
+        axis = _choice("Rotate", next(p for p in schema.GEOMETRY["Rotate"] if p.name == "Axis"),
+                       _s(args.get("axis", "Z")))
+        cs = args.get("coordinate_system") or d.working_cs
+        if cs not in d.cs_names():
+            raise ToolError(f"Unknown coordinate system '{cs}'; coordinate systems: {d.cs_names()}")
+        cmds = DUP.around_axis(axis, _s(args.get("angle", "90deg")), n, cs, _s(args.get("center", "0,0,0")))
+    elif mode == "mirror":
+        cmds = DUP.mirror(_s(args.get("base", "0,0,0")), _s(args.get("normal", "1,0,0")))
+    else:
+        raise ToolError("mode is line, axis or mirror")
+    new = DUP.duplicate(d, objs, cmds)
+    errors = commit(ctx, f"duplicate {', '.join(objs)}")
+    out = {"objects_added": new}
+    if args.get("check", True):
+        out.update(_check_built(ctx, new[:20], 0))
+    bad = {k: v for k, v in errors.items() if k in new}
+    if bad:
+        out["errors"] = bad
+    return out
+
+
+# the tools apply_history runs: they change the model only (no solve, no window, no files besides the project)
+HISTORY_TOOLS = ("add_object", "modify_object", "add_operation", "duplicate", "delete", "set_design",
+                 "set_coordinate_system", "add_material", "set_equation", "assign", "modify_assignment")
+
+
+def _step_names(a: dict) -> set[str]:
+    out = {a[k] for k in ("name", "object", "new_name") if isinstance(a.get(k), str)}
+    for k in ("objects", "names"):
+        if isinstance(a.get(k), list):
+            out |= {x for x in a[k] if isinstance(x, str)}
+    return out
+
+
+def t_apply_history(args):
+    global _BATCH
+    steps = args.get("steps")
+    if not isinstance(steps, list) or not steps:
+        raise ToolError("steps: a list of {tool, args}")
+    ctx = load(args)
+    by_name = {t.name: t for t in TOOLS}
+    before = {d.name: {o.name for o in d.objects} for d in ctx.proj.designs}
+    touched: set[str] = set()
+    results = []
+    _BATCH = ctx
+    try:
+        for i, st in enumerate(steps, 1):
+            if not isinstance(st, dict):
+                raise ToolError(f"Step {i}: expected {{tool, args}}; nothing was changed")
+            name = st.get("tool")
+            if name not in HISTORY_TOOLS:
+                raise ToolError(f"Step {i}: '{name}' cannot be a step; steps use {', '.join(HISTORY_TOOLS)}. "
+                                "Nothing was changed.")
+            a = dict(st.get("args") or {})
+            a["check"] = False
+            try:
+                r = by_name[name].handler(a)
+            except ToolError as e:
+                raise ToolError(f"Step {i} ({name}) failed, nothing was changed: {e}") from None
+            except KeyError as e:
+                raise ToolError(f"Step {i} ({name}): missing argument {e}; nothing was changed") from None
+            except Exception as e:  # noqa: BLE001
+                raise ToolError(f"Step {i} ({name}) failed, nothing was changed: {type(e).__name__}: {e}") from None
+            touched |= _step_names(a)
+            if isinstance(r, dict):
+                touched |= {x for x in r.get("objects_added", []) if isinstance(x, str)}
+                if isinstance(r.get("name"), str):
+                    touched.add(r["name"])
+            results.append({"step": i, "tool": name, "result": r})
+    finally:
+        _BATCH = None
+    d = ctx.des
+    added = [o.name for o in d.objects if o.name not in before.get(d.name, set())]
+    check = [o.name for o in d.objects if (o.name in touched or o.name in added) and not o.consumed_by]
+    out: dict = {"steps": len(steps), "objects_added": added}
+    if args.get("check", True) and check:
+        try:
+            rep = geometry_report(ctx.proj, d, check, 0, timeout=args.get("timeout_s"))
+        except Exception as e:  # noqa: BLE001
+            raise ToolError(f"The geometry could not be built, nothing was changed: {e}") from None
+        if rep["errors"]:
+            raise ToolError("Nothing was changed: these objects do not build: " + "; ".join(
+                f"{k}: {v}" for k, v in rep["errors"].items()))
+        out["geometry"] = {k: {x: v[x] for x in ("dim", "bbox_min", "bbox_max", "faces_total", "volume") if x in v}
+                           for k, v in rep["objects"].items()}
+    errors = commit(ctx, f"{len(steps)} steps")
+    if errors:
+        out["errors"] = errors
+    out["results"] = results if len(results) <= 50 else results[:10] + [
+        {"note": f"{len(results) - 20} steps not listed"}] + results[-10:]
+    return out
 
 
 # ------------------------------------------------------------------------------------------------
@@ -2964,12 +3106,47 @@ TOOLS = [
                   "width": {"type": "integer", "description": "pixels; default: as shown (900 x 600 for a report "
                                                               "that is not open)"},
                   "height": {"type": "integer"}}), t_show_result, True),
-    Tool("run_python", "Edit the design with Python for repetitive work (arrays, parametric layouts). Names: "
-         "project, design, add_object(kind, name=None, material='vacuum', **props), operation(obj, kind, "
-         "**props), Command, Assignment, FaceRef, Setup, Sweep, schema, np, math. Changes are committed "
-         "afterwards; print() output is returned.",
-         _schema({"code": {"type": "string"}}, ["code"]), t_run_python),
+    Tool("duplicate", "Copies of objects as the modeler's Duplicate: mode=line (total copies including the "
+         "original, copy i moved by i*vector), axis (copy i rotated by i*angle about axis), mirror (one mirrored "
+         "copy). Each copy keeps the source's history (and the tool objects it consumed) plus the transform; "
+         "expressions and design variables are allowed. For arrays of patches, vias, slots, fingers.",
+         _schema({"objects": {"type": "array", "items": {"type": "string"}},
+                  "object": {"type": "string"},
+                  "mode": {"type": "string", "enum": ["line", "axis", "mirror"]},
+                  "total": {"type": ["integer", "string"], "description": "line/axis: number including the "
+                                                                          "original (default 2)"},
+                  "vector": {"type": "string", "description": "line: 'dx,dy,dz'"},
+                  "axis": {"type": "string", "enum": list(schema.AXES)},
+                  "angle": {"type": "string", "description": "axis: step angle, e.g. '45deg'"},
+                  "center": {"type": "string", "description": "axis: point on the axis (default 0,0,0)"},
+                  "coordinate_system": {"type": "string"},
+                  "base": {"type": "string", "description": "mirror: point on the plane"},
+                  "normal": {"type": "string", "description": "mirror: plane normal"},
+                  "check": {"type": "boolean"}}), t_duplicate),
+    Tool("apply_history", "Many model edits in one call, like a history: steps = [{tool, args}, ...] with the "
+         "tools " + ", ".join(HISTORY_TOOLS) + " and the same arguments as when called alone (leave out project; "
+         "design is optional per step). All or nothing: when a step fails (unknown property, missing object, "
+         "bad value) or an object does not build, nothing is changed and the error names the step. One undo "
+         "step in the window. Use it for layouts with many objects and operations instead of single calls.",
+         _schema({"steps": {"type": "array", "items": {
+                      "type": "object", "properties": {"tool": {"type": "string", "enum": list(HISTORY_TOOLS)},
+                                                       "args": {"type": "object"}},
+                      "required": ["tool"]}},
+                  "check": {"type": "boolean", "description": "build the new and changed objects before writing "
+                                                              "(default true)"},
+                  "timeout_s": TIMEOUT}, ["steps"]), t_apply_history),
+    Tool("run_python", "Edit the design with Python (only when the user turned on Python scripts in Hertzon; "
+         "prefer apply_history and duplicate). Names: project, design, add_object(kind, name=None, "
+         "material='vacuum', **props), operation(obj, kind, **props), Command, Assignment, FaceRef, Setup, Sweep, "
+         "schema, np, math. Changes are committed afterwards; print() output is returned.",
+         _schema({"code": {"type": "string"}}, ["code"]), t_run_python, destructive=True,
+         available=lambda: _python_allowed()),
 ]
+
+
+def _python_allowed() -> bool:
+    from . import settings
+    return settings.python_allowed()
 
 from .tools_io import TOOLS as _IO_TOOLS  # noqa: E402
 from .tools_more import TOOLS as _MORE_TOOLS  # noqa: E402

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QMainWindow, QDockWidget, QTabWidget, QSplitter, 
 
 from .. import __version__
 from ..model import groups as G
+from ..model.duplicate import duplicate as duplicate_objects
 from ..model import schema
 from ..model.design import (Project, Design, Command, Assignment, FaceRef, Setup, Sweep, InfiniteSphere, Report,
                             FieldPlot, circuit_setup, design_from_dict)
@@ -369,7 +370,7 @@ class MainWindow(QMainWindow):
         m.addAction("Insert Design", self.insert_design)
         m.addAction("Copy Design", self.copy_design)
         m.addAction("Rename Design...", self.rename_design)
-        m.addAction("Delete Design", self.delete_design)
+        m.addAction("Delete Design", lambda: self.delete_design())
         m.addSeparator()
         m.addAction("Project Variables...", lambda: self.edit_variables(True))
         m.addAction("Design Properties...", lambda: self.edit_variables(False))
@@ -417,6 +418,7 @@ class MainWindow(QMainWindow):
         s.addAction("Cover Lines", lambda: self.add_command_to_selection("Cover", {}))
         s.addAction("Uncover Faces", lambda: self.face_op("UncoverFaces"))
         s.addAction("Detach Faces", self.detach_faces)
+        s.addAction("Create Object From Face", self.object_from_faces)
         s.addAction("Sweep Faces Along Normal...", lambda: self.face_op("SweepFacesAlongNormal"))
         s.addAction("Section...", self.section)
         s.addAction("Connect", lambda: self.two_object_op("Connect"))
@@ -3275,7 +3277,10 @@ class MainWindow(QMainWindow):
 
     def two_object_op(self, kind: str) -> None:
         """Sweep Along Path (profile, then path), Connect (two sheets or lines), Imprint (blank, tool).
-        The second object is consumed."""
+        The second object is consumed. Connect with faces selected makes a new solid (connect_faces)."""
+        if kind == "Connect" and self.doc.selection_mode == "face":
+            self.connect_faces()
+            return
         objs = self.selected_objects(2)
         if not objs:
             return
@@ -3330,6 +3335,39 @@ class MainWindow(QMainWindow):
         src.history.append(Command("UncoverFaces", {"Faces": faces}))
         self.doc.commit("model")
         self.msgs.add("info", f"Detached {', '.join(new)}")
+
+    def object_from_faces(self) -> None:
+        """Create Object From Face: the selected faces become new sheet objects, the object is unchanged."""
+        obj, faces = self._selected_faces()
+        if not obj:
+            return
+        from ..model import faces as F
+        self.doc.checkpoint()
+        new = F.object_from_faces(self.des, obj, [int(f) for f in faces.split(",") if f])
+        self.doc.commit("model")
+        self.msgs.add("info", f"Created {', '.join(new)}")
+        self.set_mode("object")
+        self.doc.select([Pick(n) for n in new])
+
+    def connect_faces(self) -> None:
+        """Connect on faces: a new solid lofted between the selected faces of two objects (or two faces of one
+        object); the objects stay as they are."""
+        from ..model import faces as F
+        picks = [(p.obj, p.index) for p in self.doc.selection] if self.doc.selection_mode == "face" else []
+        try:
+            F.face_profiles(picks)
+        except ValueError as e:
+            QMessageBox.information(self, "Connect", str(e))
+            return
+        self.doc.checkpoint()
+        name = F.connect_faces(self.des, picks)
+        self.doc.commit("model")
+        if name in self.doc.errors:
+            self.msgs.add("error", f"Connect: {self.doc.errors[name]}")
+        else:
+            self.msgs.add("info", f"Connected the faces into {name}")
+        self.set_mode("object")
+        self.doc.select([Pick(name)])
 
     def separate_bodies(self) -> None:
         """Separate Bodies: one object per disjoint body."""
@@ -3418,31 +3456,7 @@ class MainWindow(QMainWindow):
 
     def _duplicate(self, objs: list[str], cmds_for_copy) -> None:
         self.doc.checkpoint()
-        new = []
-        copies: list[dict[str, str]] = [{} for _ in cmds_for_copy]
-        for name in objs:
-            src = self.des.obj(name)
-            for i, cmds in enumerate(cmds_for_copy, start=1):
-                c = copy.deepcopy(src)
-                c.name = self.des.unique_name(f"{name}_{i}")
-                c.history += cmds
-                tool_map = {}
-                for cmd in c.history:
-                    if "Tools" in cmd.props:
-                        tools = []
-                        for t in [x.strip() for x in cmd.props["Tools"].split(",") if x.strip()]:
-                            tc = copy.deepcopy(self.des.obj(t))
-                            tc.name = self.des.unique_name(t + f"_{i}")
-                            tc.consumed_by = c.name
-                            self.des.objects.append(tc)
-                            tool_map[t] = tc.name
-                            tools.append(tc.name)
-                        cmd.props["Tools"] = ",".join(tools)
-                self.des.objects.append(c)
-                new.append(c.name)
-                copies[i - 1][name] = c.name
-        for cp in copies:               # every copy of a group is a group of its own
-            G.copy_groups(self.des, cp)
+        new = duplicate_objects(self.des, objs, cmds_for_copy)
         self.doc.commit("model")
         self.msgs.add("info", f"Created {', '.join(new)}")
 
@@ -6139,11 +6153,7 @@ class MainWindow(QMainWindow):
         elif kind == "sweep":
             self.props.show_sweep(data[1], data[2])
         elif kind == "design":
-            if data[1] != self.doc.design_name:
-                self._close_reports()
-                self.view.clear_overlays()
-                self.doc.set_design(data[1])
-                self.view._first_fit = True
+            self._open_design(data[1])
             self.props.show_design()
         elif kind == "connector":
             from ..model import connectors as CN
@@ -6210,6 +6220,14 @@ class MainWindow(QMainWindow):
         elif kind in ("model", "schematic"):
             self.tabs.setCurrentIndex(0)
 
+    def _open_design(self, name: str, fit: bool = True) -> None:
+        """Show the design `name`; `fit` fits the view to it (off: keep the camera as it is)."""
+        if name != self.doc.design_name:
+            self._close_reports()
+            self.view.clear_overlays()
+            self.doc.set_design(name)
+            self.view._first_fit = fit
+
     def _project_context(self, data, pos) -> None:
         m = QMenu(self)
         if not data:
@@ -6221,14 +6239,19 @@ class MainWindow(QMainWindow):
             m.addAction("Rename...", self.rename_project)
             m.addAction("Project Variables...", lambda: self.edit_variables(True))
         elif kind == "design":
-            m.addAction("Solution Type...", self.solution_type)
-            m.addAction("Design Properties...", lambda: self.edit_variables(False))
-            m.addAction("Validation Check...", self.validation_check)
-            m.addAction("Analyze All", self.analyze_all)
+            name = data[1]
+
+            def opened(fn):
+                # a right click does not open another design; an action on it opens it first
+                return lambda *_: (self._open_design(name), fn())
+            m.addAction("Solution Type...", opened(self.solution_type))
+            m.addAction("Design Properties...", opened(lambda: self.edit_variables(False)))
+            m.addAction("Validation Check...", opened(self.validation_check))
+            m.addAction("Analyze All", opened(self.analyze_all))
             m.addSeparator()
-            m.addAction("Rename...", self.rename_design)
-            m.addAction("Copy Design", self.copy_design)
-            m.addAction("Delete Design", self.delete_design)
+            m.addAction("Rename...", lambda: self.rename_design(name))
+            m.addAction("Copy Design", opened(self.copy_design))
+            m.addAction("Delete Design", lambda: self.delete_design(name))
         elif kind == "autoopen":
             m.addAction("Auto Open / Solution Type...", self.solution_type)
             m.addAction("Plot Mesh", self.plot_mesh_auto_open)
@@ -7215,17 +7238,29 @@ class MainWindow(QMainWindow):
             self.doc.project.name = new.strip()
             self.doc.commit("all", geometry=False)
 
-    def delete_design(self) -> None:
-        if len(self.doc.project.designs) < 2:
+    def delete_design(self, name: str | None = None) -> None:
+        """Delete the design `name` (default: the open one) without jumping to another place.
+
+        Deleting another design keeps the open design and the view as they are. Deleting the open design
+        shows its neighbour in the Project Manager (the next one, or the previous one if it was the last) and
+        keeps the camera, instead of jumping to the first design."""
+        name = name or self.doc.design_name
+        names = [d.name for d in self.doc.project.designs]
+        if name not in names:
+            return
+        if len(names) < 2:
             QMessageBox.information(self, "Delete Design", "A project needs at least one design.")
             return
-        if QMessageBox.question(self, "Delete Design", f"Delete design '{self.doc.design_name}'?") != QMessageBox.Yes:
+        if QMessageBox.question(self, "Delete Design", f"Delete design '{name}'?") != QMessageBox.Yes:
             return
         self.doc.checkpoint()
-        self.doc.project.designs = [d for d in self.doc.project.designs if d.name != self.doc.design_name]
-        self._close_reports()
-        self.doc.set_design(self.doc.project.designs[0].name)
-        self.doc.commit("all")
+        i = names.index(name)
+        self.doc.project.designs = [d for d in self.doc.project.designs if d.name != name]
+        self.doc.design_caches.pop(name, None)
+        if name == self.doc.design_name:
+            self._open_design(names[i + 1] if i + 1 < len(names) else names[i - 1], fit=False)
+            self.doc.design_caches.pop(name, None)
+        self.doc.commit("all", geometry=False)
 
     def edit_variables(self, project_level: bool) -> None:
         dlg = VariablesDialog(self.doc, self, project_level)
@@ -7309,6 +7344,8 @@ class MainWindow(QMainWindow):
             elif mode == "face":
                 m.addAction("Uncover Faces", lambda: self.face_op("UncoverFaces"))
                 m.addAction("Detach Faces", self.detach_faces)
+                m.addAction("Create Object From Face", self.object_from_faces)
+                m.addAction("Connect", self.connect_faces)
                 m.addAction("Sweep Faces Along Normal...", lambda: self.face_op("SweepFacesAlongNormal"))
             m.addSeparator()
         m.addAction(self.a_paste)
@@ -7403,10 +7440,25 @@ class MainWindow(QMainWindow):
         self.doc.checkpoint()
         o = self.des.obj(obj)
         c = o.history.pop(idx)
+        copies = []
         if c.kind in ("Unite", "Subtract", "Intersect"):
+            import re
+            clone = c.props.get("KeepOriginals", "False") == "True"
             for t in [x.strip() for x in c.props.get("Tools", "").split(",") if x.strip()]:
-                if self.des.has_obj(t):
-                    self.des.obj(t).consumed_by = None
+                if not self.des.has_obj(t):
+                    continue
+                to = self.des.obj(t)
+                # a <tool>_tool copy made by "Clone tool objects" (or for all but the last blank) is a helper of this
+                # command: released, it stayed as a second copy overlapping the tool (#621). The tool itself is released.
+                m = re.fullmatch(r"(.+)_tool\d*", t)
+                if to.consumed_by == obj and (clone or (m and self.des.has_obj(m.group(1)))):
+                    copies.append(t)
+                else:
+                    to.consumed_by = None
+        if copies:
+            self.des.objects = [x for x in self.des.objects if x.name not in copies]
+            self._drop_refs(copies)
+            self.msgs.add("info", f"Deleted the tool copies {', '.join(copies)} with the {c.kind} of {obj}")
         self.doc.commit("model")
 
     def edit_selected_properties(self) -> None:

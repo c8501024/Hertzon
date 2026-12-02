@@ -1,6 +1,6 @@
 # Hertzon
 
-[![DOI](https://zenodo.org/badge/1427567849.svg)](https://zenodo.org/badge/latestdoi/1427567849)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23525537.svg)](https://doi.org/10.5281/zenodo.23525537)
 [![Release](https://img.shields.io/github/v/release/c8501024/Hertzon)](https://github.com/c8501024/Hertzon/releases/latest)
 [![Release build](https://github.com/c8501024/Hertzon/actions/workflows/release.yml/badge.svg)](https://github.com/c8501024/Hertzon/actions/workflows/release.yml)
 [![Downloads](https://img.shields.io/github/downloads/c8501024/Hertzon/total)](https://github.com/c8501024/Hertzon/releases)
@@ -17,6 +17,9 @@
 > Please verify important results independently and report problems as GitHub issues.**
 
 🌐 **Website:** [c8501024.github.io/Hertzon](https://c8501024.github.io/Hertzon/)
+
+📊 **Hertzon Bench:** [hertzon-bench.pages.dev](https://hertzon-bench.pages.dev): compare solver speed across
+computers, and submit your own result from Hertzon (Tools > Solver Benchmark), see [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 **Hertzon Electromagnetic Design Suite:** an open-source suite for co-design by engineers and AI agents. At its core is a 3D
 full-wave electromagnetic simulator (FEM, frequency domain) for **antennas, microwave
@@ -237,7 +240,8 @@ default), Hertzon's local Delaunay mesher hzmesh, curved elements and benchmark 
 See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for solve times on a 32-core workstation: a patch antenna
 with 319k unknowns, 8 adaptive passes and a 101-point sweep over a 3:1 band in 81 s (370 s on one core).
 The projects and the raw results of every run are in
-[examples/benchmark/scaling](examples/benchmark/scaling).
+[examples/benchmark/scaling](examples/benchmark/scaling). Results of the Hertzon Bench suite from many computers
+are compared on [hertzon-bench.pages.dev](https://hertzon-bench.pages.dev).
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: a solver interface for several
 solvers, openEMS (FDTD), electrostatics and magnetostatics, circuit co-simulation and photonics.
@@ -419,7 +423,8 @@ reporting a bug, suggesting a feature, testing a new platform such as macOS, sen
 writing code. Bug reports and feature requests go to the
 [issues](https://github.com/c8501024/hertzon/issues), questions and ideas to the
 [discussions](https://github.com/c8501024/hertzon/discussions); [CONTRIBUTING.md](CONTRIBUTING.md) explains
-how to send a pull request. The list follows the [all-contributors](https://allcontributors.org) convention; the
+how to send a pull request. For code changes, please open an issue first so we can agree on the approach;
+small fixes such as typos can go straight to a pull request. The list follows the [all-contributors](https://allcontributors.org) convention; the
 [emoji key](https://allcontributors.org/docs/en/emoji-key) explains the badges.
 
 <!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
@@ -456,7 +461,9 @@ To add someone, comment on an issue or pull request, for example
 
 If you use Hertzon in a publication, please cite it. GitHub shows a ready-made reference under
 **Cite this repository** on the repository page (from `CITATION.cff`), as APA or BibTeX. Every release
-is archived on Zenodo with its own DOI; the badge at the top links to the latest one. Please also cite
+is archived on Zenodo. To cite Hertzon as a whole, use the concept DOI
+[10.5281/zenodo.23525537](https://doi.org/10.5281/zenodo.23525537) (the badge at the top), which covers all
+versions and resolves to the latest; each release also has a DOI of its own on that page. Please also cite
 [EMerge](https://github.com/FennisRobert/EMerge) by Robert Fennis, the FEM solver core of
 Hertzon: DOI [10.5281/zenodo.17025518](https://doi.org/10.5281/zenodo.17025518).
 

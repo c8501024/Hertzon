@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QCheck
                                QGroupBox, QPlainTextEdit, QDialogButtonBox, QMessageBox, QApplication)
 
 from ..mcp import clients
+from ..mcp import settings as mcp_settings
 from ..mcp.live import link_dir
 
 
@@ -375,6 +376,12 @@ class AiAssistantsDialog(QDialog):
         self._quiet = False
         self.live.toggled.connect(self._toggle_live)
         lay.addWidget(self.live)
+        self.py = QCheckBox("Allow Python scripts (run_python): the assistant may run any Python code with your "
+                            "rights on this computer. Off by default; many edits at once work without it "
+                            "(apply_history). Takes effect when the assistant restarts the Hertzon server.")
+        self.py.setChecked(mcp_settings.python_allowed())
+        self.py.toggled.connect(self._toggle_python)
+        lay.addWidget(self.py)
         box = QGroupBox("Register the Hertzon server")
         g = QGridLayout(box)
         self.status = {}
@@ -406,6 +413,14 @@ class AiAssistantsDialog(QDialog):
         row.addWidget(bb)
         lay.addLayout(row)
         QTimer.singleShot(50, self._refresh)
+
+    def _toggle_python(self, on: bool) -> None:
+        try:
+            mcp_settings.set_python_allowed(on)
+        except OSError as e:
+            QMessageBox.warning(self, "AI Assistants", f"The setting could not be saved: {e}")
+            return
+        self.win.msgs.add("info", "Python scripts for AI assistants " + ("allowed" if on else "off"))
 
     def _toggle_live(self, on: bool) -> None:
         self.win.settings.setValue("ai/live_link", on)
