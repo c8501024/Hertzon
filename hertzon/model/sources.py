@@ -42,7 +42,12 @@ def field_names(store) -> list[str] | None:
     return [q["name"] for q in fs] if fs else None
 
 
-def set_(design, sources: dict, field_type: str) -> None:
+def set_(design, sources: dict | None, field_type: str) -> None:
+    """Store the sources; None clears them (plots show one port again, as before Edit Sources was opened)."""
+    if sources is None:
+        design.settings.pop("Sources", None)
+        design.settings.pop("FieldType", None)
+        return
     design.settings["Sources"] = json.dumps(sources)
     design.settings["FieldType"] = field_type
 
