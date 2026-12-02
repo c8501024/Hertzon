@@ -76,8 +76,9 @@ def em_blocks(project, circuit, design: str = "") -> list[CK.Component]:
 
 
 def circuits_with(project, design: str) -> list[str]:
-    """Circuit designs of the project that hold the 3D design `design` as an EM block."""
-    return [d.name for d in project.designs if getattr(d, "kind", "3d") == "circuit" and em_blocks(project, d, design)]
+    """Circuit designs of the project that hold the 3D design `design` as an EM block with its full-wave data."""
+    return [d.name for d in project.designs if getattr(d, "kind", "3d") == "circuit"
+            and any(not C.uses_circuit_model(c) for c in em_blocks(project, d, design))]
 
 
 def default_frequency(project, design_name: str, solution: str) -> float | None:
@@ -127,10 +128,11 @@ def _block_solution(project, c) -> str:
 
 
 def feed_waves(project, circuit, block: str = "", frequency: float | None = None,
-               drive: dict[str, tuple[float, float]] | None = None) -> FeedResult:
-    """Waves the feed network of `circuit` sends into the ports of its EM block `block` (the only EM block when
-    empty) at `frequency` (Hz; default the adaptive frequency of the block's 3D design). drive: circuit port ->
-    (power W, phase deg); default the first port with 1 W at 0 deg, the other ports terminated."""
+               drive: dict[str, tuple[float, float]] | None = None, design: str = "") -> FeedResult:
+    """Waves the feed network of `circuit` sends into the ports of its EM block `block` at `frequency` (Hz; default
+    the adaptive frequency of the block's 3D design). Without a block name: the only EM block with full-wave data
+    (of the 3D design `design` when given); blocks that run on their circuit model are part of the network. drive:
+    circuit port -> (power W, phase deg); default the first port with 1 W at 0 deg, the other ports terminated."""
     if getattr(circuit, "kind", "3d") != "circuit":
         raise FeedError(f"'{circuit.name}' is not a circuit design")
     if not project.path:
@@ -142,10 +144,13 @@ def feed_waves(project, circuit, block: str = "", frequency: float | None = None
         blk = next((c for c in blocks if c.name == block), None)
         if blk is None:
             raise FeedError(f"'{circuit.name}' has no EM block '{block}'; EM blocks: {[c.name for c in blocks]}")
-    elif len(blocks) == 1:
-        blk = blocks[0]
     else:
-        raise FeedError(f"'{circuit.name}' has {len(blocks)} EM blocks {[c.name for c in blocks]}: name one")
+        cand = [c for c in em_blocks(project, circuit, design) if not C.uses_circuit_model(c)]
+        if len(cand) != 1:
+            what = f"of '{design}' " if design else ""
+            raise FeedError(f"'{circuit.name}' has {len(cand)} EM blocks {what}with full-wave data "
+                            f"{[c.name for c in cand]}: name the block")
+        blk = cand[0]
     if C.uses_circuit_model(blk):
         raise FeedError(f"{blk.name} is set to its circuit model; Edit Sources needs its full-wave data")
     try:

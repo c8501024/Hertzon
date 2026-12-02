@@ -391,7 +391,8 @@ def _sources_from_circuit(ctx, args) -> dict:
             mag, ph = _source_value(k, v)
             drive[k] = (1.0 if mag is None else mag, ph or 0.0)
     try:
-        res = FS.feed_waves(ctx.proj, cir, fc.get("block") or "", f, drive)
+        res = FS.feed_waves(ctx.proj, cir, fc.get("block") or "", f, drive,
+                            "" if getattr(ctx.des, "kind", "3d") == "circuit" else ctx.des.name)
     except FS.FeedError as e:
         raise ToolError(str(e)) from None
     if getattr(ctx.des, "kind", "3d") != "circuit" and ctx.des.name != res.design:

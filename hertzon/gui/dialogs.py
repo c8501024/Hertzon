@@ -2000,7 +2000,8 @@ class EditSourcesDialog(QDialog):
         def fill(*_):
             d = self.project.design(cir.currentText())
             blk.clear()
-            blocks = FS.em_blocks(self.project, d, self.design.name)
+            from ..solver.circuit import uses_circuit_model
+            blocks = [c for c in FS.em_blocks(self.project, d, self.design.name) if not uses_circuit_model(c)]
             blk.addItems([c.name for c in blocks])
             port.clear()
             try:
@@ -2032,7 +2033,8 @@ class EditSourcesDialog(QDialog):
             d = self.project.design(cir.currentText())
             f = d.evaluator(self.project).freq(freq.text()) if freq.text().strip() else None
             res = FS.feed_waves(self.project, d, blk.currentText(), f,
-                                {port.currentText(): (pw.value(), ph.value())} if port.currentText() else None)
+                                {port.currentText(): (pw.value(), ph.value())} if port.currentText() else None,
+                                self.design.name)
         except Exception as e:  # noqa: BLE001
             QMessageBox.warning(self, "From Circuit", str(e))
             return

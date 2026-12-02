@@ -169,3 +169,26 @@ def test_edit_sources_dialog_fills_from_the_circuit(tmp_path, monkeypatch):
     assert src["E2"]["mag"] == pytest.approx(abs(a2) ** 2, rel=1e-5)
     assert src["E2"]["phase"] == pytest.approx(np.degrees(np.angle(a2)), abs=1e-3)
     assert "From Feed (EM1) at 2 GHz" in dlg.feed_info.text()
+
+
+def test_blocks_on_their_circuit_model_are_part_of_the_network(tmp_path):
+    """The feed itself is an EM block on its circuit model: without a block name the one with full-wave data of the
+    3D design is meant."""
+    p = _array_project(tmp_path)
+    net = Design(name="Thru", kind="circuit")
+    net.setups.append(circuit_setup())
+    line = C("TL1", "TLIN", 0, 0, 0, {"Z0": "50ohm", "E": "360deg", "F": "2GHz"})      # a through at 2 GHz
+    (ax, ay), (bx, by) = CK.pins(line)
+    net.components = [line, C("Port1", "PORT", ax, ay + 40, 0, {"Z0": "50ohm", "Num": "1"}),
+                      C("Port2", "PORT", bx, by + 40, 0, {"Z0": "50ohm", "Num": "2"})]
+    p.designs.append(net)
+    thru = C("TH", "EM", -300, 0, 0, {"Design": "Array", "Ports": "2", "Model": CK.MODEL_CIRCUIT,
+                                      "CircuitModel": "Thru"})
+    blk = _block()
+    (x1, y1), (x2, y2) = CK.pins(blk)
+    (t1x, t1y), (t2x, t2y) = CK.pins(thru)
+    d = _circuit(p, [thru, blk, _port(t1x, t1y), C("R1", "R", x2, y2 + 30, 90, {"R": "100ohm"}),
+                     C("G1", "GND", x2, y2 + 70)], wires=[W([[t2x, t2y], [x1, y1]])])
+    res = FS.feed_waves(p, d)
+    assert res.block == "EM1" and FS.circuits_with(p, "Array") == ["Feed"]
+    assert np.allclose(res.a, [1.0, (1 / 3) * S21 / (1 - S22 / 3)], atol=1e-6)
