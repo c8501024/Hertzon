@@ -18,6 +18,9 @@
 
 🌐 **Website:** [c8501024.github.io/Hertzon](https://c8501024.github.io/Hertzon/)
 
+📊 **Hertzon Bench:** [hertzon-bench.pages.dev](https://hertzon-bench.pages.dev): compare solver speed across
+computers, and submit your own result from Hertzon (Tools > Solver Benchmark), see [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
 **Hertzon Electromagnetic Design Suite:** an open-source suite for co-design by engineers and AI agents. At its core is a 3D
 full-wave electromagnetic simulator (FEM, frequency domain) for **antennas, microwave
 filters, waveguides, PCB structures and radar cross section**, with **3D modelling** in a modern interface, the **workflow
@@ -237,7 +240,8 @@ default), Hertzon's local Delaunay mesher hzmesh, curved elements and benchmark 
 See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for solve times on a 32-core workstation: a patch antenna
 with 319k unknowns, 8 adaptive passes and a 101-point sweep over a 3:1 band in 81 s (370 s on one core).
 The projects and the raw results of every run are in
-[examples/benchmark/scaling](examples/benchmark/scaling).
+[examples/benchmark/scaling](examples/benchmark/scaling). Results of the Hertzon Bench suite from many computers
+are compared on [hertzon-bench.pages.dev](https://hertzon-bench.pages.dev).
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: a solver interface for several
 solvers, openEMS (FDTD), electrostatics and magnetostatics, circuit co-simulation and photonics.
