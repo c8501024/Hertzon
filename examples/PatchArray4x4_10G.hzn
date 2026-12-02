@@ -1,0 +1,7720 @@
+{
+ "name": "PatchArray4x4_10G",
+ "designs": [
+  {
+   "name": "Elements4x4",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Auto Open",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "7.495mm",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "h": "0.787mm",
+    "Wp": "11.85mm",
+    "Lp": "9.3mm",
+    "yf": "2.7mm",
+    "wp": "0.6mm",
+    "pitch": "17.99mm",
+    "margin": "7.495mm"
+   },
+   "objects": [
+    {
+     "name": "Substrate",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-(4*pitch/2+margin),-(4*pitch/2+margin),0",
+        "XSize": "4*pitch+2*margin",
+        "YSize": "4*pitch+2*margin",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "Rogers RT/duroid 5880 (tm)",
+     "solve_inside": true,
+     "model": true,
+     "color": "#c8b88a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Ground",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-(4*pitch/2+margin),-(4*pitch/2+margin),0",
+        "Axis": "Z",
+        "XSize": "4*pitch+2*margin",
+        "YSize": "4*pitch+2*margin",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(0-1.5)*pitch-Wp/2,(0-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(0-1.5)*pitch-wp/2,(0-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(1-1.5)*pitch-Wp/2,(0-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(1-1.5)*pitch-wp/2,(0-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch3",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(2-1.5)*pitch-Wp/2,(0-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe3",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(2-1.5)*pitch-wp/2,(0-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch4",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(3-1.5)*pitch-Wp/2,(0-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe4",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(3-1.5)*pitch-wp/2,(0-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch5",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(0-1.5)*pitch-Wp/2,(1-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe5",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(0-1.5)*pitch-wp/2,(1-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch6",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(1-1.5)*pitch-Wp/2,(1-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe6",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(1-1.5)*pitch-wp/2,(1-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch7",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(2-1.5)*pitch-Wp/2,(1-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe7",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(2-1.5)*pitch-wp/2,(1-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch8",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(3-1.5)*pitch-Wp/2,(1-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe8",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(3-1.5)*pitch-wp/2,(1-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch9",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(0-1.5)*pitch-Wp/2,(2-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe9",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(0-1.5)*pitch-wp/2,(2-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch10",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(1-1.5)*pitch-Wp/2,(2-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe10",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(1-1.5)*pitch-wp/2,(2-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch11",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(2-1.5)*pitch-Wp/2,(2-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe11",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(2-1.5)*pitch-wp/2,(2-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch12",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(3-1.5)*pitch-Wp/2,(2-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe12",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(3-1.5)*pitch-wp/2,(2-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch13",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(0-1.5)*pitch-Wp/2,(3-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe13",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(0-1.5)*pitch-wp/2,(3-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch14",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(1-1.5)*pitch-Wp/2,(3-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe14",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(1-1.5)*pitch-wp/2,(3-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch15",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(2-1.5)*pitch-Wp/2,(3-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe15",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(2-1.5)*pitch-wp/2,(3-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch16",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(3-1.5)*pitch-Wp/2,(3-1.5)*pitch-Lp/2,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Probe16",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "(3-1.5)*pitch-wp/2,(3-1.5)*pitch-Lp/2+yf,0",
+        "Axis": "Y",
+        "XSize": "wp",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "PerfE_Ground",
+     "kind": "Perfect E",
+     "props": {
+      "InfGroundPlane": "False"
+     },
+     "faces": [],
+     "objects": [
+      "Ground"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "PerfE_Patches",
+     "kind": "Perfect E",
+     "props": {
+      "InfGroundPlane": "False"
+     },
+     "faces": [],
+     "objects": [
+      "Patch1",
+      "Patch2",
+      "Patch3",
+      "Patch4",
+      "Patch5",
+      "Patch6",
+      "Patch7",
+      "Patch8",
+      "Patch9",
+      "Patch10",
+      "Patch11",
+      "Patch12",
+      "Patch13",
+      "Patch14",
+      "Patch15",
+      "Patch16"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "E1",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "1",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(0-1.5)*pitch,(0-1.5)*pitch-Lp/2+yf,0;(0-1.5)*pitch,(0-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe1"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E2",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "2",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(1-1.5)*pitch,(0-1.5)*pitch-Lp/2+yf,0;(1-1.5)*pitch,(0-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe2"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E3",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "3",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(2-1.5)*pitch,(0-1.5)*pitch-Lp/2+yf,0;(2-1.5)*pitch,(0-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe3"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E4",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "4",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(3-1.5)*pitch,(0-1.5)*pitch-Lp/2+yf,0;(3-1.5)*pitch,(0-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe4"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E5",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "5",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(0-1.5)*pitch,(1-1.5)*pitch-Lp/2+yf,0;(0-1.5)*pitch,(1-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe5"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E6",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "6",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(1-1.5)*pitch,(1-1.5)*pitch-Lp/2+yf,0;(1-1.5)*pitch,(1-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe6"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E7",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "7",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(2-1.5)*pitch,(1-1.5)*pitch-Lp/2+yf,0;(2-1.5)*pitch,(1-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe7"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E8",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "8",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(3-1.5)*pitch,(1-1.5)*pitch-Lp/2+yf,0;(3-1.5)*pitch,(1-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe8"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E9",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "9",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(0-1.5)*pitch,(2-1.5)*pitch-Lp/2+yf,0;(0-1.5)*pitch,(2-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe9"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E10",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "10",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(1-1.5)*pitch,(2-1.5)*pitch-Lp/2+yf,0;(1-1.5)*pitch,(2-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe10"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E11",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "11",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(2-1.5)*pitch,(2-1.5)*pitch-Lp/2+yf,0;(2-1.5)*pitch,(2-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe11"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E12",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "12",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(3-1.5)*pitch,(2-1.5)*pitch-Lp/2+yf,0;(3-1.5)*pitch,(2-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe12"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E13",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "13",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(0-1.5)*pitch,(3-1.5)*pitch-Lp/2+yf,0;(0-1.5)*pitch,(3-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe13"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E14",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "14",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(1-1.5)*pitch,(3-1.5)*pitch-Lp/2+yf,0;(1-1.5)*pitch,(3-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe14"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E15",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "15",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(2-1.5)*pitch,(3-1.5)*pitch-Lp/2+yf,0;(2-1.5)*pitch,(3-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe15"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "E16",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "16",
+      "Impedance": "50ohm",
+      "IntegrationLine": "(3-1.5)*pitch,(3-1.5)*pitch-Lp/2+yf,0;(3-1.5)*pitch,(3-1.5)*pitch-Lp/2+yf,h"
+     },
+     "faces": [],
+     "objects": [
+      "Probe16"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "10GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "12",
+      "MaximumDeltaS": "0.04",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Interpolating",
+        "Distribution": "Linear Count",
+        "Start": "9GHz",
+        "Stop": "11GHz",
+        "Step": "0.1GHz",
+        "Count": "201",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [
+    {
+     "name": "Infinite Sphere1",
+     "props": {
+      "CoordinateSystem": "Global",
+      "PhiStart": "0deg",
+      "PhiStop": "360deg",
+      "PhiStep": "5deg",
+      "ThetaStart": "0deg",
+      "ThetaStop": "180deg",
+      "ThetaStep": "1deg"
+     }
+    }
+   ],
+   "reports": [
+    {
+     "name": "Element match",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(1,1))",
+      "dB(S(2,2))",
+      "dB(S(6,6))",
+      "dB(S(7,7))"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Coupling to element 6",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(7,6))",
+      "dB(S(10,6))",
+      "dB(S(11,6))",
+      "dB(S(8,6))"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Gain E-Plane",
+     "kind": "Radiation Pattern",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(RealizedGainTotal)"
+     ],
+     "props": {
+      "cut": "Phi",
+      "cut_value": "90",
+      "plot": "Rectangular",
+      "sphere": "Infinite Sphere1"
+     }
+    },
+    {
+     "name": "Gain H-Plane",
+     "kind": "Radiation Pattern",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(RealizedGainTotal)"
+     ],
+     "props": {
+      "cut": "Phi",
+      "cut_value": "0",
+      "plot": "Rectangular",
+      "sphere": "Infinite Sphere1"
+     }
+    }
+   ],
+   "field_plots": [],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  },
+  {
+   "name": "CorporateFeed4_10GHz_Circuit",
+   "units": "mm",
+   "kind": "circuit",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True",
+    "AutoJunctions": "False"
+   },
+   "variables": {
+    "h": "0.508mm",
+    "t_cu": "35um",
+    "Wq1": "1.84692mm",
+    "Lq1": "3.78371mm",
+    "Wq2": "1.84692mm",
+    "Lq2": "3.78371mm",
+    "d": "17.9875mm",
+    "Wf": "1.08557mm",
+    "lf": "2.22466mm",
+    "Lr": "2.17115mm"
+   },
+   "objects": [],
+   "boundaries": [],
+   "excitations": [],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "5GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "15",
+      "MaximumDeltaS": "0.02",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Discrete",
+        "Distribution": "Linear Count",
+        "Start": "8GHz",
+        "Stop": "12GHz",
+        "Step": "0.1GHz",
+        "Count": "201",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "reports": [],
+   "field_plots": [],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [
+    {
+     "name": "MultiFidelity1",
+     "solution": "Setup1 : Sweep",
+     "variables": [
+      {
+       "name": "Wq1",
+       "include": true,
+       "min": "1.47754mm",
+       "max": "2.21631mm"
+      },
+      {
+       "name": "Lq1",
+       "include": true,
+       "min": "3.02697mm",
+       "max": "4.54045mm"
+      },
+      {
+       "name": "Wq2",
+       "include": true,
+       "min": "1.47754mm",
+       "max": "2.21631mm"
+      },
+      {
+       "name": "Lq2",
+       "include": true,
+       "min": "3.02697mm",
+       "max": "4.54045mm"
+      },
+      {
+       "name": "d",
+       "include": false,
+       "min": "14.39mm",
+       "max": "21.5851mm"
+      },
+      {
+       "name": "Wf",
+       "include": false,
+       "min": "0.868459mm",
+       "max": "1.30269mm"
+      },
+      {
+       "name": "lf",
+       "include": false,
+       "min": "1.77972mm",
+       "max": "2.66959mm"
+      },
+      {
+       "name": "Lr",
+       "include": false,
+       "min": "1.73692mm",
+       "max": "2.60538mm"
+      }
+     ],
+     "goals": [
+      {
+       "calc": "dB(S(1,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "-20",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(3,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "-0.5",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(3,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "0.5",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(3,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "-5",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(3,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "5",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(4,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "-0.5",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(4,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "0.5",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(4,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "-5",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(4,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "5",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(5,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "-0.5",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(5,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "0.5",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(5,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "-5",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(5,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "5",
+       "weight": "1"
+      }
+     ],
+     "props": {
+      "Optimizer": "Conjugate Gradient",
+      "CostFunction": "Error Area",
+      "MaxEvaluations": "3000",
+      "ParallelEvaluations": "6",
+      "DifferenceStep": "0.05",
+      "InitialStep": "0.1",
+      "GradientTolerance": "0.0001",
+      "MaxLineTrials": "16",
+      "Samples": "24",
+      "Chains": "4",
+      "ChainEvaluations": "40",
+      "SimplexStep": "0.08",
+      "SimplexTolerance": "0.005",
+      "Seed": "1",
+      "TrustRadius": "0.6",
+      "MaxRounds": "10",
+      "CoarseModel": "",
+      "MappingRounds": "6",
+      "MappingTolerance": "0.01",
+      "MultiFidelity": "True",
+      "FineModel": "CorporateFeed4_10GHz",
+      "FineSolution": "Setup1 : Sweep",
+      "TuningPoints": "51"
+     }
+    }
+   ],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [
+    {
+     "name": "Sub1",
+     "type": "SUBST",
+     "x": -840,
+     "y": 300,
+     "rot": 0,
+     "props": {
+      "Er": "3.66",
+      "H": "h",
+      "T": "t_cu",
+      "TanD": "0.0037",
+      "Cond": "5.8e+07"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Feed1",
+     "type": "MLIN",
+     "x": 0,
+     "y": 230,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "lf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Port1",
+     "type": "PORT",
+     "x": 40,
+     "y": 310,
+     "rot": 0,
+     "props": {
+      "Num": "1",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSq1_1",
+     "type": "MLIN",
+     "x": 0,
+     "y": 130,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wq1",
+      "L": "Lq1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "T1_1",
+     "type": "MTEE",
+     "x": 0,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W1": "Wf",
+      "W2": "Wf",
+      "W3": "Wq1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS1_1_1",
+     "type": "MLIN",
+     "x": -175,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "1*d - Wq1/2 - Wf/2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B1_1_1",
+     "type": "MMBEND",
+     "x": -320,
+     "y": 0,
+     "rot": 180,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSr1_1_1",
+     "type": "MLIN",
+     "x": -320,
+     "y": -100,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "Lr"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS1_1_2",
+     "type": "MLIN",
+     "x": 175,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "1*d - Wq1/2 - Wf/2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B1_1_2",
+     "type": "MMBEND",
+     "x": 320,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": true
+    },
+    {
+     "name": "MSr1_1_2",
+     "type": "MLIN",
+     "x": 320,
+     "y": -100,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "Lr"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSq2_1",
+     "type": "MLIN",
+     "x": -320,
+     "y": -170,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wq2",
+      "L": "Lq2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "T2_1",
+     "type": "MTEE",
+     "x": -320,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W1": "Wf",
+      "W2": "Wf",
+      "W3": "Wq2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS2_1_1",
+     "type": "MLIN",
+     "x": -415,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "0.5*d - Wq2/2 - Wf/2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B2_1_1",
+     "type": "MMBEND",
+     "x": -480,
+     "y": -300,
+     "rot": 180,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSr2_1_1",
+     "type": "MLIN",
+     "x": -480,
+     "y": -400,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "lf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS2_1_2",
+     "type": "MLIN",
+     "x": -225,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "0.5*d - Wq2/2 - Wf/2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B2_1_2",
+     "type": "MMBEND",
+     "x": -160,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": true
+    },
+    {
+     "name": "MSr2_1_2",
+     "type": "MLIN",
+     "x": -160,
+     "y": -400,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "lf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSq2_2",
+     "type": "MLIN",
+     "x": 320,
+     "y": -170,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wq2",
+      "L": "Lq2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "T2_2",
+     "type": "MTEE",
+     "x": 320,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W1": "Wf",
+      "W2": "Wf",
+      "W3": "Wq2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS2_2_1",
+     "type": "MLIN",
+     "x": 225,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "0.5*d - Wq2/2 - Wf/2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B2_2_1",
+     "type": "MMBEND",
+     "x": 160,
+     "y": -300,
+     "rot": 180,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSr2_2_1",
+     "type": "MLIN",
+     "x": 160,
+     "y": -400,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "lf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS2_2_2",
+     "type": "MLIN",
+     "x": 415,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "0.5*d - Wq2/2 - Wf/2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B2_2_2",
+     "type": "MMBEND",
+     "x": 480,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": true
+    },
+    {
+     "name": "MSr2_2_2",
+     "type": "MLIN",
+     "x": 480,
+     "y": -400,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "lf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Port2",
+     "type": "PORT",
+     "x": -440,
+     "y": -400,
+     "rot": 0,
+     "props": {
+      "Num": "2",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Port3",
+     "type": "PORT",
+     "x": -120,
+     "y": -400,
+     "rot": 0,
+     "props": {
+      "Num": "3",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Port4",
+     "type": "PORT",
+     "x": 200,
+     "y": -400,
+     "rot": 0,
+     "props": {
+      "Num": "4",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Port5",
+     "type": "PORT",
+     "x": 520,
+     "y": -400,
+     "rot": 0,
+     "props": {
+      "Num": "5",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    }
+   ],
+   "wires": [
+    {
+     "points": [
+      [
+       0,
+       270
+      ],
+      [
+       40,
+       270
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       0,
+       190
+      ],
+      [
+       0,
+       170
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       0,
+       90
+      ],
+      [
+       0,
+       30
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -30,
+       0
+      ],
+      [
+       -135,
+       0
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -215,
+       0
+      ],
+      [
+       -290,
+       0
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -320,
+       -30
+      ],
+      [
+       -320,
+       -60
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       30,
+       0
+      ],
+      [
+       135,
+       0
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       215,
+       0
+      ],
+      [
+       290,
+       0
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       320,
+       -30
+      ],
+      [
+       320,
+       -60
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -320,
+       -140
+      ],
+      [
+       -320,
+       -130
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -320,
+       -210
+      ],
+      [
+       -320,
+       -270
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -350,
+       -300
+      ],
+      [
+       -375,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -455,
+       -300
+      ],
+      [
+       -450,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -480,
+       -330
+      ],
+      [
+       -480,
+       -360
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -290,
+       -300
+      ],
+      [
+       -265,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -185,
+       -300
+      ],
+      [
+       -190,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -160,
+       -330
+      ],
+      [
+       -160,
+       -360
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       320,
+       -140
+      ],
+      [
+       320,
+       -130
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       320,
+       -210
+      ],
+      [
+       320,
+       -270
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       290,
+       -300
+      ],
+      [
+       265,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       185,
+       -300
+      ],
+      [
+       190,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       160,
+       -330
+      ],
+      [
+       160,
+       -360
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       350,
+       -300
+      ],
+      [
+       375,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       455,
+       -300
+      ],
+      [
+       450,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       480,
+       -330
+      ],
+      [
+       480,
+       -360
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -480,
+       -440
+      ],
+      [
+       -440,
+       -440
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -160,
+       -440
+      ],
+      [
+       -120,
+       -440
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       160,
+       -440
+      ],
+      [
+       200,
+       -440
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       480,
+       -440
+      ],
+      [
+       520,
+       -440
+      ]
+     ]
+    }
+   ],
+   "connectors": []
+  },
+  {
+   "name": "CorporateFeed4_10GHz",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Auto Open - Filter",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "10mm",
+    "MaterialOverride": "True",
+    "LayoutOf": "CorporateFeed4_10GHz_Circuit",
+    "LayoutPorts": "{\"1\": {\"part\": \"Port1\", \"terminal\": \"\", \"pad\": \"\"}, \"2\": {\"part\": \"Port2\", \"terminal\": \"\", \"pad\": \"\"}, \"3\": {\"part\": \"Port3\", \"terminal\": \"\", \"pad\": \"\"}, \"4\": {\"part\": \"Port4\", \"terminal\": \"\", \"pad\": \"\"}, \"5\": {\"part\": \"Port5\", \"terminal\": \"\", \"pad\": \"\"}}",
+    "LayoutDims": "{\"Feed1_W\": [\"Feed1\", \"XSize\"], \"Feed1_L\": [\"Feed1\", \"YSize\"], \"MSq1_1_W\": [\"MSq1_1\", \"XSize\"], \"MSq1_1_L\": [\"MSq1_1\", \"YSize\"], \"T1_1_W3\": [\"T1_1\", \"XSize\"], \"T1_1_W1\": [\"T1_1\", \"YSize\"], \"MS1_1_1_L\": [\"MS1_1_1\", \"XSize\"], \"MS1_1_1_W\": [\"MS1_1_1\", \"YSize\"], \"MS1_1_2_L\": [\"MS1_1_2\", \"XSize\"], \"MS1_1_2_W\": [\"MS1_1_2\", \"YSize\"], \"MSr1_1_1_W\": [\"MSr1_1_1\", \"XSize\"], \"MSr1_1_1_L\": [\"MSr1_1_1\", \"YSize\"], \"MSr1_1_2_W\": [\"MSr1_1_2\", \"XSize\"], \"MSr1_1_2_L\": [\"MSr1_1_2\", \"YSize\"], \"MSq2_1_W\": [\"MSq2_1\", \"XSize\"], \"MSq2_1_L\": [\"MSq2_1\", \"YSize\"], \"MSq2_2_W\": [\"MSq2_2\", \"XSize\"], \"MSq2_2_L\": [\"MSq2_2\", \"YSize\"], \"T2_1_W3\": [\"T2_1\", \"XSize\"], \"T2_1_W1\": [\"T2_1\", \"YSize\"], \"T2_2_W3\": [\"T2_2\", \"XSize\"], \"T2_2_W1\": [\"T2_2\", \"YSize\"], \"MS2_1_1_L\": [\"MS2_1_1\", \"XSize\"], \"MS2_1_1_W\": [\"MS2_1_1\", \"YSize\"], \"MS2_1_2_L\": [\"MS2_1_2\", \"XSize\"], \"MS2_1_2_W\": [\"MS2_1_2\", \"YSize\"], \"MS2_2_1_L\": [\"MS2_2_1\", \"XSize\"], \"MS2_2_1_W\": [\"MS2_2_1\", \"YSize\"], \"MS2_2_2_L\": [\"MS2_2_2\", \"XSize\"], \"MS2_2_2_W\": [\"MS2_2_2\", \"YSize\"], \"MSr2_1_1_W\": [\"MSr2_1_1\", \"XSize\"], \"MSr2_1_1_L\": [\"MSr2_1_1\", \"YSize\"], \"MSr2_1_2_W\": [\"MSr2_1_2\", \"XSize\"], \"MSr2_1_2_L\": [\"MSr2_1_2\", \"YSize\"], \"MSr2_2_1_W\": [\"MSr2_2_1\", \"XSize\"], \"MSr2_2_1_L\": [\"MSr2_2_1\", \"YSize\"], \"MSr2_2_2_W\": [\"MSr2_2_2\", \"XSize\"], \"MSr2_2_2_L\": [\"MSr2_2_2\", \"YSize\"], \"Sub1_H\": [\"Port1\", \"ZSize\"]}",
+    "LayoutVars": "[\"B1_1_1_W\", \"B1_1_2_W\", \"B2_1_1_W\", \"B2_1_2_W\", \"B2_2_1_W\", \"B2_2_2_W\", \"Feed1_L\", \"Feed1_W\", \"Lq1\", \"Lq2\", \"Lr\", \"MS1_1_1_L\", \"MS1_1_1_W\", \"MS1_1_2_L\", \"MS1_1_2_W\", \"MS2_1_1_L\", \"MS2_1_1_W\", \"MS2_1_2_L\", \"MS2_1_2_W\", \"MS2_2_1_L\", \"MS2_2_1_W\", \"MS2_2_2_L\", \"MS2_2_2_W\", \"MSq1_1_L\", \"MSq1_1_W\", \"MSq2_1_L\", \"MSq2_1_W\", \"MSq2_2_L\", \"MSq2_2_W\", \"MSr1_1_1_L\", \"MSr1_1_1_W\", \"MSr1_1_2_L\", \"MSr1_1_2_W\", \"MSr2_1_1_L\", \"MSr2_1_1_W\", \"MSr2_1_2_L\", \"MSr2_1_2_W\", \"MSr2_2_1_L\", \"MSr2_2_1_W\", \"MSr2_2_2_L\", \"MSr2_2_2_W\", \"Margin\", \"Sub1_H\", \"Sub1_T\", \"T1_1_W1\", \"T1_1_W2\", \"T1_1_W3\", \"T2_1_W1\", \"T2_1_W2\", \"T2_1_W3\", \"T2_2_W1\", \"T2_2_W2\", \"T2_2_W3\", \"Wf\", \"Wq1\", \"Wq2\", \"d\", \"h\", \"lf\", \"t_cu\"]"
+   },
+   "variables": {
+    "h": "0.508mm",
+    "t_cu": "35um",
+    "Wq1": "1.84692mm",
+    "Lq1": "3.78371mm",
+    "Wq2": "1.84692mm",
+    "Lq2": "3.78371mm",
+    "d": "17.9875mm",
+    "Wf": "1.08557mm",
+    "lf": "2.22466mm",
+    "Lr": "2.17115mm",
+    "Sub1_H": "h",
+    "Sub1_T": "t_cu",
+    "Margin": "5mm",
+    "Feed1_W": "Wf",
+    "Feed1_L": "lf",
+    "MSq1_1_W": "Wq1",
+    "MSq1_1_L": "Lq1",
+    "T1_1_W1": "Wf",
+    "T1_1_W2": "Wf",
+    "T1_1_W3": "Wq1",
+    "MS1_1_1_W": "Wf",
+    "MS1_1_1_L": "1*d - Wq1/2 - Wf/2",
+    "MS1_1_2_W": "Wf",
+    "MS1_1_2_L": "1*d - Wq1/2 - Wf/2",
+    "B1_1_1_W": "Wf",
+    "B1_1_2_W": "Wf",
+    "MSr1_1_1_W": "Wf",
+    "MSr1_1_1_L": "Lr",
+    "MSr1_1_2_W": "Wf",
+    "MSr1_1_2_L": "Lr",
+    "MSq2_1_W": "Wq2",
+    "MSq2_1_L": "Lq2",
+    "MSq2_2_W": "Wq2",
+    "MSq2_2_L": "Lq2",
+    "T2_1_W1": "Wf",
+    "T2_1_W2": "Wf",
+    "T2_1_W3": "Wq2",
+    "T2_2_W1": "Wf",
+    "T2_2_W2": "Wf",
+    "T2_2_W3": "Wq2",
+    "MS2_1_1_W": "Wf",
+    "MS2_1_1_L": "0.5*d - Wq2/2 - Wf/2",
+    "MS2_1_2_W": "Wf",
+    "MS2_1_2_L": "0.5*d - Wq2/2 - Wf/2",
+    "MS2_2_1_W": "Wf",
+    "MS2_2_1_L": "0.5*d - Wq2/2 - Wf/2",
+    "MS2_2_2_W": "Wf",
+    "MS2_2_2_L": "0.5*d - Wq2/2 - Wf/2",
+    "B2_1_1_W": "Wf",
+    "B2_1_2_W": "Wf",
+    "B2_2_1_W": "Wf",
+    "B2_2_2_W": "Wf",
+    "MSr2_1_1_W": "Wf",
+    "MSr2_1_1_L": "lf",
+    "MSr2_1_2_W": "Wf",
+    "MSr2_1_2_L": "lf",
+    "MSr2_2_1_W": "Wf",
+    "MSr2_2_1_L": "lf",
+    "MSr2_2_2_W": "Wf",
+    "MSr2_2_2_L": "lf"
+   },
+   "objects": [
+    {
+     "name": "Substrate",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-B2_1_1_W-MS1_1_1_L-MS2_1_1_L-Margin-0.5*T1_1_W3-0.5*T2_1_W3,0,0",
+        "XSize": "0.5*B1_1_1_W+0.5*B1_1_2_W+B2_1_1_W+B2_2_2_W+MS1_1_1_L+MS1_1_2_L+MS2_1_1_L+MS2_2_2_L+2*Margin+T1_1_W3+0.5*T2_1_W3+0.5*T2_2_W3",
+        "YSize": "0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_2_L+0.5*T1_1_W1+0.5*T2_2_W1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "Sub1_Er3.66",
+     "solve_inside": true,
+     "model": true,
+     "color": "#bebebe",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Ground",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-B2_1_1_W-MS1_1_1_L-MS2_1_1_L-Margin-0.5*T1_1_W3-0.5*T2_1_W3,0,0",
+        "Axis": "Z",
+        "XSize": "0.5*B1_1_1_W+0.5*B1_1_2_W+B2_1_1_W+B2_2_2_W+MS1_1_1_L+MS1_1_2_L+MS2_1_1_L+MS2_2_2_L+2*Margin+T1_1_W3+0.5*T2_1_W3+0.5*T2_2_W3",
+        "YSize": "0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_2_L+0.5*T1_1_W1+0.5*T2_2_W1",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Feed1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*Feed1_W,0,Sub1_H",
+        "Axis": "Z",
+        "XSize": "Feed1_W",
+        "YSize": "Feed1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSq1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "T1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS1_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS1_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr1_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr1_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSq2_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSq2_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "T2_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "T2_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS2_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS2_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS2_2_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS2_2_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr2_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr2_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr2_2_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr2_2_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B1_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B1_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B2_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B2_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B2_2_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B2_2_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSq1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*MSq1_1_W,Feed1_L,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSq1_1_W",
+        "YSize": "MSq1_1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "T1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*T1_1_W3,Feed1_L+MSq1_1_L,Sub1_H",
+        "Axis": "Z",
+        "XSize": "T1_1_W3",
+        "YSize": "T1_1_W1",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS1_1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-MS1_1_1_L-0.5*T1_1_W3,Feed1_L-0.5*MS1_1_1_W+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS1_1_1_L",
+        "YSize": "MS1_1_1_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS1_1_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*T1_1_W3,Feed1_L-0.5*MS1_1_2_W+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS1_1_2_L",
+        "YSize": "MS1_1_2_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr1_1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L-0.5*MSr1_1_1_W-0.5*T1_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr1_1_1_W",
+        "YSize": "MSr1_1_1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr1_1_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L-0.5*MSr1_1_2_W+0.5*T1_1_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr1_1_2_W",
+        "YSize": "MSr1_1_2_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSq2_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L-0.5*MSq2_1_W-0.5*T1_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+MSr1_1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSq2_1_W",
+        "YSize": "MSq2_1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSq2_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L-0.5*MSq2_2_W+0.5*T1_1_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+MSr1_1_2_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSq2_2_W",
+        "YSize": "MSq2_2_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "T2_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "T2_1_W3",
+        "YSize": "T2_1_W1",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "T2_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "T2_2_W3",
+        "YSize": "T2_2_W1",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS2_1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L-MS2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+Feed1_L-0.5*MS2_1_1_W+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS2_1_1_L",
+        "YSize": "MS2_1_1_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS2_1_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+Feed1_L-0.5*MS2_1_2_W+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS2_1_2_L",
+        "YSize": "MS2_1_2_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS2_2_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L-MS2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+Feed1_L-0.5*MS2_2_1_W+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS2_2_1_L",
+        "YSize": "MS2_2_1_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS2_2_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+Feed1_L-0.5*MS2_2_2_W+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS2_2_2_L",
+        "YSize": "MS2_2_2_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr2_1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-0.5*B2_1_1_W-MS1_1_1_L-MS2_1_1_L-0.5*MSr2_1_1_W-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr2_1_1_W",
+        "YSize": "MSr2_1_1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr2_1_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W+0.5*B2_1_2_W-MS1_1_1_L+MS2_1_2_L-0.5*MSr2_1_2_W-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr2_1_2_W",
+        "YSize": "MSr2_1_2_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr2_2_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W-0.5*B2_2_1_W+MS1_1_2_L-MS2_2_1_L-0.5*MSr2_2_1_W+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr2_2_1_W",
+        "YSize": "MSr2_2_1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr2_2_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+0.5*B2_2_2_W+MS1_1_2_L+MS2_2_2_L-0.5*MSr2_2_2_W+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr2_2_2_W",
+        "YSize": "MSr2_2_2_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B1_1_1",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "-B1_1_1_W-MS1_1_1_L-0.5*T1_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H;-MS1_1_1_L-0.5*T1_1_W3,-0.5*B1_1_1_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H;-MS1_1_1_L-0.5*T1_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B1_1_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "MS1_1_2_L+0.5*T1_1_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H;MS1_1_2_L+0.5*T1_1_W3,-0.5*B1_1_2_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H;B1_1_2_W+MS1_1_2_L+0.5*T1_1_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B2_1_1",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "-0.5*B1_1_1_W-B2_1_1_W-MS1_1_1_L-MS2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H;-0.5*B1_1_1_W-MS1_1_1_L-MS2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W-0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H;-0.5*B1_1_1_W-MS1_1_1_L-MS2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B2_1_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "-0.5*B1_1_1_W-MS1_1_1_L+MS2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H;-0.5*B1_1_1_W-MS1_1_1_L+MS2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W-0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H;-0.5*B1_1_1_W+B2_1_2_W-MS1_1_1_L+MS2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B2_2_1",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "0.5*B1_1_2_W-B2_2_1_W+MS1_1_2_L-MS2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H;0.5*B1_1_2_W+MS1_1_2_L-MS2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W-0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H;0.5*B1_1_2_W+MS1_1_2_L-MS2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B2_2_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "0.5*B1_1_2_W+MS1_1_2_L+MS2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H;0.5*B1_1_2_W+MS1_1_2_L+MS2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W-0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H;0.5*B1_1_2_W+B2_2_2_W+MS1_1_2_L+MS2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Port1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*Feed1_W,0,0",
+        "Axis": "Y",
+        "XSize": "Feed1_W",
+        "YSize": "1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Port2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-0.5*B2_1_1_W-MS1_1_1_L-MS2_1_1_L-0.5*MSr2_1_1_W-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,0",
+        "Axis": "Y",
+        "XSize": "MSr2_1_1_W",
+        "YSize": "1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Port3",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W+0.5*B2_1_2_W-MS1_1_1_L+MS2_1_2_L-0.5*MSr2_1_2_W-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_2_L+0.5*T1_1_W1+0.5*T2_1_W1,0",
+        "Axis": "Y",
+        "XSize": "MSr2_1_2_W",
+        "YSize": "1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Port4",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W-0.5*B2_2_1_W+MS1_1_2_L-MS2_2_1_L-0.5*MSr2_2_1_W+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_1_L+0.5*T1_1_W1+0.5*T2_2_W1,0",
+        "Axis": "Y",
+        "XSize": "MSr2_2_1_W",
+        "YSize": "1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Port5",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+0.5*B2_2_2_W+MS1_1_2_L+MS2_2_2_L-0.5*MSr2_2_2_W+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_2_L+0.5*T1_1_W1+0.5*T2_2_W1,0",
+        "Axis": "Y",
+        "XSize": "MSr2_2_2_W",
+        "YSize": "1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "Copper_Traces",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "False",
+      "Material": "copper",
+      "Conductivity": "5.8e+07",
+      "Permeability": "1",
+      "Roughness": "0um",
+      "UseThickness": "True",
+      "Thickness": "Sub1_T",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "Feed1"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Copper_Ground",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "False",
+      "Material": "copper",
+      "Conductivity": "5.8e+07",
+      "Permeability": "1",
+      "Roughness": "0um",
+      "UseThickness": "True",
+      "Thickness": "Sub1_T",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "Ground"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "1",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "1",
+      "Impedance": "50ohm",
+      "IntegrationLine": "0,0,0;0,0,Sub1_H"
+     },
+     "faces": [],
+     "objects": [
+      "Port1"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "2",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "2",
+      "Impedance": "50ohm",
+      "IntegrationLine": "-0.5*B1_1_1_W-0.5*B2_1_1_W-MS1_1_1_L-MS2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,0;-0.5*B1_1_1_W-0.5*B2_1_1_W-MS1_1_1_L-MS2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_1_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H"
+     },
+     "faces": [],
+     "objects": [
+      "Port2"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "3",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "3",
+      "Impedance": "50ohm",
+      "IntegrationLine": "-0.5*B1_1_1_W+0.5*B2_1_2_W-MS1_1_1_L+MS2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_2_L+0.5*T1_1_W1+0.5*T2_1_W1,0;-0.5*B1_1_1_W+0.5*B2_1_2_W-MS1_1_1_L+MS2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_2_L+0.5*T1_1_W1+0.5*T2_1_W1,Sub1_H"
+     },
+     "faces": [],
+     "objects": [
+      "Port3"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "4",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "4",
+      "Impedance": "50ohm",
+      "IntegrationLine": "0.5*B1_1_2_W-0.5*B2_2_1_W+MS1_1_2_L-MS2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_1_L+0.5*T1_1_W1+0.5*T2_2_W1,0;0.5*B1_1_2_W-0.5*B2_2_1_W+MS1_1_2_L-MS2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_1_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H"
+     },
+     "faces": [],
+     "objects": [
+      "Port4"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "5",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "5",
+      "Impedance": "50ohm",
+      "IntegrationLine": "0.5*B1_1_2_W+0.5*B2_2_2_W+MS1_1_2_L+MS2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_2_L+0.5*T1_1_W1+0.5*T2_2_W1,0;0.5*B1_1_2_W+0.5*B2_2_2_W+MS1_1_2_L+MS2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H"
+     },
+     "faces": [],
+     "objects": [
+      "Port5"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [
+    {
+     "name": "Length_Traces",
+     "kind": "Length Based On Selection",
+     "props": {
+      "MaxLength": "0.5*Feed1_W",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Feed1"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "12GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "10",
+      "MaximumDeltaS": "0.02",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Interpolating",
+        "Distribution": "Linear Count",
+        "Start": "8GHz",
+        "Stop": "12GHz",
+        "Step": "0.1GHz",
+        "Count": "201",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "reports": [],
+   "field_plots": [],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "Layout of the circuit design 'CorporateFeed4_10GHz_Circuit'. The dimensions are the design variables named after the parts; 'Update from Layout' (Simulation tab of the schematic) copies them back.",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  },
+  {
+   "name": "CorporateFeed4_Taylor25dB_10GHz_Circuit",
+   "units": "mm",
+   "kind": "circuit",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True",
+    "AutoJunctions": "False"
+   },
+   "variables": {
+    "h": "0.508mm",
+    "t_cu": "35um",
+    "Wq1": "1.84692mm",
+    "Lq1": "3.78371mm",
+    "Wq2": "1.84692mm",
+    "Lq2": "3.78371mm",
+    "Wo2_1": "0.511136mm",
+    "Lo2_1": "4.61699mm",
+    "Wi2_1": "1.53393mm",
+    "Li2_1": "4.36919mm",
+    "d": "17.9875mm",
+    "Wf": "1.08557mm",
+    "lf": "2.22466mm",
+    "Lr": "2.17115mm",
+    "Htop": "max((Wf/2 + max(Wo2_1, Wi2_1)/2), (Wf/2 + max(Wo2_1, Wi2_1)/2), (Wf/2 + max(Wi2_1, Wo2_1)/2), (Wf/2 + max(Wi2_1, Wo2_1)/2))",
+    "Ho1": "Htop - (Wf/2 + max(Wo2_1, Wi2_1)/2)",
+    "Ho2": "Htop - (Wf/2 + max(Wo2_1, Wi2_1)/2)",
+    "Ho3": "Htop - (Wf/2 + max(Wi2_1, Wo2_1)/2)",
+    "Ho4": "Htop - (Wf/2 + max(Wi2_1, Wo2_1)/2)",
+    "X2_1": "((-1.5*d) + (-0.5*d))/2 + (Lo2_1 - Li2_1 + Ho2 - Ho1)/2",
+    "E2_1": "X2_1 - (-1.5*d) - Lo2_1 + Ho1",
+    "X2_2": "((0.5*d) + (1.5*d))/2 + (Li2_1 - Lo2_1 + Ho4 - Ho3)/2",
+    "E2_2": "X2_2 - (0.5*d) - Li2_1 + Ho3",
+    "X1_1": "(X2_1 + X2_2)/2 + (0mm - 0mm + E2_2 - E2_1)/2",
+    "E1_1": "X1_1 - X2_1 - 0mm + E2_1"
+   },
+   "objects": [],
+   "boundaries": [],
+   "excitations": [],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "5GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "15",
+      "MaximumDeltaS": "0.02",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Discrete",
+        "Distribution": "Linear Count",
+        "Start": "8GHz",
+        "Stop": "12GHz",
+        "Step": "0.1GHz",
+        "Count": "201",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "reports": [],
+   "field_plots": [],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [
+    {
+     "name": "MultiFidelity1",
+     "solution": "Setup1 : Sweep",
+     "variables": [
+      {
+       "name": "Wq1",
+       "include": true,
+       "min": "1.47754mm",
+       "max": "2.21631mm"
+      },
+      {
+       "name": "Lq1",
+       "include": true,
+       "min": "3.02697mm",
+       "max": "4.54045mm"
+      },
+      {
+       "name": "Wq2",
+       "include": true,
+       "min": "1.47754mm",
+       "max": "2.21631mm"
+      },
+      {
+       "name": "Lq2",
+       "include": true,
+       "min": "3.02697mm",
+       "max": "4.54045mm"
+      },
+      {
+       "name": "Wo2_1",
+       "include": true,
+       "min": "0.408909mm",
+       "max": "0.613363mm"
+      },
+      {
+       "name": "Lo2_1",
+       "include": true,
+       "min": "3.69359mm",
+       "max": "5.54039mm"
+      },
+      {
+       "name": "Wi2_1",
+       "include": true,
+       "min": "1.22714mm",
+       "max": "1.84072mm"
+      },
+      {
+       "name": "Li2_1",
+       "include": true,
+       "min": "3.49535mm",
+       "max": "5.24303mm"
+      },
+      {
+       "name": "d",
+       "include": false,
+       "min": "14.39mm",
+       "max": "21.5851mm"
+      },
+      {
+       "name": "Wf",
+       "include": false,
+       "min": "0.868459mm",
+       "max": "1.30269mm"
+      },
+      {
+       "name": "lf",
+       "include": false,
+       "min": "1.77972mm",
+       "max": "2.66959mm"
+      },
+      {
+       "name": "Lr",
+       "include": false,
+       "min": "1.73692mm",
+       "max": "2.60538mm"
+      }
+     ],
+     "goals": [
+      {
+       "calc": "dB(S(1,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "-20",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(3,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "4.8962",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(3,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "5.8962",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(3,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "-5",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(3,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "5",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(4,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "4.8962",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(4,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "5.8962",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(4,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "-5",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(4,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "5",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(5,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "-0.5",
+       "weight": "1"
+      },
+      {
+       "calc": "dB(S(5,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "0.5",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(5,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": ">=",
+       "value": "-5",
+       "weight": "1"
+      },
+      {
+       "calc": "ang_deg(S(5,1)/S(2,1))",
+       "start": "9.5GHz",
+       "stop": "10.5GHz",
+       "cond": "<=",
+       "value": "5",
+       "weight": "1"
+      }
+     ],
+     "props": {
+      "Optimizer": "Conjugate Gradient",
+      "CostFunction": "Error Area",
+      "MaxEvaluations": "3000",
+      "ParallelEvaluations": "6",
+      "DifferenceStep": "0.05",
+      "InitialStep": "0.1",
+      "GradientTolerance": "0.0001",
+      "MaxLineTrials": "16",
+      "Samples": "24",
+      "Chains": "4",
+      "ChainEvaluations": "40",
+      "SimplexStep": "0.08",
+      "SimplexTolerance": "0.005",
+      "Seed": "1",
+      "TrustRadius": "0.6",
+      "MaxRounds": "10",
+      "CoarseModel": "",
+      "MappingRounds": "6",
+      "MappingTolerance": "0.01",
+      "MultiFidelity": "True",
+      "FineModel": "CorporateFeed4_Taylor25dB_10GHz",
+      "FineSolution": "Setup1 : Sweep",
+      "TuningPoints": "51"
+     }
+    }
+   ],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [
+    {
+     "name": "Sub1",
+     "type": "SUBST",
+     "x": -840,
+     "y": 300,
+     "rot": 0,
+     "props": {
+      "Er": "3.66",
+      "H": "h",
+      "T": "t_cu",
+      "TanD": "0.0037",
+      "Cond": "5.8e+07"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Feed1",
+     "type": "MLIN",
+     "x": 0,
+     "y": 230,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "lf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Port1",
+     "type": "PORT",
+     "x": 40,
+     "y": 310,
+     "rot": 0,
+     "props": {
+      "Num": "1",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSq1_1",
+     "type": "MLIN",
+     "x": 0,
+     "y": 130,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wq1",
+      "L": "Lq1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "T1_1",
+     "type": "MTEE",
+     "x": 0,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W1": "Wf",
+      "W2": "Wf",
+      "W3": "Wq1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS1_1_1",
+     "type": "MLIN",
+     "x": -175,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "X1_1 - X2_1 - Wq1/2 - Wf/2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B1_1_1",
+     "type": "MMBEND",
+     "x": -320,
+     "y": 0,
+     "rot": 180,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSr1_1_1",
+     "type": "MLIN",
+     "x": -320,
+     "y": -100,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "Lr"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS1_1_2",
+     "type": "MLIN",
+     "x": 175,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "X2_2 - X1_1 - Wq1/2 - Wf/2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B1_1_2",
+     "type": "MMBEND",
+     "x": 320,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": true
+    },
+    {
+     "name": "MSr1_1_2",
+     "type": "MLIN",
+     "x": 320,
+     "y": -100,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "Lr"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSq2_1",
+     "type": "MLIN",
+     "x": -320,
+     "y": -170,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wq2",
+      "L": "Lq2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "T2_1",
+     "type": "MTEE",
+     "x": -320,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W1": "Wo2_1",
+      "W2": "Wi2_1",
+      "W3": "Wq2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSt2_1_1",
+     "type": "MLIN",
+     "x": -400,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wo2_1",
+      "L": "Lo2_1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS2_1_1",
+     "type": "MLIN",
+     "x": -470,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "X2_1 - (-1.5*d) - Wq2/2 - Wf/2 - Lo2_1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B2_1_1",
+     "type": "MMBEND",
+     "x": -480,
+     "y": -300,
+     "rot": 180,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSr2_1_1",
+     "type": "MLIN",
+     "x": -480,
+     "y": -400,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "lf + Ho1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSt2_1_2",
+     "type": "MLIN",
+     "x": -240,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wi2_1",
+      "L": "Li2_1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS2_1_2",
+     "type": "MLIN",
+     "x": -170,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "(-0.5*d) - X2_1 - Wq2/2 - Wf/2 - Li2_1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B2_1_2",
+     "type": "MMBEND",
+     "x": -160,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": true
+    },
+    {
+     "name": "MSr2_1_2",
+     "type": "MLIN",
+     "x": -160,
+     "y": -400,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "lf + Ho2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSq2_2",
+     "type": "MLIN",
+     "x": 320,
+     "y": -170,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wq2",
+      "L": "Lq2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "T2_2",
+     "type": "MTEE",
+     "x": 320,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W1": "Wi2_1",
+      "W2": "Wo2_1",
+      "W3": "Wq2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSt2_2_1",
+     "type": "MLIN",
+     "x": 240,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wi2_1",
+      "L": "Li2_1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS2_2_1",
+     "type": "MLIN",
+     "x": 170,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "X2_2 - (0.5*d) - Wq2/2 - Wf/2 - Li2_1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B2_2_1",
+     "type": "MMBEND",
+     "x": 160,
+     "y": -300,
+     "rot": 180,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSr2_2_1",
+     "type": "MLIN",
+     "x": 160,
+     "y": -400,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "lf + Ho3"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MSt2_2_2",
+     "type": "MLIN",
+     "x": 400,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wo2_1",
+      "L": "Lo2_1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "MS2_2_2",
+     "type": "MLIN",
+     "x": 470,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "(1.5*d) - X2_2 - Wq2/2 - Wf/2 - Lo2_1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "B2_2_2",
+     "type": "MMBEND",
+     "x": 480,
+     "y": -300,
+     "rot": 0,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf"
+     },
+     "mirror": true
+    },
+    {
+     "name": "MSr2_2_2",
+     "type": "MLIN",
+     "x": 480,
+     "y": -400,
+     "rot": 90,
+     "props": {
+      "Subst": "Sub1",
+      "W": "Wf",
+      "L": "lf + Ho4"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Port2",
+     "type": "PORT",
+     "x": -440,
+     "y": -400,
+     "rot": 0,
+     "props": {
+      "Num": "2",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Port3",
+     "type": "PORT",
+     "x": -120,
+     "y": -400,
+     "rot": 0,
+     "props": {
+      "Num": "3",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Port4",
+     "type": "PORT",
+     "x": 200,
+     "y": -400,
+     "rot": 0,
+     "props": {
+      "Num": "4",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    },
+    {
+     "name": "Port5",
+     "type": "PORT",
+     "x": 520,
+     "y": -400,
+     "rot": 0,
+     "props": {
+      "Num": "5",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    }
+   ],
+   "wires": [
+    {
+     "points": [
+      [
+       0,
+       270
+      ],
+      [
+       40,
+       270
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       0,
+       190
+      ],
+      [
+       0,
+       170
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       0,
+       90
+      ],
+      [
+       0,
+       30
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -30,
+       0
+      ],
+      [
+       -135,
+       0
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -215,
+       0
+      ],
+      [
+       -290,
+       0
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -320,
+       -30
+      ],
+      [
+       -320,
+       -60
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       30,
+       0
+      ],
+      [
+       135,
+       0
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       215,
+       0
+      ],
+      [
+       290,
+       0
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       320,
+       -30
+      ],
+      [
+       320,
+       -60
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -320,
+       -140
+      ],
+      [
+       -320,
+       -130
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -320,
+       -210
+      ],
+      [
+       -320,
+       -270
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -440,
+       -300
+      ],
+      [
+       -430,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -350,
+       -300
+      ],
+      [
+       -360,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -510,
+       -300
+      ],
+      [
+       -450,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -480,
+       -330
+      ],
+      [
+       -480,
+       -360
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -200,
+       -300
+      ],
+      [
+       -210,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -290,
+       -300
+      ],
+      [
+       -280,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -130,
+       -300
+      ],
+      [
+       -190,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -160,
+       -330
+      ],
+      [
+       -160,
+       -360
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       320,
+       -140
+      ],
+      [
+       320,
+       -130
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       320,
+       -210
+      ],
+      [
+       320,
+       -270
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       200,
+       -300
+      ],
+      [
+       210,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       290,
+       -300
+      ],
+      [
+       280,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       130,
+       -300
+      ],
+      [
+       190,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       160,
+       -330
+      ],
+      [
+       160,
+       -360
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       440,
+       -300
+      ],
+      [
+       430,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       350,
+       -300
+      ],
+      [
+       360,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       510,
+       -300
+      ],
+      [
+       450,
+       -300
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       480,
+       -330
+      ],
+      [
+       480,
+       -360
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -480,
+       -440
+      ],
+      [
+       -440,
+       -440
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       -160,
+       -440
+      ],
+      [
+       -120,
+       -440
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       160,
+       -440
+      ],
+      [
+       200,
+       -440
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       480,
+       -440
+      ],
+      [
+       520,
+       -440
+      ]
+     ]
+    }
+   ],
+   "connectors": []
+  },
+  {
+   "name": "CorporateFeed4_Taylor25dB_10GHz",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Auto Open - Filter",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "10mm",
+    "MaterialOverride": "True",
+    "LayoutOf": "CorporateFeed4_Taylor25dB_10GHz_Circuit",
+    "LayoutPorts": "{\"1\": {\"part\": \"Port1\", \"terminal\": \"\", \"pad\": \"\"}, \"2\": {\"part\": \"Port2\", \"terminal\": \"\", \"pad\": \"\"}, \"3\": {\"part\": \"Port3\", \"terminal\": \"\", \"pad\": \"\"}, \"4\": {\"part\": \"Port4\", \"terminal\": \"\", \"pad\": \"\"}, \"5\": {\"part\": \"Port5\", \"terminal\": \"\", \"pad\": \"\"}}",
+    "LayoutDims": "{\"Feed1_W\": [\"Feed1\", \"XSize\"], \"Feed1_L\": [\"Feed1\", \"YSize\"], \"MSq1_1_W\": [\"MSq1_1\", \"XSize\"], \"MSq1_1_L\": [\"MSq1_1\", \"YSize\"], \"T1_1_W3\": [\"T1_1\", \"XSize\"], \"T1_1_W1\": [\"T1_1\", \"YSize\"], \"MS1_1_1_L\": [\"MS1_1_1\", \"XSize\"], \"MS1_1_1_W\": [\"MS1_1_1\", \"YSize\"], \"MS1_1_2_L\": [\"MS1_1_2\", \"XSize\"], \"MS1_1_2_W\": [\"MS1_1_2\", \"YSize\"], \"MSr1_1_1_W\": [\"MSr1_1_1\", \"XSize\"], \"MSr1_1_1_L\": [\"MSr1_1_1\", \"YSize\"], \"MSr1_1_2_W\": [\"MSr1_1_2\", \"XSize\"], \"MSr1_1_2_L\": [\"MSr1_1_2\", \"YSize\"], \"MSq2_1_W\": [\"MSq2_1\", \"XSize\"], \"MSq2_1_L\": [\"MSq2_1\", \"YSize\"], \"MSq2_2_W\": [\"MSq2_2\", \"XSize\"], \"MSq2_2_L\": [\"MSq2_2\", \"YSize\"], \"T2_1_W3\": [\"T2_1\", \"XSize\"], \"T2_1_W2\": [\"T2_1\", \"YSize\"], \"T2_2_W3\": [\"T2_2\", \"XSize\"], \"T2_2_W1\": [\"T2_2\", \"YSize\"], \"MSt2_1_1_L\": [\"MSt2_1_1\", \"XSize\"], \"MSt2_1_1_W\": [\"MSt2_1_1\", \"YSize\"], \"MSt2_1_2_L\": [\"MSt2_1_2\", \"XSize\"], \"MSt2_1_2_W\": [\"MSt2_1_2\", \"YSize\"], \"MSt2_2_1_L\": [\"MSt2_2_1\", \"XSize\"], \"MSt2_2_1_W\": [\"MSt2_2_1\", \"YSize\"], \"MSt2_2_2_L\": [\"MSt2_2_2\", \"XSize\"], \"MSt2_2_2_W\": [\"MSt2_2_2\", \"YSize\"], \"MS2_1_1_L\": [\"MS2_1_1\", \"XSize\"], \"MS2_1_1_W\": [\"MS2_1_1\", \"YSize\"], \"MS2_1_2_L\": [\"MS2_1_2\", \"XSize\"], \"MS2_1_2_W\": [\"MS2_1_2\", \"YSize\"], \"MS2_2_1_L\": [\"MS2_2_1\", \"XSize\"], \"MS2_2_1_W\": [\"MS2_2_1\", \"YSize\"], \"MS2_2_2_L\": [\"MS2_2_2\", \"XSize\"], \"MS2_2_2_W\": [\"MS2_2_2\", \"YSize\"], \"MSr2_1_1_W\": [\"MSr2_1_1\", \"XSize\"], \"MSr2_1_1_L\": [\"MSr2_1_1\", \"YSize\"], \"MSr2_1_2_W\": [\"MSr2_1_2\", \"XSize\"], \"MSr2_1_2_L\": [\"MSr2_1_2\", \"YSize\"], \"MSr2_2_1_W\": [\"MSr2_2_1\", \"XSize\"], \"MSr2_2_1_L\": [\"MSr2_2_1\", \"YSize\"], \"MSr2_2_2_W\": [\"MSr2_2_2\", \"XSize\"], \"MSr2_2_2_L\": [\"MSr2_2_2\", \"YSize\"], \"Sub1_H\": [\"Port1\", \"ZSize\"]}",
+    "LayoutVars": "[\"B1_1_1_W\", \"B1_1_2_W\", \"B2_1_1_W\", \"B2_1_2_W\", \"B2_2_1_W\", \"B2_2_2_W\", \"E1_1\", \"E2_1\", \"E2_2\", \"Feed1_L\", \"Feed1_W\", \"Ho1\", \"Ho2\", \"Ho3\", \"Ho4\", \"Htop\", \"Li2_1\", \"Lo2_1\", \"Lq1\", \"Lq2\", \"Lr\", \"MS1_1_1_L\", \"MS1_1_1_W\", \"MS1_1_2_L\", \"MS1_1_2_W\", \"MS2_1_1_L\", \"MS2_1_1_W\", \"MS2_1_2_L\", \"MS2_1_2_W\", \"MS2_2_1_L\", \"MS2_2_1_W\", \"MS2_2_2_L\", \"MS2_2_2_W\", \"MSq1_1_L\", \"MSq1_1_W\", \"MSq2_1_L\", \"MSq2_1_W\", \"MSq2_2_L\", \"MSq2_2_W\", \"MSr1_1_1_L\", \"MSr1_1_1_W\", \"MSr1_1_2_L\", \"MSr1_1_2_W\", \"MSr2_1_1_L\", \"MSr2_1_1_W\", \"MSr2_1_2_L\", \"MSr2_1_2_W\", \"MSr2_2_1_L\", \"MSr2_2_1_W\", \"MSr2_2_2_L\", \"MSr2_2_2_W\", \"MSt2_1_1_L\", \"MSt2_1_1_W\", \"MSt2_1_2_L\", \"MSt2_1_2_W\", \"MSt2_2_1_L\", \"MSt2_2_1_W\", \"MSt2_2_2_L\", \"MSt2_2_2_W\", \"Margin\", \"Sub1_H\", \"Sub1_T\", \"T1_1_W1\", \"T1_1_W2\", \"T1_1_W3\", \"T2_1_W1\", \"T2_1_W2\", \"T2_1_W3\", \"T2_2_W1\", \"T2_2_W2\", \"T2_2_W3\", \"Wf\", \"Wi2_1\", \"Wo2_1\", \"Wq1\", \"Wq2\", \"X1_1\", \"X2_1\", \"X2_2\", \"d\", \"h\", \"lf\", \"t_cu\"]"
+   },
+   "variables": {
+    "h": "0.508mm",
+    "t_cu": "35um",
+    "Wq1": "1.84692mm",
+    "Lq1": "3.78371mm",
+    "Wq2": "1.84692mm",
+    "Lq2": "3.78371mm",
+    "Wo2_1": "0.511136mm",
+    "Lo2_1": "4.61699mm",
+    "Wi2_1": "1.53393mm",
+    "Li2_1": "4.36919mm",
+    "d": "17.9875mm",
+    "Wf": "1.08557mm",
+    "lf": "2.22466mm",
+    "Lr": "2.17115mm",
+    "Htop": "max((Wf/2 + max(Wo2_1, Wi2_1)/2), (Wf/2 + max(Wo2_1, Wi2_1)/2), (Wf/2 + max(Wi2_1, Wo2_1)/2), (Wf/2 + max(Wi2_1, Wo2_1)/2))",
+    "Ho1": "Htop - (Wf/2 + max(Wo2_1, Wi2_1)/2)",
+    "Ho2": "Htop - (Wf/2 + max(Wo2_1, Wi2_1)/2)",
+    "Ho3": "Htop - (Wf/2 + max(Wi2_1, Wo2_1)/2)",
+    "Ho4": "Htop - (Wf/2 + max(Wi2_1, Wo2_1)/2)",
+    "X2_1": "((-1.5*d) + (-0.5*d))/2 + (Lo2_1 - Li2_1 + Ho2 - Ho1)/2",
+    "E2_1": "X2_1 - (-1.5*d) - Lo2_1 + Ho1",
+    "X2_2": "((0.5*d) + (1.5*d))/2 + (Li2_1 - Lo2_1 + Ho4 - Ho3)/2",
+    "E2_2": "X2_2 - (0.5*d) - Li2_1 + Ho3",
+    "X1_1": "(X2_1 + X2_2)/2 + (0mm - 0mm + E2_2 - E2_1)/2",
+    "E1_1": "X1_1 - X2_1 - 0mm + E2_1",
+    "Sub1_H": "h",
+    "Sub1_T": "t_cu",
+    "Margin": "5mm",
+    "Feed1_W": "Wf",
+    "Feed1_L": "lf",
+    "MSq1_1_W": "Wq1",
+    "MSq1_1_L": "Lq1",
+    "T1_1_W1": "Wf",
+    "T1_1_W2": "Wf",
+    "T1_1_W3": "Wq1",
+    "MS1_1_1_W": "Wf",
+    "MS1_1_1_L": "X1_1 - X2_1 - Wq1/2 - Wf/2",
+    "MS1_1_2_W": "Wf",
+    "MS1_1_2_L": "X2_2 - X1_1 - Wq1/2 - Wf/2",
+    "B1_1_1_W": "Wf",
+    "B1_1_2_W": "Wf",
+    "MSr1_1_1_W": "Wf",
+    "MSr1_1_1_L": "Lr",
+    "MSr1_1_2_W": "Wf",
+    "MSr1_1_2_L": "Lr",
+    "MSq2_1_W": "Wq2",
+    "MSq2_1_L": "Lq2",
+    "MSq2_2_W": "Wq2",
+    "MSq2_2_L": "Lq2",
+    "T2_1_W1": "Wo2_1",
+    "T2_1_W2": "Wi2_1",
+    "T2_1_W3": "Wq2",
+    "T2_2_W1": "Wi2_1",
+    "T2_2_W2": "Wo2_1",
+    "T2_2_W3": "Wq2",
+    "MSt2_1_1_W": "Wo2_1",
+    "MSt2_1_1_L": "Lo2_1",
+    "MSt2_1_2_W": "Wi2_1",
+    "MSt2_1_2_L": "Li2_1",
+    "MSt2_2_1_W": "Wi2_1",
+    "MSt2_2_1_L": "Li2_1",
+    "MSt2_2_2_W": "Wo2_1",
+    "MSt2_2_2_L": "Lo2_1",
+    "MS2_1_1_W": "Wf",
+    "MS2_1_1_L": "X2_1 - (-1.5*d) - Wq2/2 - Wf/2 - Lo2_1",
+    "MS2_1_2_W": "Wf",
+    "MS2_1_2_L": "(-0.5*d) - X2_1 - Wq2/2 - Wf/2 - Li2_1",
+    "MS2_2_1_W": "Wf",
+    "MS2_2_1_L": "X2_2 - (0.5*d) - Wq2/2 - Wf/2 - Li2_1",
+    "MS2_2_2_W": "Wf",
+    "MS2_2_2_L": "(1.5*d) - X2_2 - Wq2/2 - Wf/2 - Lo2_1",
+    "B2_1_1_W": "Wf",
+    "B2_1_2_W": "Wf",
+    "B2_2_1_W": "Wf",
+    "B2_2_2_W": "Wf",
+    "MSr2_1_1_W": "Wf",
+    "MSr2_1_1_L": "lf + Ho1",
+    "MSr2_1_2_W": "Wf",
+    "MSr2_1_2_L": "lf + Ho2",
+    "MSr2_2_1_W": "Wf",
+    "MSr2_2_1_L": "lf + Ho3",
+    "MSr2_2_2_W": "Wf",
+    "MSr2_2_2_L": "lf + Ho4"
+   },
+   "objects": [
+    {
+     "name": "Substrate",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-B2_1_1_W-MS1_1_1_L-MS2_1_1_L-MSt2_1_1_L-Margin-0.5*T1_1_W3-0.5*T2_1_W3,0,0",
+        "XSize": "0.5*B1_1_1_W+0.5*B1_1_2_W+B2_1_1_W+B2_2_2_W+MS1_1_1_L+MS1_1_2_L+MS2_1_1_L+MS2_2_2_L+MSt2_1_1_L+MSt2_2_2_L+2*Margin+T1_1_W3+0.5*T2_1_W3+0.5*T2_2_W3",
+        "YSize": "0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_2_L+0.5*T1_1_W1+0.5*T2_2_W1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "Sub1_Er3.66",
+     "solve_inside": true,
+     "model": true,
+     "color": "#bebebe",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Ground",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-B2_1_1_W-MS1_1_1_L-MS2_1_1_L-MSt2_1_1_L-Margin-0.5*T1_1_W3-0.5*T2_1_W3,0,0",
+        "Axis": "Z",
+        "XSize": "0.5*B1_1_1_W+0.5*B1_1_2_W+B2_1_1_W+B2_2_2_W+MS1_1_1_L+MS1_1_2_L+MS2_1_1_L+MS2_2_2_L+MSt2_1_1_L+MSt2_2_2_L+2*Margin+T1_1_W3+0.5*T2_1_W3+0.5*T2_2_W3",
+        "YSize": "0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_2_L+0.5*T1_1_W1+0.5*T2_2_W1",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Feed1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*Feed1_W,0,Sub1_H",
+        "Axis": "Z",
+        "XSize": "Feed1_W",
+        "YSize": "Feed1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSq1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "T1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS1_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS1_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr1_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr1_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSq2_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSq2_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "T2_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "T2_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSt2_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSt2_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSt2_2_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSt2_2_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS2_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS2_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS2_2_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MS2_2_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr2_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr2_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr2_2_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "MSr2_2_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B1_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B1_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B2_1_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B2_1_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B2_2_1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "B2_2_2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSq1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*MSq1_1_W,Feed1_L,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSq1_1_W",
+        "YSize": "MSq1_1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "T1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*T1_1_W3,Feed1_L+MSq1_1_L,Sub1_H",
+        "Axis": "Z",
+        "XSize": "T1_1_W3",
+        "YSize": "T1_1_W1",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS1_1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-MS1_1_1_L-0.5*T1_1_W3,Feed1_L-0.5*MS1_1_1_W+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS1_1_1_L",
+        "YSize": "MS1_1_1_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS1_1_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*T1_1_W3,Feed1_L-0.5*MS1_1_2_W+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS1_1_2_L",
+        "YSize": "MS1_1_2_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr1_1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L-0.5*MSr1_1_1_W-0.5*T1_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr1_1_1_W",
+        "YSize": "MSr1_1_1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr1_1_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L-0.5*MSr1_1_2_W+0.5*T1_1_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr1_1_2_W",
+        "YSize": "MSr1_1_2_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSq2_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L-0.5*MSq2_1_W-0.5*T1_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+MSr1_1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSq2_1_W",
+        "YSize": "MSq2_1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSq2_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L-0.5*MSq2_2_W+0.5*T1_1_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+MSr1_1_2_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSq2_2_W",
+        "YSize": "MSq2_2_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "T2_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "T2_1_W3",
+        "YSize": "T2_1_W2",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "T2_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "T2_2_W3",
+        "YSize": "T2_2_W1",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSt2_1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L-MSt2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L-0.5*MSt2_1_1_W+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSt2_1_1_L",
+        "YSize": "MSt2_1_1_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSt2_1_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L-0.5*MSt2_1_2_W+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSt2_1_2_L",
+        "YSize": "MSt2_1_2_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSt2_2_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L-MSt2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L-0.5*MSt2_2_1_W+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSt2_2_1_L",
+        "YSize": "MSt2_2_1_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSt2_2_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L-0.5*MSt2_2_2_W+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSt2_2_2_L",
+        "YSize": "MSt2_2_2_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS2_1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L-MS2_1_1_L-MSt2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+Feed1_L-0.5*MS2_1_1_W+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS2_1_1_L",
+        "YSize": "MS2_1_1_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS2_1_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-MS1_1_1_L+MSt2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+Feed1_L-0.5*MS2_1_2_W+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS2_1_2_L",
+        "YSize": "MS2_1_2_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS2_2_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L-MS2_2_1_L-MSt2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+Feed1_L-0.5*MS2_2_1_W+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS2_2_1_L",
+        "YSize": "MS2_2_1_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MS2_2_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+MS1_1_2_L+MSt2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+Feed1_L-0.5*MS2_2_2_W+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MS2_2_2_L",
+        "YSize": "MS2_2_2_W",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr2_1_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-0.5*B2_1_1_W-MS1_1_1_L-MS2_1_1_L-0.5*MSr2_1_1_W-MSt2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr2_1_1_W",
+        "YSize": "MSr2_1_1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr2_1_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W+0.5*B2_1_2_W-MS1_1_1_L+MS2_1_2_L-0.5*MSr2_1_2_W+MSt2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr2_1_2_W",
+        "YSize": "MSr2_1_2_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr2_2_1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W-0.5*B2_2_1_W+MS1_1_2_L-MS2_2_1_L-0.5*MSr2_2_1_W-MSt2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr2_2_1_W",
+        "YSize": "MSr2_2_1_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "MSr2_2_2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+0.5*B2_2_2_W+MS1_1_2_L+MS2_2_2_L-0.5*MSr2_2_2_W+MSt2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "Axis": "Z",
+        "XSize": "MSr2_2_2_W",
+        "YSize": "MSr2_2_2_L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B1_1_1",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "-B1_1_1_W-MS1_1_1_L-0.5*T1_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H;-MS1_1_1_L-0.5*T1_1_W3,-0.5*B1_1_1_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H;-MS1_1_1_L-0.5*T1_1_W3,0.5*B1_1_1_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B1_1_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "MS1_1_2_L+0.5*T1_1_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H;MS1_1_2_L+0.5*T1_1_W3,-0.5*B1_1_2_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H;B1_1_2_W+MS1_1_2_L+0.5*T1_1_W3,0.5*B1_1_2_W+Feed1_L+MSq1_1_L+0.5*T1_1_W1,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B2_1_1",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "-0.5*B1_1_1_W-B2_1_1_W-MS1_1_1_L-MS2_1_1_L-MSt2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H;-0.5*B1_1_1_W-MS1_1_1_L-MS2_1_1_L-MSt2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W-0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H;-0.5*B1_1_1_W-MS1_1_1_L-MS2_1_1_L-MSt2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B2_1_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "-0.5*B1_1_1_W-MS1_1_1_L+MS2_1_2_L+MSt2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H;-0.5*B1_1_1_W-MS1_1_1_L+MS2_1_2_L+MSt2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W-0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H;-0.5*B1_1_1_W+B2_1_2_W-MS1_1_1_L+MS2_1_2_L+MSt2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B2_2_1",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "0.5*B1_1_2_W-B2_2_1_W+MS1_1_2_L-MS2_2_1_L-MSt2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H;0.5*B1_1_2_W+MS1_1_2_L-MS2_2_1_L-MSt2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W-0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H;0.5*B1_1_2_W+MS1_1_2_L-MS2_2_1_L-MSt2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "B2_2_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "0.5*B1_1_2_W+MS1_1_2_L+MS2_2_2_L+MSt2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H;0.5*B1_1_2_W+MS1_1_2_L+MS2_2_2_L+MSt2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W-0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H;0.5*B1_1_2_W+B2_2_2_W+MS1_1_2_L+MS2_2_2_L+MSt2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Feed1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Port1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*Feed1_W,0,0",
+        "Axis": "Y",
+        "XSize": "Feed1_W",
+        "YSize": "1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Port2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W-0.5*B2_1_1_W-MS1_1_1_L-MS2_1_1_L-0.5*MSr2_1_1_W-MSt2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,0",
+        "Axis": "Y",
+        "XSize": "MSr2_1_1_W",
+        "YSize": "1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Port3",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*B1_1_1_W+0.5*B2_1_2_W-MS1_1_1_L+MS2_1_2_L-0.5*MSr2_1_2_W+MSt2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_2_L+0.5*T1_1_W1+0.5*T2_1_W2,0",
+        "Axis": "Y",
+        "XSize": "MSr2_1_2_W",
+        "YSize": "1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Port4",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W-0.5*B2_2_1_W+MS1_1_2_L-MS2_2_1_L-0.5*MSr2_2_1_W-MSt2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_1_L+0.5*T1_1_W1+0.5*T2_2_W1,0",
+        "Axis": "Y",
+        "XSize": "MSr2_2_1_W",
+        "YSize": "1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Port5",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*B1_1_2_W+0.5*B2_2_2_W+MS1_1_2_L+MS2_2_2_L-0.5*MSr2_2_2_W+MSt2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_2_L+0.5*T1_1_W1+0.5*T2_2_W1,0",
+        "Axis": "Y",
+        "XSize": "MSr2_2_2_W",
+        "YSize": "1",
+        "ZSize": "Sub1_H"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "Copper_Traces",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "False",
+      "Material": "copper",
+      "Conductivity": "5.8e+07",
+      "Permeability": "1",
+      "Roughness": "0um",
+      "UseThickness": "True",
+      "Thickness": "Sub1_T",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "Feed1"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Copper_Ground",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "False",
+      "Material": "copper",
+      "Conductivity": "5.8e+07",
+      "Permeability": "1",
+      "Roughness": "0um",
+      "UseThickness": "True",
+      "Thickness": "Sub1_T",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "Ground"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "1",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "1",
+      "Impedance": "50ohm",
+      "IntegrationLine": "0,0,0;0,0,Sub1_H"
+     },
+     "faces": [],
+     "objects": [
+      "Port1"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "2",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "2",
+      "Impedance": "50ohm",
+      "IntegrationLine": "-0.5*B1_1_1_W-0.5*B2_1_1_W-MS1_1_1_L-MS2_1_1_L-MSt2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,0;-0.5*B1_1_1_W-0.5*B2_1_1_W-MS1_1_1_L-MS2_1_1_L-MSt2_1_1_L-0.5*T1_1_W3-0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_1_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_1_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H"
+     },
+     "faces": [],
+     "objects": [
+      "Port2"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "3",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "3",
+      "Impedance": "50ohm",
+      "IntegrationLine": "-0.5*B1_1_1_W+0.5*B2_1_2_W-MS1_1_1_L+MS2_1_2_L+MSt2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_2_L+0.5*T1_1_W1+0.5*T2_1_W2,0;-0.5*B1_1_1_W+0.5*B2_1_2_W-MS1_1_1_L+MS2_1_2_L+MSt2_1_2_L-0.5*T1_1_W3+0.5*T2_1_W3,0.5*B1_1_1_W+0.5*B2_1_2_W+Feed1_L+MSq1_1_L+MSq2_1_L+MSr1_1_1_L+MSr2_1_2_L+0.5*T1_1_W1+0.5*T2_1_W2,Sub1_H"
+     },
+     "faces": [],
+     "objects": [
+      "Port3"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "4",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "4",
+      "Impedance": "50ohm",
+      "IntegrationLine": "0.5*B1_1_2_W-0.5*B2_2_1_W+MS1_1_2_L-MS2_2_1_L-MSt2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_1_L+0.5*T1_1_W1+0.5*T2_2_W1,0;0.5*B1_1_2_W-0.5*B2_2_1_W+MS1_1_2_L-MS2_2_1_L-MSt2_2_1_L+0.5*T1_1_W3-0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_1_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_1_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H"
+     },
+     "faces": [],
+     "objects": [
+      "Port4"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "5",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "5",
+      "Impedance": "50ohm",
+      "IntegrationLine": "0.5*B1_1_2_W+0.5*B2_2_2_W+MS1_1_2_L+MS2_2_2_L+MSt2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_2_L+0.5*T1_1_W1+0.5*T2_2_W1,0;0.5*B1_1_2_W+0.5*B2_2_2_W+MS1_1_2_L+MS2_2_2_L+MSt2_2_2_L+0.5*T1_1_W3+0.5*T2_2_W3,0.5*B1_1_2_W+0.5*B2_2_2_W+Feed1_L+MSq1_1_L+MSq2_2_L+MSr1_1_2_L+MSr2_2_2_L+0.5*T1_1_W1+0.5*T2_2_W1,Sub1_H"
+     },
+     "faces": [],
+     "objects": [
+      "Port5"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [
+    {
+     "name": "Length_Traces",
+     "kind": "Length Based On Selection",
+     "props": {
+      "MaxLength": "0.5*MSt2_1_1_W",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Feed1"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "12GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "10",
+      "MaximumDeltaS": "0.02",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Interpolating",
+        "Distribution": "Linear Count",
+        "Start": "8GHz",
+        "Stop": "12GHz",
+        "Step": "0.1GHz",
+        "Count": "201",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "reports": [],
+   "field_plots": [],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "Layout of the circuit design 'CorporateFeed4_Taylor25dB_10GHz_Circuit'. The dimensions are the design variables named after the parts; 'Update from Layout' (Simulation tab of the schematic) copies them back.",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  },
+  {
+   "name": "Array_Uniform",
+   "units": "mm",
+   "kind": "circuit",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {},
+   "objects": [],
+   "boundaries": [],
+   "excitations": [],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "5GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "15",
+      "MaximumDeltaS": "0.02",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Discrete",
+        "Distribution": "Linear Count",
+        "Start": "9GHz",
+        "Stop": "11GHz",
+        "Step": "0.1GHz",
+        "Count": "201",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "reports": [
+    {
+     "name": "Input match",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(1,1))"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [
+    {
+     "name": "In",
+     "type": "PORT",
+     "x": -400,
+     "y": 40,
+     "rot": 0,
+     "props": {
+      "Num": "1",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ROWS",
+     "type": "EM",
+     "x": -200,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Design": "CorporateFeed4_10GHz",
+      "Ports": "5",
+      "Model": "Circuit",
+      "CircuitModel": "CorporateFeed4_10GHz_Circuit"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ANT",
+     "type": "EM",
+     "x": 500,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Design": "Elements4x4",
+      "Solution": "Setup1 : Sweep",
+      "Ports": "16"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N3",
+     "type": "LABEL",
+     "x": -400,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Net": "in"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N4",
+     "type": "LABEL",
+     "x": -260,
+     "y": -20,
+     "rot": 0,
+     "props": {
+      "Net": "in"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ROW1",
+     "type": "EM",
+     "x": 150,
+     "y": -240,
+     "rot": 0,
+     "props": {
+      "Design": "CorporateFeed4_10GHz",
+      "Ports": "5",
+      "Model": "Circuit",
+      "CircuitModel": "CorporateFeed4_10GHz_Circuit"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N6",
+     "type": "LABEL",
+     "x": -140,
+     "y": -10,
+     "rot": 0,
+     "props": {
+      "Net": "r1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N7",
+     "type": "LABEL",
+     "x": 90,
+     "y": -260,
+     "rot": 0,
+     "props": {
+      "Net": "r1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N8",
+     "type": "LABEL",
+     "x": 210,
+     "y": -250,
+     "rot": 0,
+     "props": {
+      "Net": "e1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N9",
+     "type": "LABEL",
+     "x": 440,
+     "y": -70,
+     "rot": 0,
+     "props": {
+      "Net": "e1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N10",
+     "type": "LABEL",
+     "x": 90,
+     "y": -240,
+     "rot": 0,
+     "props": {
+      "Net": "e2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N11",
+     "type": "LABEL",
+     "x": 560,
+     "y": -70,
+     "rot": 0,
+     "props": {
+      "Net": "e2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N12",
+     "type": "LABEL",
+     "x": 210,
+     "y": -230,
+     "rot": 0,
+     "props": {
+      "Net": "e3"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N13",
+     "type": "LABEL",
+     "x": 440,
+     "y": -50,
+     "rot": 0,
+     "props": {
+      "Net": "e3"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N14",
+     "type": "LABEL",
+     "x": 90,
+     "y": -220,
+     "rot": 0,
+     "props": {
+      "Net": "e4"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N15",
+     "type": "LABEL",
+     "x": 560,
+     "y": -50,
+     "rot": 0,
+     "props": {
+      "Net": "e4"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ROW2",
+     "type": "EM",
+     "x": 150,
+     "y": -80,
+     "rot": 0,
+     "props": {
+      "Design": "CorporateFeed4_10GHz",
+      "Ports": "5",
+      "Model": "Circuit",
+      "CircuitModel": "CorporateFeed4_10GHz_Circuit"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N17",
+     "type": "LABEL",
+     "x": -260,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Net": "r2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N18",
+     "type": "LABEL",
+     "x": 90,
+     "y": -100,
+     "rot": 0,
+     "props": {
+      "Net": "r2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N19",
+     "type": "LABEL",
+     "x": 210,
+     "y": -90,
+     "rot": 0,
+     "props": {
+      "Net": "e5"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N20",
+     "type": "LABEL",
+     "x": 440,
+     "y": -30,
+     "rot": 0,
+     "props": {
+      "Net": "e5"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N21",
+     "type": "LABEL",
+     "x": 90,
+     "y": -80,
+     "rot": 0,
+     "props": {
+      "Net": "e6"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N22",
+     "type": "LABEL",
+     "x": 560,
+     "y": -30,
+     "rot": 0,
+     "props": {
+      "Net": "e6"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N23",
+     "type": "LABEL",
+     "x": 210,
+     "y": -70,
+     "rot": 0,
+     "props": {
+      "Net": "e7"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N24",
+     "type": "LABEL",
+     "x": 440,
+     "y": -10,
+     "rot": 0,
+     "props": {
+      "Net": "e7"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N25",
+     "type": "LABEL",
+     "x": 90,
+     "y": -60,
+     "rot": 0,
+     "props": {
+      "Net": "e8"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N26",
+     "type": "LABEL",
+     "x": 560,
+     "y": -10,
+     "rot": 0,
+     "props": {
+      "Net": "e8"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ROW3",
+     "type": "EM",
+     "x": 150,
+     "y": 80,
+     "rot": 0,
+     "props": {
+      "Design": "CorporateFeed4_10GHz",
+      "Ports": "5",
+      "Model": "Circuit",
+      "CircuitModel": "CorporateFeed4_10GHz_Circuit"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N28",
+     "type": "LABEL",
+     "x": -140,
+     "y": 10,
+     "rot": 0,
+     "props": {
+      "Net": "r3"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N29",
+     "type": "LABEL",
+     "x": 90,
+     "y": 60,
+     "rot": 0,
+     "props": {
+      "Net": "r3"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N30",
+     "type": "LABEL",
+     "x": 210,
+     "y": 70,
+     "rot": 0,
+     "props": {
+      "Net": "e9"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N31",
+     "type": "LABEL",
+     "x": 440,
+     "y": 10,
+     "rot": 0,
+     "props": {
+      "Net": "e9"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N32",
+     "type": "LABEL",
+     "x": 90,
+     "y": 80,
+     "rot": 0,
+     "props": {
+      "Net": "e10"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N33",
+     "type": "LABEL",
+     "x": 560,
+     "y": 10,
+     "rot": 0,
+     "props": {
+      "Net": "e10"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N34",
+     "type": "LABEL",
+     "x": 210,
+     "y": 90,
+     "rot": 0,
+     "props": {
+      "Net": "e11"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N35",
+     "type": "LABEL",
+     "x": 440,
+     "y": 30,
+     "rot": 0,
+     "props": {
+      "Net": "e11"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N36",
+     "type": "LABEL",
+     "x": 90,
+     "y": 100,
+     "rot": 0,
+     "props": {
+      "Net": "e12"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N37",
+     "type": "LABEL",
+     "x": 560,
+     "y": 30,
+     "rot": 0,
+     "props": {
+      "Net": "e12"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ROW4",
+     "type": "EM",
+     "x": 150,
+     "y": 240,
+     "rot": 0,
+     "props": {
+      "Design": "CorporateFeed4_10GHz",
+      "Ports": "5",
+      "Model": "Circuit",
+      "CircuitModel": "CorporateFeed4_10GHz_Circuit"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N39",
+     "type": "LABEL",
+     "x": -260,
+     "y": 20,
+     "rot": 0,
+     "props": {
+      "Net": "r4"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N40",
+     "type": "LABEL",
+     "x": 90,
+     "y": 220,
+     "rot": 0,
+     "props": {
+      "Net": "r4"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N41",
+     "type": "LABEL",
+     "x": 210,
+     "y": 230,
+     "rot": 0,
+     "props": {
+      "Net": "e13"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N42",
+     "type": "LABEL",
+     "x": 440,
+     "y": 50,
+     "rot": 0,
+     "props": {
+      "Net": "e13"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N43",
+     "type": "LABEL",
+     "x": 90,
+     "y": 240,
+     "rot": 0,
+     "props": {
+      "Net": "e14"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N44",
+     "type": "LABEL",
+     "x": 560,
+     "y": 50,
+     "rot": 0,
+     "props": {
+      "Net": "e14"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N45",
+     "type": "LABEL",
+     "x": 210,
+     "y": 250,
+     "rot": 0,
+     "props": {
+      "Net": "e15"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N46",
+     "type": "LABEL",
+     "x": 440,
+     "y": 70,
+     "rot": 0,
+     "props": {
+      "Net": "e15"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N47",
+     "type": "LABEL",
+     "x": 90,
+     "y": 260,
+     "rot": 0,
+     "props": {
+      "Net": "e16"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N48",
+     "type": "LABEL",
+     "x": 560,
+     "y": 70,
+     "rot": 0,
+     "props": {
+      "Net": "e16"
+     },
+     "mirror": false
+    }
+   ],
+   "wires": [],
+   "connectors": []
+  },
+  {
+   "name": "Array_Taylor25",
+   "units": "mm",
+   "kind": "circuit",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {},
+   "objects": [],
+   "boundaries": [],
+   "excitations": [],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "5GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "15",
+      "MaximumDeltaS": "0.02",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Discrete",
+        "Distribution": "Linear Count",
+        "Start": "9GHz",
+        "Stop": "11GHz",
+        "Step": "0.1GHz",
+        "Count": "201",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "reports": [
+    {
+     "name": "Input match",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(1,1))"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [
+    {
+     "name": "In",
+     "type": "PORT",
+     "x": -400,
+     "y": 40,
+     "rot": 0,
+     "props": {
+      "Num": "1",
+      "Z0": "50ohm"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ROWS",
+     "type": "EM",
+     "x": -200,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Design": "CorporateFeed4_Taylor25dB_10GHz",
+      "Ports": "5",
+      "Model": "Circuit",
+      "CircuitModel": "CorporateFeed4_Taylor25dB_10GHz_Circuit"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ANT",
+     "type": "EM",
+     "x": 500,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Design": "Elements4x4",
+      "Solution": "Setup1 : Sweep",
+      "Ports": "16"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N3",
+     "type": "LABEL",
+     "x": -400,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Net": "in"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N4",
+     "type": "LABEL",
+     "x": -260,
+     "y": -20,
+     "rot": 0,
+     "props": {
+      "Net": "in"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ROW1",
+     "type": "EM",
+     "x": 150,
+     "y": -240,
+     "rot": 0,
+     "props": {
+      "Design": "CorporateFeed4_Taylor25dB_10GHz",
+      "Ports": "5",
+      "Model": "Circuit",
+      "CircuitModel": "CorporateFeed4_Taylor25dB_10GHz_Circuit"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N6",
+     "type": "LABEL",
+     "x": -140,
+     "y": -10,
+     "rot": 0,
+     "props": {
+      "Net": "r1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N7",
+     "type": "LABEL",
+     "x": 90,
+     "y": -260,
+     "rot": 0,
+     "props": {
+      "Net": "r1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N8",
+     "type": "LABEL",
+     "x": 210,
+     "y": -250,
+     "rot": 0,
+     "props": {
+      "Net": "e1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N9",
+     "type": "LABEL",
+     "x": 440,
+     "y": -70,
+     "rot": 0,
+     "props": {
+      "Net": "e1"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N10",
+     "type": "LABEL",
+     "x": 90,
+     "y": -240,
+     "rot": 0,
+     "props": {
+      "Net": "e2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N11",
+     "type": "LABEL",
+     "x": 560,
+     "y": -70,
+     "rot": 0,
+     "props": {
+      "Net": "e2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N12",
+     "type": "LABEL",
+     "x": 210,
+     "y": -230,
+     "rot": 0,
+     "props": {
+      "Net": "e3"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N13",
+     "type": "LABEL",
+     "x": 440,
+     "y": -50,
+     "rot": 0,
+     "props": {
+      "Net": "e3"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N14",
+     "type": "LABEL",
+     "x": 90,
+     "y": -220,
+     "rot": 0,
+     "props": {
+      "Net": "e4"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N15",
+     "type": "LABEL",
+     "x": 560,
+     "y": -50,
+     "rot": 0,
+     "props": {
+      "Net": "e4"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ROW2",
+     "type": "EM",
+     "x": 150,
+     "y": -80,
+     "rot": 0,
+     "props": {
+      "Design": "CorporateFeed4_Taylor25dB_10GHz",
+      "Ports": "5",
+      "Model": "Circuit",
+      "CircuitModel": "CorporateFeed4_Taylor25dB_10GHz_Circuit"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N17",
+     "type": "LABEL",
+     "x": -260,
+     "y": 0,
+     "rot": 0,
+     "props": {
+      "Net": "r2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N18",
+     "type": "LABEL",
+     "x": 90,
+     "y": -100,
+     "rot": 0,
+     "props": {
+      "Net": "r2"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N19",
+     "type": "LABEL",
+     "x": 210,
+     "y": -90,
+     "rot": 0,
+     "props": {
+      "Net": "e5"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N20",
+     "type": "LABEL",
+     "x": 440,
+     "y": -30,
+     "rot": 0,
+     "props": {
+      "Net": "e5"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N21",
+     "type": "LABEL",
+     "x": 90,
+     "y": -80,
+     "rot": 0,
+     "props": {
+      "Net": "e6"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N22",
+     "type": "LABEL",
+     "x": 560,
+     "y": -30,
+     "rot": 0,
+     "props": {
+      "Net": "e6"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N23",
+     "type": "LABEL",
+     "x": 210,
+     "y": -70,
+     "rot": 0,
+     "props": {
+      "Net": "e7"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N24",
+     "type": "LABEL",
+     "x": 440,
+     "y": -10,
+     "rot": 0,
+     "props": {
+      "Net": "e7"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N25",
+     "type": "LABEL",
+     "x": 90,
+     "y": -60,
+     "rot": 0,
+     "props": {
+      "Net": "e8"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N26",
+     "type": "LABEL",
+     "x": 560,
+     "y": -10,
+     "rot": 0,
+     "props": {
+      "Net": "e8"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ROW3",
+     "type": "EM",
+     "x": 150,
+     "y": 80,
+     "rot": 0,
+     "props": {
+      "Design": "CorporateFeed4_Taylor25dB_10GHz",
+      "Ports": "5",
+      "Model": "Circuit",
+      "CircuitModel": "CorporateFeed4_Taylor25dB_10GHz_Circuit"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N28",
+     "type": "LABEL",
+     "x": -140,
+     "y": 10,
+     "rot": 0,
+     "props": {
+      "Net": "r3"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N29",
+     "type": "LABEL",
+     "x": 90,
+     "y": 60,
+     "rot": 0,
+     "props": {
+      "Net": "r3"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N30",
+     "type": "LABEL",
+     "x": 210,
+     "y": 70,
+     "rot": 0,
+     "props": {
+      "Net": "e9"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N31",
+     "type": "LABEL",
+     "x": 440,
+     "y": 10,
+     "rot": 0,
+     "props": {
+      "Net": "e9"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N32",
+     "type": "LABEL",
+     "x": 90,
+     "y": 80,
+     "rot": 0,
+     "props": {
+      "Net": "e10"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N33",
+     "type": "LABEL",
+     "x": 560,
+     "y": 10,
+     "rot": 0,
+     "props": {
+      "Net": "e10"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N34",
+     "type": "LABEL",
+     "x": 210,
+     "y": 90,
+     "rot": 0,
+     "props": {
+      "Net": "e11"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N35",
+     "type": "LABEL",
+     "x": 440,
+     "y": 30,
+     "rot": 0,
+     "props": {
+      "Net": "e11"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N36",
+     "type": "LABEL",
+     "x": 90,
+     "y": 100,
+     "rot": 0,
+     "props": {
+      "Net": "e12"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N37",
+     "type": "LABEL",
+     "x": 560,
+     "y": 30,
+     "rot": 0,
+     "props": {
+      "Net": "e12"
+     },
+     "mirror": false
+    },
+    {
+     "name": "ROW4",
+     "type": "EM",
+     "x": 150,
+     "y": 240,
+     "rot": 0,
+     "props": {
+      "Design": "CorporateFeed4_Taylor25dB_10GHz",
+      "Ports": "5",
+      "Model": "Circuit",
+      "CircuitModel": "CorporateFeed4_Taylor25dB_10GHz_Circuit"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N39",
+     "type": "LABEL",
+     "x": -260,
+     "y": 20,
+     "rot": 0,
+     "props": {
+      "Net": "r4"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N40",
+     "type": "LABEL",
+     "x": 90,
+     "y": 220,
+     "rot": 0,
+     "props": {
+      "Net": "r4"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N41",
+     "type": "LABEL",
+     "x": 210,
+     "y": 230,
+     "rot": 0,
+     "props": {
+      "Net": "e13"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N42",
+     "type": "LABEL",
+     "x": 440,
+     "y": 50,
+     "rot": 0,
+     "props": {
+      "Net": "e13"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N43",
+     "type": "LABEL",
+     "x": 90,
+     "y": 240,
+     "rot": 0,
+     "props": {
+      "Net": "e14"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N44",
+     "type": "LABEL",
+     "x": 560,
+     "y": 50,
+     "rot": 0,
+     "props": {
+      "Net": "e14"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N45",
+     "type": "LABEL",
+     "x": 210,
+     "y": 250,
+     "rot": 0,
+     "props": {
+      "Net": "e15"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N46",
+     "type": "LABEL",
+     "x": 440,
+     "y": 70,
+     "rot": 0,
+     "props": {
+      "Net": "e15"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N47",
+     "type": "LABEL",
+     "x": 90,
+     "y": 260,
+     "rot": 0,
+     "props": {
+      "Net": "e16"
+     },
+     "mirror": false
+    },
+    {
+     "name": "N48",
+     "type": "LABEL",
+     "x": 560,
+     "y": 70,
+     "rot": 0,
+     "props": {
+      "Net": "e16"
+     },
+     "mirror": false
+    }
+   ],
+   "wires": [],
+   "connectors": []
+  }
+ ],
+ "variables": {},
+ "materials": [
+  {
+   "name": "Sub1_Er3.66",
+   "permittivity": "3.66",
+   "permeability": "1",
+   "conductivity": "0",
+   "loss_tangent": "0.0037",
+   "magnetic_loss_tangent": "0",
+   "color": "#2e7d32",
+   "pec": false,
+   "library": "Project",
+   "description": "Substrate Sub1 of CorporateFeed4_10GHz_Circuit",
+   "dispersion": "None",
+   "measured_frequency": "1GHz",
+   "eps_static": "4.6",
+   "eps_infinity": "4.2",
+   "relaxation_frequency": "1GHz",
+   "anisotropic": false,
+   "permittivity_tensor": "",
+   "permeability_tensor": "",
+   "loss_tangent_tensor": "",
+   "emsutil_key": ""
+  }
+ ],
+ "format": "hertzon-project",
+ "version": 2
+}
