@@ -19,6 +19,20 @@ the GitHub release notes.
   Hertzon reads back, and warns that other programs read the data as referred to the file's real R.
 
 ### Fixed
+- Field plots of an example opened as a copy, or of a project that was not analyzed yet, no longer show an error
+  ("... not 'NoneType'", "enable 'Save fields'"); the message window says that the setup has to be analyzed first
+  (#652).
+- The view keeps its camera when a variable value makes every body fail to build for a moment; it is fitted only
+  for the first body and for a model without objects (#653).
+- Closing the window while the analysis queue polls the solver service or the update check runs no longer prints
+  "Signal source has been deleted" (#654).
+- The window no longer freezes at the start of a repeated analysis: the old results are moved aside and deleted in
+  the background, and the adaptive mesh state is moved instead of read and written again (#656).
+- During an analysis the field plots on screen and the reports are refreshed deferred and grouped instead of after
+  every adaptive pass in the window's thread; the window spends at most about a fifth of its time on it, and the
+  end of the analysis draws the final solution at once (#657).
+- A busy solver log ("Show EMerge solver log") no longer makes the window stop responding: debug lines are added in
+  batches every 100 ms; the list keeps its newest 3000 lines as before (#658).
 - Changing a variable rebuilds only the objects that use it (directly, through other variables, their tool objects
   or the coordinate systems) instead of the whole model; the air region only when its definition or the box of the
   model changes (#655). A sweep along a path, Connect and Imprint are now also rebuilt when the objects they use
