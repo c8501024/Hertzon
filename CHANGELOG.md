@@ -3,6 +3,14 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- Changing a variable rebuilds only the objects that use it (directly, through other variables, their tool objects
+  or the coordinate systems) instead of the whole model; the air region only when its definition or the box of the
+  model changes (#655). A sweep along a path, Connect and Imprint are now also rebuilt when the objects they use
+  change.
+
 ## 0.4.13 (2026-12-02)
 
 ### Added
