@@ -6,6 +6,17 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Complex reference impedances for ports.** The full port impedance of a lumped port and the Renormalize
+  impedance of a wave port may be complex (`12-150j ohm`), for an antenna or a circuit that feeds a chip. The
+  S-parameters are power waves, a = (V + Zr I) / (2 sqrt(Re Zr)), b = (V − Zr* I) / (2 sqrt(Re Zr)): S11 = 0 when
+  the load is the conjugate impedance, and 1 − |S11|², accepted power and realized gain count the power the
+  source with Zr delivers. Real reference impedances give the same numbers as before to the last bit. Z and Y
+  parameters, mixed-mode references, terminal solutions, Derivative Tuning, EM blocks in circuits, the MCP
+  impedance diagnostics and From Circuit follow the complex references. A design variable may hold a complex
+  impedance (`zchip = 12-150j ohm`) for these fields. The solver itself is unchanged (the sheet
+  of a lumped port is the real part), so meshes and run times stay the same.
+- **Touchstone export with complex references** writes the data as shown, with the references in a comment that
+  Hertzon reads back, and warns that other programs read the data as referred to the file's real R.
 - **Edit Sources from a feed network** (Edit Sources > From Circuit, MCP `set_sources` with `from_circuit`). Put
   the 3D design of an array (one port per element) as an EM block behind its feed network in a circuit design:
   Hertzon solves the circuit at one frequency and writes the waves it sends into the elements as the powers and
@@ -23,6 +34,35 @@ the GitHub release notes.
   of the Design Wizard as circuits in front of them, and the far field of either feed from the one 16-port solve
   via From Circuit. The tutorial also shows the memory the elements alone need. The Claude plugin's antenna skill
   splits large arrays the same way.
+
+### Fixed
+- Field plots of an example opened as a copy, or of a project that was not analyzed yet, no longer show an error
+  ("... not 'NoneType'", "enable 'Save fields'"); the message window says that the setup has to be analyzed first
+  (#652).
+- The view keeps its camera when a variable value makes every body fail to build for a moment; it is fitted only
+  for the first body and for a model without objects (#653).
+- Closing the window while the analysis queue polls the solver service or the update check runs no longer prints
+  "Signal source has been deleted" (#654).
+- The window no longer freezes at the start of a repeated analysis: the old results are moved aside and deleted in
+  the background, and the adaptive mesh state is moved instead of read and written again (#656).
+- During an analysis the field plots on screen and the reports are refreshed deferred and grouped instead of after
+  every adaptive pass in the window's thread; the window spends at most about a fifth of its time on it, and the
+  end of the analysis draws the final solution at once (#657).
+- A busy solver log ("Show EMerge solver log") no longer makes the window stop responding: debug lines are added in
+  batches every 100 ms; the list keeps its newest 3000 lines as before (#658).
+- Changing a variable rebuilds only the objects that use it (directly, through other variables, their tool objects
+  or the coordinate systems) instead of the whole model; the air region only when its definition or the box of the
+  model changes (#655). A sweep along a path, Connect and Imprint are now also rebuilt when the objects they use
+  change.
+- **Edit Sources, field plots and far fields with renormalized ports.** The port fields of the solver refer to
+  the solver's port impedances, the S-parameters to the renormalized ones. Powers and phases of Edit Sources (and
+  From Circuit) now refer to the renormalized impedances and are converted to the solver's waves, with the other
+  ports terminated in their reference impedances. Before, a renormalized multi-port design superposed the fields
+  with the waves of the wrong reference, so its accepted power, efficiency and realized gain were slightly off.
+  Designs without renormalization are unchanged.
+- **Edit Sources with an excitation list out of port-number order.** The accepted power (and with it efficiency
+  and realized gain) paired the powers of the list with the S-parameter rows of other ports when the excitations
+  were not listed in port number order; they are now matched by port number.
 
 ## 0.4.13 (2026-12-02)
 

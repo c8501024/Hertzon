@@ -37,8 +37,13 @@ def t_export(args):
         n = np.asarray(data["S"]).shape[1]
         if not path.lower().endswith(f".s{n}p"):
             path += f".s{n}p"
-        out = st.write_touchstone(sol, data["freq"], data["S"], data["z0"], path)
-        return {"written": str(out), "solution": f"{setup} : {sol}", "ports": n, "points": len(data["freq"])}
+        out = st.write_touchstone(sol, data["freq"], data["S"], data["z0"], path, power=data.get("power_waves"))
+        res = {"written": str(out), "solution": f"{setup} : {sol}", "ports": n, "points": len(data["freq"])}
+        from ..solver.results import touchstone_note
+        note = touchstone_note(data["z0"], n, data.get("power_waves"))
+        if note:
+            res["note"] = note
+        return res
     if kind == "step":
         if getattr(d, "kind", "3d") == "circuit":
             raise ToolError("A circuit design has no geometry (circuit_layout action='create' makes a 3D layout)")

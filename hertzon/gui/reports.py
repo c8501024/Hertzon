@@ -213,6 +213,8 @@ def adaptive_pass_data(st: ResultStore, sol: str) -> dict | None:
     x = np.array([p["pass"] for p in passes], float)
     out = {"freq": x, "S": np.array(S), "z0": z0, "solved": x, "ports": last["ports"] if last is not None else [],
            "xaxis": "Pass", "adaptive_freq": fa[k]}
+    if last is not None and last.get("power_waves") is not None:
+        out["power_waves"] = last["power_waves"]
     for key in ("gamma", "zo"):
         # port modes of every pass (solutions since this version), else none: Gamma and Zo stay unknown per pass
         if all(p.get(key) for p in passes):
@@ -586,7 +588,7 @@ def near_field_line(doc, solution: str, p1, p2, n: int, freq_index: int = 0, por
             continue
         # the excitation as set in Edit Sources (port powers and phases, plane wave total/scattered),
         # like the field overlays, so that the phase of the line plot is the phase of the overlay
-        v = np.asarray(F.source_vector(doc, st, f, grid, w, freq_index, port), np.complex128)
+        v = np.asarray(F.source_vector(doc, st, f, grid, w, freq_index, port, solution), np.complex128)
         work.point_data["re"] = np.real(v)
         work.point_data["im"] = np.imag(v)
         smp = pv.PolyData(P).sample(work)
@@ -3289,7 +3291,11 @@ class ReportWindow(QWidget):
                 raise_msg = "Touchstone needs a frequency solution, not adaptive passes or a variable axis"
                 self.info.setText(raise_msg)
                 return
-            st.write_touchstone(sol, data["freq"], data["S"], data["z0"], path)
+            st.write_touchstone(sol, data["freq"], data["S"], data["z0"], path, power=data.get("power_waves"))
+            from ..solver.results import touchstone_note
+            note = touchstone_note(data["z0"], np.asarray(data["S"]).shape[1], data.get("power_waves"))
+            if note:
+                self.info.setText(note)
             return
         header, rows = self._export_rows()
         from ..export.table import write_csv

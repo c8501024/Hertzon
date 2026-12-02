@@ -190,7 +190,7 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
     # Design settings / variables
     bad = False
     for name, expr in {**project.variables, **design.variables}.items():
-        err = ev.check(expr)
+        err = ev.check(expr) and ev.check(expr, allow_complex=True)    # complex: for reference impedances
         if err:
             add("Design Settings", "error", f"Variable '{name}': {err}")
             bad = True
@@ -262,6 +262,12 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
                       if p.name == k), None)
             if p and p.type in ("length", "expr", "angle", "float") and str(v).strip() and ev.check(v):
                 add("Boundaries and Excitations", "error", f"'{a.name}'.{k}: {ev.check(v)}")
+            if p and p.type == "impedance" and str(v).strip():
+                err = ev.check(v, allow_complex=True)
+                if not err and not ev.complex_value(v).real > 0:
+                    err = "the real part of a reference impedance must be positive"
+                if err:
+                    add("Boundaries and Excitations", "error", f"'{a.name}'.{k}: {err}")
         if a.kind in ("Radiation", "PML"):
             for o in sorted(refs & names):
                 try:

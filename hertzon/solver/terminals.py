@@ -25,11 +25,86 @@ C0 = 299792458.0
 
 
 # ---- numerics ------------------------------------------------------------------------------------
+# S-parameters are power waves (Kurokawa): a = (V + Zr I) / (2 sqrt(Re Zr)), b = (V - Zr* I) / (2 sqrt(Re Zr)),
+# so a port terminated in Zr* reflects nothing and |a|^2 - |b|^2 is the power into the port. With real
+# reference impedances the old formulas are used unchanged (same numbers to the last bit).
+def is_complex_ref(zref) -> bool:
+    """True when a reference impedance has an imaginary part (power waves with a complex reference)."""
+    z = np.asarray(zref, complex)
+    return bool(z.size) and bool(np.any(z.imag != 0))
+
+
+def check_ref(zref) -> None:
+    z = np.asarray(zref, complex)
+    if np.any(z.real <= 0):
+        raise ValueError("A reference impedance needs a positive real part")
+
+
+def _power_wave_s(Z: np.ndarray, zr: np.ndarray) -> np.ndarray:
+    """S = F (Z - Zr*) (Z + Zr)^-1 F^-1 with F = diag(1 / (2 sqrt(Re Zr))), for Z[..., n, n]."""
+    check_ref(zr)
+    F = 1 / (2 * np.sqrt(zr.real))
+    R, Rc = np.diag(zr), np.diag(np.conj(zr))
+    out = np.empty_like(Z)
+    for k in np.ndindex(Z.shape[:-2]):
+        X = np.linalg.solve((Z[k] + R).T, (Z[k] - Rc).T).T
+        out[k] = F[:, None] * X / F[None, :]
+    return out
+
+
+def _power_wave_z(S: np.ndarray, zr: np.ndarray) -> np.ndarray:
+    """Inverse of _power_wave_s: Z = (I - S')^-1 (S' Zr + Zr*) with S' = F^-1 S F."""
+    check_ref(zr)
+    F = 1 / (2 * np.sqrt(zr.real))
+    I = np.eye(S.shape[-1])
+    out = np.empty_like(S)
+    for k in np.ndindex(S.shape[:-2]):
+        Sp = S[k] / F[:, None] * F[None, :]
+        out[k] = np.linalg.solve(I - Sp, Sp * zr[None, :] + np.diag(np.conj(zr)))
+    return out
+
+
+def wave_rows(zref, power) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(zr, k, zc) of mixed waves a = (V + zr I) / (2 k), b = (V - zc I) / (2 k): power waves (k = sqrt(Re zr),
+    zc = zr*) on the rows of the mask power, the waves of the old renormalization (k = sqrt(zr), zc = zr) on the
+    others, which keeps a port that is not renormalized to a complex impedance (a lossy wave port's Zo) as it was."""
+    zr = np.asarray(zref, complex).ravel()
+    pw = np.resize(np.asarray(power, bool).ravel(), len(zr)) if power is not None else zr.imag != 0
+    if np.any(pw):
+        check_ref(zr[pw])
+    return zr, np.where(pw, np.sqrt(zr.real).astype(complex), np.sqrt(zr)), np.where(pw, np.conj(zr), zr)
+
+
+def mixed_s_from_z(Z: np.ndarray, zref, power) -> np.ndarray:
+    """S = K^-1 (Z - Zc) (Z + Zr)^-1 K of Z[..., n, n], power waves on the rows of the mask power (wave_rows)."""
+    Z = np.asarray(Z, complex)
+    zr, k, zc = wave_rows(np.resize(np.asarray(zref, complex).ravel(), Z.shape[-1]), power)
+    out = np.empty_like(Z)
+    for idx in np.ndindex(Z.shape[:-2]):
+        X = np.linalg.solve((Z[idx] + np.diag(zr)).T, (Z[idx] - np.diag(zc)).T).T
+        out[idx] = X / k[:, None] * k[None, :]
+    return out
+
+
+def mixed_z_from_s(S: np.ndarray, zref, power) -> np.ndarray:
+    """Inverse of mixed_s_from_z: Z = (I - S')^-1 (S' Zr + Zc) with S' = K S K^-1."""
+    S = np.asarray(S, complex)
+    zr, k, zc = wave_rows(np.resize(np.asarray(zref, complex).ravel(), S.shape[-1]), power)
+    I = np.eye(S.shape[-1])
+    out = np.empty_like(S)
+    for idx in np.ndindex(S.shape[:-2]):
+        Sp = S[idx] * k[:, None] / k[None, :]
+        out[idx] = np.linalg.solve(I - Sp, Sp * zr[None, :] + np.diag(zc))
+    return out
+
+
 def s_from_z(Z: np.ndarray, zref) -> np.ndarray:
-    """S-parameters (power waves, real reference impedances) of an impedance matrix Z[..., n, n]."""
+    """S-parameters (power waves) of an impedance matrix Z[..., n, n] with the reference impedances zref."""
     Z = np.asarray(Z, complex)
     n = Z.shape[-1]
     zr = np.resize(np.asarray(zref, complex).ravel(), n)
+    if is_complex_ref(zr):
+        return _power_wave_s(Z, zr)
     sq = np.diag(1 / np.sqrt(zr))
     I = np.eye(n)
     out = np.empty_like(Z)
@@ -40,10 +115,12 @@ def s_from_z(Z: np.ndarray, zref) -> np.ndarray:
 
 
 def z_from_s(S: np.ndarray, zref) -> np.ndarray:
-    """Impedance matrix of S-parameters with the reference impedances zref (one per port)."""
+    """Impedance matrix of S-parameters (power waves) with the reference impedances zref (one per port)."""
     S = np.asarray(S, complex)
     n = S.shape[-1]
     zr = np.resize(np.asarray(zref, complex).ravel(), n)
+    if is_complex_ref(zr):
+        return _power_wave_z(S, zr)
     sq = np.diag(np.sqrt(zr))
     I = np.eye(n)
     out = np.empty_like(S)
@@ -89,7 +166,8 @@ def mixed_mode_matrix(n: int, pairs: list[tuple[int, int]]) -> tuple[np.ndarray,
     return np.array(rows), labels
 
 
-def mixed_mode(S: np.ndarray, zref, pairs: list[tuple[int, int]], zdiff, zcomm) -> tuple[np.ndarray, np.ndarray, list]:
+def mixed_mode(S: np.ndarray, zref, pairs: list[tuple[int, int]], zdiff, zcomm,
+               power=None) -> tuple[np.ndarray, np.ndarray, list]:
     """Mixed-mode S-parameters S_mm[nf, n, n] of terminal S-parameters S[nf, n, n] with references zref.
     zdiff / zcomm: reference impedance of each pair's differential and common mode. Returns
     (S_mm, references, labels) in the row order of ``mixed_mode_matrix``."""
@@ -97,14 +175,18 @@ def mixed_mode(S: np.ndarray, zref, pairs: list[tuple[int, int]], zdiff, zcomm) 
     n = S.shape[-1]
     zr = np.resize(np.asarray(zref, complex).ravel(), n)
     M, labels = mixed_mode_matrix(n, pairs)
-    Z = z_from_s(S, zr)
+    pw = np.resize(np.asarray(power, bool), n) if power is not None and np.any(power) else None
+    Z = z_from_s(S, zr) if pw is None else mixed_z_from_s(S, zr, pw)
     Zmm = M @ Z @ M.T
     refs = []
     for kind, k in labels:
         refs.append(np.resize(zdiff, len(pairs))[k] if kind == "Diff"
                     else np.resize(zcomm, len(pairs))[k] if kind == "Comm" else zr[k])
     refs = np.asarray(refs, complex)
-    return s_from_z(Zmm, refs), refs, labels
+    if pw is None:
+        return s_from_z(Zmm, refs), refs, labels
+    rows = np.array([kind == "T" and bool(pw[k]) for kind, k in labels])
+    return mixed_s_from_z(Zmm, refs, rows), refs, labels
 
 
 # ---- conductors of a port face (gmsh geometry of the solver model) -------------------------------
@@ -190,7 +272,7 @@ class Terminals:
 
     def info(self) -> list[dict]:
         return [{"port": p["name"], "number": p["number"], "terminals": p["terminals"],
-                 "reference": p.get("reference", ""), "zref": [float(np.real(z)) for z in p["zref"]]}
+                 "reference": p.get("reference", ""), "zref": [float(np.real(z)) if not np.imag(z) else str(complex(z)) for z in p["zref"]]}
                 for p in self.ports]
 
     def _blocks(self, k0: float, portnumbers: list) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

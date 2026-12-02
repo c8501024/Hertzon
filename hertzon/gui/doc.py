@@ -203,12 +203,15 @@ class Document(QObject):
                     bb = (*b[:, :3].min(0), *b[:, 3:].max(0))
                 else:
                     bb = None
-                gmsh.model.remove()
-                gmsh.model.add("hertzon_gui")
-                ctx = K.build_design(des, ev, names=regions, extra_bbox=bb)
-                tess = K.tessellate(ctx, self.display_quality) if ctx.built else {}
-                for n in regions:
-                    self.cache[n] = CacheEntry(keys[n] + str(bb), tess.get(n), ctx.errors.get(n))
+                # only the regions whose definition or box changed (they were built again at every rebuild)
+                again = [n for n in regions if n not in self.cache or self.cache[n].key != keys[n] + str(bb)]
+                if again:
+                    gmsh.model.remove()
+                    gmsh.model.add("hertzon_gui")
+                    ctx = K.build_design(des, ev, names=again, extra_bbox=bb)
+                    tess = K.tessellate(ctx, self.display_quality) if ctx.built else {}
+                    for n in again:
+                        self.cache[n] = CacheEntry(keys[n] + str(bb), tess.get(n), ctx.errors.get(n))
 
         self.run_heavy(heavy)
         # drop stale entries
