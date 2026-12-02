@@ -6,6 +6,13 @@ the GitHub release notes.
 ## 0.4.13 (2026-12-02)
 
 ### Added
+- **Edit Sources from a feed network** (Edit Sources > From Circuit, MCP `set_sources` with `from_circuit`). Put
+  the 3D design of an array (one port per element) as an EM block behind its feed network in a circuit design:
+  Hertzon solves the circuit at one frequency and writes the waves it sends into the elements as the powers and
+  phases of Edit Sources, with the coupling between the elements, their active reflection and the mismatch of
+  the network included. Field plots, far fields and gain of the array then follow the feed without a new 3D
+  solve, so a large array can be solved as elements plus circuit instead of one model with the feed lines. The
+  result lists per element the power, phase and active reflection, and the power lost in the network.
 - **Edit Sources for AI assistants (`set_sources`).** The MCP tool reads and sets the power and phase of every
   port (or terminal and port mode) by name or port number, switches the other ports off or goes back to the first
   port alone. Field plots, Fields Calculator values, far fields, gain and reports then show the superposition of

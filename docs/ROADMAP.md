@@ -164,9 +164,11 @@ is still open.
 - [x] **3.4 Linear frequency-domain analysis (M).** S, Y and Z of the whole schematic over
   frequency, sweeps, tuning with sliders, reports as in the 3D designs. Network algebra with
   scikit-rf. *Needs 3.1, 0.2.* Done with Hertzon's own nodal solver; tuning with sliders is still open.
-- [ ] **3.5 Push excitations (M).** Port voltages and currents from the schematic go back to the 3D
+- [x] **3.5 Push excitations (M).** Port voltages and currents from the schematic go back to the 3D
   design, which then shows fields and far field of the loaded structure. Edit Sources (magnitude and
-  phase per port) in the 3D design as the simple form. *Needs 3.3, 3.4.*
+  phase per port) in the 3D design as the simple form. *Needs 3.3, 3.4.* Done as that form: Edit Sources >
+  From Circuit (MCP `set_sources` `from_circuit`) takes the waves a feed network sends into the ports of the
+  3D design's EM block, coupling and mismatch included; one set of powers and phases for all frequencies.
 - [ ] **3.6 Transient analysis (L).** S-parameter blocks as passive macromodels (vector fitting with
   passivity enforcement), ngspice as the transient engine, eye diagrams and TDR. *Needs 3.4.*
 - [ ] **3.7 Harmonic balance (L).** Nonlinear components such as diodes and transistor models through
@@ -297,4 +299,4 @@ Open points:
 3. GetDP spike: compute the capacitance of a microstrip line electrostatically and compare it with the
    line theory from hfsynpy.
 4. Circuit design (step 3): the schematic editor and the linear analysis are in (0.3.0); next come the
-   dynamic link of the design variables (3.3) and pushing excitations into the 3D design (3.5).
+   dynamic link of the design variables (3.3).

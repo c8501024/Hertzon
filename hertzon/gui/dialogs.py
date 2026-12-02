@@ -1893,11 +1893,11 @@ class EditSourcesDialog(QDialog):
     incident wave the field that is shown (Total, Scattered or Incident)."""
 
     def __init__(self, parent, design, on_apply=None, names: list[str] | None = None,
-                 labels: dict[str, str] | None = None):
+                 labels: dict[str, str] | None = None, project=None):
         super().__init__(parent)
         from PySide6.QtWidgets import QTableWidget, QTableWidgetItem, QComboBox, QDoubleSpinBox, QLabel, QHBoxLayout
         from ..model import sources as SRC
-        self.design = design
+        self.design, self.project = design, project
         self.setWindowTitle("Edit Sources")
         self.resize(560, 320)
         lay = QVBoxLayout(self)
@@ -1952,9 +1952,18 @@ class EditSourcesDialog(QDialog):
                                 if names and any(t == "Terminal" for t in self._types.values()) else "")
                              + ("\nPort modes: each mode of a wave port has its own power and phase."
                                 if any(t == "Port Mode" for t in self._types.values()) else "")))
+        self.feed_info = QLabel("")
+        self.feed_info.setWordWrap(True)
+        lay.addWidget(self.feed_info)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Apply | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
+        if project is not None:
+            # the powers and phases a feed network (circuit with this design as EM block) sends into the elements
+            fb = bb.addButton("From Circuit...", QDialogButtonBox.ActionRole)
+            fb.setToolTip("Powers and phases from a feed network: a circuit design with this 3D design as an EM "
+                          "block behind it (coupling and mismatch of the elements included)")
+            fb.clicked.connect(self._from_circuit)
         # Apply: plots and reports follow the sources at once, the dialog stays open
         if on_apply is not None:
             bb.button(QDialogButtonBox.Apply).clicked.connect(lambda: on_apply(*self.values()))
@@ -1965,6 +1974,82 @@ class EditSourcesDialog(QDialog):
     def values(self) -> tuple[dict, str]:
         return ({n: {"mag": self.mag[n].value(), "phase": self.ph[n].value()} for n in self.names},
                 self.ftype.currentText())
+
+    def _from_circuit(self) -> None:
+        """Fill the table with the waves of a feed network (solver.feed_sources)."""
+        from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QMessageBox
+        from ..solver import feed_sources as FS
+        circuits = FS.circuits_with(self.project, self.design.name)
+        if not circuits:
+            QMessageBox.information(self, "From Circuit", f"No circuit design holds '{self.design.name}' as an EM "
+                                    "block. Drag the 3D design into a circuit design behind its feed network first.")
+            return
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Sources From Circuit")
+        form = QFormLayout(dlg)
+        cir, blk, port = QComboBox(), QComboBox(), QComboBox()
+        cir.addItems(circuits)
+        freq = QLineEdit()
+        pw, ph = QDoubleSpinBox(), QDoubleSpinBox()
+        pw.setRange(0, 1e9)
+        pw.setDecimals(6)
+        pw.setValue(1.0)
+        ph.setRange(-360, 360)
+        ph.setDecimals(3)
+
+        def fill(*_):
+            d = self.project.design(cir.currentText())
+            blk.clear()
+            from ..solver.circuit import uses_circuit_model
+            blocks = [c for c in FS.em_blocks(self.project, d, self.design.name) if not uses_circuit_model(c)]
+            blk.addItems([c.name for c in blocks])
+            port.clear()
+            try:
+                from ..solver.circuit import circuit_ports
+                port.addItems([c.name for c in circuit_ports(self.project, d)[0]])
+            except Exception:  # noqa: BLE001
+                pass
+            if blocks and not freq.text().strip():
+                f0 = FS.default_frequency(self.project, self.design.name, blocks[0].props.get("Solution", ""))
+                if f0:
+                    freq.setText(f"{f0 / 1e9:g}GHz")
+        cir.currentTextChanged.connect(fill)
+        fill()
+        form.addRow("Circuit:", cir)
+        form.addRow("EM block:", blk)
+        form.addRow("Frequency:", freq)
+        form.addRow("Driven port:", port)
+        form.addRow("Power (W):", pw)
+        form.addRow("Phase (deg):", ph)
+        form.addRow(QLabel("The other circuit ports are terminated in their Z0. One set of powers and phases is "
+                           "used at all frequencies."))
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        form.addRow(bb)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        try:
+            d = self.project.design(cir.currentText())
+            f = d.evaluator(self.project).freq(freq.text()) if freq.text().strip() else None
+            res = FS.feed_waves(self.project, d, blk.currentText(), f,
+                                {port.currentText(): (pw.value(), ph.value())} if port.currentText() else None,
+                                self.design.name)
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "From Circuit", str(e))
+            return
+        for n, v in res.sources().items():
+            if n in self.mag:
+                self.mag[n].setValue(v["mag"])
+                self.ph[n].setValue((v["phase"] + 180.0) % 360.0 - 180.0)
+        rep = res.report()
+        act = [r["active_reflection_dB"] for r in rep["elements"] if "active_reflection_dB" in r]
+        self.feed_info.setText(
+            f"From {res.circuit} ({res.block}) at {res.frequency / 1e9:g} GHz: {rep['P_incident_on_array_W']:.4g} W "
+            f"on the elements, {rep['P_accepted_by_array_W']:.4g} W accepted, {rep['P_lost_in_network_W']:.4g} W "
+            f"lost in the network, {rep['P_reflected_at_drive_W']:.4g} W back at the input"
+            + (f"; active reflection {min(act):.1f} to {max(act):.1f} dB" if act else "") + "."
+            + ("\n" + "\n".join(res.warnings) if res.warnings else ""))
 
 
 class EquationCurveDialog(QDialog):
