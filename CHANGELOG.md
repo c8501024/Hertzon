@@ -3,7 +3,7 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.4.13 (2026-12-02)
 
 ### Added
 - **Butler matrix 4x4 in the Design Wizard** (Feed networks). Four branchline hybrids, two three-branch
@@ -45,6 +45,7 @@ the GitHub release notes.
 - **Contributing: issue first.** Larger changes start with an issue so the approach can be agreed before a
   pull request; small fixes such as typos can go straight to a pull request. New pull request and issue
   templates, and the contributing guide explains the rule.
+- The README and the website link to the Hertzon Bench results.
 
 ### Fixed
 - The multi-fidelity optimization (space mapping) optimized its circuit from the lower bounds of all variables
