@@ -140,9 +140,30 @@ def variation_table(ps, ev=None) -> list[dict[str, str]]:
     return rows
 
 
+def _variation_hash(texts: dict[str, str]) -> str:
+    return hashlib.sha1(json.dumps(texts, sort_keys=True).encode()).hexdigest()[:8]
+
+
 def variation_id(texts: dict[str, str]) -> str:
+    """The folder name of a variation: short, because the path below it (setup, solution files) is long and
+    Windows refuses paths of 260 characters or more; the values themselves are in the table."""
+    return f"v-{_variation_hash(texts)}"
+
+
+def legacy_variation_id(texts: dict[str, str]) -> str:
+    """The folder name of a variation up to 0.4.13 (the values in the name), still read so that solved
+    variations of earlier runs are reused."""
     label = _safe("_".join(f"{k}{v}" for k, v in texts.items()).replace("$", ""))[:48]
-    return f"{label}-{hashlib.sha1(json.dumps(texts, sort_keys=True).encode()).hexdigest()[:8]}"
+    return f"{label}-{_variation_hash(texts)}"
+
+
+def variation_folder(out: Path, texts: dict[str, str]) -> str:
+    """The folder name of a variation below OUT/variations: the legacy name when an earlier version solved it
+    there (so its solution is reused), else the short one."""
+    vid, old = variation_id(texts), legacy_variation_id(texts)
+    if not (out / "variations" / vid).exists() and (out / "variations" / old).is_dir():
+        return old
+    return vid
 
 
 def variation_label(texts: dict[str, str]) -> str:
@@ -521,7 +542,7 @@ class ParametricRun:
             f"setup(s) {', '.join(self.setups)}")
         tasks = []                                        # (row, setup, folder, design path)
         for texts in self.rows:
-            vid = variation_id(texts)
+            vid = variation_folder(self.out, texts)
             vfold = self.out / "variations" / vid
             vfold.mkdir(parents=True, exist_ok=True)
             p = variation_project(self.proj, self.des.name, texts, self.save_fields)

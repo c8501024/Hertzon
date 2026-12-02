@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import glob
 import json
+import ntpath
 import os
 import shutil
 import threading
@@ -96,24 +97,64 @@ def touchstone_note(z0, n: int, power=None) -> str | None:
             "exactly to R when it reads this file.")
 
 
+# Windows refuses a path of MAX_PATH (260) characters or more, a folder from 248 on, unless long paths are enabled
+# in the registry; it reports that as "No such file or directory". The prefix \\?\ lifts the limit per call.
+WIN_MAX_PATH = 260
+_LONG_FROM = 240
+_WINDOWS = os.name == "nt"
+
+
+def os_path(p) -> Path:
+    r"""P for a file operation: on Windows a long absolute path gets the extended-length prefix \\?\ (UNC paths
+    \\?\UNC\), so that results deep below a long project path can still be written and read. Short paths and
+    other systems: P unchanged."""
+    s = str(p)
+    if not _WINDOWS or s.startswith("\\\\?\\"):
+        return Path(p)
+    a = ntpath.abspath(s)
+    if len(a) < _LONG_FROM:
+        return Path(p)
+    if a.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + a[2:])
+    return Path("\\\\?\\" + a)
+
+
+def long_path_hint(ex: BaseException) -> str:
+    """An explanation when EX failed on a path Windows refuses for its length, else ''."""
+    if not isinstance(ex, OSError):
+        return ""
+    names = [str(x) for x in (getattr(ex, "filename", None), getattr(ex, "filename2", None)) if x]
+    long = [x for x in names if len(x) >= WIN_MAX_PATH and not x.startswith("\\\\?\\")
+            and (_WINDOWS or re.match(r"^[A-Za-z]:\\", x))]
+    if not long:
+        return ""
+    return (f"The path has {len(long[0])} characters; Windows refuses paths of {WIN_MAX_PATH} characters or more "
+            "unless long paths are enabled (registry value LongPathsEnabled = 1). Move the project to a shorter "
+            "folder or shorten the names of the project, design, setup or sweep")
+
+
 class ResultStore:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
-        self.folder.mkdir(parents=True, exist_ok=True)
+        os_path(self.folder).mkdir(parents=True, exist_ok=True)
+
+    def _io(self, name: str) -> Path:
+        """The file NAME of this store for a file operation (see os_path)."""
+        return os_path(self.folder / name)
 
     # ---- writing --------------------------------------------------------------------------------
     def write_json(self, name: str, data) -> None:
-        tmp = self.folder / (name + ".tmp")
+        tmp = self._io(name + ".tmp")
         tmp.write_text(json.dumps(data, indent=1, default=_json_default), encoding="utf-8")
-        _replace(tmp, self.folder / name)
+        _replace(tmp, self._io(name))
 
     def save_npz(self, name: str, **arrays) -> None:
-        tmp = self.folder / (name + ".tmp.npz")
+        tmp = self._io(name + ".tmp.npz")
         # field data hardly compresses (complex floats) and zlib is single-threaded: a field file of a few
         # 100 MB took 20 s per adaptive pass compressed, about 1 s written as it is
         big = sum(getattr(a, "nbytes", 0) for a in arrays.values()) > 32_000_000
         (np.savez if big else np.savez_compressed)(tmp, **arrays)
-        _replace(tmp, self.folder / name)
+        _replace(tmp, self._io(name))
 
     def save_sparams(self, solution: str, freq, S, z0, ports, solved=None, gamma=None, zo=None,
                      terminals=None, ports_only: bool = False, z0_solver=None, power=None) -> None:
@@ -175,16 +216,16 @@ class ResultStore:
                 chunks = [vals[i:i + 8] for i in range(0, len(vals), 8)]
                 lines.append(f"{f:.10e} " + " ".join(chunks[0]))
                 lines += ["  " + " ".join(c) for c in chunks[1:]]
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        os_path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
         return path
 
     # ---- reading --------------------------------------------------------------------------------
     def read_json(self, name: str, default=None):
-        return _read_json(self.folder / name, default)
+        return _read_json(self._io(name), default)
 
     def solutions(self) -> list[str]:
         out = []
-        for p in sorted(self.folder.glob("sparams_*.npz")):
+        for p in sorted(os_path(self.folder).glob("sparams_*.npz")):
             out.append(p.stem[len("sparams_"):])
         if "LastAdaptive" in out:
             out.remove("LastAdaptive")
@@ -192,7 +233,7 @@ class ResultStore:
         return out
 
     def sparams(self, solution: str) -> dict | None:
-        p = self.folder / f"sparams_{_safe(solution)}.npz"
+        p = self._io(f"sparams_{_safe(solution)}.npz")
         if not p.exists():
             return None
         with np.load(p, allow_pickle=False) as d:
@@ -214,7 +255,7 @@ class ResultStore:
         return self._load(name)
 
     def _load(self, name: str):
-        p = self.folder / name
+        p = self._io(name)
         if not p.exists():
             return None
         for i in range(5):
