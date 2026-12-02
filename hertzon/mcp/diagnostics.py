@@ -31,7 +31,8 @@ def port_z0(data: dict, i: int) -> np.ndarray:
     reference impedance), from a stored S-parameter solution."""
     nf = len(np.atleast_1d(data["freq"]))
     z0 = np.asarray(data.get("z0", 50.0))
-    if np.iscomplexobj(z0) and np.any(np.imag(z0) != 0):
+    pw = data.get("power_waves")
+    if pw is not None and np.size(pw) > i and bool(np.ravel(pw)[i]):     # a complex reference (power waves)
         z = z0.reshape(-1, z0.shape[-1]) if z0.ndim == 2 else np.resize(z0.ravel(), max(i + 1, z0.size))[None, :]
         col = z[:, i] if z.shape[1] > i else z[:, 0]
         return np.resize(col.astype(complex), nf)

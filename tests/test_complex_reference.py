@@ -120,10 +120,16 @@ def test_z_parameters_and_impedance_of_complex_references():
     from hertzon.solver.expressions import network
     Z = _z()
     zr = np.array([12 - 150j, 30 + 20j])
-    data = {"freq": np.array([1e9, 2e9, 3e9]), "S": T.s_from_z(Z, zr), "z0": zr}
+    pw = np.array([True, True])
+    data = {"freq": np.array([1e9, 2e9, 3e9]), "S": T.s_from_z(Z, zr), "z0": zr, "power_waves": pw}
     assert np.allclose(network(data, "Z Parameter"), Z)
     assert np.allclose(network(data, "Y Parameter"), np.linalg.inv(Z))
-    one = {"freq": data["freq"], "S": T.s_from_z(Z[:, :1, :1], zr[:1]), "z0": zr[:1]}
+    # a complex Zo without a complex reference (lossy wave port): Z from the real parts, as before
+    old = {"freq": data["freq"], "S": data["S"], "z0": zr}
+    sq = np.diag(np.sqrt(zr.real))
+    want = np.array([sq @ np.linalg.solve(np.eye(2) - S, np.eye(2) + S) @ sq for S in data["S"]])
+    assert np.array_equal(network(old, "Z Parameter"), want)
+    one = {"freq": data["freq"], "S": T.s_from_z(Z[:, :1, :1], zr[:1]), "z0": zr[:1], "power_waves": pw[:1]}
     f, Zin, _, z0 = port_impedance(one, 0)
     assert np.allclose(Zin, Z[:, 0, 0]) and np.allclose(z0, zr[0])
 
@@ -132,10 +138,10 @@ def test_circuit_blocks_get_the_same_network_with_real_references():
     from hertzon.solver.circuit import real_reference
     Z = _z()
     zr = np.array([12 - 150j, 30 + 20j])
-    S, z = real_reference(T.s_from_z(Z, zr), zr)
+    S, z = real_reference(T.s_from_z(Z, zr), zr, [True, True])
     assert np.allclose(z, zr.real) and np.allclose(T.z_from_s(S, z), Z)
     S0 = T.s_from_z(Z, [50.0, 50.0])
-    same, z0 = real_reference(S0, np.array([50.0, 50.0], complex))
+    same, z0 = real_reference(S0, np.array([50.0, 50.0], complex), None)
     assert same is S0                                       # real data are not touched
 
 
@@ -146,7 +152,7 @@ def test_touchstone_keeps_the_complex_references(tmp_path):
     zr = np.array([12 - 150j, 30 + 20j])
     S = T.s_from_z(Z, zr)
     st = ResultStore(tmp_path)
-    path = st.write_touchstone("Sweep", np.array([1e9, 2e9, 3e9]), S, zr, tmp_path / "a.s2p")
+    path = st.write_touchstone("Sweep", np.array([1e9, 2e9, 3e9]), S, zr, tmp_path / "a.s2p", power=[True, True])
     text = path.read_text()
     assert "power waves" in text and "# HZ S RI R 12" in text
     # the data are written as shown
@@ -154,7 +160,7 @@ def test_touchstone_keeps_the_complex_references(tmp_path):
     assert first == pytest.approx([S[0, 0, 0].real, S[0, 0, 0].imag], rel=1e-9)
     f, S2, r = read(path)
     assert r == 12 and np.allclose(T.z_from_s(S2, [r, r]), Z, atol=1e-6)
-    assert touchstone_note(zr, 2) and touchstone_note(np.array([50.0, 75.0]), 2) is None
+    assert touchstone_note(zr, 2, [True, True]) and touchstone_note(zr, 2, None) is None
     plain = st.write_touchstone("Sweep", np.array([1e9]), S[:1], np.array([50.0, 50.0]), tmp_path / "b.s2p")
     assert "complex" not in plain.read_text()
 
@@ -164,9 +170,11 @@ def test_fem_waves_give_the_same_voltages_and_currents():
     z0s = np.array([50.0, 50.0])
     zr = np.array([12 - 150j, 75.0])
     S0 = T.s_from_z(Z, z0s)
-    sp = {"S": T.s_from_z(Z, zr), "z0": zr, "z0_solver": z0s.astype(complex), "ports": []}
+    ports = [{"name": "P1", "number": 1, "renorm_ohm": "(12-150j)"}, {"name": "P2", "number": 2, "renorm_ohm": 75.0}]
+    sp = {"S": T.s_from_z(Z, zr), "z0": zr, "z0_solver": z0s.astype(complex), "ports": ports,
+          "power_waves": np.array([True, False])}
     a = np.array([1.0, 0.3j])
-    a0 = fem_waves(sp, 0, a)
+    a0 = np.array(list(fem_waves(sp, 0, {1: a[0], 2: a[1]}).values()))
     b0 = S0[0] @ a0
     b = sp["S"][0] @ a
     # the same port voltages and currents from both sets of waves
@@ -174,7 +182,7 @@ def test_fem_waves_give_the_same_voltages_and_currents():
     r = np.sqrt(zr.real)
     V, I = (np.conj(zr) * a + zr * b) / r, (a - b) / r
     assert np.allclose(V0, V) and np.allclose(I0, I)
-    assert fem_waves({**sp, "z0_solver": None}, 0, a) is None
+    assert fem_waves({**sp, "z0_solver": None}, 0, {1: 1.0}) is None
 
 
 def test_far_field_of_a_renormalized_port_uses_the_solver_waves(tmp_path):
@@ -187,7 +195,7 @@ def test_far_field_of_a_renormalized_port_uses_the_solver_waves(tmp_path):
     z0s = np.array([12.0, 50.0])
     zr = np.array([12 - 150j, 75.0])
     S = T.s_from_z(Z, zr)
-    st.save_sparams("LastAdaptive", np.array([1e9]), S, zr, ports, z0_solver=z0s)
+    st.save_sparams("LastAdaptive", np.array([1e9]), S, zr, ports, z0_solver=z0s, power=[True, False])
     th, ph = np.linspace(0, np.pi, 19), np.linspace(0, 2 * np.pi, 37)
     Tg, _ = np.meshgrid(th, ph, indexing="ij")
     E1 = np.array([np.cos(Tg), 0 * Tg, -np.sin(Tg)]).astype(complex)
@@ -196,9 +204,9 @@ def test_far_field_of_a_renormalized_port_uses_the_solver_waves(tmp_path):
           "Prad_0_1": np.array([0.5]), "Prad_0_2": np.array([0.4])}
     des = types.SimpleNamespace(settings={}, excitations=[], ports=lambda: [])
     q = excited_quantities(st, des, ff, "LastAdaptive", 0)
-    a0 = fem_waves(st.sparams("LastAdaptive"), 0, np.array([1.0, 0.0]))
-    assert abs(a0[1]) > 1e-3                     # port 2 is terminated in 75 ohm, in the solve in 50 ohm
-    ref = farfield_quantities({**ff, "E_0_9": a0[0] * E1 + a0[1] * E2, "Prad_0_9": np.array([1.0])}, 9, 0)
+    a0 = fem_waves(st.sparams("LastAdaptive"), 0, {1: 1.0, 2: 0.0})
+    assert abs(a0[2]) > 1e-3                     # port 2 is terminated in 75 ohm, in the solve in 50 ohm
+    ref = farfield_quantities({**ff, "E_0_9": a0[1] * E1 + a0[2] * E2, "Prad_0_9": np.array([1.0])}, 9, 0)
     assert q["rETotal"] == pytest.approx(ref["rETotal"])
     assert q["_Pacc"][0] == pytest.approx(1 - np.sum(np.abs(S[0][:, 0]) ** 2))
     # without renormalization nothing changes
@@ -249,5 +257,65 @@ def test_lumped_port_with_a_complex_impedance_solves(tmp_path):
     assert cplx["S"][0, 0, 0] == pytest.approx(want, abs=1e-6)
     assert np.ravel(cplx["z0"])[0] == pytest.approx(30 - 40j)
     assert np.ravel(cplx["z0_solver"])[0] == pytest.approx(30)
-    assert "z0_solver" not in real
+    assert "z0_solver" not in real and "power_waves" not in real and bool(cplx["power_waves"][0])
     assert json.loads(json.dumps(cplx["ports"]))[0]["renorm_ohm"] == "(30-40j)"
+
+
+def test_a_complex_zo_of_a_port_that_is_not_renormalized_keeps_the_old_numbers():
+    """Review of #651: port 1 renormalized to a real 50 ohm, port 2 not renormalized with a complex Zo (lossy
+    line or Integration Line): bit for bit the old renormalization. With port 1 at a complex impedance, row 2
+    keeps the old waves at its Zo."""
+    S = T.s_from_z(_z(), [50.0, 50.0])
+    z0v = np.array([47.0 + 0.0j, 49.7 - 0.8j])
+    ports = [{"number": 1, "renorm_ohm": 50.0}, {"number": 2, "renorm_ohm": None}]
+    got, z = deembed_renormalize(S, z0v, ports, None)
+    assert np.array_equal(got, _old_renormalize(S, z0v, np.array([50.0, 49.7 - 0.8j])))
+    ports[0]["renorm_ohm"] = "(12-150j)"
+    got, z = deembed_renormalize(S, z0v, ports, None)
+    sq0 = np.diag(np.sqrt(z0v))
+    Z = np.array([sq0 @ np.linalg.solve(np.eye(2) - s, np.eye(2) + s) @ sq0 for s in S])
+    # by hand: port 1 power waves at 12-150j, port 2 the old waves at its Zo
+    k = np.array([np.sqrt(12.0), np.sqrt(z0v[1])])
+    zr, zc = np.array([12 - 150j, z0v[1]]), np.array([12 + 150j, z0v[1]])
+    want = np.array([np.linalg.solve((z_ + np.diag(zr)).T, (z_ - np.diag(zc)).T).T / k[:, None] * k[None, :] for z_ in Z])
+    assert np.allclose(got, want)
+
+
+def test_edit_sources_follow_the_port_numbers_not_the_list_order(tmp_path):
+    """Review of #651: excitations listed P2, P1 with P1 renormalized: exciting P1 drives port 1."""
+    from hertzon.solver.ffquant import excited_quantities, farfield_quantities
+    st = ResultStore(tmp_path)
+    ports = [{"name": "P2", "number": 2, "kind": "Lumped Port", "renorm_ohm": 75.0},
+             {"name": "P1", "number": 1, "kind": "Lumped Port", "renorm_ohm": "(12-150j)"}]
+    st.write_json("ports.json", ports)
+    Z = _z(nf=1)
+    zr = np.array([12 - 150j, 75.0])                 # rows of S by port number
+    S = T.s_from_z(Z, zr)
+    st.save_sparams("LastAdaptive", np.array([1e9]), S, zr, ports, z0_solver=np.array([12.0, 50.0]),
+                    power=[True, False])
+    th, ph = np.linspace(0, np.pi, 19), np.linspace(0, 2 * np.pi, 37)
+    Tg, _ = np.meshgrid(th, ph, indexing="ij")
+    E1 = np.array([np.cos(Tg), 0 * Tg, -np.sin(Tg)]).astype(complex)
+    E2 = np.array([0 * Tg, np.cos(Tg) + 0.5, 0 * Tg]).astype(complex)
+    ff = {"theta": th, "phi": ph, "E_0_1": E1, "E_0_2": E2, "freq_0": np.array([1e9]),
+          "Prad_0_1": np.array([0.5]), "Prad_0_2": np.array([0.4])}
+    des = types.SimpleNamespace(settings={"Sources": json.dumps({"P1": {"mag": 1, "phase": 0},
+                                                                 "P2": {"mag": 0, "phase": 0}})},
+                                excitations=[],
+                                ports=lambda: [types.SimpleNamespace(name="P2"), types.SimpleNamespace(name="P1")])
+    q = excited_quantities(st, des, ff, "LastAdaptive", 0)
+    a0 = fem_waves(st.sparams("LastAdaptive"), 0, {1: 1.0, 2: 0.0})
+    ref = farfield_quantities({**ff, "E_0_9": a0[1] * E1 + a0[2] * E2, "Prad_0_9": np.array([1.0])}, 9, 0)
+    assert q["rETotal"] == pytest.approx(ref["rETotal"])
+    assert q["_Pacc"][0] == pytest.approx(1 - np.sum(np.abs(S[0][:, 0]) ** 2))
+
+
+def test_a_design_variable_can_hold_a_complex_impedance():
+    """Review of #651: zchip = 12-150j ohm as a variable, used in an impedance field; elsewhere still an error."""
+    from hertzon.solver.bridge import lumped_impedance
+    ev = Evaluator({"zchip": "12-150j ohm", "w": "2mm"})
+    assert lumped_impedance(ev, {"Impedance": "zchip"}) == 12 - 150j
+    assert ev.complex_value("zchip + 0") == 12 - 150j
+    with pytest.raises(ValueError):
+        ev.value("zchip")
+    assert ev.value("w") == pytest.approx(2e-3)

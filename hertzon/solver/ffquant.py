@@ -256,13 +256,15 @@ def excited_quantities(st, design, ff: dict, label: str, k: int, port: int | Non
             return farfield_quantities(ff, n, k, None, ploss=ploss)
         # accepted = incident - everything leaving through the ports (reflection and coupling)
         return farfield_quantities(ff, n, k, None, pacc=float(1.0 - np.sum(np.abs(S[:, idx]) ** 2)), ploss=ploss)
-    a = np.array([w.get(n, 0.0) for n in nums], complex)
+    # the rows of S are in port number order, the excitation list need not be
+    rows = sorted(nums) if len(set(nums)) == len(nums) else nums
+    a = np.array([w.get(n, 0.0) for n in rows], complex)
     pin = float(np.sum(np.abs(a) ** 2))
     pacc = float(np.real(pin - np.linalg.norm(S @ a) ** 2)) if S is not None and S.shape[0] == len(a) else None
-    a0 = fem_waves(sp, i, a) if S is not None and sp is not None else None
+    a0 = fem_waves(sp, i, dict(zip(rows, a))) if S is not None and sp is not None else None
     if a0 is not None:
         # the waves of the solved port fields (S renormalized to other impedances, results.fem_waves)
-        w = {n: complex(v) for n, v in zip(nums, a0) if v != 0}
+        w = {n: complex(v) for n, v in a0.items() if v != 0}
     E = sum(w[n] * ff[f"E_{k}_{n}"] for n in w if f"E_{k}_{n}" in ff)
     prad = 0.0
     huy = st.npz(f"huygens_{label}.npz") if len(w) > 1 else None

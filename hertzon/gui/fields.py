@@ -241,7 +241,8 @@ def excitation_text(st, port: int) -> str:
     return f"port {port}"
 
 
-def source_vector(doc, st, fields: dict, grid, which: str, fi: int, port: int) -> np.ndarray:
+def source_vector(doc, st, fields: dict, grid, which: str, fi: int, port: int,
+                  solution: str | None = None) -> np.ndarray:
     """Field of the excitation as set in Edit Sources: port fields superposed with
     sqrt(P) exp(j phase); an incident plane wave scaled to its V/m and shown as total, scattered
     or incident field."""
@@ -275,17 +276,18 @@ def source_vector(doc, st, fields: dict, grid, which: str, fi: int, port: int) -
         return inc if ftype == "Incident" else tot - inc
     nums = [p.get("number") for p in pmap]
     if srcs is None:
-        a = np.array([1.0 if n == port else 0.0 for n in nums], complex)
+        a = {n: (1.0 if n == port else 0.0) for n in nums}
     else:
-        a = np.array([np.sqrt(s["mag"]) * np.exp(1j * np.radians(s["phase"])) if (s := srcs.get(p.get("name")))
-                      else 0.0 for p in pmap], complex)
+        a = {p.get("number"): (np.sqrt(s["mag"]) * np.exp(1j * np.radians(s["phase"]))
+                               if (s := srcs.get(p.get("name"))) else 0.0) for p in pmap}
     # renormalized ports: the waves refer to the port's reference impedance and the other ports are terminated
     # in theirs, which is a superposition of the solved port fields (results.fem_waves)
     from ..solver.results import field_waves
-    a0 = field_waves(st, float(fields[f"freq_{fi}"][0]), a) if f"freq_{fi}" in fields and len(a) else None
+    sol = solution.partition(":")[2].strip() if solution else None     # "Setup1 : Sweep" -> Sweep
+    a0 = field_waves(st, float(fields[f"freq_{fi}"][0]), a, sol) if f"freq_{fi}" in fields and a else None
     out = None
     if a0 is not None:
-        for n, w in zip(nums, a0):
+        for n, w in a0.items():
             kk = f"{which}_{fi}_{n}"
             if w != 0 and kk in fields:
                 v = fields[kk].astype(np.complex128) * w
@@ -1024,7 +1026,7 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
         key = f"{which}_{freq_index}_{port}"
         if key not in fields:
             raise RuntimeError(f"No {which} field for port {port} at frequency index {freq_index}")
-        vec = source_vector(doc, st, fields, grid, which, freq_index, port)
+        vec = source_vector(doc, st, fields, grid, which, freq_index, port, solution)
         if quantity.endswith("_J"):
             vec = vec * _conductivity(doc, grid, float(fields[f"freq_{freq_index}"][0]))[:, None]
     work = grid.copy(deep=False)

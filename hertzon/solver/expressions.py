@@ -11,11 +11,17 @@ import numpy as np
 from .ffquant import ANTENNA_POWER
 
 
+def power_waves(data: dict, n: int) -> np.ndarray | None:
+    """Rows of the solution data that are power waves to a complex reference impedance, None without."""
+    pw = data.get("power_waves")
+    return np.resize(np.asarray(pw, bool), n) if pw is not None and np.any(pw) else None
+
+
 def ref_impedances(data: dict, n: int) -> np.ndarray:
-    """Reference impedance of every port of the solution data: real (as before) unless one is complex."""
-    from .terminals import is_complex_ref
+    """Reference impedance of every port of the solution data: the real parts (as before), complex only
+    when the solution has rows referred to complex impedances (power waves)."""
     z = np.ravel(data["z0"])
-    z0 = z.astype(complex) if is_complex_ref(z) else np.real(z)
+    z0 = z.astype(complex) if power_waves(data, n) is not None else np.real(z)
     if z0.size < n:
         z0 = np.full(n, z0[0] if z0.size else 50.0)
     return z0
@@ -25,10 +31,11 @@ def network(data: dict, cat: str) -> np.ndarray:
     S = data["S"]
     n = S.shape[1]
     z0 = ref_impedances(data, n)
-    if cat in ("Y Parameter", "Z Parameter") and np.iscomplexobj(z0):
-        # complex references: the S-parameters are power waves (terminals.z_from_s)
-        from .terminals import z_from_s
-        Z = z_from_s(S, z0)
+    pw = power_waves(data, n)
+    if cat in ("Y Parameter", "Z Parameter") and pw is not None:
+        # complex references: power waves on those rows (terminals.wave_rows)
+        from .terminals import mixed_z_from_s
+        Z = mixed_z_from_s(S, z0, pw)
         return Z if cat == "Z Parameter" else np.linalg.inv(Z)
     if cat in ("Y Parameter", "Z Parameter"):
         I = np.eye(n)
@@ -85,7 +92,7 @@ def mixed_data(data: dict) -> tuple[np.ndarray, np.ndarray, list]:
     idx = [(int(q["pos"]) - 1, int(q["neg"]) - 1) for q in pairs]
     zd = [_ohm(q.get("zdiff", ""), 2 * z0[a]) for q, (a, _) in zip(pairs, idx)]
     zc = [_ohm(q.get("zcomm", ""), z0[a] / 2) for q, (a, _) in zip(pairs, idx)]
-    return mixed_mode(S, z0, idx, zd, zc)
+    return mixed_mode(S, z0, idx, zd, zc, power_waves(data, n))
 
 
 def split_trace(trace: str) -> tuple[str, str | None]:

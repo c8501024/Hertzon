@@ -201,14 +201,14 @@ def feed_waves(project, circuit, block: str = "", frequency: float | None = None
     pins = net.nodes_of[blk.name]
     Vb = np.array([V[x - 1] if x else 0.0 for x in pins], complex)
     Ib = net.block_y(blk.name, f) @ Vb
+    a = (Vb + zb * Ib) / (2 * np.sqrt(zb))
+    b = (Vb - zb * Ib) / (2 * np.sqrt(zb))
     if data.zshown is not None:
-        # the solution's complex references: power waves as its S-parameters (and Edit Sources) use them
+        # elements with complex references: power waves as their S-parameters (and Edit Sources) use them
         zs = np.resize(data.zshown, len(Vb))
-        a = (Vb + zs * Ib) / (2 * np.sqrt(zs.real))
-        b = (Vb - np.conj(zs) * Ib) / (2 * np.sqrt(zs.real))
-    else:
-        a = (Vb + zb * Ib) / (2 * np.sqrt(zb))
-        b = (Vb - zb * Ib) / (2 * np.sqrt(zb))
+        c = ~np.isnan(zs)
+        a[c] = (Vb[c] + zs[c] * Ib[c]) / (2 * np.sqrt(zs[c].real))
+        b[c] = (Vb[c] - np.conj(zs[c]) * Ib[c]) / (2 * np.sqrt(zs[c].real))
     back = {}
     for p, node, z in zip(pnames, port_nodes, z_ref):
         v = V[node - 1]

@@ -2163,7 +2163,8 @@ class Bridge:
             z_solver = None
         self.store.save_sparams(name, f, S, z0, self.port_map, solved=solved, gamma=gamma, zo=zo,
                                 terminals=TERMINALS.info() if TERMINALS is not None else None,
-                                ports_only=ports_only, z0_solver=z_solver)
+                                ports_only=ports_only, z0_solver=z_solver,
+                                power=power_wave_rows(self.port_map, np.shape(S)[-1]))
 
     def wave_ports(self) -> list[tuple[dict, object]]:
         """(port_map entry, EMerge port) of every wave port."""
@@ -4303,7 +4304,8 @@ def _save_pass_results(out: Path, fa: list[float], Ss: list, z0, passes: list, m
         S, z = postprocess_ports(np.asarray(fa, float), S, z0, ports)
         gamma, zo = port_data(fa)
         store.save_sparams("LastAdaptive", np.asarray(fa, float), S, z, ports, gamma=gamma, zo=zo,
-                           terminals=TERMINALS.info() if TERMINALS is not None else None, z0_solver=z_solver)
+                           terminals=TERMINALS.info() if TERMINALS is not None else None, z0_solver=z_solver,
+                           power=power_wave_rows(ports, S.shape[-1]))
         store.write_json("convergence.json", {"passes": passes, "converged": False, "max_delta_s": max_ds,
                                               "frequencies": list(fa), "running": True})
     except Exception as e:  # noqa: BLE001
@@ -4975,6 +4977,16 @@ def lumped_impedance(ev, props: dict) -> complex | float:
 def ohm_json(z) -> float | str:
     """An impedance for ports.json: a float when it is real (as before), else its complex text."""
     return float(np.real(z)) if not np.imag(z) else str(complex(z))
+
+
+def power_wave_rows(port_map: list, n: int) -> np.ndarray:
+    """Rows of S referred to complex impedances as power waves: the terminals with a complex reference, else
+    the port rows with a complex renormalization impedance (results.power_rows)."""
+    from .results import power_rows
+    if TERMINALS is not None:
+        z = TERMINALS.zref
+        return np.resize(z.imag != 0, n) if len(z) else np.zeros(n, bool)
+    return power_rows(port_entries(port_map), n)
 
 
 def solver_reference(z0, port_map: list):

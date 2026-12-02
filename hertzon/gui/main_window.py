@@ -2844,10 +2844,10 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Export Touchstone", start, f"Touchstone (*.s{n}p)")
         if path:
             file_folders.remember_touchstone(path, self.settings)
-            st.write_touchstone(s, data["freq"], data["S"], data["z0"], path)
+            st.write_touchstone(s, data["freq"], data["S"], data["z0"], path, power=data.get("power_waves"))
             self.msgs.add("info", f"Exported {path}")
             from ..solver.results import touchstone_note
-            note = touchstone_note(data["z0"], n)
+            note = touchstone_note(data["z0"], n, data.get("power_waves"))
             if note:
                 self.msgs.add("warning", note)
 

@@ -56,20 +56,20 @@ class NPortData:
         return (1 - t) * self.S[i] + t * self.S[i + 1], (1 - t) * self.z0[i] + t * self.z0[i + 1], False
 
 
-def real_reference(S: np.ndarray, z0) -> tuple[np.ndarray, np.ndarray]:
-    """S-parameters with complex reference impedances (power waves) referred to the real parts of those
-    impedances instead, which the circuit network works with; the network itself does not change. Data with
-    real references are returned as they are."""
-    from .terminals import is_complex_ref, s_from_z, z_from_s
-    if not is_complex_ref(z0):
+def real_reference(S: np.ndarray, z0, power=None) -> tuple[np.ndarray, np.ndarray]:
+    """S-parameters whose rows of the mask power are power waves to complex reference impedances, referred
+    to the real parts of those impedances instead, which the circuit network works with; the network itself
+    does not change, the other rows keep their waves. Data without such rows are returned as they are."""
+    from .terminals import mixed_s_from_z, mixed_z_from_s
+    if power is None or not np.any(power):
         return S, z0
     nf, n = S.shape[0], S.shape[1]
+    pw = np.resize(np.asarray(power, bool), n)
     z = np.asarray(z0, complex)
-    z = np.resize(z.ravel(), n) if z.ndim < 2 else z.reshape(nf, n)
-    if z.ndim == 1:
-        return s_from_z(z_from_s(S, z), z.real), z.real
-    out = np.array([s_from_z(z_from_s(S[k], z[k]), z[k].real) for k in range(nf)])
-    return out, z.real
+    z = np.tile(np.resize(z.ravel(), n), (nf, 1)) if z.ndim < 2 else z.reshape(nf, n)
+    zr = np.where(pw[None, :], z.real, z)
+    out = np.array([mixed_s_from_z(mixed_z_from_s(S[k], z[k], pw), zr[k], np.zeros(n, bool)) for k in range(nf)])
+    return out, zr
 
 
 def _z0_matrix(z0, nf: int, n: int) -> np.ndarray:
@@ -137,9 +137,12 @@ def load_em(project: Project, c: CK.Component) -> NPortData:
     S = np.asarray(d["S"], complex)
     order = np.argsort(d["freq"])
     nf, n = S.shape[0], S.shape[1]
-    S, z0 = real_reference(S, d["z0"])
-    from .terminals import is_complex_ref
-    shown = np.resize(np.asarray(d["z0"], complex).ravel(), n) if is_complex_ref(d["z0"]) else None
+    pw = d.get("power_waves")
+    S, z0 = real_reference(S, d["z0"], pw)
+    shown = None
+    if pw is not None and np.any(pw):
+        z = np.asarray(d["z0"], complex)
+        shown = np.where(np.resize(np.asarray(pw, bool), n), np.resize(z.ravel(), n) if z.ndim < 2 else z[0], np.nan)
     return NPortData(np.asarray(d["freq"], float)[order], S[order], _z0_matrix(z0, nf, n)[order],
                      em_port_names(project, name, sol), zshown=shown)
 

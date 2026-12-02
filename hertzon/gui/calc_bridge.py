@@ -302,7 +302,7 @@ class DocFieldSource(FieldSource):
     def nodal(self, which: str) -> np.ndarray:
         if f"{which}_{self.fi}_{self.port}" not in self.fields:
             raise L.CalcError(f"No {which} field for port {self.port} at this frequency")
-        v = F.source_vector(self.doc, self.st, self.fields, self.grid, which, self.fi, self.port)
+        v = F.source_vector(self.doc, self.st, self.fields, self.grid, which, self.fi, self.port, self.solution)
         return np.asarray(v, np.complex128).reshape(len(self.tets), self.npt, 3)
 
     def material(self, prop: str) -> np.ndarray:

@@ -1009,9 +1009,10 @@ class SolutionDataDialog(QDialog):
             path, _ = QFileDialog.getSaveFileName(self, "Export Touchstone", start, f"Touchstone (*.s{n}p)")
             if path:
                 file_folders.remember_touchstone(path, settings)
-                self.st.write_touchstone(sol.currentText(), d["freq"], d["S"], d["z0"], path)
+                self.st.write_touchstone(sol.currentText(), d["freq"], d["S"], d["z0"], path,
+                                         power=d.get("power_waves"))
                 from ..solver.results import touchstone_note
-                note = touchstone_note(d["z0"], n)
+                note = touchstone_note(d["z0"], n, d.get("power_waves"))
                 if note:
                     from PySide6.QtWidgets import QMessageBox
                     QMessageBox.information(self, "Export Touchstone", note)
