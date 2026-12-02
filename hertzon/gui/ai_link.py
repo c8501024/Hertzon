@@ -150,6 +150,15 @@ class AiLink(QObject):
                 doc.set_design(des)
             w.msgs.add("info", f"AI assistant: {a.get('label') or 'changed the project'} (Ctrl+Z to undo)")
             return {"errors": dict(doc.errors)}
+        if cmd == "set_sources":
+            # MCP set_sources: as Edit Sources in the window (one undo step, shown plots and reports follow)
+            des = a.get("design")
+            if des and des != doc.design_name and any(d.name == des for d in doc.project.designs):
+                doc.set_design(des)
+            doc.checkpoint()
+            w._apply_sources(a.get("sources"), a.get("field_type") or "Total")
+            w.msgs.add("info", f"AI assistant: {a.get('label') or 'Edit Sources'} (Ctrl+Z to undo)")
+            return {}
         if cmd == "open_project":
             if doc.dirty:
                 raise RuntimeError("the window has unsaved changes")

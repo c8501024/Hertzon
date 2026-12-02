@@ -107,7 +107,8 @@ iterate by hand, and the fewer tokens and the smaller the models it needs:
   board with Auto Place, Connect and Match Phase (`board`), and boards imported from Gerber files with their stackup.
 - **Post-processing**: S-parameters, port modes, gain and RCS (`get_results`), Fields Calculator values such as
   the Poynting flux through a face (`evaluate_fields`), the power budget per port and the losses per object
-  (`get_power_budget`), and pictures drawn by Hertzon itself (`show_result`).
+  (`get_power_budget`), Edit Sources (`set_sources`: power and phase per port, so fields and far fields of an
+  array are superposed without a new solve), and pictures drawn by Hertzon itself (`show_result`).
 - **Next: topology optimization.** From the author's research on pixelated antennas
   ([Mair & Baumgarten, Sci. Rep. 14, 26664, 2024](https://doi.org/10.1038/s41598-024-77695-x)): instead of
   tuning a few dimensions, the shape of the metal itself is optimized. As an MCP tool it lets an AI agent

@@ -5967,9 +5967,9 @@ class MainWindow(QMainWindow):
         if dlg.exec() == QDialog.Accepted:
             apply(*dlg.values())
 
-    def _apply_sources(self, sources: dict, ftype: str) -> None:
-        """Store the Edit Sources values and update everything that shows the excitation: field and
-        radiation plots, animations, reports."""
+    def _apply_sources(self, sources: dict | None, ftype: str) -> None:
+        """Store the Edit Sources values (None: back to one port) and update everything that shows the
+        excitation: field and radiation plots, animations, reports."""
         from ..model import sources as SRC
         SRC.set_(self.des, sources, ftype)
         self.doc.commit("sources", geometry=False)
