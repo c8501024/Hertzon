@@ -1,0 +1,8 @@
+# uv (https://github.com/astral-sh/uv, MIT/Apache-2.0), which the installers ship to set up Python 3.13 and the
+# Python environment .venv from uv.lock. build_installer.sh downloads these files of the release and checks them
+# against the SHA-256 below. A new uv version can bring a newer Python 3.13 patch release: measure before
+# changing it (see CLAUDE.md).
+version 0.11.32
+uv-x86_64-pc-windows-msvc.zip acfde570451cfdb8689fa159a138ee805ba4e241c466432750302c86254b0984
+uv-x86_64-unknown-linux-gnu.tar.gz aab924fd522efd06f1c5f3b93a243864fc453132c94b2dc49f1371b528a4b967
+uv-aarch64-apple-darwin.tar.gz ed336d0ba49db8ef89b2b41fffa372ce63bd032f22a56f001c265891aec32829

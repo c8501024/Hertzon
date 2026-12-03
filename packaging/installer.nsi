@@ -232,11 +232,11 @@ Section "!$(SecApp)" SEC_APP
     WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
     WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
-    ; size of the program files plus about 1 GB for the Python environment, which is downloaded afterwards;
+    ; size of the program files plus about 1.1 GB for Python 3.13 and its environment, downloaded afterwards;
     ; taken from the installer itself, not by walking $INSTDIR: on an update that walk went through the whole
     ; existing .venv and took minutes
     SectionGetSize ${SEC_APP} $0
-    IntOp $0 $0 + 1048576
+    IntOp $0 $0 + 1153434
     WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" $0
 SectionEnd
 
@@ -315,6 +315,10 @@ Section "Uninstall"
     RMDir /r "$INSTDIR\docs"
     RMDir /r "$INSTDIR\.venv"
     RMDir /r "$INSTDIR\.pip-cache"
+    RMDir /r "$INSTDIR\.uv-cache"
+    RMDir /r "$INSTDIR\.python"
+    RMDir /r "$INSTDIR\uv"
+    Delete "$INSTDIR\uv.lock"
     Delete "$INSTDIR\Hertzon.exe"
     Delete "$INSTDIR\setup.ps1"
     Delete "$INSTDIR\setup.log"

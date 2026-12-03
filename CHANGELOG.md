@@ -5,6 +5,15 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Changed
+- **This update sets up Hertzon's Python environment once again (about 1 GB download, a few minutes).** The
+  installers now bring their own Python 3.13 (set up with [uv](https://github.com/astral-sh/uv)) and install
+  exactly the package versions Hertzon was tested with (`uv.lock`). A Python installed on the computer is no
+  longer used (no winget on Windows, no python.org or Homebrew Python on macOS, no system Python on Linux), and a
+  new release of some package can no longer break an installation. This one time the environment is made anew;
+  SPARTA is installed again if it was there. Later updates only download the packages whose version changed and
+  take seconds instead of minutes.
+
 ### Added
 - **Complex reference impedances for ports.** The full port impedance of a lumped port and the Renormalize
   impedance of a wave port may be complex (`12-150j ohm`), for an antenna or a circuit that feeds a chip. The

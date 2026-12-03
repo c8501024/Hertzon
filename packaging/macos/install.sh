@@ -5,7 +5,8 @@
 # back to ~/Applications),
 # the command "hertzon" in ~/.local/bin and opens .hzn projects with Hertzon. The app is made here on this
 # Mac, so Gatekeeper does not block it although it carries no Apple developer signature.
-# Run it again from a newer package to update; the Python environment is kept.
+# Run it again from a newer package to update; the Python environment is kept. Python 3.13 and the packages
+# come from uv (uv/) and uv.lock.
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
@@ -29,31 +30,26 @@ fi
 
 echo "Installing Hertzon $VER to $DEST"
 
-# ---- Python 3.10 to 3.13 (EMerge 3 supports these), as an arm64 build ----------------------------------
-PY=""
-for c in python3.13 python3.12 python3.11 python3.10 python3 \
-         /Library/Frameworks/Python.framework/Versions/3.1[0-3]/bin/python3 \
-         /opt/homebrew/bin/python3.1[0-3] /opt/homebrew/opt/python@3.1[0-3]/bin/python3.1[0-3]; do
-    p="$(command -v "$c" 2>/dev/null)" || continue
-    if "$p" -c 'import sys, venv, ensurepip, platform
-sys.exit(not ((3, 10) <= sys.version_info[:2] <= (3, 13) and platform.machine() == "arm64"))' 2>/dev/null; then
-        PY="$p"; break
-    fi
+# ---- uv ---------------------------------------------------------------------------------------------
+# uv (shipped in uv/, version in packaging/uv.txt) installs its own Python 3.13 into .python and the exact package
+# versions of uv.lock into .venv: nothing depends on a Python of the Mac (python.org, Homebrew). 
+UV=""
+# a package unpacked from a browser download carries the quarantine flag, with which macOS refuses to run uv
+xattr -d com.apple.quarantine "$SRC/uv/uv" 2>/dev/null || true
+for c in "$SRC/uv/uv" "$(command -v uv 2>/dev/null || true)"; do
+    if [ -n "$c" ] && [ -x "$c" ] && "$c" --version >/dev/null 2>&1; then UV="$c"; break; fi
 done
-if [ -z "$PY" ]; then
-    echo "Python 3.10 to 3.13 for Apple Silicon is missing (newer versions are not supported by the solver yet)." >&2
-    echo "Install Python 3.13, for example:" >&2
-    echo "  from https://www.python.org/downloads/macos/ (macOS 64-bit universal2 installer), or" >&2
-    echo "  with Homebrew: brew install python@3.13" >&2
-    echo "Then run this script again." >&2
+if [ -z "$UV" ]; then
+    echo "uv does not run on this computer ($(uname -m)). Install it, then run this script again:" >&2
+    echo "  curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
     exit 1
 fi
-echo "Python: $PY ($("$PY" --version 2>&1))"
 
 # ---- program files (an update replaces them; .venv stays) -------------------------------------------
 mkdir -p "$DEST"
-rm -rf "$DEST/hertzon" "$DEST/examples" "$DEST/docs" "$DEST/claude-plugin" "$DEST/.claude-plugin"
-cp -R "$SRC/hertzon" "$SRC/examples" "$SRC/docs" "$SRC/pyproject.toml" "$SRC/README.md" "$SRC/LICENSE" \
+rm -rf "$DEST/hertzon" "$DEST/examples" "$DEST/docs" "$DEST/claude-plugin" "$DEST/.claude-plugin" "$DEST/uv"
+if [ "$UV" = "$SRC/uv/uv" ]; then cp -R "$SRC/uv" "$DEST/"; UV="$DEST/uv/uv"; fi
+cp -R "$SRC/hertzon" "$SRC/examples" "$SRC/docs" "$SRC/pyproject.toml" "$SRC/uv.lock" "$SRC/README.md" "$SRC/LICENSE" \
       "$SRC/uninstall.sh" "$DEST/"
 for d in claude-plugin .claude-plugin; do
     if [ -d "$SRC/$d" ]; then cp -R "$SRC/$d" "$DEST/"; fi
@@ -63,16 +59,43 @@ done
 xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
 
 # ---- Python environment -----------------------------------------------------------------------------
-if [ -x "$DEST/.venv/bin/python" ] && ! "$DEST/.venv/bin/python" -c 'import sys' 2>/dev/null; then
-    echo "The Python environment no longer starts (its Python was removed or updated); making a new one."
+# only this installation's settings: not those of a uv the user has (uv.toml, UV_*) or an activated environment
+for v in $(env | sed -n 's/^\(UV_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+unset VIRTUAL_ENV CONDA_PREFIX
+export UV_NO_CONFIG=1 UV_PYTHON_PREFERENCE=only-managed UV_HTTP_TIMEOUT=120
+export UV_PYTHON_INSTALL_DIR="$DEST/.python" UV_PROJECT_ENVIRONMENT="$DEST/.venv" UV_CACHE_DIR="$DEST/.uv-cache"
+# .venv of an installation up to 0.4.13 was made with a Python of the Mac: it is set up again once
+# (also when that Python was removed or updated by Homebrew, which left .venv without a working Python)
+SPARTA_KEEP=""
+if [ -e "$DEST/.venv" ] && ! grep -qsF "home = $DEST/.python/" "$DEST/.venv/pyvenv.cfg"; then
+    echo
+    echo "This update sets up the Python environment of Hertzon once again, with its own Python 3.13 and fixed"
+    echo "package versions (about 1 GB download, a few minutes). Later updates only download what changed and"
+    echo "no longer depend on a Python installed on this Mac."
+    echo
+    if ls "$DEST"/.venv/lib/python3*/site-packages/sparta_solver-*.dist-info >/dev/null 2>&1; then SPARTA_KEEP=1; fi
+    ASKED="$(cat "$DEST/.venv/hertzon_sparta_asked" 2>/dev/null || true)"
     rm -rf "$DEST/.venv"
 fi
 if [ ! -x "$DEST/.venv/bin/python" ]; then
-    "$PY" -m venv "$DEST/.venv"
+    # --seed: pip in .venv too, for SPARTA (Tools > Options) and packages a user adds by hand
+    "$UV" venv --clear --seed --python 3.13 "$DEST/.venv"
 fi
+if [ -n "${ASKED:-}" ]; then echo "$ASKED" > "$DEST/.venv/hertzon_sparta_asked"; fi
 echo "Installing packages (EMerge, Qt, VTK; about 1 GB the first time) ..."
-"$DEST/.venv/bin/python" -m pip install --upgrade pip -q
-"$DEST/.venv/bin/python" -m pip install -e "$DEST" -q
+# exactly the versions of uv.lock, only what differs from .venv; --inexact keeps packages that are not in
+# uv.lock (SPARTA, pip). A download that fails (GitHub answers with a server error for a while) is tried again.
+ok=""
+for wait in 0 15 45 90; do
+    sleep "$wait"
+    if "$UV" sync --directory "$DEST" --frozen --inexact; then ok=1; break; fi
+    echo "Package installation failed; trying again ..."
+done
+rm -rf "$DEST/.uv-cache" "$DEST/.pip-cache"
+if [ -z "$ok" ]; then
+    echo "Package installation failed (see messages above); run this script again later." >&2
+    exit 1
+fi
 echo "Preparing the solver (once, a few minutes) ..."
 (cd "$DEST" && "$DEST/.venv/bin/python" -m hertzon.solver.warmup) ||
     echo "The solver kernels will be compiled at the first simulation instead."
@@ -87,6 +110,7 @@ echo "Preparing the solver (once, a few minutes) ..."
 # than Apple Accelerate, on the CPU in double precision), and "Auto" uses it when installed, so "yes" is
 # preselected here.
 SPARTA="${HERTZON_SPARTA:-}"
+if [ -z "$SPARTA" ] && [ -n "$SPARTA_KEEP" ]; then SPARTA=1; fi   # installed before the new .venv
 if [ -z "$SPARTA" ]; then
     if "$DEST/.venv/bin/python" -m hertzon.solver.sparta_setup version >/dev/null 2>&1; then
         SPARTA=update
