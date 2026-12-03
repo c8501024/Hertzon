@@ -14,6 +14,14 @@ the GitHub release notes.
   normal installer, updates an existing installation and is removed by the normal uninstaller; SPARTA can also be
   added later offline (Tools > Options > Install SPARTA). The release builds them in jobs of their own next to
   the normal installers and adds them a few minutes later, so the normal installers are not delayed.
+- **Patch arrays N×M in the Design Wizard.** Rows and columns from 1 to 16 (powers of two), element spacing,
+  uniform or tapered feed (Taylor, Chebyshev). The wizard makes the element with its optimization, all elements
+  with one port each, the corporate feeds of a row and of the columns and the circuit that puts them in front of
+  the elements' block (Edit Sources > From Circuit), and, for a uniform feed, the whole array as one circuit: an
+  H-tree of tees in the gaps between the side-fed patches with the element as a 3D design block at every leaf.
+  Create 3D Layout makes one 3D model of patches and feed from it.
+- **Mirrored 3D design blocks.** A block in a circuit with the property `Mirror = True` is laid out as the mirror
+  image of its 3D design, so one design serves elements fed from the left and from the right.
 
 ## 0.4.14 (2026-12-03)
 
