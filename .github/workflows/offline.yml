@@ -117,7 +117,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1 libegl1 \
             libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-util1 libxcb-image0 libxcb-keysyms1 \
-            libxcb-render-util0 libxcb-xkb1
+            libxcb-render-util0 libxcb-xkb1 libxcb-shape0
       - name: Install without any network (own network namespace), SPARTA included
         run: |
           t0=$(date +%s)
