@@ -734,10 +734,27 @@ class DesignWizard(QDialog):
         for rect in copper:
             xs, ys = zip(*rect)
             ax.fill(xs, ys, color=GOLD, ec="#9a6c14", lw=0.4, zorder=2)
-        ax.set_aspect("equal")
-        ax.set_xlabel(xl)
-        ax.set_ylabel(yl)
-        ax.set_title(f"3D design, {view}", fontsize=9, color=MUTED)
+        # a long, flat design (a feed network with many outputs) to scale is a thin line: stretch it across to at
+        # most 4:1 and say so (schematic, not to scale)
+        stretch = 1.0
+        if board:
+            xs, ys = zip(*board)
+            w, h = max(xs) - min(xs), max(ys) - min(ys)
+            if h > 0 and w / h > 4:
+                stretch = w / h / 4
+            elif w > 0 and h / w > 4:
+                stretch = 4 * w / h
+        ax.set_aspect(stretch)
+        ax.set_xlabel(xl, fontsize=8)
+        ax.set_ylabel(yl, fontsize=8)
+        ax.tick_params(labelsize=8)
+        ax.locator_params(nbins=6)
+        title = f"3D design, {view}"
+        if stretch > 1:
+            title += f" (schematic, y ×{stretch:.2g})"
+        elif stretch < 1:
+            title += f" (schematic, x ×{1 / stretch:.2g})"
+        ax.set_title(title, fontsize=9, color=MUTED)
         self.canvas.draw_idle()
 
     def _create(self, run: bool) -> None:
