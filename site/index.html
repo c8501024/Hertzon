@@ -197,14 +197,13 @@ The aim is that small models running on your own computer can drive Hertzon as w
 <p class="eyebrow">Install</p>
 <h2>Windows, macOS and Linux</h2>
 <p class="sub">Download the package for your system from the <a href="https://github.com/c8501024/Hertzon/releases/latest">latest release</a>.
-Each one installs for your user, opens <code>.hzn</code> projects with Hertzon and sets up its own Python environment
-(about 1 GB download). The <a href="https://github.com/c8501024/Hertzon#install">README</a> has the details and the manual route.</p>
+Each one installs for your user, opens <code>.hzn</code> projects with Hertzon and sets up its own Python 3.13 with the
+tested package versions (about 1 GB download). The <a href="https://github.com/c8501024/Hertzon#install">README</a> has the details and the manual route.</p>
 <div class="cards">
 <div class="card"><h3>Windows</h3><p>Run <code>Hertzon-Setup-&lt;version&gt;.exe</code>. No administrator rights needed; Hertzon goes to the
 start menu and the desktop and is removed in Settings &gt; Apps.</p></div>
 <div class="card"><h3>macOS (Apple Silicon)</h3><p>Unpack <code>Hertzon-&lt;version&gt;-macos-arm64.tar.gz</code> (double-click it in Finder)
-and run <code>./install.sh</code> in Terminal from the unpacked folder. It needs Python 3.10 to 3.13, for example from
-<a href="https://www.python.org/downloads/macos/">python.org</a> or <code>brew install python@3.13</code>.
+and run <code>./install.sh</code> in Terminal from the unpacked folder. No Python is needed beforehand.
 <code>Hertzon.app</code> lands in <code>/Applications</code>, and Hertzon solves with Apple's Accelerate framework.
 On an Intel Mac use the manual route.</p></div>
 <div class="card"><h3>Linux</h3><p>Unpack <code>Hertzon-&lt;version&gt;-linux.tar.gz</code> and run <code>./install.sh</code>. It adds Hertzon to the

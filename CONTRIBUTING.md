@@ -67,7 +67,9 @@ EMerge itself are best reported or fixed in the EMerge repository; see
 
 ## Development setup and tests
 
-Hertzon needs Python 3.10 to 3.13.
+Hertzon needs Python 3.10 to 3.13. The installers install the exact package versions of `uv.lock`; with
+[uv](https://github.com/astral-sh/uv), `uv sync --extra test` sets up the same `.venv`. After changing the
+dependencies in `pyproject.toml`, run `uv lock` and commit `uv.lock` (the tests check that they match).
 
 ```bash
 git clone https://github.com/c8501024/Hertzon.git

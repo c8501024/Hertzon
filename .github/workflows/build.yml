@@ -211,6 +211,42 @@ jobs:
           $py = "$env:RUNNER_TEMP\Hertzon\.venv\Scripts\python.exe"
           & $py -c "import hertzon, hertzon.gui.main_window, hertzon.solver.run, emerge, hfsynpy; print('Hertzon', hertzon.__version__, 'imports ok')"
           if ($LASTEXITCODE -ne 0) { throw 'import check failed' }
+          # Python 3.13 of the installation (uv, .python), with the version line Hertzon.exe reads to run Python
+          # in its own process
+          $cfg = Get-Content "$env:RUNNER_TEMP\Hertzon\.venv\pyvenv.cfg"
+          $cfg
+          if (-not ($cfg -match ('^home = ' + [regex]::Escape("$env:RUNNER_TEMP\Hertzon\.python\")))) { throw '.venv does not use the Python in .python' }
+          if (-not ($cfg -match '^version = 3\.13')) { throw 'pyvenv.cfg has no "version = 3.13" line for Hertzon.exe' }
+      - name: Update over the latest release (its .venv may come from a Python of the computer; SPARTA is kept)
+        timeout-minutes: 40
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $old = "$env:RUNNER_TEMP\HzOld"
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\oldsetup" | Out-Null
+          gh release download -R ${{ github.repository }} -p 'Hertzon-Setup-*.exe' -D "$env:RUNNER_TEMP\oldsetup"
+          if ($LASTEXITCODE -ne 0) { throw 'could not download the setup of the latest release' }
+          $prev = (Get-ChildItem "$env:RUNNER_TEMP\oldsetup\Hertzon-Setup-*.exe").FullName
+          Write-Host "latest release: $prev"
+          Start-Process -FilePath $prev -ArgumentList '/S', "/D=$old" -Wait
+          if (-not (Test-Path "$old\.venv\hertzon_installed.txt")) { throw 'the latest release did not install' }
+          & "$old\.venv\Scripts\python.exe" -m hertzon.solver.sparta_setup install
+          if ($LASTEXITCODE -ne 0) { throw 'SPARTA could not be installed into the latest release' }
+          Get-Content "$old\.venv\pyvenv.cfg"
+          $exe = (Get-ChildItem dist\Hertzon-Setup-*.exe).FullName
+          Start-Process -FilePath $exe -ArgumentList '/S', "/D=$old" -Wait
+          Get-Content "$old\setup.log" -Tail 40 -ErrorAction SilentlyContinue
+          if (-not (Test-Path "$old\.venv\hertzon_installed.txt")) { throw 'the update did not finish' }
+          $cfg = Get-Content "$old\.venv\pyvenv.cfg"
+          if (-not ($cfg -match ('^home = ' + [regex]::Escape("$old\.python\")))) { throw 'the update kept a .venv without the Python in .python' }
+          & "$old\.venv\Scripts\python.exe" -m hertzon.solver.sparta_setup version
+          if ($LASTEXITCODE -ne 0) { throw 'the update lost SPARTA' }
+          & "$old\.venv\Scripts\python.exe" -c "import hertzon, emerge; print('Hertzon', hertzon.__version__, 'ok')"
+          if ($LASTEXITCODE -ne 0) { throw 'import check after the update failed' }
+          Start-Process -FilePath "$old\Uninstall.exe" -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 5
+          foreach ($d in '.venv', '.python', 'uv') { if (Test-Path "$old\$d") { throw "the uninstaller left $d" } }
 
   install-macos:
     needs: build
@@ -369,6 +405,11 @@ jobs:
           test ! -e "$RO/Hertzon.app"
           # the app of the earlier installation in /Applications is cleaned up only when the script's
           # applications folder is /Applications itself; here both exist until the uninstall below
+      - name: Python 3.13 of the installation (uv, .python)
+        run: |
+          DEST="$HOME/Library/Application Support/Hertzon"
+          cat "$DEST/.venv/pyvenv.cfg"
+          grep -qF "home = $DEST/.python/" "$DEST/.venv/pyvenv.cfg" || { echo "::error::.venv does not use the Python in .python"; exit 1; }
       - name: Uninstall
         run: |
           "$HOME/Library/Application Support/Hertzon/uninstall.sh"
@@ -376,3 +417,18 @@ jobs:
           test ! -e "$HOME/Applications/Hertzon.app"
           test ! -e "$HOME/Library/Application Support/Hertzon"
           test ! -e "$HOME/.local/bin/hertzon"
+      - name: Update over the latest release (its .venv comes from a Python of the Mac up to 0.4.13; SPARTA is kept)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DEST="$HOME/Library/Application Support/Hertzon"
+          mkdir -p "$RUNNER_TEMP/old"
+          gh release download -R ${{ github.repository }} -p 'Hertzon-*-macos-arm64.tar.gz' -D "$RUNNER_TEMP/old"
+          tar -C "$RUNNER_TEMP/old" -xzf "$RUNNER_TEMP"/old/Hertzon-*-macos-arm64.tar.gz
+          (cd "$RUNNER_TEMP"/old/Hertzon-*/ && HERTZON_SPARTA=1 ./install.sh </dev/null)
+          head -3 "$DEST/.venv/pyvenv.cfg"
+          cd "$RUNNER_TEMP"/pkg/Hertzon-* && ./install.sh </dev/null
+          grep -qF "home = $DEST/.python/" "$DEST/.venv/pyvenv.cfg" || { echo "::error::the update kept a .venv without the Python in .python"; exit 1; }
+          "$DEST/.venv/bin/python" -m hertzon.solver.sparta_setup version || { echo "::error::the update lost SPARTA"; exit 1; }
+          "$DEST/.venv/bin/python" -c "import hertzon, emerge; print('Hertzon', hertzon.__version__, 'ok')"
+          "$DEST/uninstall.sh"
