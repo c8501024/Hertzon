@@ -3,6 +3,18 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Added
+- **Offline packages for computers without internet (#569).** Each release also has
+  `Hertzon-<version>-windows-offline.zip`, `Hertzon-<version>-linux-offline.tar.gz` and
+  `Hertzon-<version>-macos-arm64-offline.tar.gz` (about 1 GB each): the normal installer plus Python 3.13, every
+  package of `uv.lock` and the optional SPARTA, so the installation downloads nothing. Copy it to the computer,
+  unpack it and run `Hertzon-Setup-<version>.exe` or `./install.sh` as usual. It installs to the same place as the
+  normal installer, updates an existing installation and is removed by the normal uninstaller; SPARTA can also be
+  added later offline (Tools > Options > Install SPARTA). The release builds them in jobs of their own next to
+  the normal installers and adds them a few minutes later, so the normal installers are not delayed.
+
 ## 0.4.14 (2026-12-03)
 
 ### Changed

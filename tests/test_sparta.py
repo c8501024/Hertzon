@@ -39,6 +39,20 @@ def test_release_wheel_per_platform_and_source_elsewhere():
     assert args[:4] == ["py", "-m", "pip", "install"] and args[-1] == sparta_setup.requirement()
 
 
+def test_offline_installation_installs_sparta_from_its_own_wheels(tmp_path):
+    """An offline package leaves SPARTA's wheels in <installation>/sparta-wheels: pip takes them from there
+    (no internet), but only the wheel of the tested version; otherwise the release download as before."""
+    v = sparta_setup.VERSION
+    d = tmp_path / "sparta-wheels"
+    d.mkdir()
+    (d / "sparta_solver-0.0.1-cp39-abi3-win_amd64.whl").write_bytes(b"")
+    assert sparta_setup.install_args("py", tmp_path)[-1] == sparta_setup.requirement()
+    (d / f"sparta_solver-{v}-cp39-abi3-win_amd64.whl").write_bytes(b"")
+    args = sparta_setup.install_args("py", tmp_path)
+    assert args[:4] == ["py", "-m", "pip", "install"]
+    assert args[-4:] == ["--no-index", "--find-links", str(d), f"sparta-solver=={v}"]
+
+
 def test_gpu_without_a_usable_gpu_factorizes_on_the_cpu(monkeypatch):
     fake = type(sys)("sparta")
     fake.gpu_available = lambda: False

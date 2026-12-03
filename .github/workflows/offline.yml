@@ -1,0 +1,185 @@
+# Builds the offline packages (#569): per system the normal package plus Python 3.13, all wheels of uv.lock and
+# SPARTA (packaging/build_offline.sh), for computers without internet. Each is installed on a clean machine of
+# its system with the setup forbidden to download anything; on Linux the installation runs without any network.
+# release.yml runs this next to the normal build, so the normal installers are not held up; workflow_dispatch
+# builds and checks them for a branch without publishing anything.
+name: Offline packages
+
+on:
+  push:   # TEMPORARY: branch test before the PR (workflow_dispatch only works once the file is on main)
+    branches: [claude/project-thread-7e3abd]
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        system: [win, linux, macos]
+    steps:
+      - uses: actions/checkout@v4
+      - name: uv of packaging/uv.txt (it decides the Python 3.13 release in the package)
+        run: |
+          UVVER=$(awk '$1 == "version" { print $2 }' packaging/uv.txt)
+          curl -LsSf "https://github.com/astral-sh/uv/releases/download/$UVVER/uv-installer.sh" | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install NSIS
+        if: matrix.system == 'win'
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Build the normal package
+        run: |
+          t0=$(date +%s)
+          if [ "${{ matrix.system }}" = win ]; then
+            bash packaging/build_installer.sh
+          else
+            # the Linux and macOS packages need no NSIS: the Windows part is skipped
+            mkdir -p build/nomakensis && printf '#!/bin/sh\nexit 0\n' > build/nomakensis/makensis
+            chmod +x build/nomakensis/makensis
+            PATH="$PWD/build/nomakensis:$PATH" bash packaging/build_installer.sh
+          fi
+          echo "T_NORMAL=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+      - name: Build the offline package
+        run: |
+          t0=$(date +%s)
+          bash packaging/build_offline.sh ${{ matrix.system }}
+          t=$(( $(date +%s) - t0 ))
+          f=$(ls dist/*-offline.*)
+          echo "| ${{ matrix.system }} | $(basename "$f") | $(du -m "$f" | cut -f1) MB | ${T_NORMAL} s | ${t} s |" > timing.md
+          { echo "| system | file | size | normal package | offline part |"; echo "|---|---|---|---|---|"; cat timing.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-${{ matrix.system }}
+          retention-days: 3
+          compression-level: 0     # zip/tar.gz of compressed wheels: nothing left to compress
+          path: dist/*-offline.*
+
+  install-windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-win
+          path: dl
+      - name: Unpack and run the installer silently (setup.ps1 with the offline folder)
+        shell: pwsh
+        run: |
+          $t0 = Get-Date
+          Expand-Archive -Path (Get-ChildItem dl\*.zip).FullName -DestinationPath "$env:RUNNER_TEMP\pkg"
+          $pkg = (Get-ChildItem "$env:RUNNER_TEMP\pkg" -Directory | Select-Object -First 1).FullName
+          $exe = (Get-ChildItem "$pkg\Hertzon-Setup-*.exe").FullName
+          $dir = "$env:RUNNER_TEMP\Hertzon"
+          Start-Process -FilePath $exe -ArgumentList '/S', "/D=$dir" -Wait
+          Get-Content "$dir\setup.log" -Tail 30 -ErrorAction SilentlyContinue
+          if (-not (Test-Path "$dir\.venv\hertzon_installed.txt")) { throw 'setup.ps1 did not finish' }
+          if (-not (Select-String -LiteralPath "$dir\setup.log" -Pattern 'Offline package:' -Quiet)) { throw 'setup.ps1 did not use the offline folder' }
+          if (-not (Test-Path "$dir\sparta-wheels\sparta_solver-*.whl")) { throw 'no SPARTA wheels in the installation' }
+          "Windows offline installation: $([int]((Get-Date) - $t0).TotalSeconds) s (unzip, installer, setup, solver warm-up)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: SPARTA from the installation's own wheels (Tools > Options > Install SPARTA)
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\Hertzon"
+          $out = & "$dir\.venv\Scripts\python.exe" -m hertzon.solver.sparta_setup install 2>&1 | Out-String
+          $out
+          if ($LASTEXITCODE -ne 0) { throw 'SPARTA could not be installed' }
+          if ($out -notmatch 'Looking in links') { throw 'SPARTA was not installed from sparta-wheels' }
+          & "$dir\.venv\Scripts\python.exe" -c "import sparta; print('SPARTA', sparta.__version__)"
+          if ($LASTEXITCODE -ne 0) { throw 'SPARTA does not import' }
+      - name: Update over the existing installation with the offline package
+        shell: pwsh
+        run: |
+          $t0 = Get-Date
+          $pkg = (Get-ChildItem "$env:RUNNER_TEMP\pkg" -Directory | Select-Object -First 1).FullName
+          $exe = (Get-ChildItem "$pkg\Hertzon-Setup-*.exe").FullName
+          $dir = "$env:RUNNER_TEMP\Hertzon"
+          Remove-Item "$dir\.venv\hertzon_installed.txt"
+          Start-Process -FilePath $exe -ArgumentList '/S', "/D=$dir" -Wait
+          Get-Content "$dir\setup.log" -Tail 15 -ErrorAction SilentlyContinue
+          if (-not (Test-Path "$dir\.venv\hertzon_installed.txt")) { throw 'the update did not finish' }
+          & "$dir\.venv\Scripts\python.exe" -c "import hertzon, emerge, sparta; print('Hertzon', hertzon.__version__, 'SPARTA', sparta.__version__)"
+          if ($LASTEXITCODE -ne 0) { throw 'imports failed after the update' }
+          "Windows offline update: $([int]((Get-Date) - $t0).TotalSeconds) s" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+
+  install-linux:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-linux
+          path: dl
+      - name: System libraries of Qt (the offline package has the Python packages, not these)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1 libegl1 \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-util1 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-xkb1
+      - name: Install without any network (own network namespace), SPARTA included
+        run: |
+          t0=$(date +%s)
+          mkdir -p "$RUNNER_TEMP/pkg" && tar -C "$RUNNER_TEMP/pkg" -xzf dl/*-offline.tar.gz
+          cd "$RUNNER_TEMP"/pkg/Hertzon-*
+          sudo unshare -n sudo -u "$USER" env HOME="$HOME" PATH="$PATH" HERTZON_SPARTA=1 ./install.sh </dev/null
+          echo "Linux offline installation without network: $(( $(date +%s) - t0 )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Update without network, then start check
+        env:
+          QT_QPA_PLATFORM: offscreen
+          HERTZON_NO_UPDATE_CHECK: "1"
+        run: |
+          t0=$(date +%s)
+          cd "$RUNNER_TEMP"/pkg/Hertzon-*
+          sudo unshare -n sudo -u "$USER" env HOME="$HOME" PATH="$PATH" ./install.sh </dev/null
+          echo "Linux offline update: $(( $(date +%s) - t0 )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          cd "$RUNNER_TEMP"
+          "$HOME/.local/share/hertzon/.venv/bin/python" - <<'PY'
+          import hertzon, emerge, sparta, hfsynpy, hertzon.solver.run
+          from PySide6.QtWidgets import QApplication
+          app = QApplication([])
+          from hertzon.gui.main_window import MainWindow
+          win = MainWindow(); win.show(); app.processEvents(); win.close()
+          print("Hertzon", hertzon.__version__, "SPARTA", sparta.__version__, "main window ok")
+          PY
+
+  install-macos:
+    needs: build
+    runs-on: macos-15            # Apple Silicon
+    timeout-minutes: 40
+    env:
+      HERTZON_NO_UPDATE_CHECK: "1"
+      HERTZON_NO_PRELOAD: "1"
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-macos
+          path: dl
+      - name: Unpack (with the quarantine flag of a browser download) and install, SPARTA included
+        run: |
+          set -o pipefail
+          t0=$(date +%s)
+          mkdir -p "$RUNNER_TEMP/pkg" "$RUNNER_TEMP/apps"
+          tar -C "$RUNNER_TEMP/pkg" -xzf dl/*-offline.tar.gz
+          cd "$RUNNER_TEMP"/pkg/Hertzon-*
+          find . -type f -exec xattr -w com.apple.quarantine "0081;00000000;Safari;" {} +
+          HERTZON_SYSTEM_APPS="$RUNNER_TEMP/apps" HERTZON_SPARTA=1 ./install.sh </dev/null | tee "$RUNNER_TEMP/install.log"
+          grep -q "Offline package:" "$RUNNER_TEMP/install.log"
+          echo "macOS offline installation: $(( $(date +%s) - t0 )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Update with the offline package, then start check
+        run: |
+          t0=$(date +%s)
+          cd "$RUNNER_TEMP"/pkg/Hertzon-*
+          HERTZON_SYSTEM_APPS="$RUNNER_TEMP/apps" ./install.sh </dev/null
+          echo "macOS offline update: $(( $(date +%s) - t0 )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          cd "$RUNNER_TEMP"
+          "$HOME/Library/Application Support/Hertzon/.venv/bin/python" - <<'PY'
+          import hertzon, emerge, sparta, hertzon.solver.run
+          from PySide6.QtWidgets import QApplication
+          app = QApplication([])
+          from hertzon.gui.main_window import MainWindow
+          win = MainWindow(); win.show(); app.processEvents(); win.close()
+          print("Hertzon", hertzon.__version__, "SPARTA", sparta.__version__, "main window ok")
+          PY
