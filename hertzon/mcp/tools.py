@@ -3029,7 +3029,8 @@ TOOLS = [
          "solution ('Setup1 : Sweep', or 'Setup1 : LastAdaptive' for goals at the solution frequency without a "
          "sweep), the optimizer and its props (get_schema section=optimization): Conjugate Gradient "
          "(DifferenceStep, InitialStep ...), Latin Hypercube + Nelder-Mead (Samples, Chains, ChainEvaluations ...), "
-         "Derivative Trust Region (TrustRadius, MaxRounds, TuningPoints; at most 6 variables).",
+         "Derivative Trust Region (TrustRadius, MaxRounds, TuningPoints; at most 6 variables). Props.Variations "
+         "('scan_theta=0deg; scan_theta=45deg') solves every design once per variation and sums the cost.",
          _schema({"name": {"type": "string"}, "solution": {"type": "string"},
                   "optimizer": {"type": "string", "enum": list(schema.OPTIMIZERS)},
                   "variables": {"type": "array", "items": {"type": "object"}},

@@ -159,3 +159,28 @@ def test_element_table_and_gerber():
     p, r = _cell()
     el = PA.panel_element_from_design(r.designs[0], p)
     assert el.r1 > 0 and el.r2 > el.r1 and el.via == pytest.approx(0.3)
+
+
+def test_optimization_over_scan_variations(tmp_path):
+    from hertzon.solver.optimize import Optimizer, parse_variations
+    assert parse_variations("scan_theta=0deg; scan_theta=45deg, scan_phi=90deg ;") == [
+        {"scan_theta": "0deg"}, {"scan_theta": "45deg", "scan_phi": "90deg"}]
+    with pytest.raises(ValueError, match="name=value"):
+        parse_variations("scan_theta")
+    p, r = _cell({"scan_goal": 50})
+    op = r.designs[0].optimetrics[0]
+    assert op.props["Variations"] == ("scan_theta=0deg; scan_theta=50deg, scan_phi=0deg; "
+                                      "scan_theta=50deg, scan_phi=90deg")
+    assert not _cell({"scan_goal": 0})[1].designs[0].optimetrics[0].props.get("Variations")
+    path = tmp_path / "cell.hzn"
+    p.save(path)
+    o = Optimizer(str(path), r.main, op.name, tmp_path / "opt")
+    assert len(o.variations) == 3
+    op.props["Variations"] = "r1=4mm"
+    p.save(path)
+    with pytest.raises(ValueError, match="optimized"):
+        Optimizer(str(path), r.main, op.name, tmp_path / "opt")
+    op.props["Variations"] = "nope=1"
+    p.save(path)
+    with pytest.raises(ValueError, match="not a variable"):
+        Optimizer(str(path), r.main, op.name, tmp_path / "opt")

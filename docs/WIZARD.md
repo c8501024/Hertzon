@@ -46,7 +46,7 @@ the next structure.
 | UWB disc monopole | feed (microstrip with partial ground or coplanar), lowest and highest frequency, port impedance, return loss | disc radius `a`, gap `p`, ground length `Lg` | S11 over the band |
 | UWB rectangular monopole | feed, lowest and highest frequency, port impedance, return loss, width / height | plate `W`, `L`, corner bevel `c`, gap `p`, ground length `Lg` | S11 over the band |
 | Circularly polarized patch | f, port impedance, return loss, axial ratio | side `L`, corner cut `c`, probe distance `xf` | S11 and the axial ratio at the frequency |
-| Phased array element | lowest and highest frequency, maximum scan angle, lattice (triangular or square), polarization (RHCP, LHCP, dual linear), port impedance, active return loss | driven patch radius `r1`, parasitic patch radius `r2`, foam `hs`, probe distance `xf` | active S11 of both probes (driven for the polarization) over the band, at broadside |
+| Phased array element | lowest and highest frequency, maximum scan angle, lattice (triangular or square), polarization (RHCP, LHCP, dual linear), port impedance, active return loss | driven patch radius `r1`, parasitic patch radius `r2`, foam `hs`, probe distance `xf` | active S11 of both probes (driven for the polarization) over the band, at broadside and at the scan angle of the goals in both planes |
 | Quarter-wave transformer | f0, port and load impedance, 1 to 4 sections, bandwidth, return loss | width `W1..WN` and length `L1..LN` of each section | S11 in the band |
 | Wilkinson divider | f0, port impedance, bandwidth, return loss, isolation, split tolerance | arm width `Wa` and run `Lb` | S11, S22, S33 and S32 (isolation), S21 and S31 within the tolerance |
 | T-junction divider | f0, power ratio P3/P2, port impedance, bandwidth, return loss, split tolerance | quarter-wave transformers `Wt2`, `Lt2`, `Wt3`, `Lt3` | S11, S21 and S31 within the tolerance of the split |
@@ -248,7 +248,10 @@ triangular one (15 % fewer elements for the same aperture). Circular polarizatio
 as the beamformer chip of every element does: the goals are the active reflections S11 ∓ jS12 and S22 ± jS21. The
 scan angles are the variables `scan_theta` and `scan_phi`; the parametric setup `ScanCheck` solves the scan range
 in the planes φ = 0° and 90°. The Floquet port stays at a fixed height above the tallest foam, and the optimization
-is a conjugate gradient one (the derivative tuning model does not handle periodic cells yet).
+is a conjugate gradient one (the derivative tuning model does not handle periodic cells yet). With *Scan angle of
+the goals* above 0° the optimization solves every design at broadside and at that angle in both planes
+(*Variations per evaluation* on the Optimizer tab) and sums the cost, so the element keeps its match over the scan
+range instead of only at broadside; it takes three solves per design.
 
 **Tools > Phased Array Calculator** makes the panel from the element: element positions (triangular or square
 lattice, circular, hexagonal or rectangular outline), amplitude taper (uniform or circular Taylor), the phase of

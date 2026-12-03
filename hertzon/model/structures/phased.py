@@ -78,7 +78,10 @@ class StackedPatchCell(Structure):
               help="RHCP / LHCP: the two probes driven 90 degrees apart; dual linear: each probe alone"),
         Field("z0", "Port impedance", 50.0, "ohm", 10, 300, 1),
         Field("rl", "Active return loss in the band", 10.0, "dB", 3, 40, 1,
-              help="At broadside, both probes driven for the polarization"),
+              help="Both probes driven for the polarization, at broadside and at the scan angle of the goals"),
+        Field("scan_goal", "Scan angle of the goals", 45.0, "deg", 0, 75, 1,
+              help="The optimization solves every design at broadside and scanned to this angle in the planes "
+                   "phi = 0 and 90 degrees, and sums the cost (0: broadside only, a third of the time)"),
     )
 
     def spec(self, values: dict | None = None) -> dict[str, float]:
@@ -86,6 +89,15 @@ class StackedPatchCell(Structure):
         if out["f2"] <= out["f1"]:
             raise ValueError(f"{self.title}: the highest frequency must be above the lowest")
         return out
+
+    def _create3d(self, spec, sub, syn, base, range_pct):
+        r = super()._create3d(spec, sub, syn, base, range_pct)
+        a = spec["scan_goal"]
+        if a > 0:
+            op = r.designs[0].optimetrics[0]
+            op.props["Variations"] = (f"scan_theta=0deg; scan_theta={a:g}deg, scan_phi=0deg; "
+                                      f"scan_theta={a:g}deg, scan_phi=90deg")
+        return r
 
     def default_name(self, spec: dict) -> str:
         return f"ArrayElement_{spec['f1']:g}_{spec['f2']:g}GHz"
