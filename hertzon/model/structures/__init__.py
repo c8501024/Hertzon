@@ -6,7 +6,6 @@ wizard shows greyed out. structure(key) returns one; create_structure() is what 
 """
 from __future__ import annotations
 
-from .phased import StackedPatchCell
 from .antennas import CircularPatch, CPPatch, Dipole, Monopole, PrintedIFA
 from .arrays import PatchArray
 from .base import (
@@ -31,6 +30,7 @@ from .filters import (
 )
 from .icons import ICONS
 from .matching import QuarterWaveTransformer, StubMatch
+from .phased import StackedPatchCell
 from .uwb import UWBDisc, UWBRect
 
 CATEGORIES = (("antenna", "Antennas"), ("match", "Matching"), ("coupler", "Couplers & hybrids"),
