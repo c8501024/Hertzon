@@ -512,6 +512,8 @@ schematic in 2D, seen from the top, and lets the parts be placed:
   attach at the pad edge that faces them, a transistor turns so that the pad of the line's terminal faces it;
 * drag a part, **R** turns the selected parts by 90 degrees; a pin dropped near a pin of the same net snaps onto
   it;
+* where parts lie on each other, the smaller one is on top (a port on an antenna block stays clickable); click
+  again at the same place to select the part below, which can then be dragged;
 * connections the copper does not make are drawn as dashed lines (ratsnest), copper of different nets on each
   other is outlined in red, the status line counts both;
 * **Track** draws copper the schematic does not have (DC routing): click the corners, double-click or right-click

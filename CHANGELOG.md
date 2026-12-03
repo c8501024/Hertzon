@@ -36,6 +36,9 @@ the GitHub release notes.
   splits large arrays the same way.
 
 ### Fixed
+- **Board Layout: a part on a larger part can be selected** (#667). Overlapping parts are stacked by size, so a
+  port placed on an antenna block lies on top and is selected by a click. Clicking again at the same place
+  selects the part below (and then the next one), so a covered part can be picked and dragged.
 - **Parametric runs below long project paths on Windows** (#663). A variation could fail at the end with
   "No such file or directory" when its results path reached the 260 characters Windows allows without long
   paths. Variation folders are now short (`v-<hash>`, the values are in the table; folders of earlier runs are
