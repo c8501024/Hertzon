@@ -30,6 +30,7 @@ from .filters import (
 )
 from .icons import ICONS
 from .matching import QuarterWaveTransformer, StubMatch
+from .phased import StackedPatchCell
 from .uwb import UWBDisc, UWBRect
 
 CATEGORIES = (("antenna", "Antennas"), ("match", "Matching"), ("coupler", "Couplers & hybrids"),
@@ -72,6 +73,7 @@ CATALOG: list[Structure] = [
     _built(PrintedIFA, "ifa"),
     _built(UWBDisc, "uwb"),
     _built(UWBRect, "uwbrect"),
+    _built(StackedPatchCell, "arraycell"),
     Planned("slot", "Microstrip-fed slot", "antenna", "Slot in the ground plane", "Low profile, bidirectional",
             "slot", priority=2, ports=1),
     _built(PatchArray, "array"),

@@ -46,6 +46,7 @@ the next structure.
 | UWB disc monopole | feed (microstrip with partial ground or coplanar), lowest and highest frequency, port impedance, return loss | disc radius `a`, gap `p`, ground length `Lg` | S11 over the band |
 | UWB rectangular monopole | feed, lowest and highest frequency, port impedance, return loss, width / height | plate `W`, `L`, corner bevel `c`, gap `p`, ground length `Lg` | S11 over the band |
 | Circularly polarized patch | f, port impedance, return loss, axial ratio | side `L`, corner cut `c`, probe distance `xf` | S11 and the axial ratio at the frequency |
+| Phased array element | lowest and highest frequency, maximum scan angle, lattice (triangular or square), polarization (RHCP, LHCP, dual linear), port impedance, active return loss | driven patch radius `r1`, parasitic patch radius `r2`, foam `hs`, probe distance `xf` | active S11 of both probes (driven for the polarization) over the band, at broadside |
 | Quarter-wave transformer | f0, port and load impedance, 1 to 4 sections, bandwidth, return loss | width `W1..WN` and length `L1..LN` of each section | S11 in the band |
 | Wilkinson divider | f0, port impedance, bandwidth, return loss, isolation, split tolerance | arm width `Wa` and run `Lb` | S11, S22, S33 and S32 (isolation), S21 and S31 within the tolerance |
 | T-junction divider | f0, power ratio P3/P2, port impedance, bandwidth, return loss, split tolerance | quarter-wave transformers `Wt2`, `Lt2`, `Wt3`, `Lt3` | S11, S21 and S31 within the tolerance of the split |
@@ -233,6 +234,34 @@ each other, and their lines end in the gap between them. The wizard makes:
   model of all patches and the feed, with the element's current variables (copy the tuned `Lp` and `yf` into the
   element design before). The wizard leaves it out when the lines do not fit between the patches (a spacing too
   small for the substrate) and warns from 64 elements.
+
+### Phased array element
+
+The element of a large, electronically steered flat panel (a satellite user terminal, a radar panel) is designed in
+its lattice, never as a full model of the panel: the 3D design is a periodic unit cell (Primary / Secondary
+boundaries, a Floquet port above the cell) with stacked circular patches, a driven patch on the substrate fed by two
+orthogonal probes (ports 1 and 2) and a parasitic patch on a foam spacer (εr 1.07) for the bandwidth. The cell is
+the infinite array: every element is driven alike with the phase of the scan direction, so the probes see the
+active impedance with the coupling to all neighbours. The spacing is the largest without a grating lobe up to the
+maximum scan angle at the highest frequency, d = λ/(1 + sin θ) for a square lattice and 2/√3 of that for a
+triangular one (15 % fewer elements for the same aperture). Circular polarization drives the two probes 90° apart,
+as the beamformer chip of every element does: the goals are the active reflections S11 ∓ jS12 and S22 ± jS21. The
+scan angles are the variables `scan_theta` and `scan_phi`; the parametric setup `ScanCheck` solves the scan range
+in the planes φ = 0° and 90°. The Floquet port stays at a fixed height above the tallest foam, and the optimization
+is a conjugate gradient one (the derivative tuning model does not handle periodic cells yet).
+
+**Tools > Phased Array Calculator** makes the panel from the element: element positions (triangular or square
+lattice, circular, hexagonal or rectangular outline), amplitude taper (uniform or circular Taylor), the phase of
+every element for a beam (continuous or quantized to the bits of the phase shifters), the pattern cuts through the
+beam, the gain over the scan angle, beamwidths, side lobes and grating lobes, EIRP and G/T. The gain is N times the
+gain of an element in the infinite array, 4π A_cell/λ² cos θ (1 − |Γ(θ)|²) η, times the taper efficiency and the
+loss of the quantized phases. *Load scan results* takes |Γ(θ)| in both planes and the efficiency η from the solved
+`ScanCheck` of a unit cell (and its spacing and lattice); without it the element is ideal. The dialog exports the
+element table (position, amplitude and the phase and phase shifter state of every beam, CSV) for the beamformer,
+the copper of the panel as Gerber X2 and Excellon (antenna board: driven patches, ground plane with the probe
+clearances, the plated probe drills; parasitic board; outlines) and makes a finite array check: 7 or 19 elements
+of the cell as one 3D design with two ports per element and reports of the active reflection of the centre and an
+edge element for the current beam, to compare with the unit cell at the same scan angle.
 
 ## AI assistants (MCP)
 

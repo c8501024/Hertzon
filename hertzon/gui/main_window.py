@@ -509,6 +509,7 @@ class MainWindow(QMainWindow):
         m.addAction("Keyboard Shortcuts...", self.edit_shortcuts)
         m.addSeparator()
         m.addAction("Design Wizard...", self.design_wizard)
+        m.addAction("Phased Array Calculator...", self.phased_array)
         m.addSeparator()
         m.addAction("Python Console", self.show_console)
         m.addAction("Run Script...", self.run_script)
@@ -7013,6 +7014,18 @@ class MainWindow(QMainWindow):
             self.msgs.add("warning", f"{r.main}: {w}")
         if dlg.run:
             self.analyze_optimization(dlg.run)
+
+    def phased_array(self) -> None:
+        """Tools > Phased Array Calculator: a large panel from the scan sweep of a unit cell (or an ideal element)."""
+        from .phased_array_dialog import PhasedArrayDialog
+        dlg = PhasedArrayDialog(self, self.doc.project, str(self.doc.project.path or ""))
+        dlg.exec()
+        if dlg.new_designs:
+            self.doc.checkpoint()
+            self.doc.project.designs.extend(dlg.new_designs)
+            self.doc.commit("all", geometry=False)
+            self.doc.set_design(dlg.new_designs[-1].name)
+            self.msgs.add("info", "Phased Array Calculator: created " + ", ".join(d.name for d in dlg.new_designs))
 
     def antenna_patch(self) -> None:
         """Design Wizard > Rectangular patch: inserts the parametrized patch as a new design."""
