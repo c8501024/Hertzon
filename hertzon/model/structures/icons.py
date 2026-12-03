@@ -242,6 +242,16 @@ ICONS = {
         line("M34 13 V37", 4), line("M34 43 V67", 4), feed(34, 40),
         line("M56 17 V63", 4), line("M78 19 V61", 4), line("M100 21 V59", 4),
     ),
+    "arraycell": svg(
+        shape("M39 9.484 H55 V25.484 H39 Z"),
+        shape("M65 9.484 H81 V25.484 H65 Z"),
+        shape("M26 32 H42 V48 H26 Z"),
+        shape("M52 32 H68 V48 H52 Z"),
+        shape("M78 32 H94 V48 H78 Z"),
+        shape("M39 54.516 H55 V70.516 H39 Z"),
+        shape("M65 54.516 H81 V70.516 H65 Z"),
+        feed(64, 40), feed(60, 36),
+    ),
     "array": svg(
         shape("M14 8 H38 V30 H14 Z"), shape("M82 8 H106 V30 H82 Z"),
         shape("M14 50 H38 V72 H14 Z"), shape("M82 50 H106 V72 H82 Z"),

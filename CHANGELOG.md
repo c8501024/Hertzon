@@ -14,6 +14,19 @@ the GitHub release notes.
   normal installer, updates an existing installation and is removed by the normal uninstaller; SPARTA can also be
   added later offline (Tools > Options > Install SPARTA). The release builds them in jobs of their own next to
   the normal installers and adds them a few minutes later, so the normal installers are not delayed.
+- **Phased array element** in the Design Wizard: the element of a large, electronically steered flat panel (a
+  satellite user terminal in the Ku band, a radar panel) as a periodic unit cell with stacked circular patches,
+  two orthogonal probes and a Floquet port; triangular or square lattice with the largest spacing free of grating
+  lobes up to the scan angle, RHCP, LHCP or dual linear, goals on the active reflection over the band and a
+  parametric scan check over `scan_theta` and `scan_phi`.
+- **Tools > Phased Array Calculator**: the panel from the element (positions, Taylor taper, phase shifter bits,
+  pattern cuts, gain over the scan angle, beamwidths, side and grating lobes, EIRP, G/T), with the scan data of a
+  solved unit cell, an element table for the beamformer (CSV), the panel copper as Gerber X2 and Excellon, and a
+  finite array check (7 or 19 elements as one 3D design).
+
+### Fixed
+- Derivative Tuning and the Derivative Trust Region optimizer say that periodic unit cells are not supported yet
+  instead of failing with "the morphed mesh changes the unknowns of the solve".
 
 ## 0.4.14 (2026-12-03)
 
