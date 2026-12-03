@@ -3,6 +3,99 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## 0.4.14 (2026-12-03)
+
+### Changed
+- **This update sets up Hertzon's Python environment once again (about 1 GB download, a few minutes).** The
+  installers now bring their own Python 3.13 (set up with [uv](https://github.com/astral-sh/uv)) and install
+  exactly the package versions Hertzon was tested with (`uv.lock`). A Python installed on the computer is no
+  longer used (no winget on Windows, no python.org or Homebrew Python on macOS, no system Python on Linux), and a
+  new release of some package can no longer break an installation. This one time the environment is made anew;
+  SPARTA is installed again if it was there. Later updates only download the packages whose version changed and
+  take seconds instead of minutes.
+
+### Added
+- **Complex reference impedances for ports.** The full port impedance of a lumped port and the Renormalize
+  impedance of a wave port may be complex (`12-150j ohm`), for an antenna or a circuit that feeds a chip. The
+  S-parameters are power waves, a = (V + Zr I) / (2 sqrt(Re Zr)), b = (V − Zr* I) / (2 sqrt(Re Zr)): S11 = 0 when
+  the load is the conjugate impedance, and 1 − |S11|², accepted power and realized gain count the power the
+  source with Zr delivers. Real reference impedances give the same numbers as before to the last bit. Z and Y
+  parameters, mixed-mode references, terminal solutions, Derivative Tuning, EM blocks in circuits, the MCP
+  impedance diagnostics and From Circuit follow the complex references. A design variable may hold a complex
+  impedance (`zchip = 12-150j ohm`) for these fields. The solver itself is unchanged (the sheet
+  of a lumped port is the real part), so meshes and run times stay the same.
+- **Touchstone export with complex references** writes the data as shown, with the references in a comment that
+  Hertzon reads back, and warns that other programs read the data as referred to the file's real R.
+- **Edit Sources from a feed network** (Edit Sources > From Circuit, MCP `set_sources` with `from_circuit`). Put
+  the 3D design of an array (one port per element) as an EM block behind its feed network in a circuit design:
+  Hertzon solves the circuit at one frequency and writes the waves it sends into the elements as the powers and
+  phases of Edit Sources, with the coupling between the elements, their active reflection and the mismatch of
+  the network included. Field plots, far fields and gain of the array then follow the feed without a new 3D
+  solve, so a large array can be solved as elements plus circuit instead of one model with the feed lines. The
+  result lists per element the power, phase and active reflection, and the power lost in the network.
+- **Edit Sources for AI assistants (`set_sources`).** The MCP tool reads and sets the power and phase of every
+  port (or terminal and port mode) by name or port number, switches the other ports off or goes back to the first
+  port alone. Field plots, Fields Calculator values, far fields, gain and reports then show the superposition of
+  the port solutions without a new solve, so an assistant can steer or taper an array with one port per element.
+  With a Hertzon window it applies them like the Edit Sources dialog (one undo step, shown plots follow).
+- **Example and tutorial: a 4×4 patch array as elements plus feed network** (`examples/PatchArray4x4_10G.hzn`,
+  tutorial section 17). Sixteen probe-fed patches at 10 GHz with one port each, uniform and Taylor corporate feeds
+  of the Design Wizard as circuits in front of them, and the far field of either feed from the one 16-port solve
+  via From Circuit. The tutorial also shows the memory the elements alone need. The Claude plugin's antenna skill
+  splits large arrays the same way.
+
+### Fixed
+- **Create 3D Layout with part names that are no variable names** (#670). A hyphen in a part name
+  (`MS3_q100-50`) gave the layout variable `MS3_q100-50_L`, read as a subtraction, and the layout failed with
+  "Invalid expression". Such characters now become underscores in the variable names (`MS3_q100_50_L`), on the
+  automatic layout, the placed board and the EM blocks; Update Schematic copies them back to the right part.
+- The goals in the Design Wizard ("Will be created") were one line per goal, and the upper bound of each band
+  was lost (the "<=" was read as markup). A 1:64 corporate feed listed 253 goals, stretched the dialog beyond
+  the screen and left the preview and the variable table out of view. Goals that differ only in a port number
+  are now one line with n running over the ports ("-0.5 ≤ dB(S(n,1)/S(2,1)) ≤ 0.5, n = 3…65"), a >= and <=
+  pair is one band, and the list scrolls. The created optimization keeps every goal as before.
+- The 3D layout of a circuit evaluated all design variables again for every part it placed. It now evaluates
+  only the variables that were added: the same layouts in a fraction of the time (1:64 corporate feed 3.9 to
+  0.4 s, so the wizard follows a change of the outputs without delay).
+- **Board Layout: a part on a larger part can be selected** (#667). Overlapping parts are stacked by size, so a
+  port placed on an antenna block lies on top and is selected by a click. Clicking again at the same place
+  selects the part below (and then the next one), so a covered part can be picked and dragged.
+- **Parametric runs below long project paths on Windows** (#663). A variation could fail at the end with
+  "No such file or directory" when its results path reached the 260 characters Windows allows without long
+  paths. Variation folders are now short (`v-<hash>`, the values are in the table; folders of earlier runs are
+  still reused), the results folder handles longer paths on Windows itself, and a path that is still too long is
+  named as such in the error, with what to do.
+- The window no longer hangs while the model is rebuilt after an edit: the geometry is built in a worker thread,
+  the window keeps repainting, clicks and keys are not accepted meanwhile, and a rebuild longer than 0.3 s shows a
+  pulsing Hertzon symbol next to the mouse pointer (#664).
+- Field plots of an example opened as a copy, or of a project that was not analyzed yet, no longer show an error
+  ("... not 'NoneType'", "enable 'Save fields'"); the message window says that the setup has to be analyzed first
+  (#652).
+- The view keeps its camera when a variable value makes every body fail to build for a moment; it is fitted only
+  for the first body and for a model without objects (#653).
+- Closing the window while the analysis queue polls the solver service or the update check runs no longer prints
+  "Signal source has been deleted" (#654).
+- The window no longer freezes at the start of a repeated analysis: the old results are moved aside and deleted in
+  the background, and the adaptive mesh state is moved instead of read and written again (#656).
+- During an analysis the field plots on screen and the reports are refreshed deferred and grouped instead of after
+  every adaptive pass in the window's thread; the window spends at most about a fifth of its time on it, and the
+  end of the analysis draws the final solution at once (#657).
+- A busy solver log ("Show EMerge solver log") no longer makes the window stop responding: debug lines are added in
+  batches every 100 ms; the list keeps its newest 3000 lines as before (#658).
+- Changing a variable rebuilds only the objects that use it (directly, through other variables, their tool objects
+  or the coordinate systems) instead of the whole model; the air region only when its definition or the box of the
+  model changes (#655). A sweep along a path, Connect and Imprint are now also rebuilt when the objects they use
+  change.
+- **Edit Sources, field plots and far fields with renormalized ports.** The port fields of the solver refer to
+  the solver's port impedances, the S-parameters to the renormalized ones. Powers and phases of Edit Sources (and
+  From Circuit) now refer to the renormalized impedances and are converted to the solver's waves, with the other
+  ports terminated in their reference impedances. Before, a renormalized multi-port design superposed the fields
+  with the waves of the wrong reference, so its accepted power, efficiency and realized gain were slightly off.
+  Designs without renormalization are unchanged.
+- **Edit Sources with an excitation list out of port-number order.** The accepted power (and with it efficiency
+  and realized gain) paired the powers of the list with the S-parameter rows of other ports when the excitations
+  were not listed in port number order; they are now matched by port number.
+
 ## 0.4.13 (2026-12-02)
 
 ### Added

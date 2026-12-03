@@ -9,7 +9,12 @@ Layout: <project>.hznresults/<design>/<setup>/
 """
 from __future__ import annotations
 
+import glob
 import json
+import ntpath
+import os
+import shutil
+import threading
 import time
 import re
 from pathlib import Path
@@ -78,27 +83,81 @@ def _safe(name: str) -> str:
     return safe if safe.strip(".") else "_" * max(1, len(safe))
 
 
+def touchstone_note(z0, n: int, power=None) -> str | None:
+    """Warning for a Touchstone export whose S-parameters refer to complex impedances (the rows of the mask
+    power, a solution's "power_waves"): the format has one real reference impedance, so other programs read
+    those data as referred to R."""
+    if power is None or not np.any(power) or not np.size(z0):
+        return None
+    pw = np.resize(np.asarray(power, bool), n)
+    zr = np.resize(np.asarray(z0, complex).ravel(), n)
+    txt = ", ".join(f"{z.real:.6g}{z.imag:+.6g}j" if p else f"{z.real:.6g}" for z, p in zip(zr, pw))
+    return (f"S-parameters are power waves referred to complex impedances ({txt} ohm). Touchstone 1.0 has one "
+            "real reference impedance: other programs read these data as referred to R. Hertzon converts them "
+            "exactly to R when it reads this file.")
+
+
+# Windows refuses a path of MAX_PATH (260) characters or more, a folder from 248 on, unless long paths are enabled
+# in the registry; it reports that as "No such file or directory". The prefix \\?\ lifts the limit per call.
+WIN_MAX_PATH = 260
+_LONG_FROM = 240
+_WINDOWS = os.name == "nt"
+
+
+def os_path(p) -> Path:
+    r"""P for a file operation: on Windows a long absolute path gets the extended-length prefix \\?\ (UNC paths
+    \\?\UNC\), so that results deep below a long project path can still be written and read. Short paths and
+    other systems: P unchanged."""
+    s = str(p)
+    if not _WINDOWS or s.startswith("\\\\?\\"):
+        return Path(p)
+    a = ntpath.abspath(s)
+    if len(a) < _LONG_FROM:
+        return Path(p)
+    if a.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + a[2:])
+    return Path("\\\\?\\" + a)
+
+
+def long_path_hint(ex: BaseException) -> str:
+    """An explanation when EX failed on a path Windows refuses for its length, else ''."""
+    if not isinstance(ex, OSError):
+        return ""
+    names = [str(x) for x in (getattr(ex, "filename", None), getattr(ex, "filename2", None)) if x]
+    long = [x for x in names if len(x) >= WIN_MAX_PATH and not x.startswith("\\\\?\\")
+            and (_WINDOWS or re.match(r"^[A-Za-z]:\\", x))]
+    if not long:
+        return ""
+    return (f"The path has {len(long[0])} characters; Windows refuses paths of {WIN_MAX_PATH} characters or more "
+            "unless long paths are enabled (registry value LongPathsEnabled = 1). Move the project to a shorter "
+            "folder or shorten the names of the project, design, setup or sweep")
+
+
 class ResultStore:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
-        self.folder.mkdir(parents=True, exist_ok=True)
+        os_path(self.folder).mkdir(parents=True, exist_ok=True)
+
+    def _io(self, name: str) -> Path:
+        """The file NAME of this store for a file operation (see os_path)."""
+        return os_path(self.folder / name)
 
     # ---- writing --------------------------------------------------------------------------------
     def write_json(self, name: str, data) -> None:
-        tmp = self.folder / (name + ".tmp")
+        tmp = self._io(name + ".tmp")
         tmp.write_text(json.dumps(data, indent=1, default=_json_default), encoding="utf-8")
-        _replace(tmp, self.folder / name)
+        _replace(tmp, self._io(name))
 
     def save_npz(self, name: str, **arrays) -> None:
-        tmp = self.folder / (name + ".tmp.npz")
+        tmp = self._io(name + ".tmp.npz")
         # field data hardly compresses (complex floats) and zlib is single-threaded: a field file of a few
         # 100 MB took 20 s per adaptive pass compressed, about 1 s written as it is
         big = sum(getattr(a, "nbytes", 0) for a in arrays.values()) > 32_000_000
         (np.savez if big else np.savez_compressed)(tmp, **arrays)
-        _replace(tmp, self.folder / name)
+        _replace(tmp, self._io(name))
 
     def save_sparams(self, solution: str, freq, S, z0, ports, solved=None, gamma=None, zo=None,
-                     terminals=None, ports_only: bool = False) -> None:
+                     terminals=None, ports_only: bool = False, z0_solver=None, power=None) -> None:
         """gamma, zo: propagation constant per port mode and characteristic impedance per port (terminal)
         over frequency; terminals: the terminals of a terminal solution; ports_only: only the port modes
         were solved (no S-parameters, no Touchstone file)."""
@@ -116,17 +175,34 @@ class ResultStore:
             extra["terminals"] = np.array(json.dumps(terminals))
         if ports_only:
             extra["ports_only"] = np.array(True)
+        if z0_solver is not None:
+            # the impedances the solver's port waves refer to, when S was renormalized: Edit Sources converts
+            # its waves (referred to z0) to those of the solved port fields (fem_waves)
+            extra["z0_solver"] = np.asarray(z0_solver, complex)
+        if power is not None and np.any(power):
+            # rows whose reference impedance is complex: power waves (terminals.wave_rows)
+            extra["power_waves"] = np.asarray(power, bool)
         self.save_npz(f"sparams_{_safe(solution)}.npz", freq=freq, S=S, z0=z0,
                       solved=np.asarray(solved if solved is not None else freq, float),
                       ports=np.array(json.dumps(ports)), **extra)
         if not ports_only:
-            self.write_touchstone(solution, freq, S, z0)
+            self.write_touchstone(solution, freq, S, z0, power=power)
 
-    def write_touchstone(self, solution: str, freq, S, z0, path: Path | str | None = None) -> Path:
+    def write_touchstone(self, solution: str, freq, S, z0, path: Path | str | None = None, power=None) -> Path:
         n = S.shape[1]
         ref = float(np.real(np.ravel(z0)[0])) if np.size(z0) else 50.0
         path = Path(path) if path else self.folder / f"{_safe(solution)}.s{n}p"
-        lines = ["! Generated by Hertzon (EMerge FEM)", f"# HZ S RI R {ref:g}"]
+        from ..model.touchstone import CREF_TAG
+        lines = ["! Generated by Hertzon (EMerge FEM)"]
+        note = touchstone_note(z0, n, power)
+        if note:
+            # the data are written as shown (power waves to complex references); the format itself has one
+            # real R, so the references follow as a comment that Hertzon reads back (model/touchstone.py)
+            pw = np.resize(np.asarray(power, bool), n)
+            zr = np.resize(np.asarray(z0, complex).ravel(), n)
+            zr = np.where(pw, zr, zr.real)
+            lines += [f"! {note}", "! " + CREF_TAG + " " + " ".join(f"{z.real:.10g} {z.imag:.10g}" for z in zr)]
+        lines.append(f"# HZ S RI R {ref:g}")
         for k, f in enumerate(freq):
             vals = []
             M = S[k]
@@ -140,16 +216,16 @@ class ResultStore:
                 chunks = [vals[i:i + 8] for i in range(0, len(vals), 8)]
                 lines.append(f"{f:.10e} " + " ".join(chunks[0]))
                 lines += ["  " + " ".join(c) for c in chunks[1:]]
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        os_path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
         return path
 
     # ---- reading --------------------------------------------------------------------------------
     def read_json(self, name: str, default=None):
-        return _read_json(self.folder / name, default)
+        return _read_json(self._io(name), default)
 
     def solutions(self) -> list[str]:
         out = []
-        for p in sorted(self.folder.glob("sparams_*.npz")):
+        for p in sorted(os_path(self.folder).glob("sparams_*.npz")):
             out.append(p.stem[len("sparams_"):])
         if "LastAdaptive" in out:
             out.remove("LastAdaptive")
@@ -157,13 +233,13 @@ class ResultStore:
         return out
 
     def sparams(self, solution: str) -> dict | None:
-        p = self.folder / f"sparams_{_safe(solution)}.npz"
+        p = self._io(f"sparams_{_safe(solution)}.npz")
         if not p.exists():
             return None
         with np.load(p, allow_pickle=False) as d:
             out = {"freq": d["freq"], "S": d["S"], "z0": d["z0"], "solved": d["solved"],
                    "ports": json.loads(str(d["ports"]))}
-            for k in ("gamma", "zo"):
+            for k in ("gamma", "zo", "z0_solver", "power_waves"):
                 if k in d.files:
                     out[k] = d[k]
             if "terminals" in d.files:
@@ -179,7 +255,7 @@ class ResultStore:
         return self._load(name)
 
     def _load(self, name: str):
-        p = self.folder / name
+        p = self._io(name)
         if not p.exists():
             return None
         for i in range(5):
@@ -391,13 +467,103 @@ def deembed_renormalize(S: np.ndarray, z0, ports: list, beta) -> tuple[np.ndarra
     zref = np.array(zref)
     if np.allclose(zref, z0v):
         return S, z0v
-    return renormalize(S, z0v, zref), zref
+    return renormalize(S, z0v, zref, power_rows(ports, n)), zref
 
 
-def renormalize(S: np.ndarray, z0v: np.ndarray, zref: np.ndarray) -> np.ndarray:
-    """S-matrices (frequency x n x n) referred to the port impedances z0v, referred to zref instead."""
+def power_rows(ports: list, n: int) -> np.ndarray:
+    """Rows of S whose renormalization impedance (renorm_ohm of port_entries) is complex: power waves there.
+    A port that is not renormalized keeps its own impedance (also a complex Zo) and its old waves."""
+    out = np.zeros(n, bool)
+    for i, q in enumerate(ports[:n]):
+        r = q.get("renorm_ohm")
+        out[i] = r is not None and complex(r).imag != 0
+    return out
+
+
+def fem_waves(sp: dict, i: int, a: dict) -> dict | None:
+    """Incident waves of the solved port fields, {port number: sqrt W}, for the incident waves a {port number:
+    sqrt W} of the renormalized solution sp at its frequency index i. Renormalized S-parameters refer to other
+    impedances (complex ones as power waves) than the port fields of the solver, and the ports are terminated
+    in those impedances, so a superposition of the port fields needs the solver's waves: V and I of the ports
+    from a and b = S a, and from them the solver's waves. None without renormalization (no z0_solver stored:
+    the waves are the same) or with ports of several modes."""
+    z0s = sp.get("z0_solver")
+    if z0s is None:
+        return None
+    S = np.asarray(sp["S"][i], complex)
+    n = S.shape[0]
+    rows = port_entries(sp.get("ports") or [])
+    if len(rows) != n or any(q.get("mode", 1) != 1 for q in rows):
+        return None
+    nums = [int(q.get("number", k + 1)) for k, q in enumerate(rows)]
+    if len(set(nums)) != n or any(m not in nums for m in a):
+        return None
+    av = np.array([a.get(m, 0.0) for m in nums], complex)       # in the row order of S (by port number)
+
+    def row(z):
+        z = np.asarray(z, complex)
+        return z[min(i, len(z) - 1)] if z.ndim == 2 else np.resize(z.ravel(), n)
+    zr, zs = row(sp["z0"]), row(z0s)
+    dist = np.array([float(q.get("deembed") or 0.0) for q in rows])
+    g = sp.get("gamma")
+    if np.any(dist != 0) and g is not None and np.ndim(g) == 2 and np.shape(g)[1] >= n:
+        ph = np.exp(1j * (np.asarray(g[i], complex)[:n] / 1j) * dist)     # the de-embedding undone
+        S = S / ph[:, None] / ph[None, :]
+    b = S @ av
+    pw = sp.get("power_waves")
+    from .terminals import wave_rows
+    zr, k, zc = wave_rows(zr, np.zeros(n, bool) if pw is None else pw)
+    V = (zc * av + zr * b) / k                          # V = sqrt(z) (a + b) for the old waves
+    I = (av - b) / k
+    q = np.sqrt(zs)
+    return dict(zip(nums, (V / q + q * I) / 2))
+
+
+_FIELD_SP: dict = {}
+
+
+def field_waves(st, f: float, a: dict, solution: str | None = None) -> dict | None:
+    """fem_waves at the frequency f with the S-parameters of the solution of the plotted fields (else of any
+    solution of the result folder st that has that frequency); None without renormalization."""
+    ports = st.read_json("ports.json", []) or []
+    if not any(q.get("renorm_ohm") is not None for q in ports if isinstance(q, dict)):
+        return None                                     # quick: no S-parameters are read
+    sols = st.solutions()
+    if solution in sols:
+        sols = [solution] + [s for s in sols if s != solution]
+    for sol in sols:
+        path = st.folder / f"sparams_{_safe(sol)}.npz"
+        try:
+            key = (str(path), path.stat().st_mtime_ns)
+        except OSError:
+            continue
+        if key not in _FIELD_SP:            # read once per file version (animations ask every frame)
+            if len(_FIELD_SP) > 16:
+                _FIELD_SP.clear()
+            _FIELD_SP[key] = st.sparams(sol)
+        sp = _FIELD_SP[key]
+        if sp is None or sp.get("z0_solver") is None or not len(sp["freq"]):
+            continue
+        fr = np.asarray(sp["freq"], float)
+        i = int(np.argmin(np.abs(fr - f)))
+        if abs(fr[i] - f) <= 1e-6 * max(f, 1.0):
+            return fem_waves(sp, i, a)
+    return None
+
+
+def renormalize(S: np.ndarray, z0v: np.ndarray, zref: np.ndarray, power=None) -> np.ndarray:
+    """S-matrices (frequency x n x n) referred to the port impedances z0v, referred to zref instead. The rows
+    of the mask power (default: those with a complex zref) refer to their complex zref as power waves,
+    a = (V + Zr I) / (2 sqrt(Re Zr)), so a load of Zr* is matched (terminals.wave_rows); without such a row
+    the old formula is used unchanged."""
+    from .terminals import mixed_s_from_z
     n = S.shape[1]
     I = np.eye(n)
+    pw = (np.asarray(zref, complex).imag != 0) if power is None else np.resize(np.asarray(power, bool), n)
+    if np.any(pw):
+        sq0 = np.diag(np.sqrt(z0v))
+        return mixed_s_from_z(np.array([sq0 @ (I + S[k]) @ np.linalg.inv(I - S[k]) @ sq0 for k in range(len(S))]),
+                              zref, pw)
     sq0, sqr = np.diag(np.sqrt(z0v)), np.diag(1 / np.sqrt(zref))
     out = np.empty_like(S)
     for k in range(len(S)):
@@ -423,3 +589,54 @@ def exit_reason(code: int, crashed: bool = True) -> str:
         return ("The solver process was killed, most likely because it ran out of memory. "
                 "Lower 'Maximum Refinement' or the number of passes.")
     return ""
+
+
+def start_fresh(out, keep: tuple = ("amr_state.npz",)) -> list:
+    """Empty the results folder ``out`` of an analysis that starts again, without waiting for the disk (#656): the old
+    folder is renamed aside at once and deleted later (``delete_in_background``); the files in ``keep`` (the adaptive
+    mesh state, hundreds of MB on a large model) are moved into the new folder, not read and written again. When the
+    folder cannot be renamed (Windows: a file of a just stopped solver is still locked), it is emptied in place with
+    retries as before. Returns the folders to delete, also those an earlier Hertzon left behind."""
+    out = Path(out)
+    trash: list[Path] = []
+    kept: dict[str, bytes] = {}
+    if out.exists():
+        aside = out.with_name(f"{out.name}.trash-{os.getpid()}-{time.time_ns()}")
+        try:
+            out.rename(aside)
+            trash.append(aside)
+        except OSError:
+            for name in keep:
+                try:
+                    kept[name] = (out / name).read_bytes()
+                except OSError:
+                    pass
+            for _ in range(20):
+                shutil.rmtree(out, ignore_errors=True)
+                if not out.exists():
+                    break
+                time.sleep(0.1)
+    out.mkdir(parents=True, exist_ok=True)
+    for name in keep:
+        if trash:
+            try:
+                os.replace(trash[0] / name, out / name)
+            except OSError:
+                pass
+        elif name in kept:
+            (out / name).write_bytes(kept[name])
+    trash += [p for p in out.parent.glob(f"{glob.escape(out.name)}.trash-*") if p.is_dir() and p not in trash]
+    return trash
+
+
+def delete_in_background(folders) -> None:
+    """Delete folders in a daemon thread (the window does not wait for the disk). A folder that is left (Hertzon closed
+    first) is deleted by the next start_fresh of the same setup."""
+    folders = [Path(f) for f in folders]
+    if not folders:
+        return
+
+    def work() -> None:
+        for f in folders:
+            shutil.rmtree(f, ignore_errors=True)
+    threading.Thread(target=work, name="hertzon-delete-results", daemon=True).start()

@@ -28,6 +28,9 @@ This guide walks through complete simulations step by step:
   whole system)
 * [16. A circuit from a 3D design](#16-a-circuit-from-a-3d-design-calibrated-and-kept-in-step) (Create Circuit,
   a 3D block for what the circuit cannot model, Calibrate to 3D, Sync with 3D)
+* [17. A 4×4 patch array](#17-a-44-patch-array-elements-and-feed-network-apart) (elements with one port each in
+  3D, the feed network as a circuit, Edit Sources from the circuit: pattern and gain of the fed array with little
+  memory)
 
 and shows how to let an AI assistant do the same work for you through
 [Hertzon's MCP server](#5-let-an-ai-assistant-build-and-run-it-mcp), how to
@@ -347,7 +350,11 @@ Results are the input impedance (about 73 Ω at resonance), S11, the radiation p
 
 1. Select `Gap` (**O**), **Simulation > Excitations > Assign > Lumped Port** (or the **Lumped Port**
    ribbon button).
-2. **Full port impedance**: `73ohm` (or `50ohm`, if you want S11 against a 50 Ω generator).
+2. **Full port impedance**: `73ohm` (or `50ohm`, if you want S11 against a 50 Ω generator). The impedance may
+   be complex, for example `12-150j ohm` for an antenna that feeds a chip: the S-parameters are then power waves
+   referred to it, so S11 = 0 when the antenna is the conjugate impedance `12+150j ohm`, and 1 − |S11|² and the
+   realized gain count the power the chip delivers. The resistive sheet of the solver uses the real part. The
+   **Renormalize** impedance of a wave port takes complex values the same way.
 3. **Integration line** (**Modes** tab): Hertzon places the line between the two conductors that touch the
    sheet, from the centre of one contact to the centre of the other, here from one arm to the other along Z:
    `0,0,-g/2;0,0,g/2`. The line is drawn as an arrow on the model. To set it yourself, choose **New Line...**
@@ -574,7 +581,7 @@ The assistant works step by step with the same building blocks you used above, a
 | Geometry | `add_object`, `import_geometry`, `modify_object`, `add_operation` (subtract, unite, ...), `duplicate` (along a line, around an axis, mirror), `apply_history` (many edits in one call, all or nothing), `delete`, `get_geometry` (faces with index, centre, normal; edges and vertices for Fillet/Chamfer), `set_coordinate_system` |
 | Boundaries and ports | `assign`, `modify_assignment` (boundaries, wave/lumped ports, plane waves, mesh operations) |
 | Analysis | `set_setup`, `set_sweep`, `set_far_field_sphere`, `validate`, `run_simulation`, `get_status`, `abort_simulation` |
-| Results | `get_results` (S-parameters, impedances, gain, RCS, convergence, the modes of every wave port with label, beta and Zo), `evaluate_fields` (Fields Calculator values on the saved fields: Poynting flux through a sheet, face, cut plane or closed surface, integrals, maxima, point values), `get_power_budget` (per port accepted, reflected, transmitted, radiated and lost power, and the losses per object and material), `show_result` (a report, a field plot, the 3D view or the convergence table as a picture drawn by Hertzon, as shown in the window), `render_image` (a picture of the model), `set_report` (`open=true` shows it in the window), `set_field_plot`, `set_equation` (Fields Calculator) |
+| Results | `get_results` (S-parameters, impedances, gain, RCS, convergence, the modes of every wave port with label, beta and Zo), `evaluate_fields` (Fields Calculator values on the saved fields: Poynting flux through a sheet, face, cut plane or closed surface, integrals, maxima, point values), `get_power_budget` (per port accepted, reflected, transmitted, radiated and lost power, and the losses per object and material), `set_sources` (Edit Sources: power and phase per port for the field plots, far fields and reports, no new solve), `show_result` (a report, a field plot, the 3D view or the convergence table as a picture drawn by Hertzon, as shown in the window), `render_image` (a picture of the model), `set_report` (`open=true` shows it in the window), `set_field_plot`, `set_equation` (Fields Calculator) |
 | Parametric and optimization | `set_parametric`, `set_optimization` (Conjugate Gradient, Latin Hypercube + Nelder-Mead, Derivative Trust Region or Space Mapping), run and read with `run_simulation`, `get_status`, `get_results`; `apply_optimization` takes the best result over into the design |
 | Derivative tuning | `compute_tuning` (tuning model of up to 6 variables on the solved mesh), `get_tuning` (S-parameters at other variable values without solving) |
 | Design assistants | `list_structures` and `create_structure` (Tools > Design Wizard), `create_patch_antenna`, `create_hairpin_filter`, `create_hairpin_diplexer` (the designers of the rectangular patch, hairpin filter and hairpin diplexer in the Design Wizard): complete designs with setup, sweep and optimization |
@@ -1441,9 +1448,90 @@ limits and the checks are in [CIRCUIT.md](CIRCUIT.md#circuit-from-a-3d-design).
 
 ---
 
+## 17. A 4×4 patch array: elements and feed network apart
+
+**Goal:** the far field of a 4×4 patch array at 10 GHz fed by a corporate network, without one 3D model of
+patches and feed lines together. That whole model needs the most memory of all: sixteen elements, long thin
+lines and the adaptive mesh on all of them. Split, the 3D design holds only the elements with one port each, and
+the network is a circuit that is solved in milliseconds. Edit Sources puts them together. The finished project is
+`examples/PatchArray4x4_10G.hzn` (**File > Open Example > PatchArray4x4_10G**).
+
+### 17.1 The elements with one port each
+
+The 3D design `Elements4x4`: sixteen probe-fed patches (11.85 × 9.3 mm) on 0.787 mm RT/duroid 5880 at a
+pitch of 0.6 λ (18 mm), on one ground plane, Auto Open. Each probe is a **Lumped Port** sheet from the ground to
+the patch, 2.7 mm from the patch edge; the ports `E1` to `E16` are numbered row by row. There are no feed lines
+in this model. The width comes from the patch formulas of the Design Wizard; length and probe position were tuned
+first on a single element of the same model (one patch, about a minute per solve): the probe adds about +j30 Ω, so
+the 50 Ω point lies nearer the edge than the formula's inset, and the patch is a little shorter. Tune an element
+alone before you put sixteen of it into one solve.
+
+**Analyze** it (adaptive at 10 GHz to Delta S 0.04, interpolating sweep 9 to 11 GHz). Even without feed lines
+this model is large: on a 4-core computer with 13.4 GB of free memory the memory guard stops the refinement after
+9 passes (98,569 tetrahedra, 8 minutes, 10.9 GB peak) at Delta S 0.086, and the Message Manager says so. One
+element alone converges at about 17,000 tetrahedra; sixteen of them need about 200,000 and more than 20 GB. Here
+the result is still usable, and you check that rather than assume it: the elements are matched to −23 to −34 dB
+at 10 GHz and resonate at 9.98 GHz, against 10.04 GHz for the converged single element. With more memory the
+same project converges as it is. Its 16-port solution holds the
+coupling between all elements: the report *Coupling to element 6* shows −18.8 dB to the next patch in the
+H-plane and −20.2 dB in the E-plane at 10 GHz.
+
+### 17.2 The feed network as a circuit
+
+1. **Tools > Design Wizard**, *Corporate feed 1:N*, 10 GHz, 4 outputs, element spacing 0.6 λ, **Create**: the
+   3D design `CorporateFeed4_10GHz` and its circuit. Again with the amplitude taper *Taylor*, side lobe level
+   25 dB: `CorporateFeed4_Taylor25dB_10GHz` (the outer outputs get about 5.5 dB less than the inner ones).
+2. A new circuit design `Array_Uniform`: drag `CorporateFeed4_10GHz` in five times (right-click > **Use Circuit
+   Model**): `ROWS` feeds the four rows, `ROW1` to `ROW4` the four elements of each row. Drag `Elements4x4` in
+   as the block `ANT` (full-wave, its sweep). A **Power Port** at the input of `ROWS`.
+3. Connect output *j* of `ROWk` to pin `E(4(k−1)+j)` of `ANT`, here with net labels `e1` to `e16`.
+4. `Array_Taylor25` is the same with the Taylor feed, so the taper is the product of two 1:4 tapers, in both
+   planes.
+
+### 17.3 Edit Sources from the circuit
+
+1. Select `Elements4x4`, right-click **Excitations > Edit Sources...**, **From Circuit...**: circuit
+   `Array_Uniform`, block `ANT`, frequency `10GHz`, driven port `In` with 1 W. **OK**.
+2. Hertzon solves the circuit at 10 GHz and writes the waves the network sends into the sixteen ports as their
+   powers and phases. Below the table it reports the power: of 1 W at the input 0.85 W reach the elements, 0.83 W
+   are accepted, 0.15 W (0.7 dB) are lost in the two levels of microstrip lines of the network and 0.016 W return
+   to the input. The active reflection of the elements is −14 to −23 dB, worse than their own S11 of −23 to −34 dB:
+   each port also receives what its driven neighbours couple into it.
+3. **OK**. The reports *Gain E-Plane* and *Gain H-Plane*, the 3D pattern and every field plot now show the array
+   with this feed, without a new 3D solve. **From Circuit** with `Array_Taylor25` switches to the tapered feed.
+
+The waves are exact for the antenna part: coupling between the elements, their active reflection and the
+mismatch between network and elements are all in it. What the split leaves out is only what the feed lines
+themselves radiate or couple into the patches; when the memory allows, check that once with the whole array at a
+looser convergence (MaximumDeltaS 0.05), not by tuning the whole model.
+
+| Excitation of the same solution (10 GHz) | Realized gain | Side lobes E-plane | Side lobes H-plane |
+|---|---|---|---|
+| Ideal: 1/16 W at 0° per port, typed into Edit Sources | 18.8 dBi | 13.5 dB | 13.8 dB |
+| From Circuit `Array_Uniform` | 18.9 dBi | 13.8 dB | 13.1 dB |
+| From Circuit `Array_Taylor25` | 18.0 dBi | 23.2 dB | 24.7 dB |
+
+The realized gain refers to the power that reaches the elements; from the input of the network subtract its
+0.7 dB. The uniform network gives nearly the ideal excitation: coupling and the network spread the element powers
+only from 0.047 to 0.058 W and their phases over 10°. The Taylor network costs 0.9 dB of gain (the taper) and
+lowers the side lobes by about 10 dB, close to its 25 dB design in the H-plane and 2 dB short in the E-plane. The
+wizard's network is not optimized, and coupling and the element pattern shift the rest. To get the last decibels,
+tune the taper variables of the feed circuit and run **From Circuit** again: each try costs milliseconds for the
+network and seconds for the far field, no 3D solve.
+
+![The E-plane of the two feeds](tutorial/array_eplane.png)
+*Realized gain in the E-plane from the one 16-port solution: uniform feed (left), Taylor feed (right), From Circuit in between.*
+
+Edit Sources holds one set of powers and phases, computed at one frequency: for the pattern at another frequency
+run **From Circuit** at that frequency. Without a network, type powers and phases into Edit Sources directly to steer the beam or try
+a taper; an AI assistant does the same with `set_sources` (`from_circuit` for the network), and the Claude
+plugin's antenna skill splits large arrays this way by itself.
+
+---
+
 ## Where to go next
 
-* `examples/` has twenty finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer and a VNA test set, all with hzAURA
+* `examples/` has twenty-two finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set and a patch array fed by a circuit, all with hzAURA
   and curved elements; most open with their reports and field plots. See the table in the
   [README](../README.md#examples).
 * [CIRCUIT.md](CIRCUIT.md) is the reference of circuit designs: every part, the analyses, nonlinear devices,

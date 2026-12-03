@@ -452,3 +452,27 @@ def test_board_from_fem_with_the_device_on_its_pads_matches_the_circuit(tmp_path
     assert np.max(np.abs(db(board[:, 0, 1]) - db(ref[:, 0, 1]))) < 0.6
     # the pads lengthen the input a little: the phase of S11 turns, its magnitude stays
     assert np.max(np.abs(db(board[:, 0, 0]) - db(ref[:, 0, 0]))) < 0.8
+
+
+def test_part_names_that_are_no_variable_names_are_laid_out():
+    """#670: a hyphen in a part name ("MS3_q100-50") gave the variable MS3_q100-50_L, read as a subtraction. The
+    variables of such parts get underscores, on the automatic and on the placed board, and copy back."""
+    from hertzon.model import board as BD
+    p, d = _circuit(P("Port1", 0, 0), _line("MS3_q100-50", 40, 0, L="10mm"), _line("2nd", 120, 0, L="6mm"),
+                    P("Port2", 160, 0))
+    L, warn = CL.layout_design(p, d)
+    p.designs.append(L)
+    assert L.variables["MS3_q100_50_L"] == "10mm" and L.variables["_2nd_W"] == L.variables["MS3_q100_50_W"]
+    assert not any("-" in v for v in L.variables)
+    assert _box(L, p, "2nd")[:3] == (10, -0.55, 6)
+    assert CL.layout_differences(p, L) == []
+    L.variables["MS3_q100_50_L"] = "11mm"
+    circ, changes = CL.update_schematic(p, L)
+    assert next(c for c in circ.components if c.name == "MS3_q100-50").props["L"] == "11mm" and len(changes) == 1
+    # the same from a placed board
+    b, _ = BD.auto_place(p, d)
+    BD.store(d, b)
+    B, _ = CL.layout_design(p, d, "B")
+    p.designs.append(B)
+    assert B.variables["MS3_q100_50_L"] == "11mm" and not any("-" in v for v in B.variables)
+    assert _box(B, p, "2nd")[2] == 6

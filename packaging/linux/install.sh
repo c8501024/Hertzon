@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Hertzon for Linux: installs for the current user (no root needed) into ~/.local/share/hertzon, adds the
 # command "hertzon", an entry in the application menu with the Hertzon icon, and opens .hzn projects with
-# Hertzon. Run it again from a newer package to update; the Python environment is kept.
+# Hertzon. Run it again from a newer package to update; the Python environment is kept. Python 3.13 and the
+# packages come from uv (uv/) and uv.lock.
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
@@ -11,37 +12,67 @@ BIN="$HOME/.local/bin"
 
 echo "Installing Hertzon to $DEST"
 
-# ---- Python 3.10 or newer with venv ---------------------------------------------------------------
-PY=""
-for c in python3.13 python3.12 python3.11 python3.10 python3; do
-    if command -v "$c" >/dev/null 2>&1 &&
-       "$c" -c 'import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
-        PY="$(command -v "$c")"; break
-    fi
+# ---- uv ---------------------------------------------------------------------------------------------
+# uv (shipped in uv/, version in packaging/uv.txt) installs its own Python 3.13 into .python and the exact package
+# versions of uv.lock into .venv: nothing depends on the Python of the system. On another processor than x86_64
+# a uv on PATH is used (https://docs.astral.sh/uv/getting-started/installation/).
+UV=""
+for c in "$SRC/uv/uv" "$(command -v uv 2>/dev/null || true)"; do
+    if [ -n "$c" ] && [ -x "$c" ] && "$c" --version >/dev/null 2>&1; then UV="$c"; break; fi
 done
-if [ -z "$PY" ]; then
-    echo "Python 3.10 or newer with venv is missing. For example on Ubuntu/Debian:" >&2
-    echo "  sudo apt install python3 python3-venv" >&2
+if [ -z "$UV" ]; then
+    echo "uv does not run on this computer ($(uname -m)). Install it, then run this script again:" >&2
+    echo "  curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
     exit 1
 fi
-echo "Python: $PY ($("$PY" --version 2>&1))"
 
 # ---- program files (an update replaces them; .venv stays) -------------------------------------------
 mkdir -p "$DEST"
-rm -rf "$DEST/hertzon" "$DEST/examples" "$DEST/docs" "$DEST/claude-plugin" "$DEST/.claude-plugin"
-cp -r "$SRC/hertzon" "$SRC/examples" "$SRC/docs" "$SRC/pyproject.toml" "$SRC/README.md" "$SRC/LICENSE" "$SRC/uninstall.sh" "$SRC/syscheck.sh" "$DEST/"
+rm -rf "$DEST/hertzon" "$DEST/examples" "$DEST/docs" "$DEST/claude-plugin" "$DEST/.claude-plugin" "$DEST/uv"
+if [ "$UV" = "$SRC/uv/uv" ]; then cp -r "$SRC/uv" "$DEST/"; UV="$DEST/uv/uv"; fi
+cp -r "$SRC/hertzon" "$SRC/examples" "$SRC/docs" "$SRC/pyproject.toml" "$SRC/uv.lock" "$SRC/README.md" "$SRC/LICENSE" "$SRC/uninstall.sh" "$SRC/syscheck.sh" "$DEST/"
 # the Claude plugin, which Tools > AI Assistants (MCP) registers from this folder
 for d in claude-plugin .claude-plugin; do
     if [ -d "$SRC/$d" ]; then cp -r "$SRC/$d" "$DEST/"; fi
 done
 
 # ---- Python environment -----------------------------------------------------------------------------
-if [ ! -x "$DEST/.venv/bin/python" ]; then
-    "$PY" -m venv "$DEST/.venv"
+# only this installation's settings: not those of a uv the user has (uv.toml, UV_*) or an activated environment
+for v in $(env | sed -n 's/^\(UV_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+unset VIRTUAL_ENV CONDA_PREFIX
+export UV_NO_CONFIG=1 UV_PYTHON_PREFERENCE=only-managed UV_HTTP_TIMEOUT=120
+export UV_PYTHON_INSTALL_DIR="$DEST/.python" UV_PROJECT_ENVIRONMENT="$DEST/.venv" UV_CACHE_DIR="$DEST/.uv-cache"
+# .venv of an installation up to 0.4.13 was made with the Python of the system: it is set up again once
+SPARTA_KEEP=""
+if [ -e "$DEST/.venv" ] && ! grep -qsF "home = $DEST/.python/" "$DEST/.venv/pyvenv.cfg"; then
+    echo
+    echo "This update sets up the Python environment of Hertzon once again, with its own Python 3.13 and fixed"
+    echo "package versions (about 1 GB download, a few minutes). Later updates only download what changed and"
+    echo "no longer depend on the Python of the system."
+    echo
+    if ls "$DEST"/.venv/lib/python3*/site-packages/sparta_solver-*.dist-info >/dev/null 2>&1; then SPARTA_KEEP=1; fi
+    ASKED="$(cat "$DEST/.venv/hertzon_sparta_asked" 2>/dev/null || true)"
+    rm -rf "$DEST/.venv"
 fi
+if [ ! -x "$DEST/.venv/bin/python" ]; then
+    # --seed: pip in .venv too, for SPARTA (Tools > Options) and packages a user adds by hand
+    "$UV" venv --clear --seed --python 3.13 "$DEST/.venv"
+fi
+if [ -n "${ASKED:-}" ]; then echo "$ASKED" > "$DEST/.venv/hertzon_sparta_asked"; fi
 echo "Installing packages (EMerge, Qt, VTK; about 1 GB the first time) ..."
-"$DEST/.venv/bin/python" -m pip install --upgrade pip -q
-"$DEST/.venv/bin/python" -m pip install -e "$DEST" -q
+# exactly the versions of uv.lock, only what differs from .venv; --inexact keeps packages that are not in
+# uv.lock (SPARTA, pip). A download that fails (GitHub answers with a server error for a while) is tried again.
+ok=""
+for wait in 0 15 45 90; do
+    sleep "$wait"
+    if "$UV" sync --directory "$DEST" --frozen --inexact; then ok=1; break; fi
+    echo "Package installation failed; trying again ..."
+done
+rm -rf "$DEST/.uv-cache" "$DEST/.pip-cache"
+if [ -z "$ok" ]; then
+    echo "Package installation failed (see messages above); run this script again later." >&2
+    exit 1
+fi
 echo "Preparing the solver (once, a few minutes) ..."
 (cd "$DEST" && "$DEST/.venv/bin/python" -m hertzon.solver.warmup) ||
     echo "The solver kernels will be compiled at the first simulation instead."
@@ -53,6 +84,7 @@ echo "Preparing the solver (once, a few minutes) ..."
 # out otherwise (Tools > Options > Install SPARTA adds it any time). HERTZON_SPARTA=1 or 0 answers without
 # asking (scripts, CI); without a terminal it is left out and asked at the next run in a terminal.
 SPARTA="${HERTZON_SPARTA:-}"
+if [ -z "$SPARTA" ] && [ -n "$SPARTA_KEEP" ]; then SPARTA=1; fi   # installed before the new .venv
 if [ -z "$SPARTA" ]; then
     if "$DEST/.venv/bin/python" -m hertzon.solver.sparta_setup version >/dev/null 2>&1; then
         SPARTA=update

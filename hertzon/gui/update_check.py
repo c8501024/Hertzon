@@ -419,14 +419,23 @@ class UpdateChecker(QObject):
         try:
             rs = fetch_releases()
         except Exception as e:  # noqa: BLE001 - offline, proxy, rate limit, bad answer: no hint
-            self.failed.emit(str(e) or type(e).__name__)
+            self._emit(self.failed, str(e) or type(e).__name__)
             return
         r = newer_release(rs, self.current)
         if r is None:
-            self.up_to_date.emit()
+            self._emit(self.up_to_date)
             return
-        self.available.emit(dict(r, version=r["tag_name"].lstrip("v"), url=r.get("html_url") or RELEASES_PAGE,
-                                 notes=notes_since(rs, self.current, r)))
+        self._emit(self.available, dict(r, version=r["tag_name"].lstrip("v"), url=r.get("html_url") or RELEASES_PAGE,
+                                        notes=notes_since(rs, self.current, r)))
+
+    @staticmethod
+    def _emit(signal, *args) -> None:
+        """From the check's thread: the window may have been closed before the answer came ("Signal source has been
+        deleted"); nobody is left to tell then."""
+        try:
+            signal.emit(*args)
+        except RuntimeError:
+            pass
 
 
 class UpdateDialog(QDialog):

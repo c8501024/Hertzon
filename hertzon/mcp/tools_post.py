@@ -280,6 +280,203 @@ def t_get_power_budget(args):
     return out
 
 
+# ------------------------------------------------------------------------------------------------
+# Edit Sources
+# ------------------------------------------------------------------------------------------------
+def _source_names(ctx) -> list[str] | None:
+    """Terminals or port modes whose fields the newest solution of the design stores (Edit Sources lists those);
+    None when the fields are stored per port."""
+    from ..solver.results import ResultStore
+    best, newest = None, -1.0
+    if not ctx.proj.path:
+        return None
+    for s in ctx.des.setups:
+        p = _out_dir(ctx, s.name) / "field_sources.json"
+        if p.exists() and p.stat().st_mtime > newest:
+            best, newest = ResultStore(p.parent).read_json("field_sources.json"), p.stat().st_mtime
+    return [q["name"] for q in best] if best else None
+
+
+def _source_key(ctx, key: str, names: list[str]) -> str:
+    """A source of the table by name, or a port by its number."""
+    if key in names:
+        return key
+    if str(key).strip().isdigit():
+        for e in ctx.des.ports():
+            if e.props.get("PortNumber", "").strip() == str(key).strip() and e.name in names:
+                return e.name
+    raise ToolError(f"No source '{key}'; sources: {names}")
+
+
+def _source_value(key: str, v) -> tuple[float | None, float | None]:
+    """(magnitude, phase deg) of one entry: {"power_W" | "amplitude_V_per_m" | "mag", "phase_deg" | "phase"};
+    None for what the entry leaves out (it keeps its value)."""
+    if not isinstance(v, dict):
+        raise ToolError(f"{key}: give an object such as {{\"power_W\": 1, \"phase_deg\": 90}}")
+    bad = [k for k in v if k not in ("power_W", "amplitude_V_per_m", "mag", "phase_deg", "phase")]
+    if bad:
+        raise ToolError(f"{key}: unknown keys {bad}; use power_W (ports) or amplitude_V_per_m (incident wave), "
+                        "and phase_deg")
+    try:
+        mag = v.get("power_W", v.get("amplitude_V_per_m", v.get("mag")))
+        ph = v.get("phase_deg", v.get("phase"))
+        ph = None if ph is None else float(ph)
+        mag = None if mag is None else float(mag)
+    except (TypeError, ValueError):
+        raise ToolError(f"{key}: magnitude and phase are numbers") from None
+    if mag is not None and (not np.isfinite(mag) or mag < 0):
+        raise ToolError(f"{key}: the magnitude is a number >= 0")
+    if ph is not None and not np.isfinite(ph):
+        raise ToolError(f"{key}: the phase is a finite number")
+    return mag, ph
+
+
+def _sources_table(ctx, names) -> dict:
+    from ..model import sources as SRC
+    d = ctx.des
+    cur = SRC.get(d, names)
+    shown = cur or SRC.defaults(d, names)
+    kinds = {e.name: e.kind for e in d.excitations}
+    rows = []
+    for n, v in shown.items():
+        if kinds.get(n) == "Incident Plane Wave":
+            rows.append({"name": n, "type": "Incident Wave", "amplitude_V_per_m": _r(v["mag"]),
+                         "phase_deg": _r(v["phase"])})
+        else:
+            rows.append({"name": n, "type": "Port" if not names else "Terminal or port mode",
+                         "power_W": _r(v["mag"]), "phase_deg": _r(v["phase"])})
+    out = {"design": d.name, "edited": cur is not None, "sources": rows}
+    if any(r["type"] == "Incident Wave" for r in rows):
+        out["field_type"] = SRC.field_type(d)
+    out["note"] = ("Edit Sources: field plots, animations, evaluate_fields, far fields (gain, patterns, efficiency) "
+                   "and reports show the superposition of the port solutions with these powers and phases, without "
+                   "a new solve. Port fields are for 1 W incident, scaled by sqrt(P). One set for all frequencies."
+                   if cur is not None else
+                   "Edit Sources was never set: every plot and far field shows the first port alone with 1 W.")
+    return out
+
+
+def _sources_from_circuit(ctx, args) -> dict:
+    """set_sources from_circuit: the waves a feed network sends into the ports of the EM block of the array."""
+    from ..model import sources as SRC
+    from ..solver import feed_sources as FS
+    from . import tools as T
+    fc = args["from_circuit"]
+    if not isinstance(fc, dict) or not fc.get("circuit"):
+        raise ToolError('from_circuit is {"circuit": "Feed", "block": "EM1", "frequency": "10GHz", '
+                        '"drive": {"Port1": {"power_W": 1, "phase_deg": 0}}}')
+    bad = [k for k in fc if k not in ("circuit", "block", "frequency", "drive")]
+    if bad or any(args.get(k) for k in ("sources", "others_off", "reset")):
+        raise ToolError(f"from_circuit takes circuit, block, frequency and drive (unknown: {bad}), without "
+                        "sources, others_off or reset")
+    if not ctx.proj.path:
+        raise ToolError("The project is not saved yet")
+    try:
+        cir = ctx.proj.design(fc["circuit"])
+    except KeyError:
+        raise ToolError(f"No design '{fc['circuit']}'; circuits with an EM block of this design: "
+                        f"{FS.circuits_with(ctx.proj, ctx.des.name)}") from None
+    f = fc.get("frequency")
+    if f is not None:
+        try:
+            f = float(f) if isinstance(f, (int, float)) else cir.evaluator(ctx.proj).freq(str(f))
+        except Exception as e:  # noqa: BLE001
+            raise ToolError(f"frequency: {e}") from None
+    drive = None
+    if fc.get("drive") is not None:
+        if not isinstance(fc["drive"], dict) or not fc["drive"]:
+            raise ToolError('drive is {"Port1": {"power_W": 1, "phase_deg": 0}, ...} (circuit port names)')
+        drive = {}
+        for k, v in fc["drive"].items():
+            mag, ph = _source_value(k, v)
+            drive[k] = (1.0 if mag is None else mag, ph or 0.0)
+    try:
+        res = FS.feed_waves(ctx.proj, cir, fc.get("block") or "", f, drive,
+                            "" if getattr(ctx.des, "kind", "3d") == "circuit" else ctx.des.name)
+    except FS.FeedError as e:
+        raise ToolError(str(e)) from None
+    if getattr(ctx.des, "kind", "3d") != "circuit" and ctx.des.name != res.design:
+        raise ToolError(f"The block {res.block} of '{cir.name}' is the 3D design '{res.design}', not '{ctx.des.name}'")
+    des = ctx.proj.design(res.design)
+    new, ftype = res.sources(), SRC.field_type(des)
+    label = f"Edit Sources from the feed network '{cir.name}' at {res.frequency / 1e9:.6g} GHz"
+    if ctx.gui is not None and T._BATCH is None:
+        ctx.gui.call("set_sources", design=des.name, sources=new, field_type=ftype, label=label)
+    else:
+        SRC.set_(des, new, ftype)
+        T.commit(ctx, label)
+    SRC.set_(des, new, ftype)
+    rep = res.report()
+    tctx = SimpleNamespace(proj=ctx.proj, des=des)
+    out = _sources_table(tctx, _source_names(tctx))
+    out["feed"] = {k: (_r(v) if isinstance(v, float) else v) for k, v in rep.items() if k != "elements"}
+    out["feed"]["elements"] = [{k: (_r(v) if isinstance(v, float) else v) for k, v in r.items()}
+                               for r in rep["elements"]]
+    out["feed"]["note"] = ("Waves of the circuit into the block's ports (network mismatch, active reflection and the "
+                           "elements' coupling included). One set for all frequencies: field plots at other "
+                           "frequencies use the same powers and phases. Left out: what the feed lines radiate "
+                           "themselves; check once with the whole array at a coarser convergence.")
+    if res.warnings:
+        out["feed"]["warnings"] = res.warnings
+    return out
+
+
+def t_set_sources(args):
+    """Edit Sources of a 3D design: read them (no sources, no reset), change some, switch the others off or
+    reset to one port."""
+    from ..model import sources as SRC
+    from . import tools as T
+    ctx = load(args)
+    if args.get("from_circuit") is not None:
+        return _sources_from_circuit(ctx, args)
+    d = ctx.des
+    if getattr(d, "kind", "3d") == "circuit":
+        raise ToolError("Edit Sources belongs to a 3D design; give the 3D design (design=...), or from_circuit "
+                        "with this circuit")
+    names = _source_names(ctx)
+    base = SRC.defaults(d, names)
+    if not base:
+        raise ToolError("The design has no port and no incident wave: assign one first")
+    srcs, ftype = args.get("sources"), args.get("field_type")
+    if ftype is not None and ftype not in SRC.FIELD_TYPES:
+        raise ToolError(f"field_type is one of {list(SRC.FIELD_TYPES)}")
+    if args.get("reset"):
+        if srcs or ftype:
+            raise ToolError("reset clears the sources; leave out sources and field_type")
+        new, label = None, "Edit Sources reset (first port alone)"
+    elif srcs is None and ftype is None and not args.get("others_off"):
+        return _sources_table(ctx, names)
+    else:
+        if srcs is not None and not isinstance(srcs, dict):
+            raise ToolError('sources is an object {"Port1": {"power_W": 1, "phase_deg": 0}, ...}')
+        new = {k: dict(v) for k, v in (SRC.get(d, names) or base).items()}
+        listed = set()
+        for key, v in (srcs or {}).items():
+            name = _source_key(ctx, key, list(new))
+            mag, ph = _source_value(key, v)
+            if mag is not None:
+                new[name]["mag"] = mag
+            if ph is not None:
+                new[name]["phase"] = ph
+            listed.add(name)
+        if args.get("others_off"):
+            waves = {e.name for e in d.excitations if e.kind == "Incident Plane Wave"}
+            for k in new:
+                if k not in listed and k not in waves:
+                    new[k]["mag"] = 0.0
+        if not any(v["mag"] > 0 for v in new.values()):
+            raise ToolError("Every source would have 0 W: nothing is excited")
+        label = "Edit Sources"
+    ftype = ftype or SRC.field_type(d)
+    if ctx.gui is not None and T._BATCH is None:
+        ctx.gui.call("set_sources", design=d.name, sources=new, field_type=ftype, label=label)
+    else:
+        SRC.set_(d, new, ftype)
+        T.commit(ctx, label)
+    SRC.set_(d, new, ftype)              # (window: the window stored them) the table shows what is stored now
+    return _sources_table(ctx, names)
+
+
 TOOLS = [
     Tool("evaluate_fields", "Fields Calculator on the saved fields of a solution: value expressions such as "
          "flux(Obj, re(S)) (Poynting flux, W, through a sheet, face(Obj, k), a cut plane cut_xy(2mm) or the closed "
@@ -300,4 +497,23 @@ TOOLS = [
                   "port": {"type": "integer"}, "freq_index": {"type": "integer"},
                   "frequency": {"type": ["string", "number"]}, "all_frequencies": {"type": "boolean"}}),
          t_get_power_budget, True),
+    Tool("set_sources", "Edit Sources of a 3D design: power (W) and phase (deg) of every port (or terminal / port mode "
+         "of the newest solution; incident waves: amplitude V/m) for post processing. Field plots, animations, "
+         "evaluate_fields, far fields (gain, patterns, efficiency, get_results farfield) and reports then show the "
+         "superposition of the port solutions, without a new solve: an array with one port per element is steered "
+         "or tapered here. Without sources/reset the current table is returned. sources: {\"Port1\": "
+         "{\"power_W\": 1, \"phase_deg\": 0}, \"2\": {...}} by name or port number; unlisted sources keep their "
+         "values, others_off=true sets them to 0 W. reset=true goes back to the first port alone. One set for all "
+         "frequencies. from_circuit {circuit, block, frequency, drive}: the waves a feed network (a circuit with "
+         "this 3D design as EM block behind it) sends into the elements, coupling and mismatch included; the "
+         "result lists power, phase and active reflection per element and the network loss. Large arrays: solve "
+         "the elements with one port each, design the feed as a circuit, then combine them here.",
+         _schema({"sources": {"type": "object", "description": "name or port number -> {power_W | "
+                              "amplitude_V_per_m, phase_deg}"},
+                  "others_off": {"type": "boolean"}, "reset": {"type": "boolean"},
+                  "from_circuit": {"type": "object", "description": "circuit (name), block (EM block, default the "
+                                   "only one), frequency (default the adaptive frequency of the 3D design), drive "
+                                   "(circuit port -> {power_W, phase_deg}, default the first port with 1 W)"},
+                  "field_type": {"type": "string", "enum": ["Total", "Scattered", "Incident"],
+                                 "description": "incident waves: which field is shown"}}), t_set_sources),
 ]

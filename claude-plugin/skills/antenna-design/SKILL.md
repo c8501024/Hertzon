@@ -102,3 +102,28 @@ its dimensions:
 A lumped matching network can recover mismatch, not radiation efficiency. Model real parts as lossy (finite Q),
 and check the efficiency with the network included, not only S11. If a reasonable network gains nothing, the
 problem is not (only) the match.
+
+## Arrays
+
+An array with its feed network in one 3D model needs the most memory of all: many elements, long thin feed lines
+and the adaptive mesh on all of them. Before solving one, split it (tutorial section 17):
+
+- **Elements:** one 3D design with all elements and one lumped port per element (probe or a short stub), no feed
+  lines. Its solution holds the coupling between the elements. Tune one element alone first (same substrate,
+  ground and port, converged), then put all of them in; converge on the S-parameters of all ports. Even without
+  feed lines this needs about N times the mesh of one element: if the memory guard stops it, compare each
+  element's S11 and resonance with the converged single element and say how far they are off.
+- **Feed network:** a circuit design, from the Design Wizard where one fits (`create_structure()` with
+  "corporate", "series" or "butler"), designed and optimized as a circuit in milliseconds.
+- **Together:** put the elements' 3D design as an EM block behind the feed in a circuit design, then
+  `set_sources()` with `from_circuit` on the 3D design. Far fields, gain and patterns (`get_results()` kind
+  `farfield`) then follow the network, coupling and mismatch included, without a new 3D solve. Check the
+  returned report: the active reflection per element (worse than the element's own S11 when coupling is strong)
+  and the power lost in the network.
+- **Steering or a taper without a network:** `set_sources()` with power and phase per element.
+- Edit Sources holds one set of powers and phases: run `from_circuit` again at each frequency you evaluate.
+- What the split leaves out is only what the feed lines radiate or couple into the elements. When the memory
+  allows, check that once with the whole array at a looser convergence (MaximumDeltaS 0.05, DeltaSQuantity
+  "Magnitude |S|"); do not tune the whole model adaptively.
+- If a solve of a large array stops on the memory guard or after MaximumPasses without converging, report it
+  and split the model as above instead of raising the passes.

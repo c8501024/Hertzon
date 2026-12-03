@@ -95,12 +95,18 @@ Python environment. The check can be switched off in Tools > Options > General, 
 **Linux:** unpack `Hertzon-<version>-linux.tar.gz` and run `./install.sh`. It installs for your user
 into `~/.local/share/hertzon`, adds Hertzon to the application menu, the command `hertzon` and the
 `.hzn` file type. It checks the system libraries the window needs (Qt's X11 platform plugin, OpenGL) and
-offers to install missing ones with your package manager (apt, dnf, pacman or zypper). Run `install.sh` of a newer package to update, `~/.local/share/hertzon/uninstall.sh`
-to remove it.
+offers to install missing ones with your package manager (apt, dnf, pacman or zypper). No Python is needed
+beforehand. Run `install.sh` of a newer package to update, `~/.local/share/hertzon/uninstall.sh` to remove it.
+
+**Python and package versions:** all three installers set up their own Python 3.13 with
+[uv](https://github.com/astral-sh/uv), which they bring along, and install exactly the package versions of
+`uv.lock`, the ones Hertzon was tested with. A Python installed on the computer is not used, and a new release
+of some package cannot change an installation. An update only downloads the packages whose version changed.
+Installations up to 0.4.13 used a Python of the computer: the first update after that sets up the Python
+environment once again (about 1 GB download, a few minutes); SPARTA is installed again if it was there.
 
 **macOS (Apple Silicon):** unpack `Hertzon-<version>-macos-arm64.tar.gz` (double-click it in Finder) and run
-`./install.sh` in Terminal from the unpacked folder. It needs Python 3.10 to 3.13, for example 3.13 from
-[python.org](https://www.python.org/downloads/macos/) or `brew install python@3.13`. It installs for your user
+`./install.sh` in Terminal from the unpacked folder. No Python is needed beforehand. It installs for your user
 into `~/Library/Application Support/Hertzon`, creates `Hertzon.app` in `/Applications` (Finder, Launchpad,
 Spotlight, Dock; without administrator rights it asks for the password or uses `~/Applications`), the command `hertzon` in `~/.local/bin` and opens `.hzn` projects with Hertzon. The app is made by the
 script on your Mac, so Gatekeeper does not block it. Run `install.sh` of a newer package to update,
@@ -116,8 +122,8 @@ All three are built with `packaging/build_installer.sh` (needs NSIS for the Wind
 builds them and publishes a release for every version (`.github/workflows/release.yml`).
 
 **Windows, without installing:** unzip and double-click **`Hertzon.exe`**. On the first start it installs
-everything it needs into a `.venv` folder next to it (Python 3.13 via winget if missing, then
-EMerge, Qt and VTK, about 1 GB) and compiles the solver with a small test solve, then opens
+everything it needs next to it (its own Python 3.13 in `.python` and
+EMerge, Qt and VTK in `.venv`, about 1 GB; uv, which sets them up, is downloaded first) and compiles the solver with a small test solve, then opens
 Hertzon. Later starts open Hertzon directly, and the first simulation runs at full speed.
 You can drag a `.hzn` file onto `Hertzon.exe` to open it. To reinstall, delete `.venv`.
 
@@ -274,6 +280,7 @@ reports and field plots ready: after **Analyze All** (F5) double-click a report,
 | `examples/Mixer_DBM.hzn` | **Circuit design with nonlinear devices**: a broadband double-balanced diode mixer (about 1.25-4 GHz, IF 100 MHz) on a 1.6 mm 4-layer RO4350B board. Two broadside Marchand baluns in stripline as a 3D design (solved full-wave), the HSMS-2829 ring quad with the manufacturer's SPICE card, bypass capacitors, coplanar IF lines and an IF choke; the **Mixer** analysis (two-tone harmonic balance by circuitRF) gives conversion loss and LO-RF, LO-IF and RF-IF isolation over the band and the LO power. Built by `python examples/make_mixer.py`; `examples/mixer/check_ngspice.py` checks the harmonic balance against an ngspice transient ([tutorial](docs/TUTORIAL.md#14-a-broadband-diode-mixer-with-harmonic-balance), [docs](docs/CIRCUIT.md#nonlinear-devices)) |
 | `examples/LNA_2G4.hzn` | **Circuit design with a transistor**: a 2.4 GHz amplifier that can be built (onsemi NSVF4009SG4 on RO4350B, 0402 parts, 5 V), 13 dB gain, S11 and S22 below −14 dB, unconditionally stable; bias point and S-parameters with **ngspice**, gain compression with **circuitRF** (harmonic balance), and the same board with the measured transistor data ([tutorial](docs/TUTORIAL.md#13-a-24-ghz-lna-from-the-schematic-to-the-board), [docs](docs/CIRCUIT.md#example-a-24-ghz-lna-that-can-be-built)). Needs ngspice, circuitRF and OpenVAF-Reloaded |
 | `examples/VNA_TestSet_2G4.hzn` | **Subdesigns connected on the board**: the reflectometer test set of a two-port network analyzer at 2.45 GHz, built from Design Wizard blocks (a Wilkinson divider and two 15 dB coupled-line couplers, each a 3D design with its circuit model) and 50 ohm loads on vias. **Connect** laid all lines with 50 ohm and circular bends, **Match Phase** gave the lines to the receivers R, A and B the same phase with meanders; the circuit simulation includes the routes. Built by `python examples/make_vna_testset.py` ([tutorial](docs/TUTORIAL.md#15-connect-subdesigns-into-one-large-schematic), [docs](docs/CIRCUIT.md#connecting-subdesigns-automatically)) |
+| `examples/PatchArray4x4_10G.hzn` | **Array as elements plus feed network**: sixteen probe-fed patches at 10 GHz with one lumped port each (coupling included, no feed lines), uniform and Taylor 1:4 corporate feeds of the Design Wizard as circuits in front of the array's EM block, and **Edit Sources > From Circuit** for the pattern and gain of the fed array without a new 3D solve; the Taylor feed lowers the side lobes from 13 to 23-25 dB. Built by `python examples/make_patch_array.py` ([tutorial](docs/TUTORIAL.md#17-a-44-patch-array-elements-and-feed-network-apart)) |
 | `examples/SphereRCS.hzn` | RCS of a 100 mm PEC sphere at 1 GHz, plane wave, **Auto Open**, bistatic and monostatic RCS reports, checked against the Mie series ([tutorial](docs/TUTORIAL.md#4-radar-cross-section-of-a-sphere)) |
 | `examples/Showcase_AllFeatures.hzn` | Test project that uses nearly every feature in eight designs: patch array (all report types, reports against a design variable, field overlays, Fields Calculator, output variables with S, Y, Z and VSWR, conjugate-gradient and Derivative Trust Region optimizations with goals on antenna parameters, parametric sweeps, setups with every matrix solver family, all sweep types, all mesh operations, coordinate systems), half-model iris filter (Symmetry, de-embedding, renormalization, ports-only setup), eigenmode cavity, a geometry zoo with every create command and operation under a plane wave (RCS), a terminal coax monopole with PML, a periodic unit cell (Floquet port, scan angles), a terminal differential pair (two terminals per wave port, reference conductor, mixed-mode S-parameters) and an over-moded waveguide (two-mode wave ports with TE10 and TE01, mode conversion). Built by `python examples/make_showcase.py` |
 

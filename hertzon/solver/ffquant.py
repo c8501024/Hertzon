@@ -232,15 +232,22 @@ def excited_quantities(st, design, ff: dict, label: str, k: int, port: int | Non
     """Far field quantities of the excitation set in Edit Sources: the far fields of the ports superposed
     with their amplitudes. Incident power = sum of the port powers, accepted power = a^H (I - S^H S) a,
     radiated power from the superposed fields on the radiation surface. port: one port with 1 W instead."""
+    from .results import fem_waves
     ports = st.read_json("field_sources.json", None) or st.read_json("ports.json", []) or []
     f = float(ff[f"freq_{k}"][0])
     sp = st.sparams(label)
     S = None
+    i = 0
     if sp is not None and len(sp["freq"]):
         i = int(np.argmin(np.abs(np.asarray(sp["freq"], float) - f)))
         if abs(float(sp["freq"][i]) - f) <= 1e-6 * max(f, 1.0):
             S = np.asarray(sp["S"][i])
     w = None if port is not None else excitation_weights(design, ports)
+    nums = [int(p["number"]) for p in ports]
+    if w is None and S is not None and sp.get("z0_solver") is not None and S.shape[0] == len(nums):
+        # renormalized ports: 1 W in the reference impedance of the port, the others terminated in theirs,
+        # is a superposition of the solved port fields (fem_waves)
+        w = {port if port is not None else _first_port(ff): 1.0}
     if w is None:
         n = port if port is not None else _first_port(ff)
         idx = next((j for j, p in enumerate(ports) if int(p.get("number", 0)) == n), 0)
@@ -249,11 +256,16 @@ def excited_quantities(st, design, ff: dict, label: str, k: int, port: int | Non
             return farfield_quantities(ff, n, k, None, ploss=ploss)
         # accepted = incident - everything leaving through the ports (reflection and coupling)
         return farfield_quantities(ff, n, k, None, pacc=float(1.0 - np.sum(np.abs(S[:, idx]) ** 2)), ploss=ploss)
-    nums = [int(p["number"]) for p in ports]
-    a = np.array([w.get(n, 0.0) for n in nums], complex)
-    E = sum(w[n] * ff[f"E_{k}_{n}"] for n in w if f"E_{k}_{n}" in ff)
+    # the rows of S are in port number order, the excitation list need not be
+    rows = sorted(nums) if len(set(nums)) == len(nums) else nums
+    a = np.array([w.get(n, 0.0) for n in rows], complex)
     pin = float(np.sum(np.abs(a) ** 2))
     pacc = float(np.real(pin - np.linalg.norm(S @ a) ** 2)) if S is not None and S.shape[0] == len(a) else None
+    a0 = fem_waves(sp, i, dict(zip(rows, a))) if S is not None and sp is not None else None
+    if a0 is not None:
+        # the waves of the solved port fields (S renormalized to other impedances, results.fem_waves)
+        w = {n: complex(v) for n, v in a0.items() if v != 0}
+    E = sum(w[n] * ff[f"E_{k}_{n}"] for n in w if f"E_{k}_{n}" in ff)
     prad = 0.0
     huy = st.npz(f"huygens_{label}.npz") if len(w) > 1 else None
     if huy is not None and all(f"E_{k}_{n}" in huy for n in w):

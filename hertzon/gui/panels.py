@@ -1,6 +1,7 @@
 """Docked panels: Properties, Message Manager, Progress; and the Solution Data dialog."""
 from __future__ import annotations
 
+import collections
 import time
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 import shiboken6
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QBrush
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QProgressBar,
                                QPushButton, QTabWidget, QDialog, QTableWidget, QTableWidgetItem, QComboBox,
@@ -328,16 +329,55 @@ class MessageManager(QListWidget):
         a.setEnabled(self.count() > 0)
         m.exec(self.viewport().mapToGlobal(pos))
 
+    MAX_ITEMS = 3000
+    FLUSH_MS = 100
+
     def add(self, level: str, text: str) -> None:
+        """Debug lines (the solver log: thousands per second) are collected and added every FLUSH_MS in one go; any
+        other message is added at once, after the debug lines before it. One item and one scroll per log line kept the
+        window busy for minutes ("not responding", #658)."""
         if level == "debug" and not getattr(self, "show_debug", False):
             return
-        stamp = time.strftime("%H:%M:%S")
-        it = QListWidgetItem(f"{self.ICONS.get(level, '')} [{stamp}] {text}")
-        it.setData(Qt.UserRole, text)
-        it.setForeground(QBrush(QColor(self.COLORS.get(level, "#000"))))
-        self.addItem(it)
-        if self.count() > 3000:
-            self.takeItem(0)
+        row = (level, time.strftime("%H:%M:%S"), text)
+        if level != "debug":
+            self.flush()
+            self._append([row])
+            return
+        pending = self.__dict__.setdefault("_pending", collections.deque(maxlen=self.MAX_ITEMS))
+        pending.append(row)                     # more than the list keeps would be dropped by it anyway
+        timer = self.__dict__.get("_flush_timer")
+        if timer is None:
+            timer = self._flush_timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(self.flush)
+        if not timer.isActive():
+            timer.start(self.FLUSH_MS)
+
+    def flush(self) -> None:
+        """Add the collected debug lines now."""
+        pending = self.__dict__.get("_pending")
+        if pending:
+            rows = list(pending)
+            pending.clear()
+            self._append(rows)
+
+    def clear(self) -> None:
+        self.__dict__.get("_pending", []).clear()
+        super().clear()
+
+    def _append(self, rows: list) -> None:
+        self.setUpdatesEnabled(False)
+        try:
+            for level, stamp, text in rows:
+                it = QListWidgetItem(f"{self.ICONS.get(level, '')} [{stamp}] {text}")
+                it.setData(Qt.UserRole, text)
+                it.setForeground(QBrush(QColor(self.COLORS.get(level, "#000"))))
+                self.addItem(it)
+            extra = self.count() - self.MAX_ITEMS
+            if extra > 0:
+                self.model().removeRows(0, extra)
+        finally:
+            self.setUpdatesEnabled(True)
         self.scrollToBottom()
 
 
@@ -413,7 +453,10 @@ class ProgressPanel(QWidget):
                 jobs = local.hosted_jobs() or []
             except Exception:  # noqa: BLE001
                 jobs = []
-            self.hostedFetched.emit(jobs)
+            try:
+                self.hostedFetched.emit(jobs)
+            except RuntimeError:                       # the window was closed meanwhile
+                pass
         threading.Thread(target=fetch, daemon=True).start()
 
     def _set_hosted(self, jobs: list) -> None:
@@ -1009,7 +1052,13 @@ class SolutionDataDialog(QDialog):
             path, _ = QFileDialog.getSaveFileName(self, "Export Touchstone", start, f"Touchstone (*.s{n}p)")
             if path:
                 file_folders.remember_touchstone(path, settings)
-                self.st.write_touchstone(sol.currentText(), d["freq"], d["S"], d["z0"], path)
+                self.st.write_touchstone(sol.currentText(), d["freq"], d["S"], d["z0"], path,
+                                         power=d.get("power_waves"))
+                from ..solver.results import touchstone_note
+                note = touchstone_note(d["z0"], n, d.get("power_waves"))
+                if note:
+                    from PySide6.QtWidgets import QMessageBox
+                    QMessageBox.information(self, "Export Touchstone", note)
 
         def export_csv():
             from PySide6.QtWidgets import QFileDialog

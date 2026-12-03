@@ -1,5 +1,6 @@
 # Hertzon setup: creates .venv next to this script and installs Hertzon with all dependencies.
-# Started automatically by Hertzon.exe on first run; can also be run by hand.
+# Started automatically by Hertzon.exe on first run; can also be run by hand. Python and the packages come
+# from uv (uv\uv.exe) and uv.lock, see below.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $Host.UI.RawUI.WindowTitle = 'Hertzon setup'
@@ -10,31 +11,69 @@ $log = Join-Path $PSScriptRoot 'setup.log'
 try { if (Test-Path -LiteralPath $log) { Move-Item -LiteralPath $log (Join-Path $PSScriptRoot 'setup.prev.log') -Force } } catch {}
 try { Start-Transcript -LiteralPath $log -Force | Out-Null } catch {}
 
-function Find-Python {
-    # the usual install locations first: no output of another program has to be decoded
-    foreach ($c in @("$env:LOCALAPPDATA\Programs\Python\Python313\python.exe", "$env:ProgramFiles\Python313\python.exe")) {
-        if (Test-Path -LiteralPath $c) { return $c }
-    }
-    # Python writes to a pipe in the ANSI code page while Windows PowerShell 5.1 reads it as the OEM code page,
-    # which turns a non-ASCII character of the path (an umlaut in the user name) into another one; UTF-8 on
-    # both sides keeps the path intact
-    $prevEnc = $null
-    try { $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
-    $prevIo = $env:PYTHONIOENCODING
-    $env:PYTHONIOENCODING = 'utf-8'
-    try {
-        try { $p = & py -3.13 -c "import sys; print(sys.executable)" 2>$null; if ($LASTEXITCODE -eq 0 -and $p) { return $p.Trim() } } catch {}
-        # a Python 3.13 on PATH (for example one installed without the py launcher)
-        try { $p = & python -c "import sys; print(sys.executable if sys.version_info[:2] == (3, 13) else '')" 2>$null; if ($LASTEXITCODE -eq 0 -and $p) { return $p.Trim() } } catch {}
-    } finally {
-        if ($prevEnc) { try { [Console]::OutputEncoding = $prevEnc } catch {} }
-        $env:PYTHONIOENCODING = $prevIo
-    }
-    return $null
+# Python 3.13 and the packages come from uv (shipped in uv\uv.exe, version in packaging\uv.txt): it installs
+# its own Python 3.13 into .python next to this script and the exact package versions of uv.lock into .venv.
+# Nothing depends on a Python installed on the computer, and a new release of some package cannot break an
+# installation. Everything stays inside this folder: settings of a uv the user has (uv.toml, UV_* variables,
+# an activated virtual environment) are not used.
+$uv = Join-Path $PSScriptRoot 'uv\uv.exe'
+$pyDir = Join-Path $PSScriptRoot '.python'
+$venvDir = Join-Path $PSScriptRoot '.venv'
+Get-ChildItem Env: | Where-Object { $_.Name -like 'UV_*' } | ForEach-Object { Remove-Item -LiteralPath "Env:$($_.Name)" }
+Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
+Remove-Item Env:CONDA_PREFIX -ErrorAction SilentlyContinue
+$env:UV_NO_CONFIG = '1'
+$env:UV_PYTHON_INSTALL_DIR = $pyDir
+$env:UV_PYTHON_PREFERENCE = 'only-managed'
+$env:UV_PROJECT_ENVIRONMENT = $venvDir
+$env:UV_HTTP_TIMEOUT = '120'
+
+# a copy of the repository (no installer) has no uv\uv.exe: the release of packaging\uv.txt is downloaded and
+# checked against its SHA-256 there
+function Get-Uv {
+    $spec = Join-Path $PSScriptRoot 'packaging\uv.txt'
+    if (-not (Test-Path -LiteralPath $spec)) { throw "uv is missing ($uv): install Hertzon again with its installer." }
+    $lines = Get-Content -LiteralPath $spec
+    $ver = (($lines | Where-Object { $_ -match '^version\s' }) -split '\s+')[1]
+    $file = 'uv-x86_64-pc-windows-msvc.zip'
+    $sum = (($lines | Where-Object { $_ -match ('^' + [regex]::Escape($file) + '\s') }) -split '\s+')[1]
+    $zip = Join-Path $env:TEMP "hertzon-$file"
+    Write-Host "Downloading uv $ver ..."
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/astral-sh/uv/releases/download/$ver/$file" -OutFile $zip
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $sum.ToUpper()) { Remove-Item -LiteralPath $zip; throw "uv download does not match its SHA-256 ($file)" }
+    $tmp = Join-Path $env:TEMP 'hertzon-uv'
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+    Expand-Archive -LiteralPath $zip -DestinationPath $tmp
+    New-Item -ItemType Directory -Force (Split-Path $uv) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $tmp 'uv.exe') -Destination $uv
+    Remove-Item -LiteralPath $tmp, $zip -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# .venv made by uv from the Python in .python (pyvenv.cfg names the folder of its base Python). Installations up
+# to 0.4.13 made .venv with a Python of the computer (python.org, winget); they are set up again once.
+function Test-UvVenv {
+    $cfg = Join-Path $venvDir 'pyvenv.cfg'
+    if (-not (Test-Path -LiteralPath $cfg)) { return $false }
+    $base = (Get-Content -LiteralPath $cfg | Where-Object { $_ -match '^\s*home\s*=' } | Select-Object -First 1)
+    if (-not $base) { return $false }
+    $base = ($base -replace '^\s*home\s*=\s*', '').Trim()
+    $root = $pyDir.TrimEnd('\') + '\'
+    return $base.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath (Join-Path $venvDir 'Scripts\python.exe'))
+}
+
+# Hertzon.exe runs Python inside its own process and reads the Python version from "version = 3.13.x" in
+# pyvenv.cfg (as python -m venv writes it); uv writes it as "version_info", so the line is added
+function Add-VenvVersion {
+    $cfg = Join-Path $venvDir 'pyvenv.cfg'
+    $lines = @(Get-Content -LiteralPath $cfg)
+    if ($lines | Where-Object { $_ -match '^\s*version\s*=' }) { return }
+    $v = ($lines | Where-Object { $_ -match '^\s*version_info\s*=' } | Select-Object -First 1) -replace '^\s*version_info\s*=\s*', ''
+    if ($v) { Add-Content -LiteralPath $cfg -Value "version = $($v.Trim())" -Encoding ascii }
 }
 
 # Hertzon processes that run from this folder (the window, the remote server 'hertzon.remote serve', the
-# MCP server started by an AI app, solver workers) keep files of .venv open; pip then fails to update them.
+# MCP server started by an AI app, solver workers) keep files of .venv open; the installation then fails to update them.
 # One WMI query for all processes, with a time limit: a query per process made the setup window stay empty
 # for minutes on a computer with many processes, and a hanging WMI service must not stop the setup.
 function Get-ProcessTable {
@@ -62,7 +101,7 @@ function Get-HertzonProcesses {
 }
 
 # started from this folder, or a Python that has files of this folder loaded: .venv\Scripts\python.exe is
-# only a small redirector that starts the base Python (outside this folder) as a child process with the
+# only a small redirector that starts the base Python (in .python; up to 0.4.13 outside this folder) as a child process with the
 # packages of .venv. Stopping the redirector alone leaves that child running with the files of .venv in use,
 # until the computer is restarted.
 function Test-UsesFolder($p, [string]$root, $table) {
@@ -121,7 +160,7 @@ function Wait-HertzonGone([int]$seconds) {
     }
 }
 
-# Hertzon processes from this folder keep files of .venv in use (pip cannot replace them). Before the
+# Hertzon processes from this folder keep files of .venv in use (uv cannot replace them). Before the
 # installation the setup says which ones run and that they will be closed; after Enter they are stopped.
 # The release check (CI) runs unattended and does not ask.
 function Stop-HertzonProcesses {
@@ -141,28 +180,16 @@ function Stop-HertzonProcesses {
     while (@(Get-HertzonProcesses) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
 }
 
-# exit code 0 when the installed EMerge came from the very wheel URL that pyproject.toml requires on this machine
-$emergeCheck = @'
-import json, sys, tomllib
-from importlib import metadata
-from pip._vendor.packaging.requirements import Requirement
-reqs = [Requirement(r) for r in tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']]
-want = [r.url for r in reqs if r.name == 'emerge' and r.url and (r.marker is None or r.marker.evaluate())]
-try:
-    have = json.loads(metadata.distribution('emerge').read_text('direct_url.json') or '{}').get('url')
-except metadata.PackageNotFoundError:
-    have = None
-sys.exit(0 if want and have == want[0] else 1)
-'@
+# uv's download cache goes next to .venv instead of %LOCALAPPDATA%\uv\cache: Qt, VTK and the solver packages
+# fill several GB there, which breaks small roaming profiles (#377). The cache serves the retries below within
+# this run and is deleted at the end; an update downloads only the packages whose version changed.
+$uvCache = Join-Path $PSScriptRoot '.uv-cache'
+$env:UV_CACHE_DIR = $uvCache
 
-# pip's download cache goes next to .venv instead of %LOCALAPPDATA%\pip\Cache: Qt, VTK and the solver packages
-# fill several GB there, which breaks small roaming profiles (#377). The cache still serves the retries below
-# within this run and is deleted at the end.
-$pipCache = Join-Path $PSScriptRoot '.pip-cache'
-$env:PIP_CACHE_DIR = $pipCache
-
-function Remove-PipCache {
-    try { if (Test-Path -LiteralPath $pipCache) { Remove-Item -LiteralPath $pipCache -Recurse -Force -ErrorAction Stop } } catch {}
+function Remove-UvCache {
+    foreach ($c in @($uvCache, (Join-Path $PSScriptRoot '.pip-cache'))) {
+        try { if (Test-Path -LiteralPath $c) { Remove-Item -LiteralPath $c -Recurse -Force -ErrorAction Stop } } catch {}
+    }
 }
 
 try {
@@ -171,34 +198,31 @@ try {
     # a Hertzon that is closing (an update started from Hertzon) needs a moment
     Wait-HertzonGone 10
     Stop-HertzonProcesses
+    if (-not (Test-Path -LiteralPath $uv)) { Get-Uv }
+    $sparta = $false
+    if ((Test-Path -LiteralPath $venvDir) -and -not (Test-UvVenv)) {
+        # set up again once: from now on Python and every package version come from this installation
+        Write-Host ''
+        Write-Host 'This update sets up the Python environment of Hertzon once again, with its own Python 3.13 and' -ForegroundColor Yellow
+        Write-Host 'fixed package versions (about 1 GB download, a few minutes). Later updates only download what' -ForegroundColor Yellow
+        Write-Host 'changed and no longer depend on the Python installed on this computer.' -ForegroundColor Yellow
+        Write-Host ''
+        # SPARTA (installed with Tools > Options or by the installer) is installed again afterwards
+        $sparta = [bool](Get-ChildItem -Path (Join-Path $venvDir 'Lib\site-packages') -Filter 'sparta_solver-*.dist-info' -ErrorAction SilentlyContinue)
+        Remove-Item -LiteralPath $venvDir -Recurse -Force
+    }
     if (-not (Test-Path -LiteralPath $venvPy)) {
-        $py = Find-Python
-        if (-not $py) {
-            Write-Host 'Python 3.13 not found - installing it with winget ...'
-            winget install -e --id Python.Python.3.13 --scope user --accept-package-agreements --accept-source-agreements
-            $py = Find-Python
-            if (-not $py) { throw 'Python 3.13 could not be installed automatically. Install it from python.org and start again.' }
-        }
-        Write-Host "Using $py"
-        & $py -m venv .venv
-        if ($LASTEXITCODE -ne 0) { throw 'Creating the virtual environment failed.' }
+        Write-Host 'Setting up Python 3.13 ...'
+        # --seed: pip in .venv too, for SPARTA (Tools > Options) and packages a user adds by hand
+        & $uv venv --clear --seed --python 3.13 $venvDir
+        if ($LASTEXITCODE -ne 0) { throw 'Creating the Python environment failed (uv venv).' }
     }
+    Add-VenvVersion
     Write-Host 'Installing Hertzon and its packages (EMerge, Qt, VTK) ...'
-    & $venvPy -m pip install --upgrade pip
-    # pip downloads a requirement given by URL (the EMerge wheel) on every installation, even when exactly
-    # that wheel is installed already. So when the installed EMerge came from the wheel this version requires,
-    # only Hertzon itself is installed, and pip check confirms that everything else it needs is there; the
-    # full installation (with downloads) runs only when something is missing or EMerge changed.
+    # GitHub sometimes answers a download with a server error (504 Gateway Time-out) for a while; so the
+    # installation is tried again a few times with a pause. uv installs exactly the versions of uv.lock and
+    # only what differs from .venv; --inexact keeps packages that are not in uv.lock (SPARTA, pip).
     $done = $false
-    '' | & $venvPy -c $emergeCheck
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host 'The required EMerge is installed already; updating Hertzon only ...'
-        & $venvPy -m pip install --no-deps -e .
-        if ($LASTEXITCODE -eq 0) { & $venvPy -m pip check }
-        if ($LASTEXITCODE -eq 0) { $done = $true } else { Write-Host 'Some packages are missing or outdated; running the full installation ...' -ForegroundColor Yellow }
-    }
-    # GitHub sometimes answers a download with a server error (504 Gateway Time-out) for a while, and pip
-    # does not retry that one itself; so the full installation is tried again a few times with a pause
     $waits = @(0, 15, 45, 90)
     for ($i = 0; -not $done -and $i -lt $waits.Count; $i++) {
         if ($i -gt 0) {
@@ -211,12 +235,17 @@ try {
             @(Get-HertzonProcesses) | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 2
         }
-        & $venvPy -m pip install --retries 10 --timeout 60 -e ".[test]"
+        & $uv sync --frozen --inexact --extra test
         if ($LASTEXITCODE -eq 0) { $done = $true }
     }
     if (-not $done) {
         throw ('Package installation failed (see messages above). If a download failed with a server error ' +
                '(5xx), GitHub was not reachable for a while: start the installer again later.')
+    }
+    if ($sparta) {
+        Write-Host 'Installing SPARTA again ...'
+        '' | & $venvPy -m hertzon.solver.sparta_setup install
+        if ($LASTEXITCODE -ne 0) { Write-Host 'SPARTA could not be installed; install it later in Hertzon: Tools > Options > Install SPARTA.' -ForegroundColor Yellow }
     }
     Write-Host 'Preparing the solver (first-time compilation, can take a few minutes) ...'
     # stdin from a pipe: the setup runs unattended (release check) and must never wait for input
@@ -226,7 +255,7 @@ try {
     '' | & $venvPy -m hertzon.solver.warmup
     if ($LASTEXITCODE -ne 0) { Write-Host 'Solver kernels could not be prepared now; they are compiled on the first solve.' -ForegroundColor Yellow }
     Set-Content -LiteralPath (Join-Path $PSScriptRoot '.venv\hertzon_installed.txt') -Value (Get-Date)
-    Remove-PipCache
+    Remove-UvCache
     Write-Host ''
     Write-Host 'Hertzon is installed. Start it with Hertzon.exe.' -ForegroundColor Green
     try { Stop-Transcript | Out-Null } catch {}
@@ -235,7 +264,7 @@ try {
 } catch {
     Write-Host ''
     Write-Host "ERROR: $_" -ForegroundColor Red
-    Remove-PipCache
+    Remove-UvCache
     Write-Host "Full log: $log"
     try { Stop-Transcript | Out-Null } catch {}
     if (-not $env:CI) { Read-Host 'Press Enter to close' }   # the release check runs it unattended
