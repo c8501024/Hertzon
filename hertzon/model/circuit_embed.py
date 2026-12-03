@@ -349,7 +349,7 @@ def embed(d: Design, g: EmGeometry, c: CK.Component, q: int, move: str, keep: di
         taken.add(n)
     var_names = {}
     for v in s.variables:
-        n = prefix + v
+        n = CK.var_name(prefix + v)
         if n in d.variables:
             warnings.append(f"{c.name}: the design variable {n} existed already and was replaced")
         var_names[v] = n

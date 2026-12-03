@@ -157,7 +157,7 @@ def board_parts(project, circuit) -> tuple[dict[str, BoardPart], dict[str, list[
     def width(c, prop):
         arm = arm_width.get((c.name, prop))
         src = by_name[arm] if arm else c
-        return _len(ev, src.props["W" if arm else prop]), f"{arm}_W" if arm else f"{c.name}_{prop}"
+        return _len(ev, src.props["W" if arm else prop]), CK.var_name(f"{arm}_W" if arm else f"{c.name}_{prop}")
 
     parts: dict[str, BoardPart] = {}
     notes: list[str] = []
@@ -213,11 +213,11 @@ def _fill(bp: BoardPart, c, ev, width, subs, pdir, notes) -> None:
     if t in ("MLIN", "SLIN", "CPWLIN", "TLIN"):
         if t == "TLIN":
             w, ln = _synth_tl(c, ev, subs)
-            wv, lv = f"{c.name}_W", f"{c.name}_L"
+            wv, lv = CK.var_name(f"{c.name}_W"), CK.var_name(f"{c.name}_L")
             notes.append(f"{c.name}: the ideal line is laid out as microstrip of the same impedance and length")
         else:
             w, wv = width(c, "W")
-            ln, lv = _len(ev, p["L"]), f"{c.name}_L"
+            ln, lv = _len(ev, p["L"]), CK.var_name(f"{c.name}_L")
         # the copper carries the net of pin 1 (copper_net); its far end is the other net, joined by the line
         bp.copper.append(Copper(rect(0, -w / 2, ln, w / 2), -1, c.name, {"W": wv, "L": lv}))
         bp.pins = [Pin(0, 0, (-1, 0), w), Pin(ln, 0, (1, 0), w)]
@@ -228,7 +228,8 @@ def _fill(bp: BoardPart, c, ev, width, subs, pdir, notes) -> None:
         else:
             w, _ = width(c, "W")
             ln = _len(ev, p["L"])
-        bp.copper.append(Copper(rect(0, -w / 2, ln, w / 2), 0, c.name, {"W": f"{c.name}_W", "L": f"{c.name}_L"}))
+        bp.copper.append(Copper(rect(0, -w / 2, ln, w / 2), 0, c.name, {"W": CK.var_name(f"{c.name}_W"),
+                                                                       "L": CK.var_name(f"{c.name}_L")}))
         bp.pins = [Pin(0, 0, (-1, 0), w)]
         if t in ("MLSC", "TLSC"):
             bp.shorts.append((ln, 0, (1, 0), w))
@@ -1027,7 +1028,7 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
     er, tand, cond = ev.value(sub["Er"]), ev.value(sub["TanD"]), ev.value(sub["Cond"])
     d = Design(name=name or f"{circuit.name}_Layout", units=circuit.units)
     d.variables.update(dict(circuit.variables))
-    H, T = f"{sname}_H", f"{sname}_T"
+    H, T = CK.var_name(f"{sname}_H"), CK.var_name(f"{sname}_T")
     d.variables[H], d.variables[T] = sub["H"], sub["T"]
     zt = H
     dims: dict[str, list[str]] = {}
@@ -1103,7 +1104,8 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
         if pc["dims"] and is_rect:
             wv, lv = pc["dims"]["W"], pc["dims"]["L"]
             for v in (wv, lv):
-                src = next((c for c in circuit.components if f"{c.name}_W" == v or f"{c.name}_L" == v), None)
+                src = next((c for c in circuit.components
+                            if v in (CK.var_name(f"{c.name}_W"), CK.var_name(f"{c.name}_L"))), None)
                 if src is not None:
                     d.variables[v] = src.props[v.rsplit("_", 1)[1]]
             sx_, sy_ = pc["start"]

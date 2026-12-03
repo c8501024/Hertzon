@@ -45,6 +45,10 @@ the GitHub release notes.
   splits large arrays the same way.
 
 ### Fixed
+- **Create 3D Layout with part names that are no variable names** (#670). A hyphen in a part name
+  (`MS3_q100-50`) gave the layout variable `MS3_q100-50_L`, read as a subtraction, and the layout failed with
+  "Invalid expression". Such characters now become underscores in the variable names (`MS3_q100_50_L`), on the
+  automatic layout, the placed board and the EM blocks; Update Schematic copies them back to the right part.
 - The goals in the Design Wizard ("Will be created") were one line per goal, and the upper bound of each band
   was lost (the "<=" was read as markup). A 1:64 corporate feed listed 253 goals, stretched the dialog beyond
   the screen and left the preview and the variable table out of view. Goals that differ only in a port number
