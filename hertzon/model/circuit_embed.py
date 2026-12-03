@@ -15,6 +15,8 @@ turned in steps of 90 degrees and moved so that the port a line connects to sits
   periodic boundaries) are left out: the layout has its own open boundary
 - the layout's substrate and ground plane reach over the block; the ground plane has a hole where the block has
   its own ground (a horizontal conductor sheet at the ground level), so the two grounds do not lie on each other
+- a block with the property Mirror = True is the mirror image of its design (x to -x in the design's own
+  coordinates, before it is turned): one design serves elements that are fed from the left and from the right
 """
 from __future__ import annotations
 
@@ -56,6 +58,23 @@ class EmGeometry:
     # top view of the conductors above the ground and of the Lumped RLC sheets: (outline, holes) in m
     copper: list[tuple[list, list]] = field(default_factory=list)
     lumped: list[tuple[list, list]] = field(default_factory=list)
+
+
+def mirrored(c: CK.Component) -> bool:
+    """Whether the block is laid out as the mirror image of its 3D design (property Mirror)."""
+    return str(c.props.get("Mirror", "")).strip().lower() in ("true", "1", "yes")
+
+
+def _mirror_geometry(g: EmGeometry) -> EmGeometry:
+    """The geometry of the mirror image x -> -x."""
+    def ring(pts):
+        return [(-x, y) for x, y in reversed(pts)]
+    ports = [PortGeo(p.name, (-p.centre[0], p.centre[1]), (-p.out[0], p.out[1]), p.width, p.zmin, p.zmax, p.kind,
+                     (-p.normal[0], p.normal[1])) for p in g.ports]
+    x0, y0, x1, y1 = g.bbox
+    return EmGeometry(g.design, ports, (-x1, y0, -x0, y1), [(-b[2], b[1], -b[0], b[3]) for b in g.grounds],
+                      [(ring(o), [ring(h) for h in hs]) for o, hs in g.copper],
+                      [(ring(o), [ring(h) for h in hs]) for o, hs in g.lumped])
 
 
 def source(project: Project, c: CK.Component) -> Design:
@@ -105,7 +124,8 @@ def geometry(project: Project, c: CK.Component, slanted: bool = False) -> EmGeom
     gmsh.model.remove()
     gmsh.model.add("hertzon_embed")
     try:
-        return _geometry(project, s, c, ports, slanted)
+        g = _geometry(project, s, c, ports, slanted)
+        return _mirror_geometry(g) if mirrored(c) else g
     finally:
         try:
             gmsh.model.remove()
@@ -386,6 +406,8 @@ def embed(d: Design, g: EmGeometry, c: CK.Component, q: int, move: str, keep: di
         n.orientation = cs_names.get(o.orientation, o.orientation)
         n.group = c.name
         if n.consumed_by is None:
+            if mirrored(c):
+                n.history.append(Command.new("Mirror", Base="0,0,0", Normal="1,0,0"))
             if q % 4:
                 n.history.append(Command.new("Rotate", Axis="Z", Angle=f"{90 * (q % 4)}deg", Center="0,0,0"))
             n.history.append(Command.new("Move", Vector=move))

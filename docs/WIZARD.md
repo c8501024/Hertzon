@@ -61,6 +61,7 @@ the next structure.
 | Corporate feed 1:N | f0, outputs (2 to 64, powers of two), element spacing in wavelengths, junction (T-junction or Wilkinson), amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, bandwidth, return loss, amplitude and phase balance | width `Wq1..` and length `Lq1..` of the transformer of each level of tees; with a taper also the arm transformers `Wo..`, `Lo..` (outer) and `Wi..`, `Li..` (inner); with Wilkinson junctions the arm width `Wa1..` and run `Lb1..` of each level | S11, every output against output 1 within the amplitude (of the taper) and phase balance; Wilkinson: also the output match and the isolation of neighbouring outputs |
 | Series feed 1:N | f0, outputs (2 to 8), amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, bandwidth, return loss, amplitude and phase balance | per tap the line transformer `Wq1..`, `Lq1..`, the tap transformer `Wa1..`, `La1..`, the transformer on along the line `Wb1..`, `Lb1..` and the line to the next tap `Lc1..` | S11 and every output against output 1 within the amplitude (of the taper) over the band; the phases against output 1 at f0 |
 | Butler matrix 4x4 | f0, port impedance, bandwidth, return loss and isolation, insertion loss, amplitude balance, phase tolerance | hybrids `Ws`, `Ls`, `Wp`, `Lp`; crossovers `Wsx`, `Lsx`, `Wpx`, `Wpm`, `Lpx`; heights of the phase-shifter detours `Lv1` and of the outer outputs `Lv2` | inputs 1 and 2 (3 and 4 are their mirror images): match, isolation from the other inputs, every output above −6.02 dB less the insertion loss and within the balance of output 5 over the band; the phase steps (−45°, +135°, −135°, +45° for inputs 1 to 4) at f0 |
+| Patch array N×M | f0, rows and columns (1 to 16, powers of two), element spacing in wavelengths, amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, return loss of the element | patch length `Lp` and side feed height `yf` of the element | S11 of the element at f0 |
 
 The Wilkinson divider has arms of Z0·√2 and a resistor of 2 Z0. The arms rise from the input tee by `La`, turn and
 run in parallel to the resistor; in the 3D design the resistor is a lumped RLC sheet of length 2 La + Wa between
@@ -206,6 +207,33 @@ is solved at f0 for equal phase steps. The quarter-wave lengths are scaled by wh
 waves between tee centres isolates best a few per cent above f0). Inputs 1 to 4 on the left, outputs 5 to 8 on the
 right, top to bottom; input 1 gives a phase step of −45° between neighbouring outputs, input 2 +135°, input 3 −135°,
 input 4 +45° (four beams of a four-element array). The lines and junctions lose some 0.5 to 1 dB.
+
+The patch array has N × M rectangular patches (powers of two, at least two) at one spacing in both planes: rows
+along y (the E-plane), columns along x (the H-plane). Each patch is fed from its side by a short line `le` long,
+`yf` above its lower radiating edge; the dominant mode has the same field on both sides, so a patch fed from its
+right side and its mirror image fed from its left side radiate in phase. The two patches of a column pair face
+each other, and their lines end in the gap between them. The wizard makes:
+
+* `<name>_Element`: one patch on its cell (spacing × spacing, cut at the port on the right) with a lumped port at
+  the end of its line and the optimization of `Lp` and `yf` (the transmission line model starts them; the side
+  feed shifts the resonance by a few per cent, so optimize the element first).
+* `<name>_Elements`: all patches with a lumped port each (E1 to E(N·M), row by row from the lower left), for the
+  coupling between the elements and the far field of the array with any feed: Edit Sources > From Circuit.
+* the corporate feeds 1:M for a row and 1:N for the columns (circuit and 3D design each, one when N = M), uniform
+  or with the taper; the array taper is the product of the two.
+* `<name>_Feed`: a circuit with the column feed, a row feed per row and the elements as one EM block, for From
+  Circuit (as in tutorial 17).
+* `<name>_Array` (uniform feed): the whole array as one circuit. An H-tree of T-junctions runs in the gaps between
+  the patches: the tee of a column pair in the column gap at the height of the feed lines, the tee of two rows in
+  the row gap, then again across and up, so every tee lies in a gap and all paths to the patches are equally
+  long. Levels left over when one direction is done (for example 2 × 8) leave the array downwards (or to the right)
+  as a corporate feed. Each tee stem starts with a quarter-wave transformer of Z0/√2 (`Wq`, `Lq`; `Lq` is tuned
+  on the circuit for the best match at f0, the tees take part of the quarter wave); the input line leaves the array
+  at the left or bottom edge. At every leaf the element is a 3D design block, mirrored (block property
+  `Mirror = True`) where the patch is fed from its left side. Circuit > Create 3D Layout turns it into one 3D
+  model of all patches and the feed, with the element's current variables (copy the tuned `Lp` and `yf` into the
+  element design before). The wizard leaves it out when the lines do not fit between the patches (a spacing too
+  small for the substrate) and warns from 64 elements.
 
 ### Phased array element
 

@@ -6,8 +6,9 @@ wizard shows greyed out. structure(key) returns one; create_structure() is what 
 """
 from __future__ import annotations
 
-from .arrays import StackedPatchCell
+from .phased import StackedPatchCell
 from .antennas import CircularPatch, CPPatch, Dipole, Monopole, PrintedIFA
+from .arrays import PatchArray
 from .base import (
     AVAILABLE,
     IN_PROGRESS,
@@ -75,8 +76,7 @@ CATALOG: list[Structure] = [
     _built(StackedPatchCell, "arraycell"),
     Planned("slot", "Microstrip-fed slot", "antenna", "Slot in the ground plane", "Low profile, bidirectional",
             "slot", priority=2, ports=1),
-    Planned("array", "Patch array", "antenna", "Patches with a corporate feed (circuit and 3D blocks)",
-            "Higher gain, radar, point-to-point links", "array", priority=2, ports=1),
+    _built(PatchArray, "array"),
     Planned("yagi", "Printed quasi-Yagi", "antenna", "Dipole, ground reflector, director, balun", "Directional links",
             "yagi", priority=2, ports=1),
     Planned("horn", "Pyramidal horn", "antenna", "Waveguide fed, gain from the aperture", "Reference gain antenna",

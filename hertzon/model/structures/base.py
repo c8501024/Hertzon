@@ -116,6 +116,8 @@ class Result:
     synthesis: Synthesis
     warnings: list[str] = field(default_factory=list)
     materials: list = field(default_factory=list)       # substrate materials the designs need, new to the project
+    notes: dict[str, str] = field(default_factory=dict)  # what each design is, when there are more than two
+    preview: str = ""                                   # the design the wizard shows (empty: the 3D design)
 
 
 def goal(calc: str, start: float, stop: float, cond: str, value: float, weight: float = 1.0) -> dict:

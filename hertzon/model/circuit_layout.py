@@ -748,6 +748,19 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
 
     # ---- 3D design blocks
     em_port_nodes = _embed_blocks(d, blocks, comps, nodes, ports, node_dirs, em_out, grounds[0], zt, vals, warnings)
+    # a block that radiates (an antenna: its design has the open region of an antenna) makes the layout an antenna
+    # too: the open region of the blocks, not the close one of a filter
+    antennas = [g.design for _c, g, *_ in blocks if g.design.settings.get("AutoOpen") == "Auto Open"]
+    if antennas:
+        d.settings["AutoOpen"] = "Auto Open"
+        d.settings["AutoOpenBoundary"] = antennas[0].settings.get("AutoOpenBoundary", "Auto")
+        try:
+            pads = [a.evaluator(project).length(a.settings.get("AutoOpenPadding", "")) for a in antennas
+                    if a.settings.get("AutoOpenPadding", "").strip()]
+        except Exception:  # noqa: BLE001
+            pads = []
+        if pads:
+            d.settings["AutoOpenPadding"] = f"{max(pads) * 1e3:.6g}mm"
 
     # ---- ports, mesh, analysis
     port_map: dict[str, dict] = {}

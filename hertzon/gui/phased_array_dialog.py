@@ -233,7 +233,7 @@ class PhasedArrayDialog(QDialog):
                             t_ant=self.tant.value(), feed_loss_db=self.floss.value())
 
     def _auto_spacing(self) -> None:
-        from ..model.structures.arrays import element_spacing
+        from ..model.structures.phased import element_spacing
         self.spacing.setValue(round(0.98 * element_spacing(self.f.value(), self.scan_max.value(),
                                                            self.lattice.currentIndex()), 3))
 
@@ -403,7 +403,7 @@ class PhasedArrayDialog(QDialog):
     def _finite(self) -> None:
         from PySide6.QtWidgets import QInputDialog
 
-        from ..model.structures.arrays import finite_array
+        from ..model.structures.phased import finite_array
         data = self.cells.currentData()
         des = next((d for d in self.project.designs if data and d.name == data[0]), None)
         if des is None:

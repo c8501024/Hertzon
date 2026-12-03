@@ -1,380 +1,623 @@
-"""Phased array elements of the design wizard: one element of a large, electronically steered flat panel (a
-satellite user terminal, a radar panel) solved as a periodic unit cell. The cell is the infinite array: every
-element is driven with the same amplitude and the phase of the scan direction, so the port sees the active
-(scan) impedance with all the mutual coupling, and a Floquet port above the cell takes the radiated power. A
-large array is designed this way, one element in its lattice, and never as a full 3D model of every element.
+"""Patch arrays of the design wizard (N x M patches, N and M powers of two, one pitch in both planes).
+
+Every patch is fed from its side by a short microstrip line, yf above its lower radiating edge (the TM010 mode has
+the same field there on both sides, so a patch fed from the right and its mirror image fed from the left radiate
+in phase). The patches of a column pair face each other: the left one is fed from its right side, the right one
+from its left side (the mirror image), and the line ends meet in the gap between them.
+
+The wizard makes:
+- the element: one patch on its cell (pitch x pitch), the line to a lumped port on the edge of the cell; the design
+  that is optimized (Lp and yf),
+- the elements: the N x M patches with one lumped port each at the end of its line (E1, E2, ... row by row), for
+  the coupling and, with Edit Sources > From Circuit, the far field of the array with a feed (tutorial 17),
+- the corporate feeds of a row (1:M) and of the columns (1:N), circuit and 3D design each, uniform or tapered, and
+  the circuit that puts them in front of the EM block of the elements,
+- the whole array as a circuit (uniform feed): an H-tree of microstrip tees in the gaps between the patches, a
+  quarter-wave transformer in the stem of every tee, and the element as a 3D design block at every leaf (mirrored
+  where the patch is fed from its left side). Create 3D Layout makes one 3D model of patches and feed from it.
 """
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass, field
 
+from .. import circuit as CK
 from .. import schema
-from ..design import Assignment, Command, Design, ParametricSetup, Report, Setup, Sweep
+from ..design import (
+    Design,
+    InfiniteSphere,
+    Optimization,
+    Project,
+    Report,
+    Setup,
+    Sweep,
+    circuit_setup,
+)
 from ..microstrip import C0
-from .antennas import circular_patch
-from .base import AVAILABLE, Field, Structure, Substrate, Synthesis, Variable, goal
+from .antennas import _assign, _Patch, _setup
+from .base import (
+    AVAILABLE,
+    Field,
+    Result,
+    Substrate,
+    Synthesis,
+    Variable,
+    apply_ranges,
+    goal,
+    new_circuit,
+    substrate_part,
+    unique,
+)
+from .circuits import Schematic
+from .feeds import OUTPUTS, TAPERS, CorporateFeed
 
-LATTICES = ("Triangular (hexagonal)", "Square")
-POLARIZATIONS = ("RHCP", "LHCP", "Dual linear")
-FOAM_ER = 1.07                          # spacer between the patches: a structural foam
-PROBE = 0.6                             # mm, width of the probe (lumped port sheet)
-
-
-def element_spacing(f_max_ghz: float, scan_deg: float, lattice: int) -> float:
-    """Largest element spacing (mm) without a grating lobe up to the scan angle at the highest frequency.
-
-    Square lattice: d <= lambda / (1 + sin theta). Triangular lattice (equilateral, the rows d sqrt(3)/2 apart):
-    the nearest grating lobe lies at 2 / (sqrt(3) d) in sin-space, so d <= 2 / sqrt(3) lambda / (1 + sin theta),
-    15 % more than square: fewer elements for the same aperture."""
-    lam = C0 / (f_max_ghz * 1e9) * 1e3
-    d = lam / (1 + math.sin(math.radians(scan_deg)))
-    return d * 2 / math.sqrt(3) if lattice == 0 else d
-
-
-def cp_sign(pol: int) -> int:
-    """Phase of port 2 against port 1 in units of 90 degrees: RHCP -1 (x - j y, the wave along +z), LHCP +1."""
-    return -1 if pol == 0 else 1
+SIZES = ("1", "2", "4", "8", "16")
+SCALE = 100                         # schematic units per mm of the whole-array circuit
 
 
-def active_reflection(port: int, pol: int) -> str:
-    """Expression of the active reflection at a probe when both probes are driven for the polarization.
-
-    a2 = s j a1 (s = cp_sign): at port 1 b1/a1 = S11 + s j S12, at port 2 b2/a2 = S22 - s j S21. Dual linear:
-    one probe alone (the cell still holds the coupling to every other element of the same port)."""
-    if pol == 2:
-        return f"S({port},{port})"
-    s = cp_sign(pol)
-    if port == 1:
-        return f"S(1,1){'+' if s > 0 else '-'}j*S(1,2)"
-    return f"S(2,2){'-' if s > 0 else '+'}j*S(2,1)"
+def _schematic_dir(a, b) -> tuple[int, int]:
+    """Physical axis direction from schematic point a towards b (the schematic's y points down)."""
+    dx, dy = b[0] - a[0], a[1] - b[1]
+    if abs(dx) >= abs(dy):
+        return (1 if dx >= 0 else -1), 0
+    return 0, (1 if dy > 0 else -1)
 
 
-class StackedPatchCell(Structure):
-    """Stacked circular patches over a ground plane in a periodic unit cell: a driven patch on the substrate fed by
-    two orthogonal probes (ports 1 and 2), a parasitic patch on a foam spacer above it (the second resonance that
-    makes the band wide) and a Floquet port above the cell. The scan angles are the variables scan_theta and
-    scan_phi of the periodic boundaries; the circular polarization comes from driving the two probes 90 degrees
-    apart (as the beamformer chip of every element does)."""
-    key = "arraycell"
-    title = "Phased array element"
+def _orient(ctype: str, want: dict[int, tuple[int, int]], props: dict | None = None) -> tuple[int, bool]:
+    """Rotation and mirror of a part so that its pins lie in the given physical directions from its centre."""
+    for mirror in (False, True):
+        for rot in (0, 90, 180, 270):
+            c = CK.Component("x", ctype, 0, 0, rot, dict(props or {}), mirror)
+            pts = CK.pins(c)
+            if all(_schematic_dir((0, 0), pts[k]) == d for k, d in want.items()):
+                return rot, mirror
+    raise ValueError(f"no orientation of {ctype} for {want}")
+
+
+@dataclass
+class _Node:
+    """A leaf (the port of an element) or a tee of the whole-array tree, in mm (y up)."""
+    x: float
+    y: float
+    kind: str                                   # "leaf" or "tee"
+    out: tuple[int, int] = (0, 0)               # direction the line to the parent leaves in
+    arm_axis: tuple[int, int] = (1, 0)          # tee: axis of its two arms
+    children: list = field(default_factory=list)
+    mirror: bool = False                        # leaf: the element fed from its left side
+    index: int = 0                              # leaf: element number (1 based, row by row)
+
+
+def ports_for_blocks(circuit: Design) -> Design:
+    """A copy of the whole-array circuit with a power port (Z0 50 ohm, number element + 1) in place of every
+    element block: the feed alone, its input port 1."""
+    import copy
+    c = copy.deepcopy(circuit)
+    comps = []
+    for x in c.components:
+        if x.type == "EM":
+            px, py = CK.pins(x)[0]
+            k = int(x.name[1:]) + 1
+            comps.append(CK.Component(f"P{k}", "PORT", px, py + 40, 0, {"Num": str(k), "Z0": "50ohm"}))
+        else:
+            comps.append(x)
+    c.components = comps
+    return c
+
+
+def _tune_transformer(circuit: Design, f0: float, lq: float) -> float:
+    """The transformer length Lq (mm) for the best input match of the feed at f0 (the tees take part of the
+    quarter wave): a bounded search on the circuit with ports in place of the elements."""
+    from scipy.optimize import minimize_scalar
+
+    from ...solver.circuit import analyze
+    feed = ports_for_blocks(circuit)
+    p = Project("tune")
+    p.designs = [feed]
+
+    def mismatch(v):
+        feed.variables["Lq"] = f"{v:.6g}mm"
+        return abs(analyze(p, feed, [f0 * 1e9]).S[0][0, 0])
+    r = minimize_scalar(mismatch, bounds=(0.7 * lq, 1.5 * lq), method="bounded", options={"xatol": 1e-3})
+    return float(r.x) if r.fun < mismatch(lq) else lq
+
+
+def _gain_reports() -> list[Report]:
+    return [Report("Gain E-Plane", "Radiation Pattern", "Setup1 : LastAdaptive", ["dB(RealizedGainTotal)"],
+                   {"cut": "Phi", "cut_value": "90", "plot": "Rectangular", "sphere": "Infinite Sphere1"}),
+            Report("Gain H-Plane", "Radiation Pattern", "Setup1 : LastAdaptive", ["dB(RealizedGainTotal)"],
+                   {"cut": "Phi", "cut_value": "0", "plot": "Rectangular", "sphere": "Infinite Sphere1"})]
+
+
+class PatchArray(_Patch):
+    """N x M rectangular patches fed from the side, at one pitch in both planes (rows along y, the E-plane;
+    columns along x, the H-plane). See the module text for the designs that the wizard makes."""
+    key = "array"
+    title = "Patch array N×M"
     category = "antenna"
-    description = "Stacked patch in its lattice, scan angles, CP"
-    use = "Electronically steered flat panels, satellite user terminals"
-    kind = "3d"
-    coarse = ""
-    optimizer = "Conjugate Gradient"     # the derivative tuning model has no periodic cells
-    solution = "Setup1 : Sweep"
+    description = "Side-fed patches, corporate feed (circuit and 3D blocks)"
+    use = "Higher gain, radar, point-to-point links"
     status = AVAILABLE
-    ports = 2
+    ports = 1
     fields = (
-        Field("f1", "Lowest frequency", 10.7, "GHz", 0.5, 60),
-        Field("f2", "Highest frequency", 12.7, "GHz", 0.5, 60),
-        Field("scan", "Maximum scan angle", 60.0, "deg", 0, 75, 1,
-              help="The element spacing keeps every grating lobe out of visible space up to this angle"),
-        Field("lattice", "Lattice", 0, choices=LATTICES,
-              help="Triangular: the elements on equilateral triangles (hexagonal aperture), 15 % fewer elements "
-                   "than a square lattice for the same scan range"),
-        Field("pol", "Polarization", 0, choices=POLARIZATIONS,
-              help="RHCP / LHCP: the two probes driven 90 degrees apart; dual linear: each probe alone"),
+        Field("f0", "Frequency", 10.0, "GHz", 0.3, 40),
+        Field("rows", "Rows (E-plane, y)", 2, choices=SIZES),
+        Field("cols", "Columns (H-plane, x)", 2, choices=SIZES),
+        Field("pitch", "Element spacing", 0.6, "lambda", 0.3, 1.0, 3),
+        Field("taper", "Amplitude taper", 0, choices=TAPERS,
+              help="Of the feed in both planes: the taper of the array is the product of a row and a column "
+                   "taper. The whole-array circuit is made for a uniform feed only"),
+        Field("sll", "Side lobe level", 25.0, "dB", 13.5, 40, 1, help="Taylor or Chebyshev taper"),
         Field("z0", "Port impedance", 50.0, "ohm", 10, 300, 1),
-        Field("rl", "Active return loss in the band", 10.0, "dB", 3, 40, 1,
-              help="At broadside, both probes driven for the polarization"),
+        Field("rl", "Return loss of the element", 15.0, "dB", 3, 40, 1),
     )
 
-    def spec(self, values: dict | None = None) -> dict[str, float]:
-        out = super().spec(values)
-        if out["f2"] <= out["f1"]:
-            raise ValueError(f"{self.title}: the highest frequency must be above the lowest")
-        return out
+    @staticmethod
+    def size(spec: dict, which: str) -> int:
+        return int(SIZES[int(spec[which])])
 
     def default_name(self, spec: dict) -> str:
-        return f"ArrayElement_{spec['f1']:g}_{spec['f2']:g}GHz"
+        t = CorporateFeed.taper(spec)
+        tag = "" if t == "Uniform" else f"_{t}{spec['sll']:g}dB"
+        return f"PatchArray{self.size(spec, 'rows')}x{self.size(spec, 'cols')}{tag}_{spec['f0']:g}GHz"
 
-    def sweep(self, spec: dict) -> tuple[float, float, int]:
-        f1, f2 = spec["f1"], spec["f2"]
-        m = 0.1 * (f2 - f1)
-        return f1 - m, f2 + m, 101
-
-    def materials3d(self, spec: dict, sub: Substrate) -> list:
-        from ..materials import Material
-        return [Material(f"Patch_Er{sub.er:g}", permittivity=f"{sub.er:g}", loss_tangent=f"{sub.tand:g}",
-                         color="#2e7d32", description="Substrate of a patch antenna"),
-                Material(f"Foam_Er{FOAM_ER:g}", permittivity=f"{FOAM_ER:g}", loss_tangent="0.0003",
-                         color="#f3e5ab", description="Foam spacer between stacked patches")]
+    @staticmethod
+    def lines(spec: dict, sub: Substrate) -> dict:
+        """The lines of the whole-array feed (mm): the Z0 line, the Z0/sqrt(2) quarter-wave transformer in the stem
+        of a tee (its length is tuned on the circuit afterwards) and the input line."""
+        f0, z0 = spec["f0"], spec["z0"]
+        wf, wq = sub.width(z0, f0), sub.width(z0 / math.sqrt(2), f0)
+        return {"Wf": wf, "Wq": wq, "Lq": sub.lambda_g(wq, f0) / 4,
+                "lf": max(sub.lambda_g(wf, f0) / 8, 2 * sub.h)}
 
     def synthesis(self, spec: dict, sub: Substrate) -> Synthesis:
-        f1, f2, lat = spec["f1"], spec["f2"], int(spec["lattice"])
-        fc = math.sqrt(f1 * f2)
-        lam_c = C0 / (fc * 1e9) * 1e3
-        d = 0.98 * element_spacing(f2, spec["scan"], lat)
-        # circular patches (they fit the hexagonal cell and keep the two probes alike): the driven patch a little
-        # larger than a single patch at the bottom of the band, the parasitic patch resonating above the band in
-        # the foam, the foam about lambda / 17 at the centre and the probes far out on the driven patch. The ratios
-        # are those of the optimized Ku band element (10.7-12.7 GHz, RO4350B 0.508 mm, 60 deg triangular), where
-        # the coupled pair gives the 17 % band
-        a1 = 0.946 * circular_patch(f1, sub)["a"]
-        a2 = 0.78 * 1.84118 * C0 / (2 * math.pi * f2 * 1e9 * math.sqrt(FOAM_ER)) * 1e3
-        inner = d * (math.sqrt(3) / 2 if lat == 0 else 1.0)          # width of the cell between opposite sides
-        rmax = 0.45 * inner
-        warnings = []
-        if a2 > rmax:
-            a2 = rmax
-            warnings.append(f"The parasitic patch is limited by the cell ({inner:.2f} mm across): the band may need "
-                            "a thicker foam or a smaller scan range")
-        hs = lam_c / 17.5
-        xf = 0.72 * a1
-        bw = 200 * (f2 - f1) / (f1 + f2)
+        from ..antennas import PatchSpec, nominal
+        nom = nominal(PatchSpec(f0=spec["f0"], material=sub.material, er=sub.er, tand=sub.tand, h=sub.h, t=sub.t,
+                                z_feed=spec["z0"], sigma=sub.sigma))
+        lam = C0 / (spec["f0"] * 1e9) * 1e3
+        ln = self.lines(spec, sub)
+        wp, lp, wf = nom["Wp"], nom["Lp"], ln["Wf"]
+        yf = min(max(nom["inset"], wf / 2 + sub.min_feature), lp / 2)
+        pitch = spec["pitch"] * lam
+        # the column gap of a pair holds the two feed lines and the tee between them
+        room = (pitch - wp) / 2 - ln["Wq"] / 2
+        le = max(room / 2, 2 * sub.min_feature)
         syn = Synthesis([
-            Variable("r1", a1, "radius of the driven patch (on the substrate)", lo=0.85 * a1, hi=min(rmax, 1.15 * a1)),
-            Variable("r2", a2, "radius of the parasitic patch (on the foam)", lo=0.8 * a2, hi=min(rmax, 1.2 * a2)),
-            Variable("hs", hs, f"foam spacer between the patches (er {FOAM_ER:g})", lo=0.6 * hs, hi=1.6 * hs),
-            Variable("xf", xf, "probe distance from the centre (x for port 1, y for port 2)",
-                     lo=max(PROBE, 0.3 * a1), hi=0.88 * a1),
-            Variable("dx", d, "element spacing (nearest neighbours)", include=False),
-            Variable("wp", PROBE, "probe width", include=False),
+            Variable("Wp", wp, "patch width (x, the H-plane)", include=False),
+            Variable("Lp", lp, "patch length (y, resonant)", lo=0.94 * lp, hi=1.06 * lp),
+            Variable("yf", yf, "feed point: height of the side feed line above the lower patch edge (the "
+                               "impedance)", lo=wf / 2 + sub.min_feature / 2, hi=lp / 2),
+            Variable("Wf", wf, f"feed line width, {spec['z0']:g} ohm", include=False),
+            Variable("le", le, "feed line length from the patch side to the port", include=False),
+            Variable("pitch", pitch, f"element spacing, {spec['pitch']:g} free-space wavelengths", include=False),
         ])
-        name = LATTICES[lat].split(" ")[0].lower()
-        syn.note = (f"{name.capitalize()} lattice, spacing {d:.2f} mm ({d / (C0 / (f2 * 1e9) * 1e3):.3f} lambda at "
-                    f"{f2:g} GHz): no grating lobe up to {spec['scan']:g} degrees scan. Band {f1:g}-{f2:g} GHz "
-                    f"({bw:.0f} %): a driven circular patch (radius {a1:.2f} mm) on the substrate near the bottom of the "
-                    f"band and a parasitic patch (radius {a2:.2f} mm) on {hs:.2f} mm foam near the top. The unit cell is the infinite "
-                    "array: the probes see the active impedance with the coupling to all neighbours. The "
-                    "optimization tunes the patches, the foam and the probes at broadside; the parametric setup "
-                    "ScanCheck then solves the scan angles up to the maximum.")
-        syn.warnings += warnings
+        n, m = self.size(spec, "rows"), self.size(spec, "cols")
+        syn.note = (f"{n} x {m} patches {wp:.2f} x {lp:.2f} mm, {pitch:.2f} mm apart, fed from the side "
+                    f"{yf:.2f} mm above the lower edge (transmission line model, edge resistance {nom['rin']:.0f} "
+                    "ohm). The patches of a column pair face each other (the right one is the mirror image). "
+                    "Optimize the element first (its design holds the optimization), then copy Lp and yf into "
+                    "the elements; Analyze the elements and choose Edit Sources > From Circuit with the feed "
+                    "circuit, or lay out the whole-array circuit (Create 3D Layout) for one 3D model of patches "
+                    "and feed.")
+        if spec["pitch"] >= 0.9:
+            syn.warnings.append("A spacing of 0.9 wavelengths or more gives grating lobes when the beam is steered")
+        if wp > pitch:
+            syn.warnings.append("The patches are wider than the spacing: use a larger spacing or a higher permittivity")
+        elif room < 4 * sub.min_feature:
+            syn.warnings.append("The gap between the patches is too narrow for the feed lines: use a larger spacing")
         return syn
 
-    def model3d(self, spec: dict, sub: Substrate, syn: Synthesis, name: str) -> Design:
-        f1, f2, lat = spec["f1"], spec["f2"], int(spec["lattice"])
+    def goals(self, spec: dict) -> list[dict]:
+        return [goal("dB(S(1,1))", spec["f0"], spec["f0"], "<=", -spec["rl"])]
+
+    # ---- the 3D designs --------------------------------------------------------------------------------------
+    @staticmethod
+    def _patch(d: Design, k: int, x: str, y: str, mirror: bool) -> tuple:
+        """Patch k centred at (x, y), its feed line from the right side (from the left: mirror) and the port sheet
+        at the line end. Returns (patch, line, port sheet, integration line)."""
+        pt = d.add_object("CreateRectangle", name=f"Patch{k}", Position=f"{x}-Wp/2,{y}-Lp/2,h", Axis="Z",
+                          XSize="Wp", YSize="Lp")
+        yl = f"{y}-Lp/2+yf"
+        xs, xe = (f"{x}-Wp/2-le", f"{x}-Wp/2-le") if mirror else (f"{x}+Wp/2", f"{x}+Wp/2+le")
+        ln = d.add_object("CreateRectangle", name=f"Feed{k}", Position=f"{xs},{yl}-Wf/2,h", Axis="Z", XSize="le",
+                          YSize="Wf")
+        sh = d.add_object("CreateRectangle", name=f"Port{k}", Position=f"{xe},{yl}-Wf/2,0", Axis="X", YSize="Wf",
+                          ZSize="h")
+        return pt, ln, sh, f"{xe},{yl},0;{xe},{yl},h"
+
+    @staticmethod
+    def _copper(d: Design, sub: Substrate, names: list[str]) -> None:
+        _assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper", names, UseMaterial="False",
+                Conductivity=f"{sub.sigma:g}", UseThickness="True", Thickness="t_cu", TwoSided="False")
+
+    def element(self, spec: dict, sub: Substrate, syn: Synthesis, name: str) -> Design:
+        """One patch on its cell (pitch x pitch, cut at the port on the right), its optimization on the adaptive
+        solution at f0. It is the 3D design block at every leaf of the whole-array circuit."""
+        lam = C0 / (spec["f0"] * 1e9) * 1e3
         d = Design(name=name, units="mm")
-        d.settings.update(AutoOpen="Off")
+        d.settings.update(AutoOpen="Auto Open", AutoOpenBoundary="Auto", AutoOpenPadding=f"{lam / 4:.4g}mm")
         d.variables.update({v.name: v.text() for v in syn.variables})
-        # the Floquet port at a fixed height (half a wavelength above the tallest foam): the tuning model of the
-        # optimization moves the patches and the foam, never the port
-        hs_max = next(v.hi for v in syn.variables if v.name == "hs")
-        air = sub.h + hs_max + 0.5 * C0 / (f1 * 1e9) * 1e3
-        d.variables.update(h=f"{sub.h:g}mm", t_cu=f"{sub.t:g}um", zport=f"{air:.4g}mm", scan_theta="0deg",
-                           scan_phi="0deg")
-        # the cell: lattice vectors a1 = (dx, 0), a2 = (dx/2, dx sqrt(3)/2) or (0, dx), centred on the origin
-        if lat == 0:
-            d.variables["dy"] = "dx*sqrt(3)/2"
-            a2x, a2y = "dx/2", "dy"
-        else:
-            d.variables["dy"] = "dx"
-            a2x, a2y = "0", "dy"
-        corners = [f"-dx/2-({a2x})/2,-({a2y})/2", f"dx/2-({a2x})/2,-({a2y})/2", f"dx/2+({a2x})/2,({a2y})/2",
-                   f"-dx/2+({a2x})/2,({a2y})/2"]
-        top = "zport"
-
-        def prism(nm: str, material: str, z0: str, height: str):
-            o = d.add_object("CreatePolyline", name=nm, material=material,
-                             Points=";".join(f"{c},{z0}" for c in corners), Closed="True", Covered="True")
-            o.history.append(Command.new("SweepAlongVector", Vector=f"0,0,{height}"))
-            return o
-
-        cell = prism("Cell", "vacuum", "0", top)
-        cell.transparency = 0.9
-        prism("Substrate", f"Patch_Er{sub.er:g}", "0", "h")
-        prism("Foam", f"Foam_Er{FOAM_ER:g}", "h", "hs")
-        gnd = d.add_object("CreatePolyline", name="Ground", Points=";".join(f"{c},0" for c in corners),
-                           Closed="True", Covered="True")
-        p1 = d.add_object("CreateCircle", name="Patch", CenterPosition="0,0,h", Axis="Z", Radius="r1",
-                          NumberOfSegments="0")
-        p2 = d.add_object("CreateCircle", name="Parasitic", CenterPosition="0,0,h+hs", Axis="Z", Radius="r2",
-                          NumberOfSegments="0")
-        pr1 = d.add_object("CreateRectangle", name="Probe1", Position="xf,-wp/2,0", Axis="X", YSize="wp", ZSize="h")
-        pr2 = d.add_object("CreateRectangle", name="Probe2", Position="-wp/2,xf,0", Axis="Y", XSize="wp", ZSize="h")
-        _assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper", [gnd.name, p1.name, p2.name],
-                UseMaterial="False", Conductivity=f"{sub.sigma:g}", UseThickness="True", Thickness="t_cu",
-                TwoSided="False")
-        # the four side faces of the cell carry the periodic boundaries: Secondary = Primary moved by a1 or a2
-        c = corners
-        sides = {}
-        for nm, (i, j) in (("SideA1m", (0, 3)), ("SideA1p", (1, 2)), ("SideA2m", (0, 1)), ("SideA2p", (3, 2))):
-            pts = [f"{c[i]},0", f"{c[j]},0", f"{c[j]},{top}", f"{c[i]},{top}"]
-            sides[nm] = d.add_object("CreatePolyline", name=nm, Points=";".join(pts), Closed="True",
-                                     Covered="True").name
-        for k, (m, p, i, j) in {"1": ("SideA1m", "SideA1p", 0, 3), "2": ("SideA2m", "SideA2p", 0, 1)}.items():
-            u_m = f"{c[i]},0;{c[j]},0"
-            ii, jj = (1, 2) if k == "1" else (3, 2)
-            _assign(d.boundaries, schema.BOUNDARIES, "Primary", f"Primary_{k}", [sides[m]], UVector=u_m)
-            _assign(d.boundaries, schema.BOUNDARIES, "Secondary", f"Secondary_{k}", [sides[p]], Primary=f"Primary_{k}",
-                    UVector=f"{c[ii]},0;{c[jj]},0", PhaseMode="Scan Angles", ScanTheta="scan_theta",
-                    ScanPhi="scan_phi")
-        fp = d.add_object("CreatePolyline", name="PortTop", Points=";".join(f"{q},{top}" for q in corners),
-                          Closed="True", Covered="True")
-        z0 = f"{spec['z0']:g}ohm"
-        _assign(d.excitations, schema.EXCITATIONS, "Lumped Port", "1", [pr1.name], PortNumber="1", Impedance=z0,
-                IntegrationLine="xf,0,0;xf,0,h")
-        _assign(d.excitations, schema.EXCITATIONS, "Lumped Port", "2", [pr2.name], PortNumber="2", Impedance=z0,
-                IntegrationLine="0,xf,0;0,xf,h")
-        _assign(d.excitations, schema.EXCITATIONS, "Floquet Port", "FP3", [fp.name], PortNumber="3",
-                NumberOfModes="2")
-        a, b, n = self.sweep(spec)
-        st = Setup("Setup1")
-        st.props.update(Frequency=f"{f2:g}GHz", MaximumPasses="15", MaximumDeltaS="0.02", MinimumConvergedPasses="1")
-        sw = Sweep("Sweep")
-        sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start=f"{a:.6g}GHz",
-                        Stop=f"{b:.6g}GHz", Count=str(n))
-        st.sweeps.append(sw)
-        d.setups.append(st)
-        sol = "Setup1 : Sweep"
-        pol = int(spec["pol"])
-        g1, g2 = active_reflection(1, pol), active_reflection(2, pol)
-        d.reports.append(Report("Active return loss", "Rectangular", sol, [f"dB({g1})", f"dB({g2})"]))
-        d.reports.append(Report("Probe coupling", "Rectangular", sol, ["dB(S(2,1))"]))
-        # S indices: 1, 2 the probes, 3 = FP3:TE00, 4 = FP3:TM00. Radiated share of the element power: the sum
-        # over both Floquet modes, both probes driven (CP) or probe 1 alone
-        if pol == 2:
-            rad = "dB10(mag(S(3,1))^2+mag(S(4,1))^2)"
-        else:
-            s = "+" if cp_sign(pol) > 0 else "-"
-            rad = f"dB10((mag(S(3,1){s}j*S(3,2))^2+mag(S(4,1){s}j*S(4,2))^2)/2)"
-        d.reports.append(Report("Radiated into the scan direction", "Rectangular", sol, [rad]))
-        ps = ParametricSetup("ScanCheck", setups=["Setup1"])
-        ps.sweeps.append({"variable": "scan_theta", "type": "Linear step", "start": "0deg",
-                          "stop": f"{spec['scan']:g}deg", "step": f"{max(5.0, spec['scan'] / 4):g}deg", "sync": ""})
-        ps.sweeps.append({"variable": "scan_phi", "type": "Linear step", "start": "0deg", "stop": "90deg",
-                          "step": "90deg", "sync": ""})
-        ps.calcs.append({"calc": f"dB({g1})", "solution": sol, "func": "Max", "start": f"{f1:g}GHz",
-                         "stop": f"{f2:g}GHz"})
-        d.parametrics.append(ps)
-        d.notes = ("Unit cell of an infinite phased array. Change scan_theta / scan_phi to steer; ScanCheck solves "
-                   "the scan angles (worst active return loss in the band per angle). Port 2 is driven "
-                   f"{'-90' if cp_sign(pol) < 0 else '+90'} degrees against port 1 for {POLARIZATIONS[pol]}.")
+        d.variables.update(h=f"{sub.h:g}mm", t_cu=f"{sub.t:g}um")
+        d.add_object("CreateBox", name="Substrate", material=f"Patch_Er{sub.er:g}", Position="-pitch/2,-pitch/2,0",
+                     XSize="pitch/2+Wp/2+le", YSize="pitch", ZSize="h")
+        gnd = d.add_object("CreateRectangle", name="Ground", Position="-pitch/2,-pitch/2,0", Axis="Z",
+                           XSize="pitch/2+Wp/2+le", YSize="pitch")
+        pt, ln, sh, line = self._patch(d, 1, "0", "0", False)
+        self._copper(d, sub, [gnd.name, pt.name, ln.name])
+        _assign(d.excitations, schema.EXCITATIONS, "Lumped Port", "1", [sh.name], PortNumber="1",
+                Impedance=f"{spec['z0']:g}ohm", IntegrationLine=line)
+        _setup(d, spec["f0"], 10.0)
         return d
 
-    def goals(self, spec: dict) -> list[dict]:
-        pol = int(spec["pol"])
-        f1, f2, rl = spec["f1"], spec["f2"], spec["rl"]
-        return [goal(f"dB({active_reflection(1, pol)})", f1, f2, "<=", -rl),
-                goal(f"dB({active_reflection(2, pol)})", f1, f2, "<=", -rl)]
+    def elements(self, spec: dict, sub: Substrate, syn: Synthesis, name: str) -> Design:
+        """The N x M patches with one lumped port each (E1, E2, ... row by row from x-, y-), no feed network."""
+        n, m = self.size(spec, "rows"), self.size(spec, "cols")
+        lam = C0 / (spec["f0"] * 1e9) * 1e3
+        d = Design(name=name, units="mm")
+        d.settings.update(AutoOpen="Auto Open", AutoOpenBoundary="Auto", AutoOpenPadding=f"{lam / 4:.4g}mm")
+        d.variables.update({v.name: v.text() for v in syn.variables})
+        d.variables.update(h=f"{sub.h:g}mm", t_cu=f"{sub.t:g}um", margin=f"{lam / 4:.4g}mm")
+        bx, by = f"({m}*pitch/2+margin)", f"({n}*pitch/2+margin)"
+        d.add_object("CreateBox", name="Substrate", material=f"Patch_Er{sub.er:g}", Position=f"-{bx},-{by},0",
+                     XSize=f"2*{bx}", YSize=f"2*{by}", ZSize="h")
+        gnd = d.add_object("CreateRectangle", name="Ground", Position=f"-{bx},-{by},0", Axis="Z", XSize=f"2*{bx}",
+                           YSize=f"2*{by}")
+        copper = [gnd.name]
+        for r in range(n):
+            for c in range(m):
+                k = r * m + c + 1
+                pt, ln, sh, line = self._patch(d, k, f"({c}-{(m - 1) / 2:g})*pitch", f"({r}-{(n - 1) / 2:g})*pitch",
+                                               m > 1 and c % 2 == 1)
+                copper += [pt.name, ln.name]
+                _assign(d.excitations, schema.EXCITATIONS, "Lumped Port", f"E{k}", [sh.name], PortNumber=str(k),
+                        Impedance=f"{spec['z0']:g}ohm", IntegrationLine=line)
+        self._copper(d, sub, copper)
+        f0 = spec["f0"]
+        st = Setup("Setup1")
+        st.props.update(Frequency=f"{f0:g}GHz", MaximumPasses="12", MaximumDeltaS="0.04", MinimumConvergedPasses="1")
+        sw = Sweep("Sweep")
+        sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start=f"{0.9 * f0:.6g}GHz",
+                        Stop=f"{1.1 * f0:.6g}GHz", Count="201")
+        st.sweeps.append(sw)
+        d.setups.append(st)
+        sph = InfiniteSphere("Infinite Sphere1")
+        sph.props.update(ThetaStep="1deg", PhiStep="5deg")
+        d.spheres.append(sph)
+        mid = (n // 2) * m + m // 2 + 1 if n * m > 1 else 1
+        d.reports = [Report("Element match", "Rectangular", "Setup1 : Sweep",
+                            [f"dB(S({k},{k}))" for k in sorted({1, mid, n * m})])]
+        if n * m > 1:
+            near = [k for k in (mid + 1, mid - 1, mid + m, mid - m) if 1 <= k <= n * m and k != mid]
+            d.reports.append(Report(f"Coupling to element {mid}", "Rectangular", "Setup1 : Sweep",
+                                    [f"dB(S({k},{mid}))" for k in near]))
+        d.reports += _gain_reports()
+        return d
 
+    # ---- the feed in front of the elements' EM block ---------------------------------------------------------
+    def feed(self, spec: dict, sub: Substrate, count: int, taken: set[str]) -> Result:
+        """The corporate feed of the wizard for count outputs at the array pitch (circuit and 3D design)."""
+        vals = {"f0": spec["f0"], "n": OUTPUTS.index(str(count)), "d": spec["pitch"], "z0": spec["z0"],
+                "taper": int(spec["taper"]), "sll": spec["sll"]}
+        p = Project("taken")
+        p.designs = [Design(name=t) for t in taken]
+        return CorporateFeed().create(vals, sub, multi_fidelity=False, project=p)
 
-def _assign(lst, table, kind, name, objects, **props):
-    p = schema.defaults(table[kind])
-    p.update(props)
-    lst.append(Assignment(name, kind, p, objects=list(objects)))
+    def array_circuit(self, spec: dict, name: str, ant: Design, rows: Result | None, cols: Result | None) -> Design:
+        """The feed in front of the EM block of the elements: one column feed (1:N, along y) whose outputs feed a row
+        feed each (1:M, along x), one power port at the input. A size of 1 has no feed in that direction."""
+        n, m = self.size(spec, "rows"), self.size(spec, "cols")
+        c = Design(name=name, kind="circuit")
+        st = circuit_setup()
+        st.sweeps[0].props.update(Start=f"{0.9 * spec['f0']:.6g}GHz", Stop=f"{1.1 * spec['f0']:.6g}GHz", Count="201")
+        c.setups.append(st)
+        comps = []
 
+        def block(bname, r: Result, x, y):
+            d3 = next(d for d in r.designs if getattr(d, "kind", "3d") == "3d")
+            b = CK.Component(bname, "EM", x, y, 0, {"Design": d3.name, "Ports": str(len(d3.ports())),
+                                                    "Model": CK.MODEL_CIRCUIT, "CircuitModel": r.main})
+            comps.append(b)
+            return b
 
-def lattice_positions(lattice_triangular: bool, d: float, rings: int) -> list[tuple[float, float]]:
-    """Element centres (mm) of a small finite array: the centre element and `rings` rings around it (hexagonal
-    rings in a triangular lattice: 7, 19, 37 elements; square rings in a square lattice: 9, 25, 49)."""
-    out = []
-    for i in range(-rings, rings + 1):
-        for j in range(-rings, rings + 1):
-            if lattice_triangular:
-                if abs(i + j) > rings:
-                    continue
-                out.append((d * (i + j / 2), d * j * math.sqrt(3) / 2))
+        def net(comp, k, label):
+            x, y = CK.pins(comp)[k]
+            comps.append(CK.Component(f"N{len(comps)}", "LABEL", x, y, 0, {"Net": label}))
+
+        port = CK.Component("In", "PORT", -400, 40, 0, {"Num": "1", "Z0": f"{spec['z0']:g}ohm"})
+        comps.append(port)
+        ant_blk = CK.Component("ANT", "EM", 500, 0, 0, {"Design": ant.name, "Solution": "Setup1 : Sweep",
+                                                        "Ports": str(n * m)})
+        comps.append(ant_blk)
+        net(port, 0, "in")
+        heads = []                                   # the net that feeds each row
+        if cols is not None:
+            colf = block("COLS", cols, -200, 0)
+            net(colf, 0, "in")
+            for r in range(n):
+                net(colf, r + 1, f"r{r + 1}")
+                heads.append(f"r{r + 1}")
+        else:
+            heads.append("in")
+        for r, head in enumerate(heads):
+            if rows is not None:
+                row = block(f"ROW{r + 1}", rows, 150, -240 + 160 * r)
+                net(row, 0, head)
+                for col in range(m):
+                    k = r * m + col
+                    net(row, col + 1, f"e{k + 1}")
+                    net(ant_blk, k, f"e{k + 1}")
             else:
-                out.append((d * i, d * j))
-    out.sort(key=lambda p: (round(math.hypot(*p), 6), math.atan2(p[1], p[0])))
-    return out
+                net(ant_blk, r, head)
+        c.components = comps
+        c.reports = [Report("Input match", "Rectangular", "Setup1 : Sweep", ["dB(S(1,1))"])]
+        return c
 
+    # ---- the whole array as one circuit ----------------------------------------------------------------------
+    @staticmethod
+    def levels(n: int, m: int) -> list[tuple[str, bool]]:
+        """The levels of the tree from the leaves: (axis, inside). Inside the array the levels alternate x, y, x, ...
+        (an H-tree: every tee sits in a gap between the patches); the levels left over when one direction is done
+        lie outside the array (below it for x, right of it for y), as in a corporate feed."""
+        nx, ny = int(math.log2(m)), int(math.log2(n))
+        out, axis, inside = [], "x", nx > 0
+        while nx or ny:
+            if inside and (nx if axis == "x" else ny):
+                out.append((axis, True))
+            else:
+                inside = False
+                axis = "x" if nx else "y"
+                out.append((axis, False))
+            nx, ny = (nx - 1, ny) if axis == "x" else (nx, ny - 1)
+            if inside:
+                axis = "y" if axis == "x" else "x"
+        return out
 
-def finite_array(cell: Design, rings: int = 1, theta: float = 0.0, phi: float = 0.0, pol: int = 0,
-                 name: str = "") -> Design:
-    """A finite array of the unit cell `cell` (Design Wizard > Phased array element) as one 3D design: the same
-    stack, the element at every lattice point of `rings` rings, two lumped ports per element (2 i - 1 and 2 i for
-    element i, element 1 in the centre) and an open region. It checks the unit cell: the report gives the active
-    reflection of the centre element with all elements driven for the beam (theta, phi) and the polarization, to
-    compare with the cell at the same scan angle; the edge elements show how far the finite array differs from the
-    infinite one. Only a small array is practical (19 elements are about 20 times the cell)."""
-    tri = "sqrt(3)" in cell.variables.get("dy", "")
-    ev = cell.evaluator()
-    d = ev.length(cell.variables["dx"]) * 1e3
-    pts = lattice_positions(tri, d, rings)
-    out = Design(name=name or f"{cell.name}_Finite{len(pts)}", units="mm")
-    out.settings.update(AutoOpen="Auto Open", AutoOpenBoundary="Auto")
-    out.variables = {k: v for k, v in cell.variables.items() if k not in ("zport", "scan_theta", "scan_phi")}
-    # the board: the hexagon / square around the outer ring, half a cell beyond it
-    if tri:
-        # the outer ring lies on a hexagon with its corners on the lattice axes, n d from the centre; its sides
-        # move out by half a cell (d sqrt(3) / 4), the corners by d / 2
-        r = (rings + 0.5) * d
-        outline = [(r * math.cos(t), r * math.sin(t)) for t in (math.radians(60 * k) for k in range(6))]
-    else:
-        a = (rings + 0.5) * d
-        outline = [(-a, -a), (a, -a), (a, a), (-a, a)]
-    sub_mat = next((o.material for o in cell.objects if o.name == "Substrate"), "vacuum")
-    foam_mat = next((o.material for o in cell.objects if o.name == "Foam"), "vacuum")
+    def tree(self, spec: dict, sub: Substrate, syn: Synthesis) -> tuple[_Node, list[str]]:
+        """The leaves and tees of the whole-array feed (mm) and the reasons it cannot be laid out (empty: it can)."""
+        n, m = self.size(spec, "rows"), self.size(spec, "cols")
+        v = {x.name: x.value for x in syn.variables}
+        ln = self.lines(spec, sub)
+        p, wp, lp, yf, le = v["pitch"], v["Wp"], v["Lp"], v["yf"], v["le"]
+        wf, wq, lq = ln["Wf"], ln["Wq"], ln["Lq"]
+        cl = max(2 * sub.min_feature, wf / 4)                 # clearance of a line to a patch
+        a = -lp / 2 + yf                                       # feed height over the patch centre
+        problems = []
+        grid = []
+        for r in range(n):
+            row = []
+            for c in range(m):
+                x, y = (c - (m - 1) / 2) * p, (r - (n - 1) / 2) * p + a
+                mirror = m > 1 and c % 2 == 1
+                xe = x - wp / 2 - le if mirror else x + wp / 2 + le
+                row.append(_Node(xe, y, "leaf", (-1, 0) if mirror else (1, 0), mirror=mirror, index=r * m + c + 1))
+            grid.append(row)
+        step = lq + 2 * wf + wq + 2 * cl                       # from one outside level to the next
+        depth = {"x": -n * p / 2 - wq / 2 - cl - wf, "y": m * p / 2 + wq / 2 + cl + wf}
+        last = None
+        for axis, inside in self.levels(n, m):
+            ax = (1, 0) if axis == "x" else (0, 1)
+            d_out = (0, -1) if axis == "x" else (1, 0)        # outside: the stems point away from the array
+            if axis == "x":
+                pairs = [[(row[i], row[i + 1]) for i in range(0, len(row), 2)] for row in grid]
+            else:
+                pairs = [[(grid[i][j], grid[i + 1][j]) for j in range(len(grid[0]))] for i in range(0, len(grid), 2)]
+            new = []
+            for prs in pairs:
+                out_row = []
+                for c1, c2 in prs:
+                    if inside:
+                        t = _Node((c1.x + c2.x) / 2, (c1.y + c2.y) / 2, "tee", arm_axis=ax, children=[c1, c2])
+                        for ch, s in ((c1, 1), (c2, -1)):
+                            if ch.kind == "tee":
+                                ch.out = (ax[0] * s, ax[1] * s)
+                    else:
+                        if axis == "x":
+                            t = _Node((c1.x + c2.x) / 2, depth["x"], "tee", arm_axis=ax, children=[c1, c2])
+                        else:
+                            t = _Node(depth["y"], (c1.y + c2.y) / 2, "tee", arm_axis=ax, children=[c1, c2])
+                        for ch in (c1, c2):
+                            if ch.kind == "tee":
+                                ch.out = d_out
+                            elif ch.out != d_out:
+                                problems.append("a leaf does not face the outside feed")
+                    out_row.append(t)
+                new.append(out_row)
+            if not inside:
+                depth[axis] += -step if axis == "x" else step
+            grid = new
+            last = (axis, inside, d_out)
+        root = grid[0][0]
+        axis, inside, d_out = last
+        # the stem of the root: away from the array outside; inside down (x arms) or to the left (y arms)
+        root.out = d_out if not inside else ((0, -1) if axis == "x" else (-1, 0))
+        # room: the tee of a column pair in the column gap, the tees between two rows in the row gap
+        if m > 1 and (p - wp) / 2 - wq / 2 - le < sub.min_feature:
+            problems.append(f"the column gap of {p - wp:.2f} mm is too narrow for the feed lines and a tee "
+                            f"({2 * le + wq + 2 * sub.min_feature:.2f} mm)")
+        if (p - wp) / 2 - wq / 2 < cl:
+            problems.append("the transformers in the column gaps come too close to the patches")
+        if n > 1 and m > 1 and abs(a) + wq / 2 + cl > (p - lp) / 2:
+            problems.append(f"the tees between two rows lie {abs(a):.2f} mm off the middle of the {p - lp:.2f} mm "
+                            "row gap and come too close to the patches")
+        return root, problems
 
-    def slab(nm, mat, z0, h):
-        o = out.add_object("CreatePolyline", name=nm, material=mat,
-                           Points=";".join(f"{x:.6g}mm,{y:.6g}mm,{z0}" for x, y in outline), Closed="True",
-                           Covered="True")
-        o.history.append(Command.new("SweepAlongVector", Vector=f"0,0,{h}"))
-    slab("Substrate", sub_mat, "0", "h")
-    slab("Foam", foam_mat, "h", "hs")
-    gnd = out.add_object("CreatePolyline", name="Ground", Points=";".join(f"{x:.6g}mm,{y:.6g}mm,0" for x, y in outline),
-                         Closed="True", Covered="True")
-    copper = [gnd.name]
-    z0 = next((e.props.get("Impedance", "50ohm") for e in cell.excitations if e.kind == "Lumped Port"), "50ohm")
-    for i, (x, y) in enumerate(pts, 1):
-        X, Y = f"{x:.6g}mm", f"{y:.6g}mm"
-        p1 = out.add_object("CreateCircle", name=f"Patch{i}", CenterPosition=f"{X},{Y},h", Axis="Z", Radius="r1",
-                            NumberOfSegments="0")
-        p2 = out.add_object("CreateCircle", name=f"Parasitic{i}", CenterPosition=f"{X},{Y},h+hs", Axis="Z",
-                            Radius="r2", NumberOfSegments="0")
-        copper += [p1.name, p2.name]
-        a = out.add_object("CreateRectangle", name=f"Probe{i}a", Position=f"{X}+xf,{Y}-wp/2,0", Axis="X", YSize="wp",
-                           ZSize="h")
-        b = out.add_object("CreateRectangle", name=f"Probe{i}b", Position=f"{X}-wp/2,{Y}+xf,0", Axis="Y", XSize="wp",
-                           ZSize="h")
-        _assign(out.excitations, schema.EXCITATIONS, "Lumped Port", f"{2 * i - 1}", [a.name],
-                PortNumber=f"{2 * i - 1}", Impedance=z0, IntegrationLine=f"{X}+xf,{Y},0;{X}+xf,{Y},h")
-        _assign(out.excitations, schema.EXCITATIONS, "Lumped Port", f"{2 * i}", [b.name], PortNumber=f"{2 * i}",
-                Impedance=z0, IntegrationLine=f"{X},{Y}+xf,0;{X},{Y}+xf,h")
-    _assign(out.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper", copper,
-            **{k: v for k, v in next(b.props for b in cell.boundaries if b.name == "Copper").items()})
-    for st in cell.setups:
-        s2 = Setup(st.name)
-        s2.props.update(st.props)
-        for sw in st.sweeps:
-            w = Sweep(sw.name)
-            w.props.update(sw.props)
-            s2.sweeps.append(w)
-        out.setups.append(s2)
-    sol = "Setup1 : Sweep"
-    out.reports.append(Report("Active return loss of the centre element", "Rectangular", sol,
-                              [f"dB({active_expression(pts, 1, theta, phi, pol)})",
-                               f"dB({active_expression(pts, 2, theta, phi, pol)})"]))
-    edge = len(pts)
-    out.reports.append(Report("Active return loss of an edge element", "Rectangular", sol,
-                              [f"dB({active_expression(pts, 2 * edge - 1, theta, phi, pol)})"]))
-    out.notes = (f"Finite array of {len(pts)} elements of {cell.name}: element i has the ports 2i-1 (x probe) and 2i "
-                 f"(y probe), element 1 is the centre. The reports drive all elements for the beam theta {theta:g}, "
-                 f"phi {phi:g} deg ({POLARIZATIONS[pol]}); compare the centre element with the unit cell at the "
-                 "same scan angle.")
-    return out
+    def whole_array(self, spec: dict, sub: Substrate, syn: Synthesis, name: str, element: str) \
+            -> tuple[Design | None, list[str]]:
+        """The whole array as a circuit: the H-tree of tees with the element as a 3D design block at every leaf.
+        None (and why) when the tree does not fit between the patches or the feed is tapered."""
+        if CorporateFeed.taper(spec) != "Uniform":
+            return None, [("The whole-array circuit is made for a uniform feed only; with a taper use the feed "
+                           "circuit in front of the elements (Edit Sources > From Circuit)")]
+        root, problems = self.tree(spec, sub, syn)
+        ln = self.lines(spec, sub)
+        wf, wq, lq, lf = ln["Wf"], ln["Wq"], ln["Lq"], ln["lf"]
+        n, m = self.size(spec, "rows"), self.size(spec, "cols")
+        p = syn.value("pitch")
+        extra = Synthesis([Variable("Wf", wf, f"line width, {spec['z0']:g} ohm"),
+                           Variable("Wq", wq, f"tee stem transformer width, {spec['z0'] / math.sqrt(2):.1f} ohm"),
+                           Variable("Lq", lq, "tee stem transformer length, lambda_g/4 to the tee centre")])
+        d = new_circuit(name, sub, extra)
+        d.settings[CK.AUTO] = "False"
+        s = Schematic()
+        sp = {"Subst": "Sub1"}
+        short: list[tuple[str, float]] = []
 
+        def at(x, y):
+            return round(x * SCALE / 10) * 10, round(-y * SCALE / 10) * 10
 
-def active_expression(pts: list[tuple[float, float]], port: int, theta: float, phi: float, pol: int) -> str:
-    """Active reflection at `port` of a finite array (two probes per element, element i at pts[i-1] in mm) with
-    every element driven for the beam (theta, phi): b_p / a_p = sum_q S(p,q) a_q / a_p, a_q = c_q exp(-j k0 r.u),
-    c = 1 at the x probe and s j at the y probe (s = cp_sign; linear: x probes only)."""
-    u = math.sin(math.radians(theta)) * math.cos(math.radians(phi))
-    v = math.sin(math.radians(theta)) * math.sin(math.radians(phi))
+        def line(tag, x0, y0, d_, length, w, text=""):
+            """A line from (x0, y0) along d_ (mm), its length text (empty: the number); returns its pins (start,
+            end)."""
+            if length < 0.02:
+                short.append((tag, length))
+            cen = at(x0 + d_[0] * length / 2, y0 + d_[1] * length / 2)
+            c = s.add(tag, "MLIN", *cen, 0 if d_[0] else 90, **sp, W=w, L=text or f"{max(length, 0.01):.6g}mm")
+            pts = CK.pins(c)
+            start = next(q for q in pts if _schematic_dir(cen, q) == (-d_[0], -d_[1]))
+            return start, next(q for q in pts if q != start)
 
-    def excitation(q: int) -> tuple[str, float] | None:
-        x, y = pts[(q - 1) // 2]
-        pol_x = q % 2 == 1
-        if pol == 2 and not pol_x:
-            return None
-        c = "1" if pol_x else ("j" if cp_sign(pol) > 0 else "(-j)")
-        return c, (x * u + y * v) * 1e-3                 # path difference (m)
+        def stem(tag, start_pin, x0, y0, d_, length, child_pin):
+            """From start_pin at (x0, y0) along d_ to the stem of a tee: the Z0 line, then the transformer."""
+            # the two together keep their length when Lq is tuned
+            a1, b1 = line(f"MS{tag}", x0, y0, d_, length - lq, "Wf", f"{length:.6g}mm-Lq")
+            a2, b2 = line(f"MSq{tag}", x0 + d_[0] * (length - lq), y0 + d_[1] * (length - lq), d_, lq, "Wq", "Lq")
+            s.net(f"s{tag}", start_pin, a1)
+            s.net(f"q{tag}", b1, a2)
+            s.net(f"t{tag}", b2, child_pin)
 
-    ep = excitation(port)
-    if ep is None:
-        return f"S({port},{port})"
-    terms = []
-    for q in range(1, 2 * len(pts) + 1):
-        e = excitation(q)
-        if e is None:
-            continue
-        c, r = e
-        dr = r - ep[1]
-        phase = f"*exp(-j*2*pi*Freq/299792458*({dr:.6g}))" if abs(dr) > 1e-12 else ""
-        terms.append(f"S({port},{q})*{c}{phase}")
-    return f"({'+'.join(terms)})/{ep[0]}"
+        def connect(tag, start_pin, x0, y0, d_, length, ch, child_pin):
+            if ch.kind == "tee":
+                stem(tag, start_pin, x0, y0, d_, length, child_pin)
+            else:
+                a1, b1 = line(f"MS{tag}", x0, y0, d_, length, "Wf")
+                s.net(f"s{tag}", start_pin, a1)
+                s.net(f"e{tag}", b1, child_pin)
+
+        def place(node: _Node, tag: str):
+            """The parts of node and below it; returns the pin its parent connects to."""
+            if node.kind == "leaf":
+                props = {"Design": element, "Solution": "Setup1 : Sweep", "Ports": "1"}
+                if node.mirror:
+                    props["Mirror"] = "True"
+                rot, mir = _orient("EM", {0: node.out}, props)
+                blk = s.add(f"E{node.index}", "EM", *at(node.x - node.out[0] * 1.5, node.y - node.out[1] * 1.5),
+                            rot, mir, **props)
+                return CK.pins(blk)[0]
+            ax = node.arm_axis
+            rot, mir = _orient("MTEE", {0: (-ax[0], -ax[1]), 1: ax, 2: node.out})
+            tee = s.add(f"T{tag}", "MTEE", *at(node.x, node.y), rot, mir, **sp, W1="Wf", W2="Wf", W3="Wq")
+            tp = CK.pins(tee)
+            for j, ch in enumerate(node.children):
+                sgn = -1 if j == 0 else 1
+                d_ = (ax[0] * sgn, ax[1] * sgn)
+                px, py = node.x + d_[0] * wq / 2, node.y + d_[1] * wq / 2          # the arm pin
+                ctag = f"{tag}_{j + 1}"
+                cpin = place(ch, ctag)
+                off = wf / 2 if ch.kind == "tee" else 0.0                         # a tee's stem pin, a leaf's port
+                qx, qy = ch.x + ch.out[0] * off, ch.y + ch.out[1] * off
+                along = (qx - px) * d_[0] + (qy - py) * d_[1]
+                across = (qx - px) * abs(d_[1]) + (qy - py) * abs(d_[0])
+                if abs(across) < 1e-6:                                              # straight on
+                    connect(ctag, tp[j], px, py, d_, along, ch, cpin)
+                    continue
+                # the arm runs to a bend in line with the child, then back towards it
+                back = (-ch.out[0], -ch.out[1])
+                a1, b1 = line(f"MS{ctag}", px, py, d_, along - wf / 2, "Wf")
+                bx, by = px + d_[0] * along, py + d_[1] * along
+                brot, bmir = _orient("MMBEND", {0: (-d_[0], -d_[1]), 1: back})
+                bend = s.add(f"B{ctag}", "MMBEND", *at(bx, by), brot, bmir, **sp, W="Wf")
+                bp = CK.pins(bend)
+                s.net(f"a{ctag}", tp[j], a1)
+                s.net(f"b{ctag}", b1, bp[0])
+                connect(f"{ctag}v", bp[1], bx + back[0] * wf / 2, by + back[1] * wf / 2, back, abs(across) - wf / 2,
+                        ch, cpin)
+            return tp[2]
+
+        rpin = place(root, "1")
+        # the input: the transformer of the root, the line to beyond the edge of the array, the port
+        so = root.out
+        sx, sy = root.x + so[0] * wf / 2, root.y + so[1] * wf / 2
+        to_edge = {(0, -1): sy + n * p / 2, (-1, 0): sx + m * p / 2}.get(so, 0.0)
+        length = max(to_edge, lq) + lf
+        a1, b1 = line("MSin", sx, sy, so, lq, "Wq", "Lq")
+        a2, b2 = line("Feed1", sx + so[0] * lq, sy + so[1] * lq, so, length - lq, "Wf", f"{length:.6g}mm-Lq")
+        s.net("root", rpin, a1)
+        s.net("rq", b1, a2)
+        s.port(1, f"{spec['z0']:g}ohm", b2, "right")
+        s.parts.append(substrate_part(sub, min(c.x for c in s.parts) - 300, max(c.y for c in s.parts) + 300))
+        s.build(d)
+        f0 = spec["f0"]
+        d.setups[0].sweeps[0].props.update(Start=f"{0.9 * f0:.6g}GHz", Stop=f"{1.1 * f0:.6g}GHz", Count="201")
+        d.reports = [Report("Input match", "Rectangular", "Setup1 : Sweep", ["dB(S(1,1))"])]
+        problems += [f"the line {tag} would be {length:.3f} mm long" for tag, length in short]
+        if problems:
+            return None, ["No whole-array circuit: " + "; ".join(dict.fromkeys(problems))]
+        lq_best = _tune_transformer(d, f0, lq)
+        d.variables["Lq"] = f"{lq_best:.6g}mm"
+        # the stems keep their length: the Z0 part of each must stay
+        if lq_best > lq and any(c.type == "MLIN" and c.props["L"].endswith("mm-Lq")
+                                and float(c.props["L"][:-5]) - lq_best < 0.02 for c in d.components):
+            d.variables["Lq"] = f"{lq:.6g}mm"
+        warn = []
+        if n * m >= 64:
+            warn.append(f"The whole-array circuit has {n * m} element blocks: its 3D layout is a very large model")
+        return d, warn
+
+    # ---- all designs -----------------------------------------------------------------------------------------
+    def create(self, values: dict | None = None, sub: Substrate | None = None, name: str = "",
+               range_pct: float = 20.0, multi_fidelity: bool = True, project: Project | None = None) -> Result:
+        sub = sub or Substrate()
+        spec = self.spec(values)
+        syn = self.synthesis(spec, sub)
+        n, m = self.size(spec, "rows"), self.size(spec, "cols")
+        if n * m < 2:
+            raise ValueError("An array needs at least two elements: more rows or columns")
+        taken = {d.name for d in project.designs} if project else set()
+        base = unique(name or self.default_name(spec), taken)
+        names: dict[str, str] = {}
+        for k in ("Element", "Elements", "Feed", "Array"):
+            names[k] = unique(f"{base}_{k}", taken | {base} | set(names.values()))
+        taken |= set(names.values()) | {base}
+        apply_ranges(syn, sub, range_pct)
+        el = self.element(spec, sub, syn, names["Element"])
+        op = Optimization("Optimization1", self.solution,
+                          props=dict(schema.defaults(schema.OPTIMIZATION), Optimizer=self.optimizer))
+        for v in syn.variables:
+            op.variables.append({"name": v.name, "include": v.include, "min": v.text(v.lo), "max": v.text(v.hi)})
+        op.goals = self.goals(spec)
+        el.optimetrics.append(op)
+        ant = self.elements(spec, sub, syn, names["Elements"])
+        designs, materials, warnings = [el, ant], self.materials3d(spec, sub), list(syn.warnings)
+        feeds: dict[str, Result | None] = {}
+        for which, count in (("rows", m), ("cols", n)):     # a row feed has M outputs, the column feed N
+            if count < 2:
+                feeds[which] = None
+            elif which == "cols" and m == n:
+                feeds[which] = feeds["rows"]                # the same feed serves both
+            else:
+                r = self.feed(spec, sub, count, taken)
+                taken |= {d.name for d in r.designs}
+                feeds[which] = r
+                designs += r.designs
+                materials += [x for x in r.materials if x.name not in {y.name for y in materials}]
+                warnings += [f"Feed 1:{count}: {w}" for w in r.warnings]
+        designs.append(self.array_circuit(spec, names["Feed"], ant, feeds["rows"], feeds["cols"]))
+        whole, w = self.whole_array(spec, sub, syn, names["Array"], el.name)
+        warnings += w
+        if whole is not None:
+            designs.append(whole)
+        known = {x.name for x in project.materials} if project else set()
+        notes = {el.name: "3D design, one patch on its cell with the optimization (Lp, yf)",
+                 ant.name: f"3D design, the {n} x {m} patches with a lumped port each (E1 to E{n * m})",
+                 designs[-1 if whole is None else -2].name:
+                     "circuit, the feed networks in front of the elements' block (Edit Sources > From Circuit)"}
+        for which, r in feeds.items():
+            if r is not None:
+                count = m if which == "rows" else n
+                for d in r.designs:
+                    notes.setdefault(d.name, f"{'circuit' if d.kind == 'circuit' else '3D design'}, corporate feed "
+                                             f"1:{count}")
+        if whole is not None:
+            notes[whole.name] = ("circuit, the whole array: H-tree feed with the element as a block at every leaf "
+                                 "(Create 3D Layout: one 3D model)")
+        return Result(designs, el.name, op.name, syn, warnings, [x for x in materials if x.name not in known],
+                      notes, ant.name)

@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from hertzon.model import phased_array as PA  # noqa: E402
 from hertzon.model import structures as ST  # noqa: E402
 from hertzon.model.design import Project  # noqa: E402
-from hertzon.model.structures.arrays import (  # noqa: E402
+from hertzon.model.structures.phased import (  # noqa: E402
     active_expression,
     active_reflection,
     element_spacing,

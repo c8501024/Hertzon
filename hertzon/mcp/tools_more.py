@@ -301,6 +301,20 @@ def t_create_structure(args):
                 **({"geometry_errors": errors} if errors else {}),
                 "next": f"run_simulation(design='{d3.name}', optimization='{r.optimization}') tunes the design on the "
                         "adaptive solution at the frequency (a few 3D solves); then apply_optimization"}
+    if r.notes:                                # several designs (a patch array): the main one holds the optimization
+        main = next(d for d in r.designs if d.name == r.main)
+        ctx.proj.designs.extend(d for d in r.designs if d is not main)
+        errors = _new_design_ctx(ctx, main, f"{st.title} {main.name}")
+        return {"design_3d": main.name, "optimization": r.optimization,
+                "designs": [{"name": d.name, "kind": getattr(d, "kind", "3d"), "about": r.notes.get(d.name, "")}
+                            for d in r.designs],
+                "variables": [{"name": v.name, "start": v.text(), "min": v.text(v.lo), "max": v.text(v.hi),
+                               "meaning": v.meaning, "optimized": v.include} for v in r.synthesis.variables],
+                "synthesis": r.synthesis.note, "goals": main.optimetrics[0].goals, "warnings": r.warnings,
+                **({"geometry_errors": errors} if errors else {}),
+                "next": f"run_simulation(design='{main.name}', optimization='{r.optimization}') tunes the element; "
+                        "apply_optimization, then set the tuned variables in the other 3D designs that share them; "
+                        "the whole-array circuit becomes one 3D model with circuit_layout(action='create')"}
     circ, d3 = r.designs
     ctx.proj.designs.append(d3)                # the circuit is added last: it holds the optimization, shown next
     errors = _new_design_ctx(ctx, circ, f"{st.title} {circ.name}")

@@ -24,6 +24,15 @@ the GitHub release notes.
   solved unit cell, an element table for the beamformer (CSV), the panel copper as Gerber X2 and Excellon, and a
   finite array check (7 or 19 elements as one 3D design).
 
+- **Patch arrays N×M in the Design Wizard.** Rows and columns from 1 to 16 (powers of two), element spacing,
+  uniform or tapered feed (Taylor, Chebyshev). The wizard makes the element with its optimization, all elements
+  with one port each, the corporate feeds of a row and of the columns and the circuit that puts them in front of
+  the elements' block (Edit Sources > From Circuit), and, for a uniform feed, the whole array as one circuit: an
+  H-tree of tees in the gaps between the side-fed patches with the element as a 3D design block at every leaf.
+  Create 3D Layout makes one 3D model of patches and feed from it.
+- **Mirrored 3D design blocks.** A block in a circuit with the property `Mirror = True` is laid out as the mirror
+  image of its 3D design, so one design serves elements fed from the left and from the right.
+
 ### Fixed
 - Derivative Tuning and the Derivative Trust Region optimizer say that periodic unit cells are not supported yet
   instead of failing with "the morphed mesh changes the unknowns of the solve".
