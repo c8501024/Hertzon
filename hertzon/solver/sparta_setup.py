@@ -46,11 +46,20 @@ def requirement(plat: str | None = None, machine: str | None = None) -> str:
 
 
 def local_wheels(root=None) -> str | None:
-    """Folder sparta-wheels of the installation (root), which the offline packages fill with SPARTA's wheels
-    (and scipy-openblas32 for its CPU solver), when it has the wheel of VERSION; None otherwise."""
+    """Folder with SPARTA's wheels (and scipy-openblas32 for its CPU solver) from an offline package, when it
+    has the wheel of VERSION; None otherwise. The installation keeps them in sparta-wheels; looked for next to
+    this program's files, next to the Python environment (install.sh runs the setup from the unpacked package,
+    whose hertzon/ Python imports first) and in offline/sparta of an unpacked package."""
     from pathlib import Path
-    d = Path(root or Path(__file__).resolve().parents[2]) / "sparta-wheels"
-    return str(d) if any(d.glob(f"sparta_solver-{VERSION}-*.whl")) else None
+    if root is not None:
+        roots = [Path(root)]
+    else:
+        roots = [Path(__file__).resolve().parents[2], Path(sys.prefix).resolve().parent]
+    for r in roots:
+        for d in (r / "sparta-wheels", r / "offline" / "sparta"):
+            if any(d.glob(f"sparta_solver-{VERSION}-*.whl")):
+                return str(d)
+    return None
 
 
 def install_args(python: str | None = None, root=None) -> list[str]:

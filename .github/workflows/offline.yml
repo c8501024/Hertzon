@@ -167,6 +167,8 @@ jobs:
           find . -type f -exec xattr -w com.apple.quarantine "0081;00000000;Safari;" {} +
           HERTZON_SYSTEM_APPS="$RUNNER_TEMP/apps" HERTZON_SPARTA=1 ./install.sh </dev/null | tee "$RUNNER_TEMP/install.log"
           grep -q "Offline package:" "$RUNNER_TEMP/install.log"
+          # SPARTA from the package's own wheels, not from the internet
+          grep -q "Looking in links" "$RUNNER_TEMP/install.log"
           echo "macOS offline installation: $(( $(date +%s) - t0 )) s" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Update with the offline package, then start check
         run: |

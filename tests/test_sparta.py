@@ -28,14 +28,14 @@ def test_choices_reach_the_setup_and_options():
     assert not sparta_setup.is_sparta("PARDISO") and not sparta_setup.is_sparta("Auto")
 
 
-def test_release_wheel_per_platform_and_source_elsewhere():
+def test_release_wheel_per_platform_and_source_elsewhere(tmp_path):
     v = sparta_setup.VERSION
     win = sparta_setup.requirement("win32", "AMD64")
     assert win.endswith(f"sparta_solver-{v}-cp39-abi3-win_amd64.whl") and f"/v{v}/" in win
     assert sparta_setup.requirement("linux", "x86_64").endswith("manylinux2014_x86_64.whl")
     assert sparta_setup.requirement("darwin", "arm64").endswith("macosx_11_0_arm64.whl")
     assert sparta_setup.requirement("win32", "ARM64") == sparta_setup.SOURCE
-    args = sparta_setup.install_args("py")
+    args = sparta_setup.install_args("py", tmp_path)    # an installation without SPARTA wheels of its own
     assert args[:4] == ["py", "-m", "pip", "install"] and args[-1] == sparta_setup.requirement()
 
 
@@ -51,6 +51,11 @@ def test_offline_installation_installs_sparta_from_its_own_wheels(tmp_path):
     args = sparta_setup.install_args("py", tmp_path)
     assert args[:4] == ["py", "-m", "pip", "install"]
     assert args[-4:] == ["--no-index", "--find-links", str(d), f"sparta-solver=={v}"]
+    # install.sh runs the setup from the unpacked package: its own offline/sparta counts as well
+    pkg = tmp_path / "pkg"
+    (pkg / "offline" / "sparta").mkdir(parents=True)
+    (pkg / "offline" / "sparta" / f"sparta_solver-{v}-cp39-abi3-win_amd64.whl").write_bytes(b"")
+    assert sparta_setup.install_args("py", pkg)[-2] == str(pkg / "offline" / "sparta")
 
 
 def test_gpu_without_a_usable_gpu_factorizes_on_the_cpu(monkeypatch):
