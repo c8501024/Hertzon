@@ -6,8 +6,6 @@
 name: Offline packages
 
 on:
-  push:   # TEMPORARY: branch test before the PR (workflow_dispatch only works once the file is on main)
-    branches: [claude/project-thread-7e3abd]
   workflow_dispatch:
   workflow_call:
 
