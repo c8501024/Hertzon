@@ -118,8 +118,19 @@ you say so: the Windows setup lists it as an unchecked component, `install.sh` a
 preselected, as it is the only solver there that runs on the GPU). `HERTZON_SPARTA=1` or `0` answers without
 asking. An update keeps your choice, and **Tools > Options > Install SPARTA** adds it at any time, without a restart.
 
+**Without internet (offline packages):** for a computer that cannot reach the internet, each release also has
+`Hertzon-<version>-windows-offline.zip`, `Hertzon-<version>-linux-offline.tar.gz` and
+`Hertzon-<version>-macos-arm64-offline.tar.gz` (about 1 GB each). They hold the normal installer plus Python 3.13,
+every package of `uv.lock` and SPARTA, so nothing is downloaded. Download it on another computer, copy it over
+(USB stick, network drive), unpack it and run `Hertzon-Setup-<version>.exe` in the unpacked folder (keep the folder
+`offline` next to it) or `./install.sh`. It installs to the same place as the normal installer, updates an existing
+installation the same way and is removed by the normal uninstaller. On Linux the system libraries of the window
+(Qt, OpenGL) still come from your package manager. `offline/THIRD_PARTY_LICENSES.txt` lists the licence and source
+of every package; SPARTA's source code is included.
+
 All three are built with `packaging/build_installer.sh` (needs NSIS for the Windows installer); GitHub Actions
-builds them and publishes a release for every version (`.github/workflows/release.yml`).
+builds them and publishes a release for every version (`.github/workflows/release.yml`). The offline packages
+come from `packaging/build_offline.sh` (`.github/workflows/offline.yml`).
 
 **Windows, without installing:** unzip and double-click **`Hertzon.exe`**. On the first start it installs
 everything it needs next to it (its own Python 3.13 in `.python` and

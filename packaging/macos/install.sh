@@ -10,6 +10,10 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
+# the offline package (Hertzon-<version>-<system>-offline.tar.gz) brings Python 3.13, the packages of uv.lock and
+# SPARTA in offline/ (packaging/offline_wheels.py): then nothing is downloaded
+OFFLINE=""
+if [ -f "$SRC/offline/requirements.txt" ]; then OFFLINE="$SRC/offline"; fi
 DEST="${HERTZON_HOME:-$HOME/Library/Application Support/Hertzon}"
 # Hertzon.app goes to /Applications; ~/Applications (where 0.4.1 put it) only if that is not possible.
 # HERTZON_APPS forces a folder; HERTZON_SYSTEM_APPS replaces /Applications (used by the CI test).
@@ -48,6 +52,8 @@ fi
 # ---- program files (an update replaces them; .venv stays) -------------------------------------------
 mkdir -p "$DEST"
 rm -rf "$DEST/hertzon" "$DEST/examples" "$DEST/docs" "$DEST/claude-plugin" "$DEST/.claude-plugin" "$DEST/uv"
+# SPARTA's wheels of the offline package stay in the installation: Tools > Options > Install SPARTA uses them
+if [ -n "$OFFLINE" ]; then rm -rf "$DEST/sparta-wheels"; cp -R "$OFFLINE/sparta" "$DEST/sparta-wheels"; fi
 if [ "$UV" = "$SRC/uv/uv" ]; then cp -R "$SRC/uv" "$DEST/"; UV="$DEST/uv/uv"; fi
 cp -R "$SRC/hertzon" "$SRC/examples" "$SRC/docs" "$SRC/pyproject.toml" "$SRC/uv.lock" "$SRC/README.md" "$SRC/LICENSE" \
       "$SRC/uninstall.sh" "$DEST/"
@@ -64,6 +70,22 @@ for v in $(env | sed -n 's/^\(UV_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 unset VIRTUAL_ENV CONDA_PREFIX
 export UV_NO_CONFIG=1 UV_PYTHON_PREFERENCE=only-managed UV_HTTP_TIMEOUT=120
 export UV_PYTHON_INSTALL_DIR="$DEST/.python" UV_PROJECT_ENVIRONMENT="$DEST/.venv" UV_CACHE_DIR="$DEST/.uv-cache"
+if [ -n "$OFFLINE" ]; then
+    echo "Offline package: Python and all packages come from $OFFLINE, nothing is downloaded."
+    # Python 3.13 from offline/python, which has the layout of uv's download mirror
+    file_url() {   # file:// URL of a path, every byte outside [A-Za-z0-9/._~-] escaped
+        local LC_ALL=C s=$1 out="" c i
+        for ((i = 0; i < ${#s}; i++)); do
+            c=${s:i:1}
+            case "$c" in [A-Za-z0-9/._~-]) out+=$c ;; *) out+=$(printf '%%%02X' "'$c") ;; esac
+        done
+        echo "file://$out"
+    }
+    UV_PYTHON_INSTALL_MIRROR="$(file_url "$OFFLINE/python")" "$UV" python install 3.13
+    OFFLINE_ARGS=(--offline --no-index --find-links "$OFFLINE/wheels")
+else
+    OFFLINE_ARGS=()
+fi
 # .venv of an installation up to 0.4.13 was made with a Python of the Mac: it is set up again once
 # (also when that Python was removed or updated by Homebrew, which left .venv without a working Python)
 SPARTA_KEEP=""
@@ -79,18 +101,25 @@ if [ -e "$DEST/.venv" ] && ! grep -qsF "home = $DEST/.python/" "$DEST/.venv/pyve
 fi
 if [ ! -x "$DEST/.venv/bin/python" ]; then
     # --seed: pip in .venv too, for SPARTA (Tools > Options) and packages a user adds by hand
-    "$UV" venv --clear --seed --python 3.13 "$DEST/.venv"
+    "$UV" venv --clear --seed --python 3.13 ${OFFLINE_ARGS[@]+"${OFFLINE_ARGS[@]}"} "$DEST/.venv"
 fi
 if [ -n "${ASKED:-}" ]; then echo "$ASKED" > "$DEST/.venv/hertzon_sparta_asked"; fi
 echo "Installing packages (EMerge, Qt, VTK; about 1 GB the first time) ..."
 # exactly the versions of uv.lock, only what differs from .venv; --inexact keeps packages that are not in
 # uv.lock (SPARTA, pip). A download that fails (GitHub answers with a server error for a while) is tried again.
+# Offline: the same versions from offline/wheels (uv sync only takes the URLs of uv.lock, so uv pip installs the
+# list offline_wheels.py made from uv.lock, then Hertzon itself like uv sync: editable, without dependencies).
 ok=""
-for wait in 0 15 45 90; do
-    sleep "$wait"
-    if "$UV" sync --directory "$DEST" --frozen --inexact; then ok=1; break; fi
-    echo "Package installation failed; trying again ..."
-done
+if [ -n "$OFFLINE" ]; then
+    if "$UV" pip install --python "$DEST/.venv/bin/python" "${OFFLINE_ARGS[@]}" -r "$OFFLINE/requirements.txt" &&
+        "$UV" pip install --python "$DEST/.venv/bin/python" "${OFFLINE_ARGS[@]}" --no-deps -e "$DEST"; then ok=1; fi
+else
+    for wait in 0 15 45 90; do
+        sleep "$wait"
+        if "$UV" sync --directory "$DEST" --frozen --inexact; then ok=1; break; fi
+        echo "Package installation failed; trying again ..."
+    done
+fi
 rm -rf "$DEST/.uv-cache" "$DEST/.pip-cache"
 if [ -z "$ok" ]; then
     echo "Package installation failed (see messages above); run this script again later." >&2

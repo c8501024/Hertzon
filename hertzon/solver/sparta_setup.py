@@ -45,9 +45,32 @@ def requirement(plat: str | None = None, machine: str | None = None) -> str:
     return f"{_RELEASE}{tag}.whl" if tag else SOURCE
 
 
-def install_args(python: str | None = None) -> list[str]:
-    """Command line that installs (or updates to) the SPARTA release Hertzon is tested with."""
-    return [python or sys.executable, "-m", "pip", "install", "--upgrade", requirement()]
+def local_wheels(root=None) -> str | None:
+    """Folder with SPARTA's wheels (and scipy-openblas32 for its CPU solver) from an offline package, when it
+    has the wheel of VERSION; None otherwise. The installation keeps them in sparta-wheels; looked for next to
+    this program's files, next to the Python environment (install.sh runs the setup from the unpacked package,
+    whose hertzon/ Python imports first) and in offline/sparta of an unpacked package."""
+    from pathlib import Path
+    if root is not None:
+        roots = [Path(root)]
+    else:
+        roots = [Path(__file__).resolve().parents[2], Path(sys.prefix).resolve().parent]
+    for r in roots:
+        for d in (r / "sparta-wheels", r / "offline" / "sparta"):
+            if any(d.glob(f"sparta_solver-{VERSION}-*.whl")):
+                return str(d)
+    return None
+
+
+def install_args(python: str | None = None, root=None) -> list[str]:
+    """Command line that installs (or updates to) the SPARTA release Hertzon is tested with: from the wheels
+    of an offline package when the installation has them (no internet needed), otherwise from the release."""
+    py = python or sys.executable
+    local = local_wheels(root)
+    if local:
+        return [py, "-m", "pip", "install", "--upgrade", "--no-index", "--find-links", local,
+                f"sparta-solver=={VERSION}"]
+    return [py, "-m", "pip", "install", "--upgrade", requirement()]
 
 
 def installed_version() -> str | None:

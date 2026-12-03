@@ -1,5 +1,7 @@
 # Builds the installers (build.yml, with the Windows installation check) and only then attaches both
-# to a GitHub release. Runs
+# to a GitHub release. The offline packages (offline.yml, #569) are built and checked at the same time in jobs of
+# their own and attached to the release afterwards (publish-offline), so the normal installers never wait for
+# them. Runs
 #  - when a push to main brings a version in pyproject.toml that has no tag v<version> yet, i.e. when
 #    dev is merged into main after the version was raised,
 #  - when a version tag (v0.1.0, ...) is pushed,
@@ -41,6 +43,11 @@ jobs:
     if: needs.check.outputs.release == 'true'
     uses: ./.github/workflows/build.yml
 
+  offline:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    uses: ./.github/workflows/offline.yml
+
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -65,6 +72,8 @@ jobs:
           {
             echo
             echo 'Windows installer (`Hertzon-Setup-*.exe`), Linux package (`Hertzon-*-linux.tar.gz`) and macOS package for Apple Silicon (`Hertzon-*-macos-arm64.tar.gz`).'
+            echo
+            echo 'For computers without internet access: offline packages with Python and all packages included (`Hertzon-*-windows-offline.zip`, `Hertzon-*-linux-offline.tar.gz`, `Hertzon-*-macos-arm64-offline.tar.gz`, about 1 GB each; they are added to this release a few minutes after the others).'
           } >> notes.md
           cat notes.md
       - name: Publish release
@@ -78,3 +87,24 @@ jobs:
             dist/Hertzon-Setup-*.exe
             dist/Hertzon-*-linux.tar.gz
             dist/Hertzon-*-macos-arm64.tar.gz
+
+  # the offline packages, once they are built and checked and the release exists
+  publish-offline:
+    needs: [publish, offline]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: offline-*
+          merge-multiple: true
+          path: dist
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          TAG=${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          TAG=${TAG:-v$VER}
+          ls -la dist
+          gh release upload "$TAG" dist/Hertzon-*-offline.* --clobber

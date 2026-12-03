@@ -256,7 +256,14 @@ Section "$(SecEnv)" SEC_ENV
     DetailPrint "$(EnvRunning)"
     ${DisableX64FSRedirection}   ; the 64-bit PowerShell (see above)
     ClearErrors
-    ExecWait '"${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1"' $0
+    ; offline package (packaging/build_offline.sh): the folder offline next to this installer has Python and
+    ; all packages, setup.ps1 installs from there without internet
+    ${If} ${FileExists} "$EXEDIR\offline\requirements.txt"
+        !insertmacro UpdateLog "offline package: $EXEDIR\offline"
+        ExecWait '"${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1" -Offline "$EXEDIR\offline"' $0
+    ${Else}
+        ExecWait '"${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\setup.ps1"' $0
+    ${EndIf}
     ; ExecWait leaves $0 as it was when PowerShell cannot be started (blocked by a policy, missing)
     ${If} ${Errors}
         !insertmacro UpdateLog "PowerShell could not be started: ${POWERSHELL}"
@@ -318,6 +325,7 @@ Section "Uninstall"
     RMDir /r "$INSTDIR\.uv-cache"
     RMDir /r "$INSTDIR\.python"
     RMDir /r "$INSTDIR\uv"
+    RMDir /r "$INSTDIR\sparta-wheels"
     Delete "$INSTDIR\uv.lock"
     Delete "$INSTDIR\Hertzon.exe"
     Delete "$INSTDIR\setup.ps1"
