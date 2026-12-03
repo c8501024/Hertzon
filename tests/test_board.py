@@ -144,3 +144,42 @@ def test_shunt_part_on_its_footprint_gets_ground_vias_and_board_circuit_a_dc_mod
     assert not any(c.type in CK.NONLINEAR_TYPES for c in model.components) and len(set(nodes_)) == len(nodes_)
     from hertzon.solver.circuit import linear_network
     assert linear_network(p, model, np.array([0.0])) is not None                   # it evaluates at DC
+
+
+def test_small_part_on_a_larger_one_is_clickable_and_a_second_click_picks_the_one_below():
+    """#667: a port placed on a larger part (an antenna block) is selected by a click; clicking again at the
+    same place selects the larger part below it, and once more the port again."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from hertzon.gui.board_editor import BoardEditor, to_scene
+    from hertzon.gui.doc import Document
+    p, _ = _amp()
+    doc = Document(p)
+    doc.set_design("Net")
+    ed = BoardEditor(doc)
+    ed.resize(900, 700)
+    ed.show()
+    ed.rebuild()
+    port, line = ed.items["Port1"], ed.items["MS1"]
+    port.setPos(line.pos())                        # the port right on the middle of the (later added) line
+    assert port.zValue() > line.zValue()           # the smaller part lies above, whatever the order of adding
+    ed.view.centerOn(port)
+    QApplication.processEvents()
+    at = ed.view.mapFromScene(port.pos())
+    assert [it.bp.name for it in ed.parts_at(port.pos())] == ["Port1", "MS1"]
+
+    def click():
+        QTest.mouseClick(ed.view.viewport(), Qt.LeftButton, Qt.NoModifier, at)
+        QApplication.processEvents()
+        return [it.bp.name for it in ed.scene.selectedItems()]
+
+    assert click() == ["Port1"]
+    assert click() == ["MS1"]                      # the part below
+    assert line.zValue() > port.zValue()           # lifted, so it can be dragged from here
+    assert click() == ["Port1"]                    # and round again
+    assert line.zValue() == line.base_z            # back in its place once deselected
+    assert port.pos() == line.pos()                # clicks move nothing

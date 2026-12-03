@@ -296,6 +296,24 @@ class Evaluator:
         return None
 
 
+_NAME = re.compile(r"\$?[A-Za-z_][A-Za-z_0-9]*")
+
+
+def used_variables(variables: dict, text: str) -> dict:
+    """The variables (name -> expression) that ``text`` refers to, directly or through the expressions of other
+    variables. ``text`` is any text of the model (the JSON of an object's history ...): every word in it that is the
+    name of a variable counts, so a unit or a word that happens to be a variable name only adds a dependency, never
+    loses one."""
+    out: dict = {}
+    todo = [text]
+    while todo:
+        for name in _NAME.findall(str(todo.pop())):
+            if name in variables and name not in out:
+                out[name] = variables[name]
+                todo.append(variables[name])
+    return out
+
+
 def split_list(text: str) -> list[str]:
     """Split a comma separated list while respecting parentheses."""
     out, depth, cur = [], 0, ""

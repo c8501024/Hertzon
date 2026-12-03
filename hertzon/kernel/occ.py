@@ -2888,15 +2888,20 @@ def object_key(design: Design, obj: GeoObject, ev: Evaluator) -> str:
     def hist(o: GeoObject, seen: set) -> list:
         res = [o.name, o.orientation, [(c.kind, c.props, c.suppressed) for c in o.history]]
         for c in o.history:
-            if c.kind in ("Unite", "Subtract", "Intersect"):
-                for t in c.props.get("Tools", "").split(","):
-                    t = t.strip()
-                    if t and design.has_obj(t) and t not in seen:
-                        seen.add(t)
-                        res.append(hist(design.obj(t), seen))
+            # every command that builds other objects: Unite/Subtract/Intersect, and SweepAlongPath, Connect and
+            # Imprint (their path, profiles or imprinted objects); a changed path rebuilds the sweep
+            for t in c.props.get("Tools", "").split(","):
+                t = t.strip()
+                if t and design.has_obj(t) and t not in seen:
+                    seen.add(t)
+                    res.append(hist(design.obj(t), seen))
         return res
-    payload = [hist(obj, {obj.name}), design.units, sorted(ev.variables.items()),
-               [(c.name, c.reference, c.props) for c in design.coord_systems]]
+    shape = json.dumps([hist(obj, {obj.name}), design.units,
+                        [(c.name, c.reference, c.props) for c in design.coord_systems]], sort_keys=True, default=str)
+    # only the variables the shape uses (directly or through other variables): with all of them in the key, a change of
+    # any variable rebuilt and tessellated every object of the model (#655)
+    from ..model.expr import used_variables
+    payload = [shape, sorted(used_variables(ev.variables, shape).items())]
     return hashlib.sha1(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
 

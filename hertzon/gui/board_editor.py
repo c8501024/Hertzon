@@ -45,6 +45,8 @@ from .theme import MUTED
 S = 100.0                         # scene units per mm (y down on the screen: scene y = -S * board y)
 GRID_MM = 0.05
 SNAP_MM = 0.3                     # a pin within this distance of a pin of its net snaps onto it
+LIFTED_Z = -1e-6                  # a part picked from below: above the other parts, still below tracks and routes
+CLICK_PX = 3                      # a press and release this close together is a click, not a drag
 COPPER = QColor("#c9952f")
 COPPER_SEL = QColor("#e8b54a")
 RLC = QColor("#c4473a")
@@ -83,6 +85,14 @@ class PartItem(QGraphicsItem):
         tw = 2.0 if bp.type != "EM" else max(2.0, 8 * min(2.0, 0.08 * max(x1 - x0, y1 - y0)))
         self._paint_rect = self._rect.united(QRectF((cx - tw) * S, (-cy - tw) * S, 2 * tw * S, 2 * tw * S))  # the name
         self.setToolTip(f"{bp.name} ({bp.type}{', ' + bp.footprint if bp.footprint else ''})")
+        # smaller parts lie above larger ones (a port on an antenna stays clickable), all below tracks and routes
+        area = self._rect.width() * self._rect.height() / (S * S)
+        self.base_z = -area / (1.0 + area)
+        self.setZValue(self.base_z)
+
+    def lift(self) -> None:
+        """On top of the other parts until it is deselected (picked by clicking again at the same place)."""
+        self.setZValue(LIFTED_Z)
 
     def boundingRect(self) -> QRectF:
         return self._paint_rect
@@ -154,6 +164,8 @@ class PartItem(QGraphicsItem):
         p.restore()
 
     def itemChange(self, change, value):
+        if change == QGraphicsItem.ItemSelectedHasChanged and not value:
+            self.setZValue(self.base_z)
         if change == QGraphicsItem.ItemPositionChange and not self.editor.loading:
             x, y = to_board(value)
             x, y = self.editor.snap_part(self, snap_mm(x), snap_mm(y))
@@ -224,8 +236,13 @@ class BoardView(QGraphicsView):
         self.scale(f, f)
 
     def mousePressEvent(self, e) -> None:
+        self._press = None
         if self.editor.track_press(self.mapToScene(e.position().toPoint()), e.button()):
             return
+        if e.button() == Qt.LeftButton and e.modifiers() == Qt.NoModifier:
+            under = self.editor.parts_at(self.mapToScene(e.position().toPoint()))
+            if len(under) > 1 and under[0].isSelected() and len(self.scene().selectedItems()) == 1:
+                self._press = (e.position().toPoint(), under)
         super().mousePressEvent(e)
 
     def mouseMoveEvent(self, e) -> None:
@@ -235,6 +252,9 @@ class BoardView(QGraphicsView):
     def mouseReleaseEvent(self, e) -> None:
         super().mouseReleaseEvent(e)
         self.editor.release()
+        press, self._press = getattr(self, "_press", None), None
+        if press and (e.position().toPoint() - press[0]).manhattanLength() <= CLICK_PX:
+            self.editor.pick_below(press[1])     # a second click at the same place: the part below
 
     def mouseDoubleClickEvent(self, e) -> None:
         if self.editor.track_finish():
@@ -440,6 +460,18 @@ class BoardEditor(QWidget):
     def _collect_except(self, name: str) -> BD.Board:
         return BD.Board({n: it.placement() for n, it in self.items.items() if n != name}, list(self.board.tracks),
                         list(self.board.routes), dict(self.board.opts))
+
+    def parts_at(self, p: QPointF) -> list[PartItem]:
+        """The parts under a scene point, topmost first."""
+        return [it for it in self.scene.items(p) if isinstance(it, PartItem)]
+
+    def pick_below(self, under: list[PartItem]) -> None:
+        """Select the part below the clicked one (by size, the largest wraps round to the smallest)."""
+        order = sorted(under, key=lambda it: -it.base_z)
+        nxt = order[(order.index(under[0]) + 1) % len(order)]
+        self.scene.clearSelection()
+        nxt.setSelected(True)
+        nxt.lift()
 
     def moved(self) -> None:
         self._dirty = True

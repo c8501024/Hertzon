@@ -95,12 +95,18 @@ Python environment. The check can be switched off in Tools > Options > General, 
 **Linux:** unpack `Hertzon-<version>-linux.tar.gz` and run `./install.sh`. It installs for your user
 into `~/.local/share/hertzon`, adds Hertzon to the application menu, the command `hertzon` and the
 `.hzn` file type. It checks the system libraries the window needs (Qt's X11 platform plugin, OpenGL) and
-offers to install missing ones with your package manager (apt, dnf, pacman or zypper). Run `install.sh` of a newer package to update, `~/.local/share/hertzon/uninstall.sh`
-to remove it.
+offers to install missing ones with your package manager (apt, dnf, pacman or zypper). No Python is needed
+beforehand. Run `install.sh` of a newer package to update, `~/.local/share/hertzon/uninstall.sh` to remove it.
+
+**Python and package versions:** all three installers set up their own Python 3.13 with
+[uv](https://github.com/astral-sh/uv), which they bring along, and install exactly the package versions of
+`uv.lock`, the ones Hertzon was tested with. A Python installed on the computer is not used, and a new release
+of some package cannot change an installation. An update only downloads the packages whose version changed.
+Installations up to 0.4.13 used a Python of the computer: the first update after that sets up the Python
+environment once again (about 1 GB download, a few minutes); SPARTA is installed again if it was there.
 
 **macOS (Apple Silicon):** unpack `Hertzon-<version>-macos-arm64.tar.gz` (double-click it in Finder) and run
-`./install.sh` in Terminal from the unpacked folder. It needs Python 3.10 to 3.13, for example 3.13 from
-[python.org](https://www.python.org/downloads/macos/) or `brew install python@3.13`. It installs for your user
+`./install.sh` in Terminal from the unpacked folder. No Python is needed beforehand. It installs for your user
 into `~/Library/Application Support/Hertzon`, creates `Hertzon.app` in `/Applications` (Finder, Launchpad,
 Spotlight, Dock; without administrator rights it asks for the password or uses `~/Applications`), the command `hertzon` in `~/.local/bin` and opens `.hzn` projects with Hertzon. The app is made by the
 script on your Mac, so Gatekeeper does not block it. Run `install.sh` of a newer package to update,
@@ -116,8 +122,8 @@ All three are built with `packaging/build_installer.sh` (needs NSIS for the Wind
 builds them and publishes a release for every version (`.github/workflows/release.yml`).
 
 **Windows, without installing:** unzip and double-click **`Hertzon.exe`**. On the first start it installs
-everything it needs into a `.venv` folder next to it (Python 3.13 via winget if missing, then
-EMerge, Qt and VTK, about 1 GB) and compiles the solver with a small test solve, then opens
+everything it needs next to it (its own Python 3.13 in `.python` and
+EMerge, Qt and VTK in `.venv`, about 1 GB; uv, which sets them up, is downloaded first) and compiles the solver with a small test solve, then opens
 Hertzon. Later starts open Hertzon directly, and the first simulation runs at full speed.
 You can drag a `.hzn` file onto `Hertzon.exe` to open it. To reinstall, delete `.venv`.
 

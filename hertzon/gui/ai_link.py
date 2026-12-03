@@ -112,6 +112,10 @@ class AiLink(QObject):
         self._bufs[sock] = self._bufs.get(sock, b"") + bytes(sock.readAll())
         if b"\n" not in self._bufs[sock]:
             return
+        if getattr(self.win.doc, "busy", False):
+            # the model is being built in a worker thread (gmsh is not shared): answer when it is done
+            QTimer.singleShot(50, lambda s=sock: self._on_read(s) if s in self._bufs else None)
+            return
         line = self._bufs[sock].split(b"\n", 1)[0]
         self._bufs[sock] = b""
         try:

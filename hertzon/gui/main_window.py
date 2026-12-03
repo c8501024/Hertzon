@@ -27,7 +27,7 @@ from ..model.materials import is_conductor, normalize_color
 from ..solver.results import results_dir, ResultStore
 from .doc import Document, Pick, material_targets, result_dir
 from .viewer import ModelerView, PLANE_NORMAL
-from .trees import ProjectTree, ModelTree, ROLE as TREE_ROLE
+from .trees import ProjectTree, ModelTree, ROLE as TREE_ROLE, solution_state
 from .panels import PropertiesPanel, MessageManager, ProgressPanel, SolutionDataDialog, rename_object
 from .dialogs import (edit_assignment, edit_setup, edit_sweep, edit_sphere, ObjectPropertiesDialog, VariablesDialog,
                       MaterialsDialog, SolutionTypeDialog, ValidationDialog, GridDialog, NamedPropsDialog,
@@ -85,6 +85,8 @@ class MainWindow(QMainWindow):
         from .dialogs import apply_kicad_dirs
         apply_kicad_dirs(self.settings)
         self.doc = Document(project)
+        from .busy import BusyRunner
+        self.doc.live_runner = BusyRunner(lambda t: self.statusBar().showMessage(t) if t else self.statusBar().clearMessage())
         self.solver = SolveManager(self)
         self.edit_new_primitives = self.settings.value("edit_new_primitives", True, type=bool)
         self.new_objects_model = self.settings.value("modeler/new_objects_model", True, type=bool)
@@ -2473,6 +2475,9 @@ class MainWindow(QMainWindow):
         self._fill_recent()
 
     def closeEvent(self, ev) -> None:
+        if self.doc.busy:                     # the model is being built (gui.busy): close when it is done
+            ev.ignore()
+            return
         if self.maybe_save():
             cloud = self._cloud_close_decision()
             if cloud is None:
@@ -2666,12 +2671,26 @@ class MainWindow(QMainWindow):
         prog.setValue(0)
         body = [0]
 
+        import threading
+        state = {"frac": 0.0, "text": ""}
+
+        def show() -> None:
+            prog.setValue(min(prog.maximum() - 1, 100 * body[0] + int(99 * state["frac"])))
+            prog.setLabelText(f"{Path(path).name}: body {min(body[0] + 1, len(bodies))}/{len(bodies)}\n{state['text']}")
+
         def on_prog(frac: float, text: str) -> None:
-            if frac == 0 and prog.value() > 0:
+            if frac == 0 and state["frac"] > 0:
                 body[0] += 1
-            prog.setValue(min(prog.maximum() - 1, 100 * body[0] + int(99 * frac)))
-            prog.setLabelText(f"{Path(path).name}: body {min(body[0] + 1, len(bodies))}/{len(bodies)}\n{text}")
-            QApplication.processEvents()
+            state["frac"], state["text"] = frac, text
+            # the build runs in the rebuild's worker thread (gui.busy): Qt only from the window's thread, where the
+            # runner keeps the events going and the timer below shows the progress
+            if threading.current_thread() is threading.main_thread():
+                show()
+                QApplication.processEvents()
+        from PySide6.QtCore import QTimer as _QTimer
+        ticker = _QTimer(prog)
+        ticker.timeout.connect(show)
+        ticker.start(150)
         K.PROGRESS = on_prog
         QApplication.processEvents()
         for i, (dim, tag) in enumerate(bodies):
@@ -2684,6 +2703,7 @@ class MainWindow(QMainWindow):
             self.doc.commit("model")
         finally:
             K.PROGRESS = None
+            ticker.stop()
             self.doc.__dict__.pop("run_heavy", None)
             prog.close()
             QApplication.restoreOverrideCursor()
@@ -5201,15 +5221,53 @@ class MainWindow(QMainWindow):
         """Mesh and fields of the current adaptive pass were saved: redraw what is on screen."""
         if self.anim_bar.frames:
             return                                # the animation shows its own precomputed frames
+        if msg:                                   # during the analysis: deferred, see _live_refresh
+            self._live_refresh(plots=True)
+            return
+        self._redraw_field_plots()
+
+    def _redraw_field_plots(self) -> None:
         for p in list(self.des.field_plots):
             if p.name in self.view.overlay_actors:
                 self._draw_field_plot(p.name, loud=False)
 
     def _pass_finished(self, key: str, msg: dict) -> None:
         """Refresh reports after every adaptive pass (LastAdaptive is available while solving)."""
-        self._refresh_reports()
+        self._live_refresh(reports=True)
+
+    LIVE_MIN_MS = 400          # the shortest wait before a live redraw during an analysis
+    LIVE_FACTOR = 5            # ... and at least this many times the time the last one took
+
+    def _live_refresh(self, plots: bool = False, reports: bool = False) -> None:
+        """Redraw the field plots on screen and refresh the reports during an analysis (#657). They read the stored
+        solution in the window's thread, seconds on a large model; after every adaptive pass that kept the window busy
+        while the solver ran. The redraw is deferred: passes that come in the meantime are covered by one redraw, and
+        the window spends at most about 1/LIVE_FACTOR of its time on it. The end of the analysis draws at once."""
+        if getattr(self, "_live_timer", None) is None:
+            self._live_todo = {"plots": False, "reports": False}
+            self._live_cost = 0.0
+            self._live_timer = QTimer(self)
+            self._live_timer.setSingleShot(True)
+            self._live_timer.timeout.connect(self._live_run)
+        self._live_todo["plots"] |= plots
+        self._live_todo["reports"] |= reports
+        if not self._live_timer.isActive():
+            self._live_timer.start(int(max(self.LIVE_MIN_MS, 1000 * self.LIVE_FACTOR * self._live_cost)))
+
+    def _live_run(self) -> None:
+        import time
+        todo, self._live_todo = self._live_todo, {"plots": False, "reports": False}
+        t = time.perf_counter()
+        if todo["plots"] and not self.anim_bar.frames:
+            self._redraw_field_plots()
+        if todo["reports"]:
+            self._refresh_reports()
+        self._live_cost = time.perf_counter() - t
 
     def _solve_finished(self, key: str, ok: bool) -> None:
+        if getattr(self, "_live_timer", None) is not None:
+            self._live_timer.stop()               # drawn below with the final solution
+            self._live_todo = {"plots": False, "reports": False}
         self.project_tree.rebuild()
         if ok:
             self._pass_data(key, {})                  # field plots on screen show the final solution
@@ -5873,10 +5931,33 @@ class MainWindow(QMainWindow):
                 self.anim_plot = n
                 break
 
+    def _field_plot_setup(self, fp) -> str | None:
+        """The setup whose solution a field plot shows ("Setup1 : LastAdaptive"; a radiation plot names only the
+        solution, its setup is the first one with far field data, or the first setup)."""
+        setup = fp.solution.split(":")[0].strip() if ":" in (fp.solution or "") else ""
+        if not setup and self.des.setups:
+            setup = self.des.setups[0].name
+            if self.doc.project.path:
+                for s in self.des.setups:
+                    if solution_state(self.doc, s.name):
+                        setup = s.name
+                        break
+        return setup or None
+
     def _draw_field_plot(self, name: str, loud: bool = True) -> bool:
         """Compute and draw one field overlay; loud: errors and warnings go to the message window."""
         fp = next((p for p in self.des.field_plots if p.name == name), None)
         if fp is None:
+            return False
+        setup = self._field_plot_setup(fp)
+        if setup is None or not solution_state(self.doc, setup):
+            # an example opened as a copy (not saved), a project that was never analyzed: nothing to draw, and not an
+            # error ("argument should be a str ... not NoneType", "enable 'Save fields'"). The plot appears once the
+            # setup has been analyzed.
+            self._overlay_info[name] = "no solution yet: analyze the setup first"
+            if loud:
+                self.msgs.add("info", f"Field plot '{name}': no solution yet, analyze "
+                                      f"{repr(setup) if setup else 'the setup'} first")
             return False
         if fp.quantity == "Mesh":
             try:
@@ -5908,7 +5989,6 @@ class MainWindow(QMainWindow):
             if loud:
                 self.msgs.add("error", f"Field plot '{name}': {e}")
             return False
-        from .trees import solution_state
         if solution_state(self.doc, fp.solution.split(" : ")[0].strip()) == "outdated":
             if loud:
                 self.msgs.add("warning", f"Field plot '{name}' shows an outdated solution: the model or setup "
