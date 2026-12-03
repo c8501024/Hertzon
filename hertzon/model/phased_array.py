@@ -387,17 +387,72 @@ class PanelElement:
     via: float = 0.3                        # drill diameter of the probe
     antipad: float = 0.9                    # clearance diameter around the probe in the ground plane
     margin: float = 0.0                     # board edge beyond the outermost cell (0: half the spacing)
+    # aperture coupled feed (aperture=True): a crossed slot in the ground, two striplines on two layers below, a
+    # via fence, ports at the line ends (vias down to the beamformer); the variables of the unit cell
+    aperture: bool = False
+    ls1: float = 0.0                        # slot 1 (along y) length
+    ls2: float = 0.0                        # slot 2 (along x) length
+    ws: float = 0.0                         # slot width
+    wf1: float = 0.0                        # line 1 width (along x)
+    wf2: float = 0.0                        # line 2 width (along y)
+    lst1: float = 0.0                       # open stub of line 1 beyond the slot
+    lst2: float = 0.0                       # open stub of line 2
+    xp: float = 0.0                         # port distance from the centre along the line
+    g: float = 0.0                          # via fence: distance from the edges of the lines and slots
+    dv: float = 0.0                         # fence via drill
+
+
+APERTURE_KEYS = ("ls1", "ls2", "ws", "wf1", "wf2", "lst1", "lst2", "xp", "g", "dv")
 
 
 def panel_element_from_design(design, project=None) -> PanelElement:
-    """The element of a unit cell design of the wizard (variables r1, r2, xf, wp). The probe is a strip of width
-    wp in the model; a via of diameter wp / 2 has the same equivalent radius."""
+    """The element of a unit cell design of the wizard (variables r1, r2, xf, wp; aperture coupled: r1, r2 and the
+    slots, lines and fence). The probe is a strip of width wp in the model; a via of diameter wp / 2 has the same
+    equivalent radius."""
     ev = design.evaluator(project)
-    v = {k: ev.length(design.variables[k]) * 1e3 for k in ("r1", "r2", "xf", "wp") if k in design.variables}
+    keys = ("r1", "r2", "xf", "wp") + APERTURE_KEYS
+    v = {k: ev.length(design.variables[k]) * 1e3 for k in keys if k in design.variables}
+    if "r1" in v and set(APERTURE_KEYS) <= set(v):
+        via = round(min(v["wf1"], v["wf2"], 0.3), 3)
+        return PanelElement(v["r1"], v.get("r2", 0.0), 0.0, via, round(via + 0.4, 3),
+                            aperture=True, **{k: v[k] for k in APERTURE_KEYS})
     if not {"r1", "xf"} <= set(v):
         raise ValueError(f"{design.name} is not a phased array element of the Design Wizard (needs r1, r2, xf)")
     via = max(0.1, round(v.get("wp", 0.6) / 2, 3))
     return PanelElement(v["r1"], v.get("r2", 0.0), v["xf"], via, round(3 * via, 3))
+
+
+def _rect(x0: float, y0: float, x1: float, y1: float) -> list[tuple[float, float]]:
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def aperture_shapes(el: PanelElement) -> dict[str, list]:
+    """Copper of the aperture coupled feed of one element at the origin (mm): the slots (cut out of the ground),
+    the striplines (line 1 along x on L3, line 2 along y on L4), the fence vias and the port vias, as in the unit
+    cell. The fence vias stand on the outline of the feed channel (lines and slots grown by g), about 2.5 drills
+    apart."""
+    ws, xp, g = el.ws, el.xp, el.g
+    slots = [_rect(-ws / 2, -el.ls1 / 2, ws / 2, el.ls1 / 2), _rect(-el.ls2 / 2, -ws / 2, el.ls2 / 2, ws / 2)]
+    lines = [_rect(-el.lst1, -el.wf1 / 2, xp, el.wf1 / 2), _rect(-el.wf2 / 2, -el.lst2, el.wf2 / 2, xp)]
+    boxes = [(-ws / 2 - g, -el.ls1 / 2 - g, ws / 2 + g, el.ls1 / 2 + g),
+             (-el.ls2 / 2 - g, -ws / 2 - g, el.ls2 / 2 + g, ws / 2 + g),
+             (-el.lst1 - g, -el.wf1 / 2 - g, xp + g, el.wf1 / 2 + g),
+             (-el.wf2 / 2 - g, -el.lst2 - g, el.wf2 / 2 + g, xp + g)]
+    pitch = 2.5 * el.dv
+    fence: list[tuple[float, float]] = []
+    for x0, y0, x1, y1 in boxes:
+        for (ax, ay), (bx, by) in zip([(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+                                      [(x1, y0), (x1, y1), (x0, y1), (x0, y0)]):
+            n = max(1, math.ceil(math.hypot(bx - ax, by - ay) / pitch))
+            for k in range(n):
+                px, py = ax + (bx - ax) * k / n, ay + (by - ay) * k / n
+                inside = any(b[0] + el.dv / 2 < px < b[2] - el.dv / 2 and b[1] + el.dv / 2 < py < b[3] - el.dv / 2
+                             for b in boxes)
+                if not inside and all(math.hypot(px - qx, py - qy) > 0.6 * pitch for qx, qy in fence):
+                    fence.append((px, py))
+    # the port via sits at the line end, one drill in from it
+    ports = [(xp - el.via, 0.0), (0.0, xp - el.via)]
+    return {"slots": slots, "lines": lines, "fence": fence, "ports": ports}
 
 
 def _outline(s: ArraySpec, margin: float) -> list[tuple[float, float]]:
@@ -451,6 +506,8 @@ def panel_gerbers(s: ArraySpec, el: PanelElement, name: str = "Panel", xy: np.nd
             [f"X{c(x)}Y{c(y)}D03*" for x, y in pts]
 
     out = _outline(s, margin)
+    if el.aperture:
+        return _aperture_gerbers(s, el, name, xy, out, header, region, flashes, c, ver, now)
     probes = np.concatenate([xy + [el.xf, 0.0], xy + [0.0, el.xf]])
     files = {}
     l1 = header("Copper,L1,Top") + flashes(2 * el.r1, xy, "Conductor") + ["M02*"]
@@ -472,5 +529,55 @@ def panel_gerbers(s: ArraySpec, el: PanelElement, name: str = "Panel", xy: np.nd
         # the parasitic board lies face down: its copper is on its bottom side, seen from the top as drawn here
         l3 = header("Copper,L2,Bot") + flashes(2 * el.r2, xy, "Conductor") + ["M02*"]
         files[f"{name}-Parasitic-B_Cu.gbr"] = "\n".join(l3) + "\n"
+        files[f"{name}-Parasitic-Edge_Cuts.gbr"] = files[f"{name}-Antenna-Edge_Cuts.gbr"]
+    return files
+
+
+def _aperture_gerbers(s, el, name, xy, out, header, region, flashes, c, ver, now) -> dict[str, str]:
+    """Panel of the aperture coupled element: one five layer board (L1 driven patches, L2 ground with the crossed
+    slots, L3 line 1, L4 line 2, L5 ground under the striplines with the clearances of the port vias), the fence
+    vias L2 to L5 around the feed channels, the port vias from L3 and L4 down (through L5 to the beamformer) and
+    the parasitic board as with probes."""
+    sh = aperture_shapes(el)
+    files = {}
+
+    def layer(fn, func, body):
+        files[f"{name}-Antenna-{fn}.gbr"] = "\n".join(header(func) + body + ["M02*"]) + "\n"
+
+    def regions(shapes):
+        body = []
+        for x, y in xy:
+            for r in shapes:
+                body += region([(x + a, y + b) for a, b in r])
+        return body
+
+    layer("L1_Cu", "Copper,L1,Top", flashes(2 * el.r1, xy, "Conductor"))
+    layer("L2_Cu", "Copper,L2,Inr", ["%TA.AperFunction,Conductor*%"] + region(out) + ["%LPC*%"] + regions(sh["slots"]))
+    layer("L3_Cu", "Copper,L3,Inr", ["%TA.AperFunction,Conductor*%"] + regions(sh["lines"][:1]))
+    layer("L4_Cu", "Copper,L4,Inr", ["%TA.AperFunction,Conductor*%"] + regions(sh["lines"][1:]))
+    p1 = np.array([(x + sh["ports"][0][0], y + sh["ports"][0][1]) for x, y in xy])
+    p2 = np.array([(x + sh["ports"][1][0], y + sh["ports"][1][1]) for x, y in xy])
+    fence = np.array([(x + a, y + b) for x, y in xy for a, b in sh["fence"]])
+    layer("L5_Cu", "Copper,L5,Bot", ["%TA.AperFunction,Conductor*%"] + region(out) + ["%LPC*%"] +
+          flashes(el.antipad, np.concatenate([p1, p2]), "AntiPad", 11))
+    prof = header("Profile,NP") + ["%TA.AperFunction,Profile*%", "%ADD12C,0.1000*%", "D12*",
+                                   f"X{c(out[0][0])}Y{c(out[0][1])}D02*"] + \
+        [f"X{c(x)}Y{c(y)}D01*" for x, y in out[1:] + out[:1]] + ["M02*"]
+    files[f"{name}-Antenna-Edge_Cuts.gbr"] = "\n".join(prof) + "\n"
+
+    def drill(fn, span, func, diam, pts):
+        d = ["M48", f"; DRILL file of Hertzon phased array panel {name}",
+             "; FORMAT={-:-/ absolute / metric / decimal}", f"; #@! TF.GenerationSoftware,Hertzon,Hertzon,{ver}",
+             f"; #@! TF.CreationDate,{now}", f"; #@! TF.SameCoordinates,{name}",
+             f"; #@! TF.FileFunction,Plated,{span},{func}", "; #@! TF.FilePolarity,Positive", "FMAT,2", "METRIC",
+             "G90", ";TYPE=PLATED", f"; #@! TA.AperFunction,Plated,{func},ViaDrill", f"T1C{diam:.4f}", "%", "G05",
+             "T1"] + [f"X{x:.4f}Y{y:.4f}" for x, y in pts] + ["M30"]
+        files[f"{name}-Antenna-{fn}.drl"] = "\n".join(d) + "\n"
+    drill("Fence-L2-L5", "2,5", "Blind", el.dv, fence)
+    drill("Feed1-L3-L5", "3,5", "Blind", el.via, p1)
+    drill("Feed2-L4-L5", "4,5", "Blind", el.via, p2)
+    if el.r2 > 0:
+        files[f"{name}-Parasitic-B_Cu.gbr"] = "\n".join(header("Copper,L2,Bot") + flashes(2 * el.r2, xy, "Conductor")
+                                                       + ["M02*"]) + "\n"
         files[f"{name}-Parasitic-Edge_Cuts.gbr"] = files[f"{name}-Antenna-Edge_Cuts.gbr"]
     return files

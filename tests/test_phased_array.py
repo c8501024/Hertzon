@@ -18,6 +18,8 @@ from hertzon.model.structures.phased import (  # noqa: E402
     active_reflection,
     element_spacing,
     finite_array,
+    offset_stripline_z,
+    stripline_width,
     lattice_positions,
 )
 
@@ -184,3 +186,57 @@ def test_optimization_over_scan_variations(tmp_path):
     p.save(path)
     with pytest.raises(ValueError, match="not a variable"):
         Optimizer(str(path), r.main, op.name, tmp_path / "opt")
+
+
+def test_stripline_width():
+    # 50 ohm in air: w / b = 1.44 (zero thickness, Cohn); a higher permittivity narrows the line
+    assert stripline_width(50, 1.0, 1.0) == pytest.approx(1.44, abs=0.01)
+    assert stripline_width(50, 0.508, 3.66) == pytest.approx(0.278, abs=0.005)
+    assert stripline_width(75, 0.508, 3.66) < stripline_width(50, 0.508, 3.66)
+    # offset in the middle: the symmetric stripline
+    assert offset_stripline_z(0.278, 0.254, 0.254, 3.66) == pytest.approx(50, abs=0.3)
+
+
+def test_aperture_coupled_element():
+    p, r = _cell({"feed": "Aperture", "scan_goal": 0})
+    (d,) = r.designs
+    names = {o.name for o in d.objects}
+    assert {"FeedChannel", "Line1", "Line2", "Slot1", "Slot2", "Port1", "Port2"} <= names
+    assert "Probe1" not in names and "xf" not in d.variables
+    ev = d.evaluator(p)
+    v = {k: ev.length(d.variables[k]) * 1e3 for k in ("ls1", "ls2", "ws", "wf1", "wf2", "lst1", "xp", "g", "dx")}
+    # the fence stays inside the cell; line 2 (deeper, further from the slot ground) is wider
+    inner = v["dx"] * math.sqrt(3) / 2
+    assert max(v["ls1"] / 2, v["lst1"], v["xp"]) + v["g"] < inner / 2
+    assert v["wf2"] > v["wf1"]
+    assert offset_stripline_z(v["wf1"], 0.1, 0.4, 3.66) == pytest.approx(50, rel=1e-3)
+    ch = next(o for o in d.objects if o.name == "FeedChannel")
+    assert ch.history[-1].kind == "Unite" and ch.history[-1].props["Tools"].count(",") == 2
+    gnd = next(o for o in d.objects if o.name == "Ground")
+    assert gnd.history[-1].kind == "Subtract" and gnd.history[-1].props["Tools"] == "Slot1,Slot2"
+    ports = [e for e in d.excitations if e.kind == "Lumped Port"]
+    assert [e.props["IntegrationLine"] for e in ports] == ["xp,0,-(h1+h12+h2);xp,0,-h1",
+                                                            "0,xp,-(h1+h12+h2);0,xp,-(h1+h12)"]
+    opt = {v["name"] for v in d.optimetrics[0].variables if v["include"]}
+    assert opt == {"r1", "r2", "hs", "ls1", "ls2", "lst1", "lst2"}
+    # the panel artwork: five copper layers, fence and port vias
+    el = PA.panel_element_from_design(d, p)
+    assert el.aperture
+    fence = PA.aperture_shapes(el)["fence"]
+    nv = len(fence)
+    assert nv > 20 and min(math.dist(a, b) for i, a in enumerate(fence) for b in fence[:i]) > 0.4
+    s = PA.ArraySpec(size=60)
+    n = len(PA.positions(s))
+    files = PA.panel_gerbers(s, el, "A")
+    assert {f"A-Antenna-L{k}_Cu.gbr" for k in range(1, 6)} | {"A-Antenna-Fence-L2-L5.drl", "A-Antenna-Feed1-L3-L5.drl",
+                                                              "A-Antenna-Feed2-L4-L5.drl"} <= set(files)
+    assert files["A-Antenna-L2_Cu.gbr"].count("G36*") == 1 + 2 * n
+    assert files["A-Antenna-L3_Cu.gbr"].count("G36*") == n
+    assert files["A-Antenna-Fence-L2-L5.drl"].count("\nX") == nv * n
+    assert files["A-Antenna-Feed2-L4-L5.drl"].count("\nX") == n
+    # the finite array check builds the same feed for every element
+    f = finite_array(d, 1)
+    assert len([e for e in f.excitations if e.kind == "Lumped Port"]) == 14
+    assert sum(o.name.startswith("FeedChannel") for o in f.objects) == 7
+    assert next(o for o in f.objects if o.name == "Ground").history[-1].props["Tools"].count("Slot") == 14
+    assert "mm+(xp)" in next(e for e in f.excitations if e.name == "3").props["IntegrationLine"]
