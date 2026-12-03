@@ -75,7 +75,8 @@ def aperture_feed(d: Design, material: str, X: str = "", Y: str = "", tag: str =
     and in the finite array alike. A crossed slot in the ground under the centre of the driven patch (slot 1 along
     y couples the x polarization, slot 2 along x the y polarization: both where the magnetic field of the patch
     mode is strongest), fed by two striplines on two layers: line 1 along x, h1 under the ground, line 2 along y,
-    h12 deeper, crossing under line 1 at right angles. Each line runs from its port across its slot into an open
+    h12 deeper, crossing under line 1 at right angles. Each line crosses its slot lo off the centre, so it does
+    not run along under the other slot (where it would shield that slot from the deeper line). Each line runs from its port across its slot into an open
     stub (lst1, lst2, about a quarter wave: a short at the slot); the last quarter wave lt before the port is a
     transformer (wt1, wt2) from the low resistance the slot couples into the line up to the port impedance.
     The feed channel is the substrate inside the via
@@ -89,8 +90,8 @@ def aperture_feed(d: Design, material: str, X: str = "", Y: str = "", tag: str =
     boxes = []
     for nm, x, y, sx, sy in ((f"FeedChannel{tag}", "-ws/2-g", "-ls1/2-g", "ws+2*g", "ls1+2*g"),
                              (f"Cage{tag}b", "-ls2/2-g", "-ws/2-g", "ls2+2*g", "ws+2*g"),
-                             (f"Cage{tag}c", "-lst1-g", "-wt1/2-g", "xp+lst1+2*g", "wt1+2*g"),
-                             (f"Cage{tag}d", "-wt2/2-g", "-lst2-g", "wt2+2*g", "xp+lst2+2*g")):
+                             (f"Cage{tag}c", "-lst1-g", "-lo-wt1/2-g", "xp+lst1+2*g", "wt1+2*g"),
+                             (f"Cage{tag}d", "-lo-wt2/2-g", "-lst2-g", "wt2+2*g", "xp+lst2+2*g")):
         boxes.append(d.add_object("CreateBox", name=nm, material=material, Position=at(x, y, zf), XSize=sx,
                                   YSize=sy, ZSize="h1+h12+h2"))
     boxes[0].history.append(Command.new("Unite", Tools=",".join(o.name for o in boxes[1:])))
@@ -100,22 +101,23 @@ def aperture_feed(d: Design, material: str, X: str = "", Y: str = "", tag: str =
                           XSize="ws", YSize="ls1"),
              d.add_object("CreateRectangle", name=f"Slot{tag}2", Position=at("-ls2/2", "-ws/2", "0"), Axis="Z",
                           XSize="ls2", YSize="ws")]
-    l1 = d.add_object("CreateRectangle", name=f"Line{tag}1", Position=at("-lst1", "-wf1/2", zl[0]), Axis="Z",
+    l1 = d.add_object("CreateRectangle", name=f"Line{tag}1", Position=at("-lst1", "-lo-wf1/2", zl[0]), Axis="Z",
                       XSize="xp-lt+lst1", YSize="wf1")
-    t1 = d.add_object("CreateRectangle", name=f"Transformer{tag}1", Position=at("xp-lt", "-wt1/2", zl[0]), Axis="Z",
+    t1 = d.add_object("CreateRectangle", name=f"Transformer{tag}1", Position=at("xp-lt", "-lo-wt1/2", zl[0]), Axis="Z",
                       XSize="lt", YSize="wt1")
-    l2 = d.add_object("CreateRectangle", name=f"Line{tag}2", Position=at("-wf2/2", "-lst2", zl[1]), Axis="Z",
+    l2 = d.add_object("CreateRectangle", name=f"Line{tag}2", Position=at("-lo-wf2/2", "-lst2", zl[1]), Axis="Z",
                       XSize="wf2", YSize="xp-lt+lst2")
-    t2 = d.add_object("CreateRectangle", name=f"Transformer{tag}2", Position=at("-wt2/2", "xp-lt", zl[1]), Axis="Z",
+    t2 = d.add_object("CreateRectangle", name=f"Transformer{tag}2", Position=at("-lo-wt2/2", "xp-lt", zl[1]), Axis="Z",
                       XSize="wt2", YSize="lt")
     for line, tr in ((l1, t1), (l2, t2)):
         line.history.append(Command.new("Unite", Tools=tr.name))
         tr.consumed_by = line.name
-    p1 = d.add_object("CreateRectangle", name=f"Port{tag}1", Position=at("xp", "-wt1/2", zf), Axis="X", YSize="wt1",
+    p1 = d.add_object("CreateRectangle", name=f"Port{tag}1", Position=at("xp", "-lo-wt1/2", zf), Axis="X", YSize="wt1",
                       ZSize="h12+h2")
-    p2 = d.add_object("CreateRectangle", name=f"Port{tag}2", Position=at("-wt2/2", "xp", zf), Axis="Y", XSize="wt2",
+    p2 = d.add_object("CreateRectangle", name=f"Port{tag}2", Position=at("-lo-wt2/2", "xp", zf), Axis="Y", XSize="wt2",
                       ZSize="h2")
-    ports = [(p1, f"{at('xp', '0', zf)};{at('xp', '0', zl[0])}"), (p2, f"{at('0', 'xp', zf)};{at('0', 'xp', zl[1])}")]
+    ports = [(p1, f"{at('xp', '-lo', zf)};{at('xp', '-lo', zl[0])}"),
+             (p2, f"{at('-lo', 'xp', zf)};{at('-lo', 'xp', zl[1])}")]
     return {"slots": slots, "copper": [l1.name, l2.name], "ports": ports}
 
 
@@ -293,6 +295,7 @@ class StackedPatchCell(Structure):
             Variable("wt2", wt2, "width of the transformer of line 2", lo=wf2, hi=min(2.5 * wt2, 1.2 * room)),
             Variable("dx", d, "element spacing (nearest neighbours)", include=False),
             Variable("lt", min(lt, xp - SLOT_W), "length of the transformers (before the ports)", include=False),
+            Variable("lo", 0.25 * ls, "offset of each line from the centre of its slot", include=False),
             Variable("ws", SLOT_W, "width of the slots", include=False),
             Variable("h1", h1, "feed layer between the slots and line 1", include=False),
             Variable("h12", h12, "feed layer between line 1 and line 2", include=False),

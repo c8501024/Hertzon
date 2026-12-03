@@ -398,11 +398,15 @@ class PanelElement:
     lst1: float = 0.0                       # open stub of line 1 beyond the slot
     lst2: float = 0.0                       # open stub of line 2
     xp: float = 0.0                         # port distance from the centre along the line
+    lo: float = 0.0                         # offset of each line from the centre of its slot
+    wt1: float = 0.0                        # transformer widths before the ports
+    wt2: float = 0.0
+    lt: float = 0.0                         # transformer length
     g: float = 0.0                          # via fence: distance from the edges of the lines and slots
     dv: float = 0.0                         # fence via drill
 
 
-APERTURE_KEYS = ("ls1", "ls2", "ws", "wf1", "wf2", "lst1", "lst2", "xp", "g", "dv")
+APERTURE_KEYS = ("ls1", "ls2", "ws", "wf1", "wf2", "lst1", "lst2", "xp", "lo", "wt1", "wt2", "lt", "g", "dv")
 
 
 def panel_element_from_design(design, project=None) -> PanelElement:
@@ -431,13 +435,17 @@ def aperture_shapes(el: PanelElement) -> dict[str, list]:
     the striplines (line 1 along x on L3, line 2 along y on L4), the fence vias and the port vias, as in the unit
     cell. The fence vias stand on the outline of the feed channel (lines and slots grown by g), about 2.5 drills
     apart."""
-    ws, xp, g = el.ws, el.xp, el.g
+    ws, xp, g, lo, lt = el.ws, el.xp, el.g, el.lo, el.lt
     slots = [_rect(-ws / 2, -el.ls1 / 2, ws / 2, el.ls1 / 2), _rect(-el.ls2 / 2, -ws / 2, el.ls2 / 2, ws / 2)]
-    lines = [_rect(-el.lst1, -el.wf1 / 2, xp, el.wf1 / 2), _rect(-el.wf2 / 2, -el.lst2, el.wf2 / 2, xp)]
+    # line 1 (L3) along x at y = -lo, line 2 (L4) along y at x = -lo, each with its transformer before the port
+    lines = [_rect(-el.lst1, -lo - el.wf1 / 2, xp - lt, -lo + el.wf1 / 2),
+             _rect(xp - lt, -lo - el.wt1 / 2, xp, -lo + el.wt1 / 2),
+             _rect(-lo - el.wf2 / 2, -el.lst2, -lo + el.wf2 / 2, xp - lt),
+             _rect(-lo - el.wt2 / 2, xp - lt, -lo + el.wt2 / 2, xp)]
     boxes = [(-ws / 2 - g, -el.ls1 / 2 - g, ws / 2 + g, el.ls1 / 2 + g),
              (-el.ls2 / 2 - g, -ws / 2 - g, el.ls2 / 2 + g, ws / 2 + g),
-             (-el.lst1 - g, -el.wf1 / 2 - g, xp + g, el.wf1 / 2 + g),
-             (-el.wf2 / 2 - g, -el.lst2 - g, el.wf2 / 2 + g, xp + g)]
+             (-el.lst1 - g, -lo - el.wt1 / 2 - g, xp + g, -lo + el.wt1 / 2 + g),
+             (-lo - el.wt2 / 2 - g, -el.lst2 - g, -lo + el.wt2 / 2 + g, xp + g)]
     pitch = 2.5 * el.dv
     fence: list[tuple[float, float]] = []
     for x0, y0, x1, y1 in boxes:
@@ -451,7 +459,7 @@ def aperture_shapes(el: PanelElement) -> dict[str, list]:
                 if not inside and all(math.hypot(px - qx, py - qy) > 0.6 * pitch for qx, qy in fence):
                     fence.append((px, py))
     # the port via sits at the line end, one drill in from it
-    ports = [(xp - el.via, 0.0), (0.0, xp - el.via)]
+    ports = [(xp - el.via, -lo), (-lo, xp - el.via)]
     return {"slots": slots, "lines": lines, "fence": fence, "ports": ports}
 
 
@@ -553,8 +561,8 @@ def _aperture_gerbers(s, el, name, xy, out, header, region, flashes, c, ver, now
 
     layer("L1_Cu", "Copper,L1,Top", flashes(2 * el.r1, xy, "Conductor"))
     layer("L2_Cu", "Copper,L2,Inr", ["%TA.AperFunction,Conductor*%"] + region(out) + ["%LPC*%"] + regions(sh["slots"]))
-    layer("L3_Cu", "Copper,L3,Inr", ["%TA.AperFunction,Conductor*%"] + regions(sh["lines"][:1]))
-    layer("L4_Cu", "Copper,L4,Inr", ["%TA.AperFunction,Conductor*%"] + regions(sh["lines"][1:]))
+    layer("L3_Cu", "Copper,L3,Inr", ["%TA.AperFunction,Conductor*%"] + regions(sh["lines"][:2]))
+    layer("L4_Cu", "Copper,L4,Inr", ["%TA.AperFunction,Conductor*%"] + regions(sh["lines"][2:]))
     p1 = np.array([(x + sh["ports"][0][0], y + sh["ports"][0][1]) for x, y in xy])
     p2 = np.array([(x + sh["ports"][1][0], y + sh["ports"][1][1]) for x, y in xy])
     fence = np.array([(x + a, y + b) for x, y in xy for a, b in sh["fence"]])

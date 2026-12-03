@@ -215,10 +215,10 @@ def test_aperture_coupled_element():
     gnd = next(o for o in d.objects if o.name == "Ground")
     assert gnd.history[-1].kind == "Subtract" and gnd.history[-1].props["Tools"] == "Slot1,Slot2"
     ports = [e for e in d.excitations if e.kind == "Lumped Port"]
-    assert [e.props["IntegrationLine"] for e in ports] == ["xp,0,-(h1+h12+h2);xp,0,-h1",
-                                                            "0,xp,-(h1+h12+h2);0,xp,-(h1+h12)"]
+    assert [e.props["IntegrationLine"] for e in ports] == ["xp,-lo,-(h1+h12+h2);xp,-lo,-h1",
+                                                            "-lo,xp,-(h1+h12+h2);-lo,xp,-(h1+h12)"]
     opt = {v["name"] for v in d.optimetrics[0].variables if v["include"]}
-    assert opt == {"r1", "r2", "hs", "ls1", "ls2", "lst1", "lst2"}
+    assert opt == {"r1", "r2", "hs", "ls1", "ls2", "lst1", "lst2", "wt1", "wt2"}
     # the panel artwork: five copper layers, fence and port vias
     el = PA.panel_element_from_design(d, p)
     assert el.aperture
@@ -231,7 +231,7 @@ def test_aperture_coupled_element():
     assert {f"A-Antenna-L{k}_Cu.gbr" for k in range(1, 6)} | {"A-Antenna-Fence-L2-L5.drl", "A-Antenna-Feed1-L3-L5.drl",
                                                               "A-Antenna-Feed2-L4-L5.drl"} <= set(files)
     assert files["A-Antenna-L2_Cu.gbr"].count("G36*") == 1 + 2 * n
-    assert files["A-Antenna-L3_Cu.gbr"].count("G36*") == n
+    assert files["A-Antenna-L3_Cu.gbr"].count("G36*") == 2 * n
     assert files["A-Antenna-Fence-L2-L5.drl"].count("\nX") == nv * n
     assert files["A-Antenna-Feed2-L4-L5.drl"].count("\nX") == n
     # the finite array check builds the same feed for every element
