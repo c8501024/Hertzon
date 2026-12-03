@@ -3,7 +3,7 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.4.14 (2026-12-03)
 
 ### Changed
 - **This update sets up Hertzon's Python environment once again (about 1 GB download, a few minutes).** The
