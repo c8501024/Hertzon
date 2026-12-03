@@ -45,6 +45,10 @@ the GitHub release notes.
   splits large arrays the same way.
 
 ### Fixed
+- **Create 3D Layout with part names that are no variable names** (#670). A hyphen in a part name
+  (`MS3_q100-50`) gave the layout variable `MS3_q100-50_L`, read as a subtraction, and the layout failed with
+  "Invalid expression". Such characters now become underscores in the variable names (`MS3_q100_50_L`), on the
+  automatic layout, the placed board and the EM blocks; Update Schematic copies them back to the right part.
 - **Board Layout: a part on a larger part can be selected** (#667). Overlapping parts are stacked by size, so a
   port placed on an antenna block lies on top and is selected by a click. Clicking again at the same place
   selects the part below (and then the next one), so a covered part can be picked and dragged.

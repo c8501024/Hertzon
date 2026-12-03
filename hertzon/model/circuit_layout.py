@@ -164,7 +164,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
 
     d = Design(name=name or f"{circuit.name}_Layout", units=circuit.units)
     d.variables.update({k: v for k, v in circuit.variables.items()})
-    H, T = f"{sname}_H", f"{sname}_T"
+    H, T = CK.var_name(f"{sname}_H"), CK.var_name(f"{sname}_T")
     d.variables[H] = sub["H"]
     d.variables[T] = sub["T"]
     d.variables["Margin"] = MARGIN
@@ -172,6 +172,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
     spacings: list[Lin] = []           # gaps of coupled lines and gap parts (they set the trace mesh too)
 
     def setvar(n: str, value: str) -> Lin:
+        n = CK.var_name(n)              # a part name may hold characters a variable name cannot (#670)
         d.variables[n] = value
         return var(n)
 
@@ -1183,7 +1184,8 @@ def update_schematic(project: Project, layout: Design) -> tuple[Design, list[str
                 pass
     for c in circuit.components:
         for prop in BACK.get(c.type, ()):
-            v = edited.get(f"{c.name}_{prop}") or layout.variables.get(f"{c.name}_{prop}")
+            vn = CK.var_name(f"{c.name}_{prop}")
+            v = edited.get(vn) or layout.variables.get(vn)
             if v is not None and v.strip() != c.props.get(prop, "").strip():
                 changes.append(f"{c.name}.{prop}: {c.props.get(prop, '')} → {v}")
                 c.props[prop] = v.strip()
@@ -1231,11 +1233,11 @@ def layout_differences(project: Project, layout: Design) -> list[str]:
     out = []
     for c in circuit.components:
         props = BACK.get(c.type, ())
-        if c.type in ("MLIN", "MLOC", "MLSC", "SLIN", "MCLIN", "CPWLIN") and f"{c.name}_L" not in layout.variables:
+        if c.type in ("MLIN", "MLOC", "MLSC", "SLIN", "MCLIN", "CPWLIN") and CK.var_name(f"{c.name}_L") not in layout.variables:
             out.append(f"{c.name} of {circuit.name} is not in the layout {layout.name}")
             continue
         for prop in props:
-            v = layout.variables.get(f"{c.name}_{prop}")
+            v = layout.variables.get(CK.var_name(f"{c.name}_{prop}"))
             if v is not None and c.props.get(prop, "").strip() and v.strip() != c.props[prop].strip():
                 out.append(f"{c.name}.{prop} is {c.props[prop]} in {circuit.name} but {v} in the layout "
                            f"{layout.name}")

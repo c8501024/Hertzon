@@ -8,6 +8,7 @@ ground, as in a Touchstone file.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 GRID = 10
@@ -169,6 +170,17 @@ NONLINEAR_TYPES = ("DEVICE", "VDC", "IDC")       # parts only an external circui
 BLOCK_TYPES = NPORT_TYPES + DEVICE_TYPES
 CATEGORIES = ("Basic", "Lumped Elements", "Transmission Lines", "Data", "Nonlinear")
 BLOCK_W = 100                       # width of an N-port block
+
+
+_NOT_IN_VAR = re.compile(r"[^A-Za-z0-9_]")
+
+
+def var_name(text: str) -> str:
+    """A design variable named after a part ("MS1_L" for the length of MS1): characters a variable name cannot
+    hold become underscores ("MS3_q100-50_L" -> "MS3_q100_50_L", the hyphen would read as a minus), and a name
+    that starts with a digit gets one in front. A valid name stays as it is."""
+    v = _NOT_IN_VAR.sub("_", text)
+    return "_" + v if not v or v[0].isdigit() else v
 
 
 def block_height(n: int) -> int:
