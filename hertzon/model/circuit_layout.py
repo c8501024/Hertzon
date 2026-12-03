@@ -176,6 +176,21 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
         d.variables[n] = value
         return var(n)
 
+    cached: list = [None, None]
+
+    def values() -> dict[str, float]:
+        """_values of the design, evaluated again only after a variable changed, and only the new ones where
+        variables were only added (a 1:64 feed asked 253 times for some 500 variables)."""
+        key = tuple(d.variables.items())
+        old = cached[0]
+        if old is not None and len(key) > len(old) and key[:len(old)] == old:
+            # the new ones, and those that were 0 (they may name a variable that was not there yet)
+            redo = [k for k, _ in key[len(old):]] + [k for k, v in cached[1].items() if v == 0.0]
+            cached[:] = [key, {**cached[1], **_values(d, project, redo)}]
+        elif old != key:
+            cached[:] = [key, _values(d, project)]
+        return dict(cached[1])
+
     def wvar(c: CK.Component, prop: str) -> Lin:
         """The variable of a width: an automatic junction uses the one of its line."""
         arm = arm_width.get((c.name, prop))
@@ -212,7 +227,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
         if node == 0:
             return
         if node in pos:
-            vals = _values(d, project)
+            vals = values()
             if abs(pos[node].x.num(vals) - p.x.num(vals)) + abs(pos[node].y.num(vals) - p.y.num(vals)) > 1e-7:
                 routes.append((node, p, comp))
             return
@@ -310,9 +325,9 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
                     if fpp is not None:            # on the pads of its footprint
                         ek, eo, g_m, wk, wo = fpp
                         if nb and nb in pos:       # closes a loop: centred between the ends, joined by leads
-                            g, off = _bridge(here, pos[nb], dd, _values(d, project))
+                            g, off = _bridge(here, pos[nb], dd, values())
                             chip = 2 * ek + g_m + 2 * eo
-                            if g is not None and off is None and g.num(_values(d, project)) >= chip - 1e-12:
+                            if g is not None and off is None and g.num(values()) >= chip - 1e-12:
                                 lead = (g - const(chip)) * 0.5
                                 if lead:
                                     rects.append(_Rect(f"{c.name}_Lead{k + 1}", here, dd, lead, const(wk), (na,)))
@@ -356,11 +371,11 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
                     continue
                 if t in LUMPED:
                     if nb in pos:
-                        g, off = _bridge(here, pos[nb], dd, _values(d, project))
+                        g, off = _bridge(here, pos[nb], dd, values())
                         if g is not None and off is None:
                             # the gap follows the parts on both sides: an expression of their variables; the sheet
                             # is as wide as the narrower end, so that it does not stand out over it
-                            vals = _values(d, project)
+                            vals = values()
                             ends = [max((w for _, w in node_dirs.get(n_, [])), key=lambda q: q.num(vals), default=None)
                                     for n_ in (na, nb)]
                             ends = [w for w in ends if w is not None]
@@ -417,7 +432,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
                 dm = _dir(pp[0], pp[1])
                 db = _dir((c.x, c.y), pp[2])
                 w1, w2, w3 = (wvar(c, f"W{j}") for j in (1, 2, 3))
-                vals = _values(d, project)
+                vals = values()
                 wm = max(w1, w2, key=lambda q: q.num(vals))
                 rel = [along(dm, w3 * -0.5), along(dm, w3 * 0.5), along(db, wm * 0.5)]
                 centre = here - rel[k]
@@ -433,7 +448,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
                 n_ = nodes[c.name]
                 if t == "MCROSS":
                     ws = [wvar(c, f"W{j + 1}") for j in range(4)]
-                    vals = _values(d, project)
+                    vals = values()
                     # the half extent of the crossing along an arm is half the widest arm across it
                     across = [max(ws[1], ws[3], key=lambda q: q.num(vals)), max(ws[0], ws[2], key=lambda q: q.num(vals))]
                     ext_ = [across[j % 2] * 0.5 for j in range(4)]
@@ -486,13 +501,13 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
     if not rects and not blocks:
         raise LayoutError("the circuit has no lines to lay out")
 
-    vals = _values(d, project)
+    vals = values()
 
     # a loop of the circuit that the parts do not close: a thin trace, along x and then along y, from where the
     # last part ends to where the node lies (it is not in the schematic: reported)
     for node, p0, comp in routes:
         rw = setvar("Route_W", "0.3mm")
-        vals = _values(d, project)
+        vals = values()
         q = pos[node]
         dxv, dyv = q.x.num(vals) - p0.x.num(vals), q.y.num(vals) - p0.y.num(vals)
         corner = Pt(q.x, p0.y)
@@ -678,7 +693,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
             nv = max(1, int(round(ev.value(c.props.get("N", "1")))))
         except Exception:  # noqa: BLE001
             nv = 1
-        vals = _values(d, project)
+        vals = values()
         if (nv - 1) * pv.num(vals) + dv.num(vals) > width_at(n).num(vals) * (1 + 1e-9):
             warnings.append(f"{c.name}: the vias are wider than the line; they stand out of its end")
         for i in range(nv):
@@ -691,7 +706,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
     # the ground pad of a shunt part: round vias across the pad, at its centre
     for c, q0, dd, half, w in ground_pads:
         dv = setvar("Via_D", "0.3mm")
-        vals = _values(d, project)
+        vals = values()
         dvm = dv.num(vals)
         nv = max(1, int((w - dvm) / (2 * dvm)) + 1)
         pitch = (w - dvm) / (nv - 1) if nv > 1 else 0.0
@@ -1114,10 +1129,10 @@ def _chip_pads(c: CK.Component, k: int, project: Project, warnings: list[str]):
     return ea * 1e-3, eb * 1e-3, g * 1e-3, wa * 1e-3, wb * 1e-3
 
 
-def _values(d: Design, project: Project) -> dict[str, float]:
+def _values(d: Design, project: Project, names=None) -> dict[str, float]:
     ev = d.evaluator(project)
     out = {}
-    for k in d.variables:
+    for k in d.variables if names is None else names:
         try:
             out[k] = ev.length(k)
         except Exception:  # noqa: BLE001
