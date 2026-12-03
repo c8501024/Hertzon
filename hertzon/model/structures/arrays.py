@@ -107,11 +107,13 @@ class StackedPatchCell(Structure):
         fc = math.sqrt(f1 * f2)
         lam_c = C0 / (fc * 1e9) * 1e3
         d = 0.98 * element_spacing(f2, spec["scan"], lat)
-        # circular patches (they fit the hexagonal cell and keep the two probes alike): the driven patch resonates
-        # near the bottom of the band on its substrate, the parasitic patch near the top in the foam; the foam is
-        # about lambda / 15 thick (two coupled resonators of about this bandwidth)
-        a1 = circular_patch(f1, sub)["a"]
-        a2 = 1.84118 * C0 / (2 * math.pi * f2 * 1e9 * math.sqrt(FOAM_ER)) * 1e3 * 0.9
+        # circular patches (they fit the hexagonal cell and keep the two probes alike): the driven patch a little
+        # larger than a single patch at the bottom of the band, the parasitic patch resonating above the band in
+        # the foam, the foam about lambda / 17 at the centre and the probes far out on the driven patch. The ratios
+        # are those of the optimized Ku band element (10.7-12.7 GHz, RO4350B 0.508 mm, 60 deg triangular), where
+        # the coupled pair gives the 17 % band
+        a1 = 0.946 * circular_patch(f1, sub)["a"]
+        a2 = 0.78 * 1.84118 * C0 / (2 * math.pi * f2 * 1e9 * math.sqrt(FOAM_ER)) * 1e3
         inner = d * (math.sqrt(3) / 2 if lat == 0 else 1.0)          # width of the cell between opposite sides
         rmax = 0.45 * inner
         warnings = []
@@ -119,15 +121,15 @@ class StackedPatchCell(Structure):
             a2 = rmax
             warnings.append(f"The parasitic patch is limited by the cell ({inner:.2f} mm across): the band may need "
                             "a thicker foam or a smaller scan range")
-        hs = lam_c / 15
-        xf = 0.35 * a1
+        hs = lam_c / 17.5
+        xf = 0.72 * a1
         bw = 200 * (f2 - f1) / (f1 + f2)
         syn = Synthesis([
             Variable("r1", a1, "radius of the driven patch (on the substrate)", lo=0.85 * a1, hi=min(rmax, 1.15 * a1)),
             Variable("r2", a2, "radius of the parasitic patch (on the foam)", lo=0.8 * a2, hi=min(rmax, 1.2 * a2)),
             Variable("hs", hs, f"foam spacer between the patches (er {FOAM_ER:g})", lo=0.6 * hs, hi=1.6 * hs),
             Variable("xf", xf, "probe distance from the centre (x for port 1, y for port 2)",
-                     lo=max(PROBE, 0.1 * a1), hi=0.7 * a1),
+                     lo=max(PROBE, 0.3 * a1), hi=0.88 * a1),
             Variable("dx", d, "element spacing (nearest neighbours)", include=False),
             Variable("wp", PROBE, "probe width", include=False),
         ])
@@ -210,7 +212,7 @@ class StackedPatchCell(Structure):
                 NumberOfModes="2")
         a, b, n = self.sweep(spec)
         st = Setup("Setup1")
-        st.props.update(Frequency=f"{f2:g}GHz", MaximumPasses="10", MaximumDeltaS="0.02", MinimumConvergedPasses="1")
+        st.props.update(Frequency=f"{f2:g}GHz", MaximumPasses="15", MaximumDeltaS="0.02", MinimumConvergedPasses="1")
         sw = Sweep("Sweep")
         sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start=f"{a:.6g}GHz",
                         Stop=f"{b:.6g}GHz", Count=str(n))
