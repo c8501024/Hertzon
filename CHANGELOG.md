@@ -26,29 +26,6 @@ the GitHub release notes.
   of a lumped port is the real part), so meshes and run times stay the same.
 - **Touchstone export with complex references** writes the data as shown, with the references in a comment that
   Hertzon reads back, and warns that other programs read the data as referred to the file's real R.
-
-### Fixed
-- The goals in the Design Wizard ("Will be created") were one line per goal, and the upper bound of each band
-  was lost (the "<=" was read as markup). A 1:64 corporate feed listed 253 goals, stretched the dialog beyond
-  the screen and left the preview and the variable table out of view. Goals that differ only in a port number
-  are now one line with n running over the ports ("-0.5 ≤ dB(S(n,1)/S(2,1)) ≤ 0.5, n = 3…65"), a >= and <=
-  pair is one band, and the list scrolls. The created optimization keeps every goal as before.
-- The 3D layout of a circuit evaluated all design variables again for every part it placed. It now evaluates
-  only the variables that were added: the same layouts in a fraction of the time (1:64 corporate feed 3.9 to
-  0.4 s, so the wizard follows a change of the outputs without delay).
-- **Edit Sources, field plots and far fields with renormalized ports.** The port fields of the solver refer to
-  the solver's port impedances, the S-parameters to the renormalized ones. Powers and phases of Edit Sources (and
-  From Circuit) now refer to the renormalized impedances and are converted to the solver's waves, with the other
-  ports terminated in their reference impedances. Before, a renormalized multi-port design superposed the fields
-  with the waves of the wrong reference, so its accepted power, efficiency and realized gain were slightly off.
-  Designs without renormalization are unchanged.
-- **Edit Sources with an excitation list out of port-number order.** The accepted power (and with it efficiency
-  and realized gain) paired the powers of the list with the S-parameter rows of other ports when the excitations
-  were not listed in port number order; they are now matched by port number.
-
-## 0.4.13 (2026-12-02)
-
-### Added
 - **Edit Sources from a feed network** (Edit Sources > From Circuit, MCP `set_sources` with `from_circuit`). Put
   the 3D design of an array (one port per element) as an EM block behind its feed network in a circuit design:
   Hertzon solves the circuit at one frequency and writes the waves it sends into the elements as the powers and
@@ -68,6 +45,14 @@ the GitHub release notes.
   splits large arrays the same way.
 
 ### Fixed
+- The goals in the Design Wizard ("Will be created") were one line per goal, and the upper bound of each band
+  was lost (the "<=" was read as markup). A 1:64 corporate feed listed 253 goals, stretched the dialog beyond
+  the screen and left the preview and the variable table out of view. Goals that differ only in a port number
+  are now one line with n running over the ports ("-0.5 ≤ dB(S(n,1)/S(2,1)) ≤ 0.5, n = 3…65"), a >= and <=
+  pair is one band, and the list scrolls. The created optimization keeps every goal as before.
+- The 3D layout of a circuit evaluated all design variables again for every part it placed. It now evaluates
+  only the variables that were added: the same layouts in a fraction of the time (1:64 corporate feed 3.9 to
+  0.4 s, so the wizard follows a change of the outputs without delay).
 - **Board Layout: a part on a larger part can be selected** (#667). Overlapping parts are stacked by size, so a
   port placed on an antenna block lies on top and is selected by a click. Clicking again at the same place
   selects the part below (and then the next one), so a covered part can be picked and dragged.
