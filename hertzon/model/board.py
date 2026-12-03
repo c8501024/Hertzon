@@ -1104,7 +1104,8 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
         if pc["dims"] and is_rect:
             wv, lv = pc["dims"]["W"], pc["dims"]["L"]
             for v in (wv, lv):
-                src = next((c for c in circuit.components if v in (CK.var_name(f"{c.name}_W"), CK.var_name(f"{c.name}_L"))), None)
+                src = next((c for c in circuit.components
+                            if v in (CK.var_name(f"{c.name}_W"), CK.var_name(f"{c.name}_L"))), None)
                 if src is not None:
                     d.variables[v] = src.props[v.rsplit("_", 1)[1]]
             sx_, sy_ = pc["start"]

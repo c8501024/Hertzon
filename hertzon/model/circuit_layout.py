@@ -1233,7 +1233,8 @@ def layout_differences(project: Project, layout: Design) -> list[str]:
     out = []
     for c in circuit.components:
         props = BACK.get(c.type, ())
-        if c.type in ("MLIN", "MLOC", "MLSC", "SLIN", "MCLIN", "CPWLIN") and CK.var_name(f"{c.name}_L") not in layout.variables:
+        if c.type in ("MLIN", "MLOC", "MLSC", "SLIN", "MCLIN", "CPWLIN") and \
+                CK.var_name(f"{c.name}_L") not in layout.variables:
             out.append(f"{c.name} of {circuit.name} is not in the layout {layout.name}")
             continue
         for prop in props:
