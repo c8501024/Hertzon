@@ -45,6 +45,14 @@ the GitHub release notes.
   splits large arrays the same way.
 
 ### Fixed
+- The goals in the Design Wizard ("Will be created") were one line per goal, and the upper bound of each band
+  was lost (the "<=" was read as markup). A 1:64 corporate feed listed 253 goals, stretched the dialog beyond
+  the screen and left the preview and the variable table out of view. Goals that differ only in a port number
+  are now one line with n running over the ports ("-0.5 ≤ dB(S(n,1)/S(2,1)) ≤ 0.5, n = 3…65"), a >= and <=
+  pair is one band, and the list scrolls. The created optimization keeps every goal as before.
+- The 3D layout of a circuit evaluated all design variables again for every part it placed. It now evaluates
+  only the variables that were added: the same layouts in a fraction of the time (1:64 corporate feed 3.9 to
+  0.4 s, so the wizard follows a change of the outputs without delay).
 - **Board Layout: a part on a larger part can be selected** (#667). Overlapping parts are stacked by size, so a
   port placed on an antenna block lies on top and is selected by a click. Clicking again at the same place
   selects the part below (and then the next one), so a covered part can be picked and dragged.
