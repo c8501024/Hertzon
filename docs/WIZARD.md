@@ -46,7 +46,7 @@ the next structure.
 | UWB disc monopole | feed (microstrip with partial ground or coplanar), lowest and highest frequency, port impedance, return loss | disc radius `a`, gap `p`, ground length `Lg` | S11 over the band |
 | UWB rectangular monopole | feed, lowest and highest frequency, port impedance, return loss, width / height | plate `W`, `L`, corner bevel `c`, gap `p`, ground length `Lg` | S11 over the band |
 | Circularly polarized patch | f, port impedance, return loss, axial ratio | side `L`, corner cut `c`, probe distance `xf` | S11 and the axial ratio at the frequency |
-| Phased array element | lowest and highest frequency, maximum scan angle, lattice (triangular or square), polarization (RHCP, LHCP, dual linear), feed (probes or aperture coupled with striplines), port impedance, active return loss, scan angle of the goals | driven patch radius `r1`, parasitic patch radius `r2`, foam `hs`; probe distance `xf` or slot lengths `ls1`, `ls2` and stubs `lst1`, `lst2` | active S11 of both probes (driven for the polarization) over the band, at broadside and at the scan angle of the goals in both planes |
+| Phased array element | lowest and highest frequency, maximum scan angle, lattice (triangular or square), polarization (RHCP, LHCP, dual linear), feed (probes or aperture coupled with striplines), port impedance, active return loss, scan angle of the goals | driven patch radius `r1`, parasitic patch radius `r2`, foam `hs`; probe distance `xf` or slot lengths `ls1`, `ls2`, stubs `lst1`, `lst2` and transformers `wt1`, `wt2` | active S11 of both probes (driven for the polarization) over the band, at broadside and at the scan angle of the goals in both planes |
 | Quarter-wave transformer | f0, port and load impedance, 1 to 4 sections, bandwidth, return loss | width `W1..WN` and length `L1..LN` of each section | S11 in the band |
 | Wilkinson divider | f0, port impedance, bandwidth, return loss, isolation, split tolerance | arm width `Wa` and run `Lb` | S11, S22, S33 and S32 (isolation), S21 and S31 within the tolerance |
 | T-junction divider | f0, power ratio P3/P2, port impedance, bandwidth, return loss, split tolerance | quarter-wave transformers `Wt2`, `Lt2`, `Wt3`, `Lt3` | S11, S21 and S31 within the tolerance of the split |
@@ -254,19 +254,21 @@ the goals* above 0° the optimization solves every design at broadside and at th
 range instead of only at broadside; it takes three solves per design.
 
 *Feed* chooses how the chip reaches the element. **Probes** are two vias from below into the driven patch.
-**Aperture coupled (stripline)** feeds the driven patch through a crossed slot in the ground under its centre:
-slot 1 (along y) couples the x polarization, slot 2 (along x) the y polarization. Two striplines on two layers
-under the ground (line 1 along x, *h1* under the ground; line 2 along y, *h12* deeper, crossing under line 1 at
-right angles; *h2* to the ground below) run from their ports across their slot into an open stub of about a
-quarter wave, a short at the slot. A via fence follows the slots and lines at a distance `g`: the striplines lie
-in narrow channels whose own resonances are far above the band (a fence around the whole element would make a
-cavity that resonates in it). Nothing passes through the antenna layers, the feed does not radiate, and the chip
-side is shielded by the ground under the striplines. In the model the channel is the substrate inside the fence
-with ideal conducting walls; the ports are the vias from the line ends down to the beamformer. The optimization
-tunes the slot lengths `ls1`, `ls2` and the stubs `lst1`, `lst2` with the patches and the foam. The Gerber export
-of the calculator then gives a five layer antenna board (L1 driven patches, L2 ground with the slots, L3 line 1,
-L4 line 2, L5 ground with the clearances of the port vias), the fence vias L2 to L5 and the port vias L3 and L4
-to L5.
+**Aperture coupled (stripline)** feeds the driven patch through a crossed slot in the ground under its centre,
+where the magnetic field of the patch mode is strongest: slot 1 (along y) couples the x polarization, slot 2 (along
+x) the y polarization. Two striplines on two layers under the ground (line 1 along x, *h1* under the ground; line 2
+along y, *h12* deeper; *h2* to the ground below) run from their ports across their slot into an open stub
+`lst1`, `lst2`. Each line crosses its slot `lo` off the centre, so it never runs along under the other slot, where
+it would shield that slot from the deeper line; the last quarter wave before each port is a transformer (`wt1`,
+`wt2`). A via fence follows the slots and lines at a distance `g`: the striplines lie in narrow channels whose own
+resonances are far above the band (a fence around the whole element makes a cavity that resonates in it, and two
+offset slots side by side instead of a crossed slot couple too weakly). Nothing passes through the antenna layers,
+the feed does not radiate, and the chip side is shielded by the ground under the striplines. In the model the
+channel is the substrate inside the fence with ideal conducting walls; the ports are the vias from the line ends
+down to the beamformer. The optimization tunes the slots `ls1`, `ls2`, the stubs and the transformers with the
+patches and the foam. The Gerber export of the calculator then gives a five layer antenna board (L1 driven
+patches, L2 ground with the slots, L3 line 1, L4 line 2, L5 ground with the clearances of the port vias), the fence
+vias L2 to L5 and the port vias L3 and L4 to L5.
 
 **Tools > Phased Array Calculator** makes the panel from the element: element positions (triangular or square
 lattice, circular, hexagonal or rectangular outline), amplitude taper (uniform or circular Taylor), the phase of
