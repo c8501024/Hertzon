@@ -1,7 +1,7 @@
 /* Data of the AI demos on the landing page. Every time, count and result here is from a real run:
    meta: examples/meta_glasses_ex1 (report, timeline and S11 of the final design);
    meta2: examples/meta_glasses_ex2/run3 (REPORT.md, Timing_Log.md, results/iterations.csv, Hertzon_vs_reference.csv; minutes since the prompt from the session log);
-   patch, dipole: MCP sessions recorded on 2026-11-07 (ai/*.mp4, times from the tool-call log). */
+   patch: MCP session recorded on 2026-12-04, dipole: on 2026-11-07 (ai/*.mp4, times from the tool-call log). */
 window.HZ_AI_DEMOS = [
 {
   id: "meta",
@@ -196,35 +196,38 @@ window.HZ_AI_DEMOS = [
 {
   id: "patch",
   tab: "Patch antenna with the design tool",
-  tabSub: "4 min 37 s, recorded live",
+  tabSub: "4 min 1 s, recorded live",
   title: "Hertzon · Patch245.hzn (screen recording, solver runs at 8× speed)",
   runWord: "full-wave solve",
   video: ["ai/patch.webm", "ai/patch.mp4"],
-  segments: [[6.8, 17, 1.5], [17, 285, 8]], t0: 3.0,
+  segments: [[3.0, 9.0, 1.5], [9.0, 251.5, 8]], t0: 3.0,
   viewLabel: "Screen recording: the AI assistant builds and optimizes a patch antenna in the Hertzon window",
   steps: [
     {t: 3.0, who: "user", text: "Design a 2.45 GHz patch antenna on 1.6 mm FR-4 and optimize it for 20 dB return loss."},
     {t: 3.0, tool: "create_project", text: "Patch245.hzn, opens in the Hertzon window"},
-    {t: 11.6, tool: "create_patch_antenna", text: "2.45 GHz, FR4_epoxy, 1.6 mm: inset-fed patch 37.2 × 28.8 mm"},
-    {t: 12.6, tool: "run_simulation", text: "Setup1, adaptive mesh at 2.45 GHz"},
-    {t: 55.5, who: "ai", text: "Converged after 11 passes, 28.5k tetrahedra. S11 is −9.1 dB at 2.45 GHz, not matched yet. Starting the optimizer.", runs: 1},
-    {t: 55.7, tool: "run_simulation", text: "PatchOpt: Derivative Trust Region on Lp and inset"},
-    {t: 165.0, who: "ai", text: "Goal met after 2 evaluations: Lp = 28.65 mm, inset = 9.28 mm.", runs: 3},
-    {t: 165.1, tool: "apply_optimization", text: "best evaluation into the design"},
-    {t: 165.3, tool: "set_sweep", text: "2.08–2.82 GHz, interpolating"},
-    {t: 165.7, tool: "run_simulation", text: "Setup1 with sweep and far field"},
-    {t: 278.9, who: "ai", text: "S11 = −21.8 dB at 2.45 GHz, below −10 dB from 2.418 to 2.480 GHz. Realized gain 3.3 dBi; FR-4 losses keep the radiation efficiency at 47 %.", runs: 4},
-    {t: 279.0, tool: "set_report", text: "S11 over frequency, open in the window"},
-    {t: 279.6, tool: "set_report", text: "3D gain pattern, open in the window"}
+    {t: 5.1, tool: "create_patch_antenna", text: "2.45 GHz, FR4_epoxy, 1.6 mm: inset-fed patch 37.2 × 28.8 mm with its optimizer PatchOpt"},
+    {t: 7.9, tool: "run_simulation", text: "PatchOpt right away: Derivative Trust Region on Lp and inset"},
+    {t: 8.0, tool: "get_status", text: "waits for PatchOpt"},
+    {t: 57.7, runs: 1},
+    {t: 133.2, runs: 2},
+    {t: 188.1, runs: 3},
+    {t: 194.5, who: "ai", text: "Goal met in round 2: the start design had S11 −9.0 dB, round 1 −19.4 dB, round 2 below −20 dB with Lp = 28.65 mm, inset = 9.10 mm.", runs: 3},
+    {t: 198.0, tool: "apply_optimization", text: "best evaluation into the design"},
+    {t: 198.1, tool: "set_sweep", text: "2.08–2.82 GHz, interpolating"},
+    {t: 198.3, tool: "run_simulation", text: "Setup1 with sweep and far field"},
+    {t: 226.7, runs: 4},
+    {t: 239.6, who: "ai", text: "S11 = −24.8 dB at 2.45 GHz, below −10 dB from 2.416 to 2.480 GHz. Realized gain 3.4 dBi; FR-4 losses keep the radiation efficiency at 47 %.", runs: 4},
+    {t: 243.3, tool: "set_report", text: "S11 over frequency, open in the window"},
+    {t: 243.6, tool: "set_report", text: "3D gain pattern, open in the window"}
   ],
   card: {
     kicker: "Patch antenna · 2.45 GHz on FR-4",
-    title: "Matched to −21.8 dB in under five minutes",
-    stats: [["4 min 37 s", "from the prompt to the result"], ["4", "full-wave solves, 2 of them in the optimizer"],
-            ["−21.8 dB", "S11 at 2.45 GHz (goal −20 dB)"], ["3.3 dBi", "realized gain, 47 % radiation efficiency"]],
-    plot: {label: "S11 of the optimized patch", xlabel: "GHz", ylabel: "S11 dB", y: [-25, 0], yticks: [0, -10, -20],
-           xticks: [2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8], hlines: [-10], bands: [[2.45, 2.4501]], data: [[2.083,-0.59],[2.09,-0.60],[2.097,-0.62],[2.105,-0.63],[2.112,-0.64],[2.119,-0.66],[2.127,-0.67],[2.134,-0.69],[2.141,-0.70],[2.149,-0.72],[2.156,-0.74],[2.163,-0.76],[2.171,-0.79],[2.178,-0.81],[2.185,-0.83],[2.193,-0.86],[2.2,-0.89],[2.207,-0.92],[2.215,-0.96],[2.222,-0.99],[2.229,-1.04],[2.237,-1.08],[2.244,-1.13],[2.252,-1.18],[2.259,-1.24],[2.266,-1.31],[2.274,-1.38],[2.281,-1.46],[2.288,-1.55],[2.296,-1.65],[2.303,-1.76],[2.31,-1.89],[2.318,-2.03],[2.325,-2.20],[2.332,-2.39],[2.34,-2.61],[2.347,-2.86],[2.354,-3.15],[2.362,-3.50],[2.369,-3.90],[2.377,-4.39],[2.384,-4.96],[2.391,-5.66],[2.399,-6.51],[2.406,-7.55],[2.413,-8.86],[2.421,-10.53],[2.428,-12.73],[2.435,-15.69],[2.443,-19.58],[2.45,-21.76],[2.457,-18.46],[2.465,-14.81],[2.472,-12.10],[2.479,-10.09],[2.487,-8.54],[2.494,-7.32],[2.501,-6.35],[2.509,-5.55],[2.516,-4.90],[2.523,-4.36],[2.531,-3.90],[2.538,-3.52],[2.546,-3.19],[2.553,-2.91],[2.56,-2.67],[2.568,-2.47],[2.575,-2.29],[2.582,-2.13],[2.59,-1.99],[2.597,-1.87],[2.604,-1.77],[2.612,-1.67],[2.619,-1.59],[2.626,-1.51],[2.634,-1.44],[2.641,-1.38],[2.648,-1.33],[2.656,-1.28],[2.663,-1.23],[2.671,-1.19],[2.678,-1.15],[2.685,-1.12],[2.693,-1.09],[2.7,-1.06],[2.707,-1.03],[2.715,-1.01],[2.722,-0.99],[2.729,-0.97],[2.737,-0.95],[2.744,-0.93],[2.751,-0.92],[2.759,-0.90],[2.766,-0.89],[2.773,-0.88],[2.781,-0.86],[2.788,-0.85],[2.795,-0.84],[2.803,-0.83],[2.81,-0.83],[2.817,-0.82]]},
-    foot: "Recorded on a 4-core cloud server (no GPU), Hertzon 0.3.2, the AI working only through the MCP server. The recording plays the solver runs at 8× speed and the model building at 1.5×; nothing was cut."
+    title: "Matched to −24.8 dB in about four minutes",
+    stats: [["4 min 1 s", "from the prompt to the result"], ["4", "full-wave solves, 3 of them in the optimizer"],
+            ["−24.8 dB", "S11 at 2.45 GHz (goal −20 dB)"], ["3.4 dBi", "realized gain, 47 % radiation efficiency"]],
+    plot: {label: "S11 of the optimized patch", xlabel: "GHz", ylabel: "S11 dB", y: [-30, 0], yticks: [0, -10, -20, -30],
+           xticks: [2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8], hlines: [-10], bands: [[2.45, 2.4501]], data: [[2.083,-0.63],[2.09,-0.64],[2.097,-0.65],[2.105,-0.67],[2.112,-0.68],[2.119,-0.70],[2.127,-0.71],[2.134,-0.73],[2.141,-0.75],[2.149,-0.77],[2.156,-0.79],[2.163,-0.82],[2.171,-0.84],[2.178,-0.87],[2.185,-0.89],[2.193,-0.92],[2.2,-0.96],[2.207,-0.99],[2.215,-1.03],[2.222,-1.07],[2.229,-1.11],[2.237,-1.16],[2.244,-1.21],[2.252,-1.27],[2.259,-1.34],[2.266,-1.41],[2.274,-1.48],[2.281,-1.57],[2.288,-1.67],[2.296,-1.77],[2.303,-1.89],[2.31,-2.03],[2.318,-2.19],[2.325,-2.36],[2.332,-2.56],[2.34,-2.80],[2.347,-3.07],[2.354,-3.38],[2.362,-3.74],[2.369,-4.18],[2.377,-4.69],[2.384,-5.30],[2.391,-6.04],[2.399,-6.94],[2.406,-8.06],[2.413,-9.46],[2.421,-11.28],[2.428,-13.72],[2.435,-17.23],[2.443,-22.52],[2.45,-24.77],[2.457,-19.11],[2.465,-14.99],[2.472,-12.21],[2.479,-10.18],[2.487,-8.64],[2.494,-7.43],[2.501,-6.46],[2.509,-5.67],[2.516,-5.02],[2.523,-4.48],[2.531,-4.02],[2.538,-3.64],[2.546,-3.31],[2.553,-3.03],[2.56,-2.79],[2.568,-2.58],[2.575,-2.40],[2.582,-2.24],[2.59,-2.10],[2.597,-1.97],[2.604,-1.87],[2.612,-1.77],[2.619,-1.68],[2.626,-1.61],[2.634,-1.54],[2.641,-1.47],[2.648,-1.42],[2.656,-1.37],[2.663,-1.32],[2.671,-1.28],[2.678,-1.24],[2.685,-1.21],[2.693,-1.18],[2.7,-1.15],[2.707,-1.12],[2.715,-1.10],[2.722,-1.07],[2.729,-1.05],[2.737,-1.03],[2.744,-1.01],[2.751,-1.00],[2.759,-0.98],[2.766,-0.97],[2.773,-0.96],[2.781,-0.94],[2.788,-0.93],[2.795,-0.92],[2.803,-0.91],[2.81,-0.90],[2.817,-0.90]]},
+    foot: "Recorded on a 4-core cloud server (no GPU), Hertzon 0.4.14 (development version), the AI working only through the MCP server. The recording plays the solver runs at 8× speed and the model building at 1.5×; nothing was cut."
   }
 },
 {
