@@ -238,6 +238,10 @@ class StackedPatchCell(Structure):
         hs = lam_c / 17.5
         xf = 0.72 * a1
         bw = 200 * (f2 - f1) / (f1 + f2)
+        if int(spec.get("feed", 0)) == 1:
+            # the slot loads the driven patch differently from the probes: the ratios of the optimized aperture
+            # coupled Ku band element (same band and lattice)
+            a1, a2, hs = 0.85 * a1, min(1.056 * a2, rmax), 1.124 * hs
         patches = [
             Variable("r1", a1, "radius of the driven patch (on the substrate)", lo=0.85 * a1, hi=min(rmax, 1.15 * a1)),
             Variable("r2", a2, "radius of the parasitic patch (on the foam)", lo=0.8 * a2, hi=min(rmax, 1.2 * a2)),
@@ -278,21 +282,25 @@ class StackedPatchCell(Structure):
         ls = min(0.2 * lam_c, 1.6 * room)                     # crossed slot, a little longer than the patch radius
         lg = lam_c / math.sqrt(sub.er)
         lst = min(0.25 * lg, 0.9 * room)                      # quarter wave stub: a short at the slot
-        # the slot couples a few ohms into the line: a quarter wave transformer of about sqrt(5 z0) to the port
+        # start at the ratios of the optimized Ku band element: slots a little longer, the stubs shorter than a
+        # quarter wave (they tune out the slot reactance), line 1 a little narrower and line 2 wider before the port
+        ls = min(1.06 * ls, 2 * room)
+        lst1, lst2 = 0.86 * lst, 0.67 * lst
+        # the crossed slot under the centre couples tens of ohms into the line: the transformers start as plain
+        # lines (wt = wf) and the optimization widens them where that helps
         lt = 0.25 * lg
         xp = min(lt + SLOT_W / 2 + 0.3, 0.95 * room)
-        wt1 = offset_stripline_width(math.sqrt(5 * spec["z0"]), h1, h12 + h2, sub.er)
-        wt2 = offset_stripline_width(math.sqrt(5 * spec["z0"]), h1 + h12, h2, sub.er)
+        wt1, wt2 = 0.82 * wf1, 1.65 * wf2
         if lst < 0.2 * lg or xp < lt:
             warnings.append("The cell is small for the aperture coupled feed: the stubs or transformers are shorter "
                             "than a quarter wave")
         return [
             Variable("ls1", ls, "length of slot 1 (along y, port 1)", lo=0.6 * ls, hi=min(1.4 * ls, 2 * room)),
             Variable("ls2", ls, "length of slot 2 (along x, port 2)", lo=0.6 * ls, hi=min(1.4 * ls, 2 * room)),
-            Variable("lst1", lst, "open stub of line 1 beyond the slot", lo=0.4 * lst, hi=room),
-            Variable("lst2", lst, "open stub of line 2 beyond the slot", lo=0.4 * lst, hi=room),
-            Variable("wt1", wt1, "width of the transformer of line 1", lo=wf1, hi=min(2.5 * wt1, 1.2 * room)),
-            Variable("wt2", wt2, "width of the transformer of line 2", lo=wf2, hi=min(2.5 * wt2, 1.2 * room)),
+            Variable("lst1", lst1, "open stub of line 1 beyond the slot", lo=0.4 * lst, hi=room),
+            Variable("lst2", lst2, "open stub of line 2 beyond the slot", lo=0.4 * lst, hi=room),
+            Variable("wt1", wt1, "width of the transformer of line 1", lo=0.6 * wf1, hi=min(5 * wf1, room)),
+            Variable("wt2", wt2, "width of the transformer of line 2", lo=0.6 * wf2, hi=min(5 * wf2, room)),
             Variable("dx", d, "element spacing (nearest neighbours)", include=False),
             Variable("lt", min(lt, xp - SLOT_W), "length of the transformers (before the ports)", include=False),
             Variable("lo", 0.25 * ls, "offset of each line from the centre of its slot", include=False),
