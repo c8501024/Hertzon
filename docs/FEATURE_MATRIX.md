@@ -172,7 +172,7 @@ Details in [CIRCUIT.md](CIRCUIT.md).
 
 ## Extras
 
-* **AI assistants (MCP):** an MCP server with 62 tools for Claude Code, the Claude desktop app, Codex and VS Code
+* **AI assistants (MCP):** an MCP server with 62 tools for Claude Code, the Claude desktop app, Codex, VS Code and Antigravity
   (modelling, solving, results, Fields Calculator values, power budget, optimizers, tuning, circuits, board, cloud
   targets), plus a **Claude plugin** with four skills, two commands and a results pane ([MCP.md](MCP.md)).
 

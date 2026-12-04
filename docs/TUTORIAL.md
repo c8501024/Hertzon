@@ -42,7 +42,7 @@ Every finished model is in `examples/` and opens with **File > Open Example**, w
 plots ready: **Analyze All** (F5), then double-click a report or a field plot in the project tree.
 
 > **Fastest start: let an AI assistant do it.** Open **Tools > AI Assistants (MCP)...**, press
-> *Register* next to Claude Code, Claude desktop, Codex or VS Code and tick **Let AI assistants work in
+> *Register* next to Claude Code, Claude desktop, Codex, VS Code or Antigravity and tick **Let AI assistants work in
 > this window**. Then ask: *"Draw a half-wave dipole for 1 GHz with a lumped port, solve it and give me
 > the input impedance and the gain."* The model appears in the open window while the assistant builds it.
 > Details in [section 5](#5-let-an-ai-assistant-build-and-run-it-mcp).
@@ -530,7 +530,7 @@ and set the material to pec. `examples/DroneRCS.hzn` does that with a drone from
 ## 5. Let an AI assistant build and run it (MCP)
 
 Hertzon includes an MCP server, a standard interface through which AI assistants use programs. With it,
-Claude Code, the Claude desktop app, Codex or VS Code (Copilot agent mode) can build every model of this
+Claude Code, the Claude desktop app, Codex, VS Code (Copilot agent mode) or Antigravity can build every model of this
 tutorial for you, run it and read the results. They can also explain them and change the design until a
 goal is met.
 
@@ -545,8 +545,9 @@ goal is met.
    | Claude desktop app | `claude_desktop_config.json` |
    | Codex | `~/.codex/config.toml` |
    | VS Code | the user `mcp.json` |
+   | Antigravity | `~/.gemini/config/mcp_config.json` |
 
-   Without the GUI: `python -m hertzon.mcp --install claude` (or `desktop`, `codex`, `vscode`, `all`).
+   Without the GUI: `python -m hertzon.mcp --install claude` (or `desktop`, `codex`, `vscode`, `antigravity`, `all`).
    `python -m hertzon.mcp --config` prints the settings for any other MCP client.
 3. Tick **Let AI assistants work in this window**. Everything the assistant does then happens in your
    open window: you see objects appear, **Ctrl+Z** undoes them, and its analyses run in the normal

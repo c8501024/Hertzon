@@ -112,6 +112,7 @@ def test_auto_register(tmp_path, monkeypatch):
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
     monkeypatch.setattr(clients, "_claude_cli", lambda: None)
     monkeypatch.setattr(clients, "desktop_config", lambda: tmp_path / "Claude" / "claude_desktop_config.json")
+    monkeypatch.setattr(clients, "_gemini_home", lambda: tmp_path / ".gemini")
     (tmp_path / "cc").mkdir()
     (tmp_path / "cc" / ".claude.json").write_text("{}", encoding="utf-8")
     assert clients.auto_register() == ["claude"]          # Claude app and Codex are not installed
@@ -119,6 +120,27 @@ def test_auto_register(tmp_path, monkeypatch):
     (tmp_path / "codex").mkdir()
     assert clients.auto_register(skip=("codex",)) == []
     assert clients.auto_register() == ["codex"]
+    (tmp_path / ".gemini" / "antigravity").mkdir(parents=True)
+    assert clients.auto_register() == ["antigravity"]
+
+
+def test_antigravity_config(tmp_path, monkeypatch):
+    monkeypatch.setattr(clients, "_gemini_home", lambda: tmp_path / ".gemini")
+    cfg = tmp_path / ".gemini" / "config" / "mcp_config.json"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text(json.dumps({"mcpServers": {"other": {"command": "x"}}}), encoding="utf-8")
+    assert clients.installed("antigravity") and clients.antigravity_status() == "not registered"
+    clients.install("antigravity")
+    data = json.loads(cfg.read_text(encoding="utf-8"))
+    assert "other" in data["mcpServers"] and data["mcpServers"]["hertzon"]["args"] == ["-m", "hertzon.mcp"]
+    assert clients.status("antigravity") == "registered"
+    legacy = tmp_path / ".gemini" / "antigravity" / "mcp_config.json"
+    legacy.parent.mkdir()                                     # older Antigravity versions read this file
+    clients.install("antigravity")
+    assert "hertzon" in json.loads(legacy.read_text(encoding="utf-8"))["mcpServers"]
+    clients.remove("antigravity")
+    assert clients.status("antigravity") == "not registered"
+    assert "other" in json.loads(cfg.read_text(encoding="utf-8"))["mcpServers"]
 
 
 def test_edges_vertices_and_fillet(server, tmp_path):
