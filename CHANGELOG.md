@@ -8,7 +8,8 @@ the GitHub release notes.
 ### Changed
 - **Hertzon is now the "Electromagnetic AI Design Suite"**: new subtitle on the splash screen, the website, the
   README, the About dialog, the package description and the Linux menu entry, in line with the design by
-  engineer and AI agent that Hertzon is built for.
+  engineer and AI agent that Hertzon is built for. The website and the README now open with the idea behind
+  it: fast design of demanding structures, with optimization, multi-fidelity and AI in every step.
 
 ### Added
 - **Offline packages for computers without internet (#569).** Each release also has

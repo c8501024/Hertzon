@@ -30,11 +30,15 @@ frequency sweeps, analyze, then look at S-parameters, fields
 and radiation patterns. Circuit designs with lumped parts and transmission lines turn into 3D layouts
 and back.
 
-> 🤝 **The vision: co-design with AI.** Every design is made by an engineer and an AI agent together.
-> Hertzon provides its methods (modelling, adaptive solving, sweeps, optimizers, derivative tuning, circuits,
-> PCB import, and next the topology optimization from the author's research) as tools that an AI agent calls
-> through **MCP** ([what is MCP?](docs/MCP.md)). The AI picks and combines the methods; the engineer sets the
-> goal, sees every step in the open window and decides.
+> 💡 **The idea: fast design of demanding structures.** Hertzon is built so that **optimization**,
+> **multi-fidelity** and **AI** are part of every step, not add-ons. A design starts fast in a circuit or the
+> Design Wizard, is optimized there and is checked and corrected with a few full-wave 3D solves. Optimizers,
+> parametric sweeps and derivative tuning work on every model. The aim is state-of-the-art methods and beyond:
+> next comes the topology optimization from the author's research.
+>
+> 🤝 **Co-design with AI.** Every method (modelling, adaptive solving, sweeps, optimizers, derivative tuning,
+> circuits, PCB import) is also a tool that an AI agent calls through **MCP** ([what is MCP?](docs/MCP.md)). The
+> AI picks and combines the methods; the engineer sets the goal, sees every step in the open window and decides.
 
 > 🆕 **New in 0.4:** designing with an AI assistant. The MCP server lets an assistant such as Claude Code build,
 > mesh, solve and evaluate models, and the [Claude plugin](claude-plugin/README.md) that ships with Hertzon adds the
