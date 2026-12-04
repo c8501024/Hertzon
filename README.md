@@ -37,8 +37,8 @@ and back.
 > next comes the topology optimization from the author's research.
 >
 > 🤝 **Co-design with AI.** Every method (modelling, adaptive solving, sweeps, optimizers, derivative tuning,
-> circuits, PCB import) is also a tool that an AI agent calls through **MCP** ([what is MCP?](docs/MCP.md)). The
-> AI picks and combines the methods; the engineer sets the goal, sees every step in the open window and decides.
+> circuits, PCB import) is also a tool that an AI agent calls through **MCP** ([what is MCP?](docs/MCP.md)), and
+> open **skills** give it the design know-how of experts ([Claude plugin](claude-plugin/README.md)). The AI picks and combines the methods; the engineer sets the goal, sees every step in the open window and decides.
 > The AI path is built to be efficient: the tools do the heavy work in one call (design assistants, optimizers and
 > tuning inside Hertzon, multi-fidelity), so the AI states goals instead of steering every run and needs few steps
 > and tokens.
