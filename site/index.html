@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hertzon – open-source electromagnetic design suite (3D full-wave FEM, circuits, PCBs, AI via MCP)</title>
-<meta name="description" content="Hertzon is a free, open-source electromagnetic design suite for engineers and AI agents (MCP): 3D full-wave electromagnetic simulation for antennas, filters, waveguides and RCS: finite-element solver with adaptive meshing, circuit simulator, S-parameters, fields and radiation patterns. Windows, macOS and Linux.">
+<title>Hertzon – open-source Electromagnetic AI Design Suite (3D full-wave FEM, circuits, PCBs, AI via MCP)</title>
+<meta name="description" content="Hertzon is a free, open-source Electromagnetic AI Design Suite for engineers and AI agents (MCP): 3D full-wave electromagnetic simulation for antennas, filters, waveguides and RCS: finite-element solver with adaptive meshing, circuit simulator, S-parameters, fields and radiation patterns. Windows, macOS and Linux.">
 <meta name="keywords" content="open-source electromagnetic simulator, FEM, finite element method, full-wave, adaptive meshing, antenna simulation, microwave, RF, S-parameters, radiation pattern, RCS, EMerge">
 <link rel="canonical" href="https://c8501024.github.io/Hertzon/">
 <!-- Google Search Console: replace the content value with your verification token, then uncomment. -->
 <!-- <meta name="google-site-verification" content="YOUR_TOKEN"> -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="Hertzon – open-source electromagnetic design suite">
-<meta property="og:description" content="Open-source electromagnetic design suite for engineers and AI agents: 3D full-wave FEM, circuits, PCBs and optimization. Free and open source.">
+<meta property="og:title" content="Hertzon – open-source Electromagnetic AI Design Suite">
+<meta property="og:description" content="Open-source Electromagnetic AI Design Suite for engineers and AI agents: 3D full-wave FEM, circuits, PCBs and optimization. Free and open source.">
 <meta property="og:url" content="https://c8501024.github.io/Hertzon/">
 <meta property="og:image" content="https://c8501024.github.io/Hertzon/screenshots/patch_3d_gain.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -29,7 +29,7 @@
   "applicationCategory": "EngineeringApplication",
   "applicationSubCategory": "Electromagnetic simulation",
   "operatingSystem": "Windows, macOS, Linux",
-  "description": "Open-source electromagnetic design suite for co-design by engineers and AI agents: 3D full-wave FEM, circuits, PCBs and optimization.",
+  "description": "Open-source Electromagnetic AI Design Suite for co-design by engineers and AI agents: 3D full-wave FEM, circuits, PCBs and optimization.",
   "url": "https://c8501024.github.io/Hertzon/",
   "downloadUrl": "https://github.com/c8501024/Hertzon/releases/latest",
   "codeRepository": "https://github.com/c8501024/Hertzon",
@@ -44,9 +44,12 @@
 <!--HEADER-->
 <section class="hero"><div class="hero-in hero-grid"><div class="hero-text">
 <h1>Electromagnetic design, by you and/or <em>your AI agent</em></h1>
-<p><strong>3D modelling</strong> in a modern interface, with the workflow you know from the established design tools,
-and <strong>adaptive meshing</strong> for high accuracy. Hertzon offers its methods as tools that an AI agent uses through
-<strong>MCP</strong> (<a href="docs/mcp.html">what is MCP?</a>), so every design can be a <a href="#ai">co-design</a> of engineer and AI.</p>
+<p><strong>Fast design of demanding structures.</strong> Hertzon is built so that <strong>optimization</strong>,
+<strong>multi-fidelity</strong> and <strong>AI</strong> are part of every step: start in a circuit or the Design Wizard, optimize there and
+correct with a few full-wave 3D solves with <strong>adaptive meshing</strong>. State-of-the-art methods and beyond, in a modern 3D interface.
+Every method is also a tool that an AI agent uses through <strong>MCP</strong> (<a href="docs/mcp.html">what is MCP?</a>), very efficiently,
+and open <strong>skills</strong> give it the design know-how of experts (<a href="docs/contributing-skills.html">add yours</a>), so every design
+can be a <a href="#ai">co-design</a> of engineer and AI.</p>
 <div class="btns">
 <a class="btn primary" href="https://github.com/c8501024/Hertzon/releases/latest">Download for Windows / macOS / Linux</a>
 <a class="btn ghost" href="docs/tutorial.html">Start the tutorial</a>
@@ -126,6 +129,10 @@ and <strong>adaptive meshing</strong> for high accuracy. Hertzon offers its meth
 <h2>Every design, made by engineer and AI together</h2>
 <p class="sub">Hertzon provides its methods as tools that an AI agent can call through MCP (<a href="docs/mcp.html">what is MCP?</a>).
 The AI picks and combines them; the engineer sets the goal, sees every step in the open window and decides.</p>
+<p class="sub"><strong>The AI path is built to be efficient.</strong> Hertzon's tools do the heavy work in a single call: design assistants
+synthesize a starting design, optimizers and derivative tuning iterate inside Hertzon, and multi-fidelity checks a circuit
+with only a few full-wave solves. The AI states goals instead of steering every run, so it needs few steps and few tokens:
+the patch antenna optimizer, for example, matches an antenna in about two full-wave solves.</p>
 <div class="outlook">
 <div class="card"><h3>Methods, not guesses</h3><p>The AI does not guess physics. It uses the same validated methods as you: adaptive
 FEM solving, sweeps, optimizers, derivative tuning, circuits and PCB import. The numbers come from the solver.</p></div>
@@ -147,6 +154,12 @@ A pane beside the chat shows every picture Hertzon draws for the assistant, as i
 (Hetzner or other providers) when such an account is set up. It is told to ask first, but may not: <strong>always keep an eye on the servers and their cost.</strong>
 <a href="docs/mcp.html#large-projects-and-computing-resources-keep-an-eye-on-them">More</a></p></div>
 </div>
+<h3 class="outlook-h">Experts wanted: contribute to the skills</h3>
+<p class="sub">The design know-how the AI uses lives in open skill files, and it is only as good as the experience that goes into it.
+If you are deep in a field (array synthesis, filters, EMC, small antennas, ...), please write it down: as a Markdown file of
+your own, which we work into the skills. Your knowledge becomes available to every engineer and student, and everyone whose
+know-how is in the skills is invited as a co-author when the skills are published.
+<a href="docs/contributing-skills.html">How to contribute</a></p>
 <h3 class="outlook-h">One sentence to the AI, and Hertzon builds the model</h3>
 <p class="sub">Hertzon's MCP server lets an AI assistant draw the geometry, assign ports and boundaries, start the solver,
 read the results and decide what to try next, all in the open Hertzon window. These are replays of real runs:

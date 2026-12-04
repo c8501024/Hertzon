@@ -166,7 +166,7 @@ class MainWindow(QMainWindow):
         self._restore_settings()
         self._update_title()
         self.doc.rebuild()
-        self.msgs.add("info", f"Hertzon {__version__} - Electromagnetic Design Suite")
+        self.msgs.add("info", f"Hertzon {__version__} - Electromagnetic AI Design Suite")
         if self._moved_secrets:
             self.msgs.add("info", f"{len(self._moved_secrets)} secret(s) of Tools > Options (API tokens, keys) moved "
                                   f"from the settings into {keystore.where()}")
@@ -7630,7 +7630,7 @@ class MainWindow(QMainWindow):
 
     def about(self) -> None:
         QMessageBox.about(self, "About Hertzon",
-                          f"<b>Hertzon {__version__}</b><br>Electromagnetic Design Suite: 3D full-wave FEM with adaptive meshing, circuits, PCBs, optimization and AI agents via MCP."
+                          f"<b>Hertzon {__version__}</b><br>Electromagnetic AI Design Suite: 3D full-wave FEM with adaptive meshing, circuits, PCBs, optimization and AI agents via MCP."
                           "<br>By Dominik Mair. FEM solver core: <a href='https://github.com/FennisRobert/EMerge'>EMerge</a> "
                           "by Robert Fennis (GPL v2+).<br>Geometry: gmsh/OpenCASCADE, display: VTK/PyVista.<br><br>"
                           "Licensed under the GNU GPL v2 or later. Provided without any warranty: check simulation "

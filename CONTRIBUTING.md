@@ -23,6 +23,12 @@ Questions about using Hertzon and ideas for new features are welcome in
 implemented and what is still missing. Planned work is in [docs/ROADMAP.md](docs/ROADMAP.md) and
 [BACKLOG.md](BACKLOG.md).
 
+## Contributing design know-how to the skills
+
+Experts in a field are very welcome to write their design know-how into the skills of the Claude plugin.
+Contributors are credited and invited as co-authors when the skills are published; see
+[docs/CONTRIBUTING_SKILLS.md](docs/CONTRIBUTING_SKILLS.md).
+
 ## Contributing code or documentation
 
 ### Open an issue first

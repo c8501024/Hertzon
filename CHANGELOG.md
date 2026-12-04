@@ -5,6 +5,15 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Changed
+- **Hertzon is now the "Electromagnetic AI Design Suite"**: new subtitle on the splash screen, the website, the
+  README, the About dialog, the package description and the Linux menu entry, in line with the design by
+  engineer and AI agent that Hertzon is built for. The website and the README now open with the idea behind
+  it: fast design of demanding structures, with optimization, multi-fidelity and AI in every step.
+- **Call for skill contributions**: experts can contribute design know-how from their field to the skills of
+  the Claude plugin, as a Markdown file of their own; contributors are credited and invited as co-authors when
+  the skills are published ([Contributing to the skills](docs/CONTRIBUTING_SKILLS.md)).
+
 ### Added
 - **Offline packages for computers without internet (#569).** Each release also has
   `Hertzon-<version>-windows-offline.zip`, `Hertzon-<version>-linux-offline.tar.gz` and
