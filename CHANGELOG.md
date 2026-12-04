@@ -18,7 +18,13 @@ the GitHub release notes.
   satellite user terminal in the Ku band, a radar panel) as a periodic unit cell with stacked circular patches,
   two orthogonal probes and a Floquet port; triangular or square lattice with the largest spacing free of grating
   lobes up to the scan angle, RHCP, LHCP or dual linear, goals on the active reflection over the band and a
-  parametric scan check over `scan_theta` and `scan_phi`.
+  parametric scan check over `scan_theta` and `scan_phi`. The goals hold at broadside and at a scan angle in both
+  planes. Fed by probes or aperture coupled: a crossed slot under the driven patch, two striplines on two layers
+  inside a via fence (Gerber export as a five layer board).
+- **Optimization over several variations.** *Variations per evaluation* on the Optimizer tab (Conjugate Gradient,
+  Latin Hypercube + Nelder-Mead) solves every design for each listed set of fixed variables, for example
+  `scan_theta=0deg; scan_theta=45deg, scan_phi=90deg`, and sums the cost of the goals over them: a design that has
+  to work at several scan angles, temperatures or states of a switch.
 - **Tools > Phased Array Calculator**: the panel from the element (positions, Taylor taper, phase shifter bits,
   pattern cuts, gain over the scan angle, beamwidths, side and grating lobes, EIRP, G/T), with the scan data of a
   solved unit cell, an element table for the beamformer (CSV), the panel copper as Gerber X2 and Excellon, and a

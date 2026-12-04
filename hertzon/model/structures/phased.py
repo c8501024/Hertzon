@@ -18,6 +18,24 @@ LATTICES = ("Triangular (hexagonal)", "Square")
 POLARIZATIONS = ("RHCP", "LHCP", "Dual linear")
 FOAM_ER = 1.07                          # spacer between the patches: a structural foam
 PROBE = 0.6                             # mm, width of the probe (lumped port sheet)
+FEEDS = ("Probes", "Aperture coupled (stripline)")
+SLOT_W = 0.4                            # mm, width of the coupling slots
+VIA_D = 0.3                             # mm, drill of the vias of the fence around the stripline
+
+
+def stripline_width(z0: float, b: float, er: float) -> float:
+    """Width (mm) of a centred stripline of impedance z0 between two grounds b apart (zero thickness, Cohn's exact
+    formula Z0 = 30 pi / sqrt(er) K(k) / K(k'), k = sech(pi w / 2 b))."""
+    from scipy.special import ellipk
+
+    def z(w):
+        k = 1 / math.cosh(math.pi * w / (2 * b))
+        return 30 * math.pi / math.sqrt(er) * ellipk(k * k) / ellipk(1 - k * k)
+    lo, hi = 1e-3 * b, 20 * b
+    for _ in range(80):
+        mid = math.sqrt(lo * hi)
+        lo, hi = (mid, hi) if z(mid) > z0 else (lo, mid)
+    return math.sqrt(lo * hi)
 
 
 def element_spacing(f_max_ghz: float, scan_deg: float, lattice: int) -> float:
@@ -29,6 +47,78 @@ def element_spacing(f_max_ghz: float, scan_deg: float, lattice: int) -> float:
     lam = C0 / (f_max_ghz * 1e9) * 1e3
     d = lam / (1 + math.sin(math.radians(scan_deg)))
     return d * 2 / math.sqrt(3) if lattice == 0 else d
+
+
+def offset_stripline_z(w: float, h1: float, h2: float, er: float) -> float:
+    """Impedance (ohm) of a stripline of width w, h1 under one ground and h2 over the other (zero thickness):
+    Cohn's approximation, two symmetric striplines of spacing 2 h1 and 2 h2 in parallel, Z = 2 Z1 Z2 / (Z1 + Z2)."""
+    from scipy.special import ellipk
+
+    def z(b):
+        k = 1 / math.cosh(math.pi * w / (2 * b))
+        return 30 * math.pi / math.sqrt(er) * ellipk(k * k) / ellipk(1 - k * k)
+    z1, z2 = z(2 * h1), z(2 * h2)
+    return 2 * z1 * z2 / (z1 + z2)
+
+
+def offset_stripline_width(z0: float, h1: float, h2: float, er: float) -> float:
+    """Width (mm) of an offset stripline of impedance z0 (offset_stripline_z)."""
+    lo, hi = 1e-3 * min(h1, h2), 20 * (h1 + h2)
+    for _ in range(80):
+        mid = math.sqrt(lo * hi)
+        lo, hi = (mid, hi) if offset_stripline_z(mid, h1, h2, er) > z0 else (lo, mid)
+    return math.sqrt(lo * hi)
+
+
+def aperture_feed(d: Design, material: str, X: str = "", Y: str = "", tag: str = "") -> dict:
+    """The objects of the aperture coupled feed of one element (centre X, Y; tag in the names), in the unit cell
+    and in the finite array alike. A crossed slot in the ground under the centre of the driven patch (slot 1 along
+    y couples the x polarization, slot 2 along x the y polarization: both where the magnetic field of the patch
+    mode is strongest), fed by two striplines on two layers: line 1 along x, h1 under the ground, line 2 along y,
+    h12 deeper, crossing under line 1 at right angles. Each line crosses its slot lo off the centre, so it does
+    not run along under the other slot (where it would shield that slot from the deeper line). Each line runs from its port across its slot into an open
+    stub (lst1, lst2, about a quarter wave: a short at the slot); the last quarter wave lt before the port is a
+    transformer (wt1, wt2) from the low resistance the slot couples into the line up to the port impedance.
+    The feed channel is the substrate inside the via
+    fence (h1 + h12 + h2 thick, its outer faces the fence and the ground below, ideal conductors), g away from
+    the slots and lines. The ports are vertical sheets from the floor of the channel up to the line ends: the vias
+    to the beamformer chip below. Returns {"slots", "copper", "ports": [(sheet, integration line), ...]}."""
+    def at(x: str, y: str, z: str) -> str:
+        return f"{X}+({x}),{Y}+({y}),{z}" if X else f"{x},{y},{z}"
+    zf = "-(h1+h12+h2)"
+    zl = ("-h1", "-(h1+h12)")
+    boxes = []
+    for nm, x, y, sx, sy in ((f"FeedChannel{tag}", "-ws/2-g", "-ls1/2-g", "ws+2*g", "ls1+2*g"),
+                             (f"Cage{tag}b", "-ls2/2-g", "-ws/2-g", "ls2+2*g", "ws+2*g"),
+                             (f"Cage{tag}c", "-lst1-g", "-lo-wt1/2-g", "xp+lst1+2*g", "wt1+2*g"),
+                             (f"Cage{tag}d", "-lo-wt2/2-g", "-lst2-g", "wt2+2*g", "xp+lst2+2*g")):
+        boxes.append(d.add_object("CreateBox", name=nm, material=material, Position=at(x, y, zf), XSize=sx,
+                                  YSize=sy, ZSize="h1+h12+h2"))
+    boxes[0].history.append(Command.new("Unite", Tools=",".join(o.name for o in boxes[1:])))
+    for o in boxes[1:]:
+        o.consumed_by = boxes[0].name
+    slots = [d.add_object("CreateRectangle", name=f"Slot{tag}1", Position=at("-ws/2", "-ls1/2", "0"), Axis="Z",
+                          XSize="ws", YSize="ls1"),
+             d.add_object("CreateRectangle", name=f"Slot{tag}2", Position=at("-ls2/2", "-ws/2", "0"), Axis="Z",
+                          XSize="ls2", YSize="ws")]
+    l1 = d.add_object("CreateRectangle", name=f"Line{tag}1", Position=at("-lst1", "-lo-wf1/2", zl[0]), Axis="Z",
+                      XSize="xp-lt+lst1", YSize="wf1")
+    t1 = d.add_object("CreateRectangle", name=f"Transformer{tag}1", Position=at("xp-lt", "-lo-wt1/2", zl[0]), Axis="Z",
+                      XSize="lt", YSize="wt1")
+    l2 = d.add_object("CreateRectangle", name=f"Line{tag}2", Position=at("-lo-wf2/2", "-lst2", zl[1]), Axis="Z",
+                      XSize="wf2", YSize="xp-lt+lst2")
+    t2 = d.add_object("CreateRectangle", name=f"Transformer{tag}2", Position=at("-lo-wt2/2", "xp-lt", zl[1]), Axis="Z",
+                      XSize="wt2", YSize="lt")
+    for line, tr in ((l1, t1), (l2, t2)):
+        line.history.append(Command.new("Unite", Tools=tr.name))
+        tr.consumed_by = line.name
+    p1 = d.add_object("CreateRectangle", name=f"Port{tag}1", Position=at("xp", "-lo-wt1/2", zf), Axis="X", YSize="wt1",
+                      ZSize="h12+h2")
+    p2 = d.add_object("CreateRectangle", name=f"Port{tag}2", Position=at("-lo-wt2/2", "xp", zf), Axis="Y", XSize="wt2",
+                      ZSize="h2")
+    ports = [(p1, f"{at('xp', '-lo', zf)};{at('xp', '-lo', zl[0])}"),
+             (p2, f"{at('-lo', 'xp', zf)};{at('-lo', 'xp', zl[1])}")]
+    return {"slots": slots, "copper": [l1.name, l2.name], "ports": ports}
 
 
 def cp_sign(pol: int) -> int:
@@ -76,9 +166,24 @@ class StackedPatchCell(Structure):
                    "than a square lattice for the same scan range"),
         Field("pol", "Polarization", 0, choices=POLARIZATIONS,
               help="RHCP / LHCP: the two probes driven 90 degrees apart; dual linear: each probe alone"),
+        Field("feed", "Feed", 0, choices=FEEDS,
+              help="Probes: two vias from below into the driven patch. Aperture coupled: two orthogonal slots in "
+                   "the ground, fed by striplines between that ground and a second one below, a via fence around "
+                   "them; nothing passes through the antenna layers, the feed does not radiate, and the chip side "
+                   "is shielded"),
+        Field("h1", "Feed: layer between the slots and line 1", 0.1, "mm", 0.03, 1, 3,
+              help="Aperture coupled feed: line 1 lies this far under the ground with the slots (a thin layer "
+                   "couples the line strongly to its slot), ..."),
+        Field("h12", "Feed: layer between line 1 and line 2", 0.1, "mm", 0.03, 1, 3,
+              help="... line 2 this much deeper, ..."),
+        Field("h2", "Feed: layer under line 2", 0.3, "mm", 0.05, 2, 3,
+              help="... and this far over the ground below it (the beamformer side)"),
         Field("z0", "Port impedance", 50.0, "ohm", 10, 300, 1),
         Field("rl", "Active return loss in the band", 10.0, "dB", 3, 40, 1,
-              help="At broadside, both probes driven for the polarization"),
+              help="Both probes driven for the polarization, at broadside and at the scan angle of the goals"),
+        Field("scan_goal", "Scan angle of the goals", 45.0, "deg", 0, 75, 1,
+              help="The optimization solves every design at broadside and scanned to this angle in the planes "
+                   "phi = 0 and 90 degrees, and sums the cost (0: broadside only, a third of the time)"),
     )
 
     def spec(self, values: dict | None = None) -> dict[str, float]:
@@ -86,6 +191,15 @@ class StackedPatchCell(Structure):
         if out["f2"] <= out["f1"]:
             raise ValueError(f"{self.title}: the highest frequency must be above the lowest")
         return out
+
+    def _create3d(self, spec, sub, syn, base, range_pct):
+        r = super()._create3d(spec, sub, syn, base, range_pct)
+        a = spec["scan_goal"]
+        if a > 0:
+            op = r.designs[0].optimetrics[0]
+            op.props["Variations"] = (f"scan_theta=0deg; scan_theta={a:g}deg, scan_phi=0deg; "
+                                      f"scan_theta={a:g}deg, scan_phi=90deg")
+        return r
 
     def default_name(self, spec: dict) -> str:
         return f"ArrayElement_{spec['f1']:g}_{spec['f2']:g}GHz"
@@ -124,25 +238,82 @@ class StackedPatchCell(Structure):
         hs = lam_c / 17.5
         xf = 0.72 * a1
         bw = 200 * (f2 - f1) / (f1 + f2)
-        syn = Synthesis([
+        if int(spec.get("feed", 0)) == 1:
+            # the slot loads the driven patch differently from the probes: the ratios of the optimized aperture
+            # coupled Ku band element (same band and lattice, goals at broadside and 45 degrees)
+            a1, a2, hs = 0.81 * a1, min(1.064 * a2, rmax), 1.3 * hs
+        patches = [
             Variable("r1", a1, "radius of the driven patch (on the substrate)", lo=0.85 * a1, hi=min(rmax, 1.15 * a1)),
             Variable("r2", a2, "radius of the parasitic patch (on the foam)", lo=0.8 * a2, hi=min(rmax, 1.2 * a2)),
-            Variable("hs", hs, f"foam spacer between the patches (er {FOAM_ER:g})", lo=0.6 * hs, hi=1.6 * hs),
-            Variable("xf", xf, "probe distance from the centre (x for port 1, y for port 2)",
-                     lo=max(PROBE, 0.3 * a1), hi=0.88 * a1),
-            Variable("dx", d, "element spacing (nearest neighbours)", include=False),
-            Variable("wp", PROBE, "probe width", include=False),
-        ])
+            Variable("hs", hs, f"foam spacer between the patches (er {FOAM_ER:g})", lo=0.6 * hs, hi=1.6 * hs)]
+        if int(spec.get("feed", 0)) == 1:
+            syn = Synthesis(patches + self._aperture_variables(spec, sub, d, inner, lam_c, warnings))
+        else:
+            syn = Synthesis(patches + [
+                Variable("xf", xf, "probe distance from the centre (x for port 1, y for port 2)",
+                         lo=max(PROBE, 0.3 * a1), hi=0.88 * a1),
+                Variable("dx", d, "element spacing (nearest neighbours)", include=False),
+                Variable("wp", PROBE, "probe width", include=False)])
         name = LATTICES[lat].split(" ")[0].lower()
         syn.note = (f"{name.capitalize()} lattice, spacing {d:.2f} mm ({d / (C0 / (f2 * 1e9) * 1e3):.3f} lambda at "
                     f"{f2:g} GHz): no grating lobe up to {spec['scan']:g} degrees scan. Band {f1:g}-{f2:g} GHz "
                     f"({bw:.0f} %): a driven circular patch (radius {a1:.2f} mm) on the substrate near the bottom of the "
                     f"band and a parasitic patch (radius {a2:.2f} mm) on {hs:.2f} mm foam near the top. The unit cell is the infinite "
-                    "array: the probes see the active impedance with the coupling to all neighbours. The "
-                    "optimization tunes the patches, the foam and the probes at broadside; the parametric setup "
-                    "ScanCheck then solves the scan angles up to the maximum.")
+                    "array: the ports see the active impedance with the coupling to all neighbours. The "
+                    "optimization tunes the patches, the foam and the feed at broadside and at the scan angle of the "
+                    "goals; the parametric setup ScanCheck then solves the scan angles up to the maximum.")
+        if int(spec.get("feed", 0)) == 1:
+            syn.note += (" Aperture coupled: a crossed slot in the ground under the driven patch, fed by two "
+                         "striplines on two layers under it (each crossing its slot into an open stub), inside a via "
+                         "fence; the ports are the vias from the line ends down to the beamformer.")
         syn.warnings += warnings
         return syn
+
+    @staticmethod
+    def _aperture_variables(spec, sub, d, inner, lam_c, warnings) -> list[Variable]:
+        """Crossed slot, two striplines and via fence of the aperture coupled feed (see aperture_feed). The slots
+        start a little longer than the patch radius, the stubs a quarter wave; the lines are offset striplines of
+        the port impedance."""
+        h1, h12, h2 = spec.get("h1", 0.1), spec.get("h12", 0.1), spec.get("h2", 0.3)
+        wf1 = offset_stripline_width(spec["z0"], h1, h12 + h2, sub.er)
+        wf2 = offset_stripline_width(spec["z0"], h1 + h12, h2, sub.er)
+        g = max(1.5 * (h1 + h12 + h2), 0.5)                   # fence from the copper edges
+        room = inner / 2 - g - 0.3                            # the fence stays inside the cell
+        ls = min(0.2 * lam_c, 1.6 * room)                     # crossed slot, a little longer than the patch radius
+        lg = lam_c / math.sqrt(sub.er)
+        lst = min(0.25 * lg, 0.9 * room)                      # quarter wave stub: a short at the slot
+        # start at the ratios of the optimized Ku band element: slots a little longer, the stubs shorter than a
+        # quarter wave (they tune out the slot reactance), line 1 a little narrower and line 2 wider before the port
+        ls1, ls2 = min(1.104 * ls, 2 * room), min(1.121 * ls, 2 * room)
+        lst1, lst2 = 0.865 * lst, 0.633 * lst
+        # the crossed slot under the centre couples tens of ohms into the line: the transformers start as plain
+        # lines (wt = wf) and the optimization widens them where that helps
+        lt = 0.25 * lg
+        xp = min(lt + SLOT_W / 2 + 0.3, 0.95 * room)
+        wt1, wt2 = 0.79 * wf1, 2.52 * wf2
+        if lst < 0.2 * lg or xp < lt:
+            warnings.append("The cell is small for the aperture coupled feed: the stubs or transformers are shorter "
+                            "than a quarter wave")
+        return [
+            Variable("ls1", ls1, "length of slot 1 (along y, port 1)", lo=0.6 * ls, hi=min(1.5 * ls, 2 * room)),
+            Variable("ls2", ls2, "length of slot 2 (along x, port 2)", lo=0.6 * ls, hi=min(1.5 * ls, 2 * room)),
+            Variable("lst1", lst1, "open stub of line 1 beyond the slot", lo=0.4 * lst, hi=room),
+            Variable("lst2", lst2, "open stub of line 2 beyond the slot", lo=0.4 * lst, hi=room),
+            Variable("wt1", wt1, "width of the transformer of line 1", lo=0.6 * wf1, hi=min(5 * wf1, room)),
+            Variable("wt2", wt2, "width of the transformer of line 2", lo=0.6 * wf2, hi=min(5 * wf2, room)),
+            Variable("dx", d, "element spacing (nearest neighbours)", include=False),
+            Variable("lt", min(lt, xp - SLOT_W), "length of the transformers (before the ports)", include=False),
+            Variable("lo", 0.25 * ls, "offset of each line from the centre of its slot", include=False),
+            Variable("ws", SLOT_W, "width of the slots", include=False),
+            Variable("h1", h1, "feed layer between the slots and line 1", include=False),
+            Variable("h12", h12, "feed layer between line 1 and line 2", include=False),
+            Variable("h2", h2, "feed layer under line 2", include=False),
+            Variable("wf1", wf1, f"width of line 1 ({spec['z0']:g} ohm)", include=False),
+            Variable("wf2", wf2, f"width of line 2 ({spec['z0']:g} ohm)", include=False),
+            Variable("xp", xp, "distance of the ports (vias to the chip) from the centre", include=False),
+            Variable("g", g, "via fence: distance from the edges of the lines and slots", include=False),
+            Variable("dv", VIA_D, "via drill of the fence", include=False),
+        ]
 
     def model3d(self, spec: dict, sub: Substrate, syn: Synthesis, name: str) -> Design:
         f1, f2, lat = spec["f1"], spec["f2"], int(spec["lattice"])
@@ -165,6 +336,7 @@ class StackedPatchCell(Structure):
         corners = [f"-dx/2-({a2x})/2,-({a2y})/2", f"dx/2-({a2x})/2,-({a2y})/2", f"dx/2+({a2x})/2,({a2y})/2",
                    f"-dx/2+({a2x})/2,({a2y})/2"]
         top = "zport"
+        aperture = int(spec.get("feed", 0)) == 1
 
         def prism(nm: str, material: str, z0: str, height: str):
             o = d.add_object("CreatePolyline", name=nm, material=material,
@@ -182,9 +354,22 @@ class StackedPatchCell(Structure):
                           NumberOfSegments="0")
         p2 = d.add_object("CreateCircle", name="Parasitic", CenterPosition="0,0,h+hs", Axis="Z", Radius="r2",
                           NumberOfSegments="0")
-        pr1 = d.add_object("CreateRectangle", name="Probe1", Position="xf,-wp/2,0", Axis="X", YSize="wp", ZSize="h")
-        pr2 = d.add_object("CreateRectangle", name="Probe2", Position="-wp/2,xf,0", Axis="Y", XSize="wp", ZSize="h")
-        _assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper", [gnd.name, p1.name, p2.name],
+        copper = [gnd.name, p1.name, p2.name]
+        if aperture:
+            feed = aperture_feed(d, f"Patch_Er{sub.er:g}")
+            gnd.history.append(Command.new("Subtract", Tools=",".join(o.name for o in feed["slots"])))
+            for o in feed["slots"]:
+                o.consumed_by = gnd.name
+            copper += feed["copper"]
+            (pr1, l1), (pr2, l2) = feed["ports"]
+            lines = (l1, l2)
+        else:
+            pr1 = d.add_object("CreateRectangle", name="Probe1", Position="xf,-wp/2,0", Axis="X", YSize="wp",
+                               ZSize="h")
+            pr2 = d.add_object("CreateRectangle", name="Probe2", Position="-wp/2,xf,0", Axis="Y", XSize="wp",
+                               ZSize="h")
+            lines = ("xf,0,0;xf,0,h", "0,xf,0;0,xf,h")
+        _assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper", copper,
                 UseMaterial="False", Conductivity=f"{sub.sigma:g}", UseThickness="True", Thickness="t_cu",
                 TwoSided="False")
         # the four side faces of the cell carry the periodic boundaries: Secondary = Primary moved by a1 or a2
@@ -205,9 +390,9 @@ class StackedPatchCell(Structure):
                           Closed="True", Covered="True")
         z0 = f"{spec['z0']:g}ohm"
         _assign(d.excitations, schema.EXCITATIONS, "Lumped Port", "1", [pr1.name], PortNumber="1", Impedance=z0,
-                IntegrationLine="xf,0,0;xf,0,h")
+                IntegrationLine=lines[0])
         _assign(d.excitations, schema.EXCITATIONS, "Lumped Port", "2", [pr2.name], PortNumber="2", Impedance=z0,
-                IntegrationLine="0,xf,0;0,xf,h")
+                IntegrationLine=lines[1])
         _assign(d.excitations, schema.EXCITATIONS, "Floquet Port", "FP3", [fp.name], PortNumber="3",
                 NumberOfModes="2")
         a, b, n = self.sweep(spec)
@@ -277,7 +462,7 @@ def finite_array(cell: Design, rings: int = 1, theta: float = 0.0, phi: float = 
                  name: str = "") -> Design:
     """A finite array of the unit cell `cell` (Design Wizard > Phased array element) as one 3D design: the same
     stack, the element at every lattice point of `rings` rings, two lumped ports per element (2 i - 1 and 2 i for
-    element i, element 1 in the centre) and an open region. It checks the unit cell: the report gives the active
+    element i, element 1 in the centre; probes or the striplines of the aperture coupled feed) and an open region. It checks the unit cell: the report gives the active
     reflection of the centre element with all elements driven for the beam (theta, phi) and the polarization, to
     compare with the cell at the same scan angle; the edge elements show how far the finite array differs from the
     infinite one. Only a small array is practical (19 elements are about 20 times the cell)."""
@@ -310,6 +495,8 @@ def finite_array(cell: Design, rings: int = 1, theta: float = 0.0, phi: float = 
     gnd = out.add_object("CreatePolyline", name="Ground", Points=";".join(f"{x:.6g}mm,{y:.6g}mm,0" for x, y in outline),
                          Closed="True", Covered="True")
     copper = [gnd.name]
+    aperture = any(o.name == "FeedChannel" for o in cell.objects)
+    slots = []
     z0 = next((e.props.get("Impedance", "50ohm") for e in cell.excitations if e.kind == "Lumped Port"), "50ohm")
     for i, (x, y) in enumerate(pts, 1):
         X, Y = f"{x:.6g}mm", f"{y:.6g}mm"
@@ -318,14 +505,25 @@ def finite_array(cell: Design, rings: int = 1, theta: float = 0.0, phi: float = 
         p2 = out.add_object("CreateCircle", name=f"Parasitic{i}", CenterPosition=f"{X},{Y},h+hs", Axis="Z",
                             Radius="r2", NumberOfSegments="0")
         copper += [p1.name, p2.name]
-        a = out.add_object("CreateRectangle", name=f"Probe{i}a", Position=f"{X}+xf,{Y}-wp/2,0", Axis="X", YSize="wp",
-                           ZSize="h")
-        b = out.add_object("CreateRectangle", name=f"Probe{i}b", Position=f"{X}-wp/2,{Y}+xf,0", Axis="Y", XSize="wp",
-                           ZSize="h")
+        if aperture:
+            feed = aperture_feed(out, sub_mat, X, Y, str(i))
+            slots += feed["slots"]
+            copper += feed["copper"]
+            (a, la), (b, lb) = feed["ports"]
+        else:
+            a = out.add_object("CreateRectangle", name=f"Probe{i}a", Position=f"{X}+xf,{Y}-wp/2,0", Axis="X",
+                               YSize="wp", ZSize="h")
+            b = out.add_object("CreateRectangle", name=f"Probe{i}b", Position=f"{X}-wp/2,{Y}+xf,0", Axis="Y",
+                               XSize="wp", ZSize="h")
+            la, lb = f"{X}+xf,{Y},0;{X}+xf,{Y},h", f"{X},{Y}+xf,0;{X},{Y}+xf,h"
         _assign(out.excitations, schema.EXCITATIONS, "Lumped Port", f"{2 * i - 1}", [a.name],
-                PortNumber=f"{2 * i - 1}", Impedance=z0, IntegrationLine=f"{X}+xf,{Y},0;{X}+xf,{Y},h")
+                PortNumber=f"{2 * i - 1}", Impedance=z0, IntegrationLine=la)
         _assign(out.excitations, schema.EXCITATIONS, "Lumped Port", f"{2 * i}", [b.name], PortNumber=f"{2 * i}",
-                Impedance=z0, IntegrationLine=f"{X},{Y}+xf,0;{X},{Y}+xf,h")
+                Impedance=z0, IntegrationLine=lb)
+    if aperture:
+        gnd.history.append(Command.new("Subtract", Tools=",".join(o.name for o in slots)))
+        for o in slots:
+            o.consumed_by = gnd.name
     _assign(out.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper", copper,
             **{k: v for k, v in next(b.props for b in cell.boundaries if b.name == "Copper").items()})
     for st in cell.setups:
