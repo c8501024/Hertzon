@@ -39,6 +39,13 @@ and back.
 > 🤝 **Co-design with AI.** Every method (modelling, adaptive solving, sweeps, optimizers, derivative tuning,
 > circuits, PCB import) is also a tool that an AI agent calls through **MCP** ([what is MCP?](docs/MCP.md)). The
 > AI picks and combines the methods; the engineer sets the goal, sees every step in the open window and decides.
+> The AI path is built to be efficient: the tools do the heavy work in one call (design assistants, optimizers and
+> tuning inside Hertzon, multi-fidelity), so the AI states goals instead of steering every run and needs few steps
+> and tokens.
+>
+> 🧠 **Experts wanted for the skills.** The design know-how the AI uses lives in open skill files. If you are deep
+> in a field (array synthesis, filters, EMC, ...), please [contribute to the skills](docs/CONTRIBUTING_SKILLS.md):
+> your knowledge becomes available to everyone, and contributors are co-authors when the skills are published.
 
 > 🆕 **New in 0.4:** designing with an AI assistant. The MCP server lets an assistant such as Claude Code build,
 > mesh, solve and evaluate models, and the [Claude plugin](claude-plugin/README.md) that ships with Hertzon adds the

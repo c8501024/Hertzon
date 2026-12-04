@@ -10,6 +10,9 @@ the GitHub release notes.
   README, the About dialog, the package description and the Linux menu entry, in line with the design by
   engineer and AI agent that Hertzon is built for. The website and the README now open with the idea behind
   it: fast design of demanding structures, with optimization, multi-fidelity and AI in every step.
+- **Call for skill contributions**: experts can contribute design know-how from their field to the skills of
+  the Claude plugin, as a Markdown file of their own; contributors are credited and invited as co-authors when
+  the skills are published ([Contributing to the skills](docs/CONTRIBUTING_SKILLS.md)).
 
 ### Added
 - **Offline packages for computers without internet (#569).** Each release also has

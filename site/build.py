@@ -33,6 +33,7 @@ NAV = [
         ("docs/TUTORIAL.md", "Tutorial"),
         ("docs/MCP.md", "AI co-design (MCP)"),
         ("claude-plugin/README.md", "Claude plugin"),
+        ("docs/CONTRIBUTING_SKILLS.md", "Contribute to the skills"),
     ]),
     ("User guide", [
         ("docs/CIRCUIT.md", "Circuit designs"),
