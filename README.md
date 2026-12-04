@@ -21,7 +21,7 @@
 📊 **Hertzon Bench:** [hertzon-bench.pages.dev](https://hertzon-bench.pages.dev): compare solver speed across
 computers, and submit your own result from Hertzon (Tools > Solver Benchmark), see [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-**Hertzon Electromagnetic Design Suite:** an open-source suite for co-design by engineers and AI agents. At its core is a 3D
+**Hertzon Electromagnetic AI Design Suite:** an open-source suite for co-design by engineers and AI agents. At its core is a 3D
 full-wave electromagnetic simulator (FEM, frequency domain) for **antennas, microwave
 filters, waveguides, PCB structures and radar cross section**, with **3D modelling** in a modern interface, the **workflow
 of the established design tools** and **high accuracy** from adaptive meshing and curved elements: draw or

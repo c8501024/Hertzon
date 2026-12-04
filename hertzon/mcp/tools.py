@@ -38,7 +38,7 @@ def window_mode() -> bool:
     (servers, tests)."""
     return os.environ.get("HERTZON_MCP_MODE", "window").lower() != "file"
 
-INSTRUCTIONS = """Hertzon is an electromagnetic design suite: 3D full-wave FEM (EMerge solver), circuits and PCBs, local workflow. These tools build
+INSTRUCTIONS = """Hertzon is an electromagnetic AI design suite: 3D full-wave FEM (EMerge solver), circuits and PCBs, local workflow. These tools build
 and run simulations in Hertzon projects (.hzn files).
 
 Workflow

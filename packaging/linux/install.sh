@@ -186,8 +186,8 @@ cat > "$DATA/applications/hertzon.desktop" <<EOS
 [Desktop Entry]
 Type=Application
 Name=Hertzon
-GenericName=3D Full-Wave FEM Solver
-Comment=Electromagnetic Design Suite: 3D full-wave FEM, circuits, PCBs
+GenericName=Electromagnetic AI Design Suite
+Comment=Electromagnetic AI Design Suite: 3D full-wave FEM, circuits, PCBs
 Exec=$BIN/hertzon %f
 Icon=hertzon
 Terminal=false
