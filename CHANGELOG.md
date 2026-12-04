@@ -3,7 +3,7 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.4.15 (2026-12-04)
 
 ### Changed
 - **Hertzon is now the "Electromagnetic AI Design Suite"**: new subtitle on the splash screen, the website, the
