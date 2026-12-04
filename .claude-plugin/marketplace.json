@@ -1,7 +1,7 @@
 {
   "name": "hertzon",
   "owner": { "name": "Dominik Mair" },
-  "metadata": { "description": "Claude plugin for Hertzon, the open electromagnetic design suite." },
+  "metadata": { "description": "Claude plugin for Hertzon, the open-source Electromagnetic AI Design Suite." },
   "plugins": [
     {
       "name": "hertzon",

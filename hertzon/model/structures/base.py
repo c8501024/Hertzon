@@ -116,6 +116,8 @@ class Result:
     synthesis: Synthesis
     warnings: list[str] = field(default_factory=list)
     materials: list = field(default_factory=list)       # substrate materials the designs need, new to the project
+    notes: dict[str, str] = field(default_factory=dict)  # what each design is, when there are more than two
+    preview: str = ""                                   # the design the wizard shows (empty: the 3D design)
 
 
 def goal(calc: str, start: float, stop: float, cond: str, value: float, weight: float = 1.0) -> dict:
@@ -316,8 +318,9 @@ def top_view(design: Design, project: Project | None = None, bottom: bool = Fals
     partial ground) as a third list, left out of the second."""
     ev = design.evaluator(project)
     board, shapes, level = [], {}, {}
+    ports = {n for e in design.excitations if e.kind == "Floquet Port" for n in e.objects}   # no copper
     for o in design.objects:
-        if not o.history:
+        if not o.history or o.name in ports:
             continue
         h = o.history[0]
         p = h.props

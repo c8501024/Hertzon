@@ -392,7 +392,7 @@ function viewVersion(v) {
 function viewAbout() {
   const s = spec();
   const scal = s.scaling_tests || {};
-  app.innerHTML = hero("About Hertzon Bench", `Hertzon is an open-source electromagnetic design suite with a 3D FEM solver and adaptive meshing.
+  app.innerHTML = hero("About Hertzon Bench", `Hertzon is an open-source Electromagnetic AI Design Suite with a 3D FEM solver and adaptive meshing.
     Hertzon Bench measures how fast a computer solves typical problems with it: a CPU benchmark with Maxwell's equations.`)
     + `<div class="page">
   <div class="cards three">

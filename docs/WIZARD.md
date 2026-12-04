@@ -46,6 +46,7 @@ the next structure.
 | UWB disc monopole | feed (microstrip with partial ground or coplanar), lowest and highest frequency, port impedance, return loss | disc radius `a`, gap `p`, ground length `Lg` | S11 over the band |
 | UWB rectangular monopole | feed, lowest and highest frequency, port impedance, return loss, width / height | plate `W`, `L`, corner bevel `c`, gap `p`, ground length `Lg` | S11 over the band |
 | Circularly polarized patch | f, port impedance, return loss, axial ratio | side `L`, corner cut `c`, probe distance `xf` | S11 and the axial ratio at the frequency |
+| Phased array element | lowest and highest frequency, maximum scan angle, lattice (triangular or square), polarization (RHCP, LHCP, dual linear), feed (probes or aperture coupled with striplines), port impedance, active return loss, scan angle of the goals | driven patch radius `r1`, parasitic patch radius `r2`, foam `hs`; probe distance `xf` or slot lengths `ls1`, `ls2`, stubs `lst1`, `lst2` and transformers `wt1`, `wt2` | active S11 of both probes (driven for the polarization) over the band, at broadside and at the scan angle of the goals in both planes |
 | Quarter-wave transformer | f0, port and load impedance, 1 to 4 sections, bandwidth, return loss | width `W1..WN` and length `L1..LN` of each section | S11 in the band |
 | Wilkinson divider | f0, port impedance, bandwidth, return loss, isolation, split tolerance | arm width `Wa` and run `Lb` | S11, S22, S33 and S32 (isolation), S21 and S31 within the tolerance |
 | T-junction divider | f0, power ratio P3/P2, port impedance, bandwidth, return loss, split tolerance | quarter-wave transformers `Wt2`, `Lt2`, `Wt3`, `Lt3` | S11, S21 and S31 within the tolerance of the split |
@@ -60,6 +61,7 @@ the next structure.
 | Corporate feed 1:N | f0, outputs (2 to 64, powers of two), element spacing in wavelengths, junction (T-junction or Wilkinson), amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, bandwidth, return loss, amplitude and phase balance | width `Wq1..` and length `Lq1..` of the transformer of each level of tees; with a taper also the arm transformers `Wo..`, `Lo..` (outer) and `Wi..`, `Li..` (inner); with Wilkinson junctions the arm width `Wa1..` and run `Lb1..` of each level | S11, every output against output 1 within the amplitude (of the taper) and phase balance; Wilkinson: also the output match and the isolation of neighbouring outputs |
 | Series feed 1:N | f0, outputs (2 to 8), amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, bandwidth, return loss, amplitude and phase balance | per tap the line transformer `Wq1..`, `Lq1..`, the tap transformer `Wa1..`, `La1..`, the transformer on along the line `Wb1..`, `Lb1..` and the line to the next tap `Lc1..` | S11 and every output against output 1 within the amplitude (of the taper) over the band; the phases against output 1 at f0 |
 | Butler matrix 4x4 | f0, port impedance, bandwidth, return loss and isolation, insertion loss, amplitude balance, phase tolerance | hybrids `Ws`, `Ls`, `Wp`, `Lp`; crossovers `Wsx`, `Lsx`, `Wpx`, `Wpm`, `Lpx`; heights of the phase-shifter detours `Lv1` and of the outer outputs `Lv2` | inputs 1 and 2 (3 and 4 are their mirror images): match, isolation from the other inputs, every output above −6.02 dB less the insertion loss and within the balance of output 5 over the band; the phase steps (−45°, +135°, −135°, +45° for inputs 1 to 4) at f0 |
+| Patch array N×M | f0, rows and columns (1 to 16, powers of two), element spacing in wavelengths, amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, return loss of the element | patch length `Lp` and side feed height `yf` of the element | S11 of the element at f0 |
 
 The Wilkinson divider has arms of Z0·√2 and a resistor of 2 Z0. The arms rise from the input tee by `La`, turn and
 run in parallel to the resistor; in the 3D design the resistor is a lumped RLC sheet of length 2 La + Wa between
@@ -205,6 +207,81 @@ is solved at f0 for equal phase steps. The quarter-wave lengths are scaled by wh
 waves between tee centres isolates best a few per cent above f0). Inputs 1 to 4 on the left, outputs 5 to 8 on the
 right, top to bottom; input 1 gives a phase step of −45° between neighbouring outputs, input 2 +135°, input 3 −135°,
 input 4 +45° (four beams of a four-element array). The lines and junctions lose some 0.5 to 1 dB.
+
+The patch array has N × M rectangular patches (powers of two, at least two) at one spacing in both planes: rows
+along y (the E-plane), columns along x (the H-plane). Each patch is fed from its side by a short line `le` long,
+`yf` above its lower radiating edge; the dominant mode has the same field on both sides, so a patch fed from its
+right side and its mirror image fed from its left side radiate in phase. The two patches of a column pair face
+each other, and their lines end in the gap between them. The wizard makes:
+
+* `<name>_Element`: one patch on its cell (spacing × spacing, cut at the port on the right) with a lumped port at
+  the end of its line and the optimization of `Lp` and `yf` (the transmission line model starts them; the side
+  feed shifts the resonance by a few per cent, so optimize the element first).
+* `<name>_Elements`: all patches with a lumped port each (E1 to E(N·M), row by row from the lower left), for the
+  coupling between the elements and the far field of the array with any feed: Edit Sources > From Circuit.
+* the corporate feeds 1:M for a row and 1:N for the columns (circuit and 3D design each, one when N = M), uniform
+  or with the taper; the array taper is the product of the two.
+* `<name>_Feed`: a circuit with the column feed, a row feed per row and the elements as one EM block, for From
+  Circuit (as in tutorial 17).
+* `<name>_Array` (uniform feed): the whole array as one circuit. An H-tree of T-junctions runs in the gaps between
+  the patches: the tee of a column pair in the column gap at the height of the feed lines, the tee of two rows in
+  the row gap, then again across and up, so every tee lies in a gap and all paths to the patches are equally
+  long. Levels left over when one direction is done (for example 2 × 8) leave the array downwards (or to the right)
+  as a corporate feed. Each tee stem starts with a quarter-wave transformer of Z0/√2 (`Wq`, `Lq`; `Lq` is tuned
+  on the circuit for the best match at f0, the tees take part of the quarter wave); the input line leaves the array
+  at the left or bottom edge. At every leaf the element is a 3D design block, mirrored (block property
+  `Mirror = True`) where the patch is fed from its left side. Circuit > Create 3D Layout turns it into one 3D
+  model of all patches and the feed, with the element's current variables (copy the tuned `Lp` and `yf` into the
+  element design before). The wizard leaves it out when the lines do not fit between the patches (a spacing too
+  small for the substrate) and warns from 64 elements.
+
+### Phased array element
+
+The element of a large, electronically steered flat panel (a satellite user terminal, a radar panel) is designed in
+its lattice, never as a full model of the panel: the 3D design is a periodic unit cell (Primary / Secondary
+boundaries, a Floquet port above the cell) with stacked circular patches, a driven patch on the substrate fed by two
+orthogonal probes (ports 1 and 2) and a parasitic patch on a foam spacer (εr 1.07) for the bandwidth. The cell is
+the infinite array: every element is driven alike with the phase of the scan direction, so the probes see the
+active impedance with the coupling to all neighbours. The spacing is the largest without a grating lobe up to the
+maximum scan angle at the highest frequency, d = λ/(1 + sin θ) for a square lattice and 2/√3 of that for a
+triangular one (15 % fewer elements for the same aperture). Circular polarization drives the two probes 90° apart,
+as the beamformer chip of every element does: the goals are the active reflections S11 ∓ jS12 and S22 ± jS21. The
+scan angles are the variables `scan_theta` and `scan_phi`; the parametric setup `ScanCheck` solves the scan range
+in the planes φ = 0° and 90°. The Floquet port stays at a fixed height above the tallest foam, and the optimization
+is a conjugate gradient one (the derivative tuning model does not handle periodic cells yet). With *Scan angle of
+the goals* above 0° the optimization solves every design at broadside and at that angle in both planes
+(*Variations per evaluation* on the Optimizer tab) and sums the cost, so the element keeps its match over the scan
+range instead of only at broadside; it takes three solves per design.
+
+*Feed* chooses how the chip reaches the element. **Probes** are two vias from below into the driven patch.
+**Aperture coupled (stripline)** feeds the driven patch through a crossed slot in the ground under its centre,
+where the magnetic field of the patch mode is strongest: slot 1 (along y) couples the x polarization, slot 2 (along
+x) the y polarization. Two striplines on two layers under the ground (line 1 along x, *h1* under the ground; line 2
+along y, *h12* deeper; *h2* to the ground below) run from their ports across their slot into an open stub
+`lst1`, `lst2`. Each line crosses its slot `lo` off the centre, so it never runs along under the other slot, where
+it would shield that slot from the deeper line; the last quarter wave before each port is a transformer (`wt1`,
+`wt2`). A via fence follows the slots and lines at a distance `g`: the striplines lie in narrow channels whose own
+resonances are far above the band (a fence around the whole element makes a cavity that resonates in it, and two
+offset slots side by side instead of a crossed slot couple too weakly). Nothing passes through the antenna layers,
+the feed does not radiate, and the chip side is shielded by the ground under the striplines. In the model the
+channel is the substrate inside the fence with ideal conducting walls; the ports are the vias from the line ends
+down to the beamformer. The optimization tunes the slots `ls1`, `ls2`, the stubs and the transformers with the
+patches and the foam. The Gerber export of the calculator then gives a five layer antenna board (L1 driven
+patches, L2 ground with the slots, L3 line 1, L4 line 2, L5 ground with the clearances of the port vias), the fence
+vias L2 to L5 and the port vias L3 and L4 to L5.
+
+**Tools > Phased Array Calculator** makes the panel from the element: element positions (triangular or square
+lattice, circular, hexagonal or rectangular outline), amplitude taper (uniform or circular Taylor), the phase of
+every element for a beam (continuous or quantized to the bits of the phase shifters), the pattern cuts through the
+beam, the gain over the scan angle, beamwidths, side lobes and grating lobes, EIRP and G/T. The gain is N times the
+gain of an element in the infinite array, 4π A_cell/λ² cos θ (1 − |Γ(θ)|²) η, times the taper efficiency and the
+loss of the quantized phases. *Load scan results* takes |Γ(θ)| in both planes and the efficiency η from the solved
+`ScanCheck` of a unit cell (and its spacing and lattice); without it the element is ideal. The dialog exports the
+element table (position, amplitude and the phase and phase shifter state of every beam, CSV) for the beamformer,
+the copper of the panel as Gerber X2 and Excellon (antenna board: driven patches, ground plane with the probe
+clearances, the plated probe drills; parasitic board; outlines) and makes a finite array check: 7 or 19 elements
+of the cell as one 3D design with two ports per element and reports of the active reflection of the centre and an
+edge element for the current beam, to compare with the unit cell at the same scan angle.
 
 ## AI assistants (MCP)
 

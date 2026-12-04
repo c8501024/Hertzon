@@ -166,7 +166,7 @@ class MainWindow(QMainWindow):
         self._restore_settings()
         self._update_title()
         self.doc.rebuild()
-        self.msgs.add("info", f"Hertzon {__version__} - Electromagnetic Design Suite")
+        self.msgs.add("info", f"Hertzon {__version__} - Electromagnetic AI Design Suite")
         if self._moved_secrets:
             self.msgs.add("info", f"{len(self._moved_secrets)} secret(s) of Tools > Options (API tokens, keys) moved "
                                   f"from the settings into {keystore.where()}")
@@ -509,6 +509,7 @@ class MainWindow(QMainWindow):
         m.addAction("Keyboard Shortcuts...", self.edit_shortcuts)
         m.addSeparator()
         m.addAction("Design Wizard...", self.design_wizard)
+        m.addAction("Phased Array Calculator...", self.phased_array)
         m.addSeparator()
         m.addAction("Python Console", self.show_console)
         m.addAction("Run Script...", self.run_script)
@@ -7014,6 +7015,18 @@ class MainWindow(QMainWindow):
         if dlg.run:
             self.analyze_optimization(dlg.run)
 
+    def phased_array(self) -> None:
+        """Tools > Phased Array Calculator: a large panel from the scan sweep of a unit cell (or an ideal element)."""
+        from .phased_array_dialog import PhasedArrayDialog
+        dlg = PhasedArrayDialog(self, self.doc.project, str(self.doc.project.path or ""))
+        dlg.exec()
+        if dlg.new_designs:
+            self.doc.checkpoint()
+            self.doc.project.designs.extend(dlg.new_designs)
+            self.doc.commit("all", geometry=False)
+            self.doc.set_design(dlg.new_designs[-1].name)
+            self.msgs.add("info", "Phased Array Calculator: created " + ", ".join(d.name for d in dlg.new_designs))
+
     def antenna_patch(self) -> None:
         """Design Wizard > Rectangular patch: inserts the parametrized patch as a new design."""
         from .antenna_tool import PatchAntennaDialog
@@ -7617,7 +7630,7 @@ class MainWindow(QMainWindow):
 
     def about(self) -> None:
         QMessageBox.about(self, "About Hertzon",
-                          f"<b>Hertzon {__version__}</b><br>Electromagnetic Design Suite: 3D full-wave FEM with adaptive meshing, circuits, PCBs, optimization and AI agents via MCP."
+                          f"<b>Hertzon {__version__}</b><br>Electromagnetic AI Design Suite: 3D full-wave FEM with adaptive meshing, circuits, PCBs, optimization and AI agents via MCP."
                           "<br>By Dominik Mair. FEM solver core: <a href='https://github.com/FennisRobert/EMerge'>EMerge</a> "
                           "by Robert Fennis (GPL v2+).<br>Geometry: gmsh/OpenCASCADE, display: VTK/PyVista.<br><br>"
                           "Licensed under the GNU GPL v2 or later. Provided without any warranty: check simulation "

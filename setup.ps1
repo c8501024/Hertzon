@@ -1,6 +1,10 @@
 # Hertzon setup: creates .venv next to this script and installs Hertzon with all dependencies.
 # Started automatically by Hertzon.exe on first run; can also be run by hand. Python and the packages come
 # from uv (uv\uv.exe) and uv.lock, see below.
+# -Offline <folder>: the folder offline of an offline package (packaging/build_offline.sh) with Python 3.13, the
+# packages of uv.lock and SPARTA; the installer passes it when it finds that folder next to itself. Nothing is
+# downloaded then.
+param([string]$Offline = '')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $Host.UI.RawUI.WindowTitle = 'Hertzon setup'
@@ -27,6 +31,13 @@ $env:UV_PYTHON_INSTALL_DIR = $pyDir
 $env:UV_PYTHON_PREFERENCE = 'only-managed'
 $env:UV_PROJECT_ENVIRONMENT = $venvDir
 $env:UV_HTTP_TIMEOUT = '120'
+if ($Offline -and -not (Test-Path -LiteralPath (Join-Path $Offline 'requirements.txt'))) {
+    Write-Host "No offline package in $Offline (requirements.txt missing); installing from the internet." -ForegroundColor Yellow
+    $Offline = ''
+}
+# uv's switches for an offline package: only the wheels of offline\wheels, never the internet
+$offlineArgs = @()
+if ($Offline) { $offlineArgs = @('--offline', '--no-index', '--find-links', (Join-Path $Offline 'wheels')) }
 
 # a copy of the repository (no installer) has no uv\uv.exe: the release of packaging\uv.txt is downloaded and
 # checked against its SHA-256 there
@@ -211,10 +222,23 @@ try {
         $sparta = [bool](Get-ChildItem -Path (Join-Path $venvDir 'Lib\site-packages') -Filter 'sparta_solver-*.dist-info' -ErrorAction SilentlyContinue)
         Remove-Item -LiteralPath $venvDir -Recurse -Force
     }
+    if ($Offline) {
+        Write-Host "Offline package: Python and all packages come from $Offline, nothing is downloaded."
+        # SPARTA's wheels stay in the installation: Tools > Options > Install SPARTA uses them (sparta_setup.py)
+        $spartaWheels = Join-Path $PSScriptRoot 'sparta-wheels'
+        if (Test-Path -LiteralPath $spartaWheels) { Remove-Item -LiteralPath $spartaWheels -Recurse -Force }
+        Copy-Item -LiteralPath (Join-Path $Offline 'sparta') -Destination $spartaWheels -Recurse
+        # Python 3.13 from offline\python, which has the layout of uv's download mirror
+        $env:UV_PYTHON_INSTALL_MIRROR = ([Uri](Join-Path $Offline 'python')).AbsoluteUri
+        & $uv python install 3.13
+        $code = $LASTEXITCODE
+        Remove-Item Env:UV_PYTHON_INSTALL_MIRROR
+        if ($code -ne 0) { throw 'Installing Python 3.13 from the offline package failed (uv python install).' }
+    }
     if (-not (Test-Path -LiteralPath $venvPy)) {
         Write-Host 'Setting up Python 3.13 ...'
         # --seed: pip in .venv too, for SPARTA (Tools > Options) and packages a user adds by hand
-        & $uv venv --clear --seed --python 3.13 $venvDir
+        & $uv venv --clear --seed --python 3.13 @offlineArgs $venvDir
         if ($LASTEXITCODE -ne 0) { throw 'Creating the Python environment failed (uv venv).' }
     }
     Add-VenvVersion
@@ -234,6 +258,15 @@ try {
             Write-Host 'Hertzon processes were started again during the installation; closing them ...'
             @(Get-HertzonProcesses) | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 2
+        }
+        if ($Offline) {
+            # the same versions from offline\wheels: uv sync only takes the URLs of uv.lock, so uv pip installs
+            # the list offline_wheels.py made from uv.lock, then Hertzon itself like uv sync (editable, no deps).
+            # Nothing to wait for offline: one attempt.
+            & $uv pip install --python $venvPy @offlineArgs -r (Join-Path $Offline 'requirements.txt')
+            if ($LASTEXITCODE -eq 0) { & $uv pip install --python $venvPy @offlineArgs --no-deps -e $PSScriptRoot }
+            if ($LASTEXITCODE -eq 0) { $done = $true }
+            break
         }
         & $uv sync --frozen --inexact --extra test
         if ($LASTEXITCODE -eq 0) { $done = $true }

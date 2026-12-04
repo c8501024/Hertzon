@@ -1283,6 +1283,9 @@ def build(bridge, variables: list[str], freqs: np.ndarray, path: Path, log=None,
     m, design = bridge.m, bridge.design
     if B.TERMINALS is not None:
         raise MO.MorphError("derivative tuning does not support terminal designs yet")
+    if any(b.kind in ("Primary", "Secondary") and b.enabled for b in design.boundaries):
+        raise MO.MorphError("derivative tuning does not support periodic unit cells (Primary / Secondary "
+                            "boundaries) yet; optimize them with Conjugate Gradient or Latin Hypercube + Nelder-Mead")
     if not variables:
         raise MO.MorphError("select at least one variable")
     log = log or (lambda s: None)

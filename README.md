@@ -21,7 +21,7 @@
 📊 **Hertzon Bench:** [hertzon-bench.pages.dev](https://hertzon-bench.pages.dev): compare solver speed across
 computers, and submit your own result from Hertzon (Tools > Solver Benchmark), see [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-**Hertzon Electromagnetic Design Suite:** an open-source suite for co-design by engineers and AI agents. At its core is a 3D
+**Hertzon Electromagnetic AI Design Suite:** an open-source suite for co-design by engineers and AI agents. At its core is a 3D
 full-wave electromagnetic simulator (FEM, frequency domain) for **antennas, microwave
 filters, waveguides, PCB structures and radar cross section**, with **3D modelling** in a modern interface, the **workflow
 of the established design tools** and **high accuracy** from adaptive meshing and curved elements: draw or
@@ -30,11 +30,22 @@ frequency sweeps, analyze, then look at S-parameters, fields
 and radiation patterns. Circuit designs with lumped parts and transmission lines turn into 3D layouts
 and back.
 
-> 🤝 **The vision: co-design with AI.** Every design is made by an engineer and an AI agent together.
-> Hertzon provides its methods (modelling, adaptive solving, sweeps, optimizers, derivative tuning, circuits,
-> PCB import, and next the topology optimization from the author's research) as tools that an AI agent calls
-> through **MCP** ([what is MCP?](docs/MCP.md)). The AI picks and combines the methods; the engineer sets the
-> goal, sees every step in the open window and decides.
+> 💡 **The idea: fast design of demanding structures.** Hertzon is built so that **optimization**,
+> **multi-fidelity** and **AI** are part of every step, not add-ons. A design starts fast in a circuit or the
+> Design Wizard, is optimized there and is checked and corrected with a few full-wave 3D solves. Optimizers,
+> parametric sweeps and derivative tuning work on every model. The aim is state-of-the-art methods and beyond:
+> next comes the topology optimization from the author's research.
+>
+> 🤝 **Co-design with AI.** Every method (modelling, adaptive solving, sweeps, optimizers, derivative tuning,
+> circuits, PCB import) is also a tool that an AI agent calls through **MCP** ([what is MCP?](docs/MCP.md)), and
+> open **skills** give it the design know-how of experts ([Claude plugin](claude-plugin/README.md)). The AI picks and combines the methods; the engineer sets the goal, sees every step in the open window and decides.
+> The AI path is built to be efficient: the tools do the heavy work in one call (design assistants, optimizers and
+> tuning inside Hertzon, multi-fidelity), so the AI states goals instead of steering every run and needs few steps
+> and tokens.
+>
+> 🧠 **Experts wanted for the skills.** The design know-how the AI uses lives in open skill files. If you are deep
+> in a field (array synthesis, filters, EMC, ...), please [contribute to the skills](docs/CONTRIBUTING_SKILLS.md):
+> your knowledge becomes available to everyone, and contributors are co-authors when the skills are published.
 
 > 🆕 **New in 0.4:** designing with an AI assistant. The MCP server lets an assistant such as Claude Code build,
 > mesh, solve and evaluate models, and the [Claude plugin](claude-plugin/README.md) that ships with Hertzon adds the
@@ -118,8 +129,19 @@ you say so: the Windows setup lists it as an unchecked component, `install.sh` a
 preselected, as it is the only solver there that runs on the GPU). `HERTZON_SPARTA=1` or `0` answers without
 asking. An update keeps your choice, and **Tools > Options > Install SPARTA** adds it at any time, without a restart.
 
+**Without internet (offline packages):** for a computer that cannot reach the internet, each release also has
+`Hertzon-<version>-windows-offline.zip`, `Hertzon-<version>-linux-offline.tar.gz` and
+`Hertzon-<version>-macos-arm64-offline.tar.gz` (about 1 GB each). They hold the normal installer plus Python 3.13,
+every package of `uv.lock` and SPARTA, so nothing is downloaded. Download it on another computer, copy it over
+(USB stick, network drive), unpack it and run `Hertzon-Setup-<version>.exe` in the unpacked folder (keep the folder
+`offline` next to it) or `./install.sh`. It installs to the same place as the normal installer, updates an existing
+installation the same way and is removed by the normal uninstaller. On Linux the system libraries of the window
+(Qt, OpenGL) still come from your package manager. `offline/THIRD_PARTY_LICENSES.txt` lists the licence and source
+of every package; SPARTA's source code is included.
+
 All three are built with `packaging/build_installer.sh` (needs NSIS for the Windows installer); GitHub Actions
-builds them and publishes a release for every version (`.github/workflows/release.yml`).
+builds them and publishes a release for every version (`.github/workflows/release.yml`). The offline packages
+come from `packaging/build_offline.sh` (`.github/workflows/offline.yml`).
 
 **Windows, without installing:** unzip and double-click **`Hertzon.exe`**. On the first start it installs
 everything it needs next to it (its own Python 3.13 in `.python` and

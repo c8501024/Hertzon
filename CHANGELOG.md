@@ -3,6 +3,55 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## 0.4.15 (2026-12-04)
+
+### Changed
+- **Hertzon is now the "Electromagnetic AI Design Suite"**: new subtitle on the splash screen, the website, the
+  README, the About dialog, the package description and the Linux menu entry, in line with the design by
+  engineer and AI agent that Hertzon is built for. The website and the README now open with the idea behind
+  it: fast design of demanding structures, with optimization, multi-fidelity and AI in every step.
+- **Call for skill contributions**: experts can contribute design know-how from their field to the skills of
+  the Claude plugin, as a Markdown file of their own; contributors are credited and invited as co-authors when
+  the skills are published ([Contributing to the skills](docs/CONTRIBUTING_SKILLS.md)).
+
+### Added
+- **Offline packages for computers without internet (#569).** Each release also has
+  `Hertzon-<version>-windows-offline.zip`, `Hertzon-<version>-linux-offline.tar.gz` and
+  `Hertzon-<version>-macos-arm64-offline.tar.gz` (about 1 GB each): the normal installer plus Python 3.13, every
+  package of `uv.lock` and the optional SPARTA, so the installation downloads nothing. Copy it to the computer,
+  unpack it and run `Hertzon-Setup-<version>.exe` or `./install.sh` as usual. It installs to the same place as the
+  normal installer, updates an existing installation and is removed by the normal uninstaller; SPARTA can also be
+  added later offline (Tools > Options > Install SPARTA). The release builds them in jobs of their own next to
+  the normal installers and adds them a few minutes later, so the normal installers are not delayed.
+- **Phased array element** in the Design Wizard: the element of a large, electronically steered flat panel (a
+  satellite user terminal in the Ku band, a radar panel) as a periodic unit cell with stacked circular patches,
+  two orthogonal probes and a Floquet port; triangular or square lattice with the largest spacing free of grating
+  lobes up to the scan angle, RHCP, LHCP or dual linear, goals on the active reflection over the band and a
+  parametric scan check over `scan_theta` and `scan_phi`. The goals hold at broadside and at a scan angle in both
+  planes. Fed by probes or aperture coupled: a crossed slot under the driven patch, two striplines on two layers
+  inside a via fence (Gerber export as a five layer board).
+- **Optimization over several variations.** *Variations per evaluation* on the Optimizer tab (Conjugate Gradient,
+  Latin Hypercube + Nelder-Mead) solves every design for each listed set of fixed variables, for example
+  `scan_theta=0deg; scan_theta=45deg, scan_phi=90deg`, and sums the cost of the goals over them: a design that has
+  to work at several scan angles, temperatures or states of a switch.
+- **Tools > Phased Array Calculator**: the panel from the element (positions, Taylor taper, phase shifter bits,
+  pattern cuts, gain over the scan angle, beamwidths, side and grating lobes, EIRP, G/T), with the scan data of a
+  solved unit cell, an element table for the beamformer (CSV), the panel copper as Gerber X2 and Excellon, and a
+  finite array check (7 or 19 elements as one 3D design).
+
+- **Patch arrays N×M in the Design Wizard.** Rows and columns from 1 to 16 (powers of two), element spacing,
+  uniform or tapered feed (Taylor, Chebyshev). The wizard makes the element with its optimization, all elements
+  with one port each, the corporate feeds of a row and of the columns and the circuit that puts them in front of
+  the elements' block (Edit Sources > From Circuit), and, for a uniform feed, the whole array as one circuit: an
+  H-tree of tees in the gaps between the side-fed patches with the element as a 3D design block at every leaf.
+  Create 3D Layout makes one 3D model of patches and feed from it.
+- **Mirrored 3D design blocks.** A block in a circuit with the property `Mirror = True` is laid out as the mirror
+  image of its 3D design, so one design serves elements fed from the left and from the right.
+
+### Fixed
+- Derivative Tuning and the Derivative Trust Region optimizer say that periodic unit cells are not supported yet
+  instead of failing with "the morphed mesh changes the unknowns of the solve".
+
 ## 0.4.14 (2026-12-03)
 
 ### Changed

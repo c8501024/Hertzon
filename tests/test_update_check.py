@@ -112,6 +112,19 @@ def test_installer_asset():
     assert U.installer_asset({"assets": [{"name": "emerge-3.0-win_amd64.whl"}]}, "win32") is None
 
 
+def test_update_never_downloads_an_offline_package():
+    """The offline packages (about 1 GB each, #569) are for computers without internet: an update from Hertzon
+    takes the normal installer or package of the same release."""
+    names = ("Hertzon-0.4.15-windows-offline.zip", "Hertzon-0.4.15-linux-offline.tar.gz",
+             "Hertzon-0.4.15-macos-arm64-offline.tar.gz", "Hertzon-Setup-0.4.15.exe", "Hertzon-0.4.15-linux.tar.gz",
+             "Hertzon-0.4.15-macos-arm64.tar.gz")
+    r = {"assets": [{"name": n} for n in names]}
+    assert U.installer_asset(r, "win32")["name"] == "Hertzon-Setup-0.4.15.exe"
+    assert U.installer_asset(r, "linux")["name"] == "Hertzon-0.4.15-linux.tar.gz"
+    assert U.installer_asset(r, "darwin")["name"] == "Hertzon-0.4.15-macos-arm64.tar.gz"
+    assert U.installer_asset({"assets": [{"name": n} for n in names[:3]]}, "linux") is None
+
+
 def test_installed_copy_not_a_source_checkout(monkeypatch):
     monkeypatch.setattr(U.sys, "platform", "linux")
     assert U.installed_copy() is None   # no uninstall.sh and .venv next to the package

@@ -477,6 +477,13 @@ OPTIMIZATION: list[Prop] = [
     P("CostFunction", "choice", "Error Area", label="Cost function", choices=COST_FUNCTIONS,
       help="Error Area: area of the goal violations over frequency (dB GHz), weighted and summed. "
            "Worst Case: weighted mean of the squared largest violation of every goal"),
+    P("Variations", "text", "", label="Variations per evaluation",
+      visible_if=("Optimizer", "!Derivative Trust Region"),
+      help="Solve every candidate design several times with other values of some variables and sum the cost of "
+           "the goals over all of them, e.g. 'scan_theta=0deg; scan_theta=45deg; scan_theta=45deg, scan_phi=90deg' "
+           "for a phased array element that must match at broadside and when scanned. Variations are separated "
+           "by semicolons, the variables of one variation by commas. Empty: the design as it is. Conjugate "
+           "Gradient and Latin Hypercube + Nelder-Mead on a 3D design"),
     P("MaxEvaluations", "int", "3000", label="Maximum evaluations",
       help="Upper limit of solved designs; the optimizer usually stops earlier (tolerance or no improvement)"),
     P("ParallelEvaluations", "int", "6", label="Parallel evaluations",

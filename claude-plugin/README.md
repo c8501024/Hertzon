@@ -1,6 +1,6 @@
 # Hertzon plugin for Claude Code
 
-[Hertzon](https://github.com/c8501024/hertzon) is an open electromagnetic design suite (3D full-wave FEM with
+[Hertzon](https://github.com/c8501024/hertzon) is an open-source Electromagnetic AI Design Suite (3D full-wave FEM with
 adaptive meshing, circuits, PCBs). Its MCP server lets an AI assistant build and solve models. This plugin adds
 the know-how on top: what Hertzon offers, how to read its results and what to check before trusting them. The
 approach stays the assistant's own; the skills set no fixed order of steps.

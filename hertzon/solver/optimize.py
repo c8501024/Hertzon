@@ -69,12 +69,12 @@ def log(msg: str, level: str = "info") -> None:
 class Evaluation:
     """One candidate design solved in its own solver process."""
 
-    def __init__(self, n: int, x, texts: dict, folder: Path, cmd: list[str], env: dict):
+    def __init__(self, n: int, x, texts: dict, folder: Path, cmd: list[str], env: dict, log_name: str = "solver.log"):
         self.n, self.x, self.texts, self.folder = n, list(x), texts, folder
         self.progress = 0.0
         self.done_seen = False
         self.error = ""
-        self.log = open(folder / "solver.log", "w", encoding="utf-8", errors="replace")
+        self.log = open(folder / log_name, "w", encoding="utf-8", errors="replace")
         kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(ROOT), env=env)
         if os.name == "nt":
             kw["creationflags"] = 0x08000000                   # CREATE_NO_WINDOW
@@ -109,6 +109,61 @@ class Evaluation:
             self.proc.kill()
         except OSError:
             pass
+
+
+class VariationEvaluation:
+    """One candidate design solved once per variation of the optimization (Variations), one solver process after
+    the other: the first in <folder>/results (the design that Apply to Design shows), the others in
+    <folder>/results_v2, ... (same interface as Evaluation)."""
+
+    def __init__(self, n: int, x, texts: dict, folder: Path, cmds: list[list[str]], env: dict):
+        self.n, self.x, self.texts, self.folder = n, list(x), texts, folder
+        self.cmds, self.env = cmds, env
+        self.k = 0
+        self.error = ""
+        self.errors: list[str] = []
+        self.cur = Evaluation(n, x, texts, folder, cmds[0], env, "solver.log")
+
+    @property
+    def progress(self) -> float:
+        return 100.0 * (self.k + self.cur.progress / 100.0) / len(self.cmds)
+
+    def finished(self) -> bool:
+        if not self.cur.finished():
+            return False
+        self.errors.append(self.cur.error)
+        if self.k + 1 < len(self.cmds):
+            self.k += 1
+            self.cur = Evaluation(self.n, self.x, self.texts, self.folder, self.cmds[self.k], self.env,
+                                  f"solver_v{self.k + 1}.log")
+            return False
+        self.error = "; ".join(f"variation {i + 1}: {e}" for i, e in enumerate(self.errors) if e)
+        return True
+
+    def kill(self) -> None:
+        self.cur.kill()
+
+
+def parse_variations(text: str) -> list[dict[str, str]]:
+    """'scan_theta=0deg; scan_theta=45deg, scan_phi=90deg' -> [{'scan_theta': '0deg'}, {...}]."""
+    out = []
+    for part in str(text or "").split(";"):
+        if not part.strip():
+            continue
+        v = {}
+        for item in part.split(","):
+            if not item.strip():
+                continue
+            name, eq, value = item.partition("=")
+            if not eq or not name.strip() or not value.strip():
+                raise ValueError(f"Variations: '{item.strip()}' is not name=value")
+            v[name.strip()] = value.strip()
+        out.append(v)
+    return out
+
+
+def variation_label(v: dict[str, str]) -> str:
+    return ", ".join(f"{k}={x}" for k, x in v.items())
 
 
 class CircuitEvaluation:
@@ -201,6 +256,18 @@ class Optimizer:
             self.freqs = sweep_frequencies(sw.props, self.ev)
             self.parallel = 1
         self._written = 0.0
+        self.variations = parse_variations(self.props.get("Variations", ""))
+        if self.variations:
+            if self.circuit or self.trust or self.mapping:
+                raise ValueError("Variations per evaluation: only Conjugate Gradient and Latin Hypercube + "
+                                 "Nelder-Mead on a 3D design")
+            known = set(self.des.variables) | set(getattr(self.proj, "variables", {}) or {})
+            for v in self.variations:
+                for k in v:
+                    if k not in known:
+                        raise ValueError(f"Variations: '{k}' is not a variable of {self.des.name}")
+                    if k in self.vars.names:
+                        raise ValueError(f"Variations: '{k}' is optimized; it cannot also be varied")
         if self.trust and len(self.vars) > TUNING_MAX_VARIABLES:
             raise ValueError(f"Derivative Trust Region: at most {TUNING_MAX_VARIABLES} variables (the tuning "
                              f"model), {len(self.vars)} are included")
@@ -297,7 +364,17 @@ class Optimizer:
         p.save(path)
         res = folder / "results"
         cmd = [sys.executable, "-m", "hertzon.solver.run", str(path), self.des.name, self.setup, str(res)]
-        return Evaluation(self.n, x, texts, folder, cmd, self._env(workers))
+        if not self.variations:
+            return Evaluation(self.n, x, texts, folder, cmd, self._env(workers))
+        cmds = []
+        for k, v in enumerate(self.variations):
+            pv = self._project_for({**texts, **v})
+            path_k = folder / ("design.hzn" if k == 0 else f"design_v{k + 1}.hzn")
+            pv.save(path_k)
+            res_k = folder / ("results" if k == 0 else f"results_v{k + 1}")
+            cmds.append([sys.executable, "-m", "hertzon.solver.run", str(path_k), self.des.name, self.setup,
+                         str(res_k)])
+        return VariationEvaluation(self.n, x, texts, folder, cmds, self._env(workers))
 
     def _analyze_circuit(self, x, texts: dict, folder: Path) -> CircuitEvaluation:
         from .circuit import analyze
@@ -346,6 +423,26 @@ class Optimizer:
                 except Exception as ex:  # noqa: BLE001
                     antenna = str(ex)
             cost, goals = evaluate_goals(self.opt, with_pairs(data, self.des), self.ev, self.outvars, antenna)
+            if self.variations and not isinstance(e, CircuitEvaluation):
+                # the cost of every variation, summed; the goals named with their variation
+                for g in goals:
+                    g["variation"] = variation_label(self.variations[0])
+                for k, v in enumerate(self.variations[1:], 2):
+                    st_k = ResultStore(e.folder / f"results_v{k}")
+                    data_k = st_k.sparams(self.sol)
+                    if data_k is None:
+                        raise RuntimeError(f"variation {variation_label(v)}: " + (e.error or "no result"))
+                    ant_k = None
+                    if self.antenna_goals:
+                        try:
+                            ant_k = antenna_data(st_k, self.des, self.sol, self.ev)
+                        except Exception as ex:  # noqa: BLE001
+                            ant_k = str(ex)
+                    c_k, g_k = evaluate_goals(self.opt, with_pairs(data_k, self.des), self.ev, self.outvars, ant_k)
+                    for g in g_k:
+                        g["variation"] = variation_label(v)
+                    cost += c_k
+                    goals += g_k
             row.update(cost=cost, goals=goals)
         except Exception as ex:  # noqa: BLE001
             row.update(cost=None, error=str(ex))
@@ -386,14 +483,14 @@ class Optimizer:
     @staticmethod
     def cleanup(folder: Path) -> None:
         """Keep the S-parameters, the convergence and the log of an evaluation only."""
-        res = folder / "results"
-        for f in list(res.glob("solution_*.npz")) + list(res.glob("fields_*.npz")) + \
-                list(res.glob("huygens_*.npz")) + list(res.glob("tuning_*.npz")) + \
-                [res / "mesh.npz", res / "amr_state.npz"]:
-            try:
-                f.unlink(missing_ok=True)
-            except OSError:
-                pass
+        for res in [folder / "results"] + sorted(folder.glob("results_v*")):
+            for f in list(res.glob("solution_*.npz")) + list(res.glob("fields_*.npz")) + \
+                    list(res.glob("huygens_*.npz")) + list(res.glob("tuning_*.npz")) + \
+                    [res / "mesh.npz", res / "amr_state.npz"]:
+                try:
+                    f.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     # ---- loop -------------------------------------------------------------------------------
     def aborted(self) -> bool:
@@ -415,6 +512,9 @@ class Optimizer:
             log(f"Optimization '{self.opt.name}': conjugate gradient over {len(self.vars)} variable(s) "
                 f"({', '.join(self.vars.names)}), goals on {self.opt.solution}, up to {self.parallel} design(s) "
                 "at once")
+        if self.variations:
+            log(f"Every design is solved {len(self.variations)} times, the cost summed over the variations: " +
+                "; ".join(variation_label(v) for v in self.variations))
         if self.chosen:
             log(f"Optimizer of this run: {self.chosen} (chosen at the start instead of "
                 f"{self.props.get('Optimizer', CONJUGATE_GRADIENT)})")

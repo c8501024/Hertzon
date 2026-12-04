@@ -689,10 +689,29 @@ class DesignWizard(QDialog):
         if r.warnings:
             note += "<br><span style='color:#b9770e'>" + "<br>".join(r.warnings) + "</span>"
         self.note.setText(note)
+        main = next(d for d in r.designs if d.name == r.main)
+        op = main.optimetrics[0]
+        mf = op.props.get("MultiFidelity") == "True"
+        if r.notes:
+            # several designs (a patch array): each with what it is; the preview shows the chosen one
+            d3 = next((d for d in r.designs if d.name == r.preview), main)
+            circ = None
+            rows = []
+            for d in r.designs:
+                colour = GOLD if getattr(d, "kind", "3d") == "3d" else "#1d4f91"
+                rows.append(f"<p><b style='color:{colour}'>■</b> <b>{d.name}</b><br><span style='color:{MUTED}'>"
+                            f"{r.notes.get(d.name, '')}</span></p>")
+            rows.append(f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>"
+                        f"in {main.name}, " + ("on the adaptive solution at the frequency"
+                                               if op.solution.endswith("LastAdaptive") else "on the sweep of the band")
+                        + f" ({op.props.get('Optimizer', '')})</span></p>")
+            self.creates.setText("".join(rows))
+            self.goals.setText(goal_text(op.goals))
+            self.name.setPlaceholderText(r.main.rsplit("_", 1)[0])
+            self._draw(d3, None)
+            return
         circ = r.designs[0] if len(r.designs) > 1 else None
         d3 = r.designs[-1]
-        op = next(d for d in r.designs if d.name == r.main).optimetrics[0]
-        mf = op.props.get("MultiFidelity") == "True"
         if circ is None:
             self.creates.setText(
                 f"<p><b style='color:{GOLD}'>■</b> <b>{d3.name}</b><br><span style='color:{MUTED}'>3D design, "
