@@ -106,6 +106,26 @@ def _solvers() -> list[str]:
 DYNAMIC_CHOICES: dict = {"Solver": _solvers}
 
 
+class _PropTable(QTableWidget):
+    """The table of the Properties panel. Qt scrolls to the current cell, and a cell wider than the view (a long
+    value, a dragged-wide Value column) is "made visible" by making its column the first one, so Up / Down in the
+    Value column pushed the Name column out of view (#686). A cell whose column is at least partly in view is
+    only scrolled to vertically; a cell whose column is out of view (Tab to Evaluated Value) as before."""
+
+    def scrollTo(self, index, hint=QAbstractItemView.EnsureVisible) -> None:  # noqa: N802 - Qt override
+        if not index.isValid() or hint != QAbstractItemView.EnsureVisible:
+            super().scrollTo(index, hint)
+            return
+        x = self.columnViewportPosition(index.column())
+        w = self.columnWidth(index.column())
+        bar = self.horizontalScrollBar()
+        keep = x < self.viewport().width() and x + w > 0
+        h = bar.value()
+        super().scrollTo(index, hint)
+        if keep:
+            bar.setValue(h)
+
+
 class PropertyGrid(QWidget):
     """Edits a ``dict[str, str]`` according to a list of :class:`Prop`."""
 
@@ -113,7 +133,7 @@ class PropertyGrid(QWidget):
 
     def __init__(self, parent=None, show_evaluated: bool = True):
         super().__init__(parent)
-        self.table = QTableWidget(0, 3 if show_evaluated else 2, self)
+        self.table = _PropTable(0, 3 if show_evaluated else 2, self)
         self.table.setHorizontalHeaderLabels(["Name", "Value", "Evaluated Value"][: self.table.columnCount()])
         self.table.verticalHeader().setVisible(False)
         # every column edge can be dragged (#545); Name and Value fit their content (Value at least 120 px to

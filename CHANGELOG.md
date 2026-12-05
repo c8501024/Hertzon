@@ -15,6 +15,14 @@ the GitHub release notes.
 - **An imported body subtracted from several objects cuts all of them**: every use of an imported body now works
   on its own copy of the body read from the file; before, the first Subtract consumed it and the second object
   failed with "Subtract produced an empty object" (#685).
+- **Up / Down in the Properties panel no longer scrolls sideways** when a value is wider than the panel: the Name
+  column stays in view; a row below the panel still comes into view (#686).
+- **Hidden objects leave the selection**: Hide Selection no longer leaves the highlight of a transparent body or a
+  selected face in the 3D view, and Delete or the Properties panel no longer act on what is hidden (#687).
+- **Picked coordinates without float noise**: a corner snapped to the origin gives `Position = 0,0,0` instead of
+  `2.77556e-14,-2.77556e-14,0`. Values below 0.1 µm (the resolution of the geometry) are set to 0 in drawn
+  points, the coordinate boxes, Measure, Object CS / Face CS and points in the coordinates of a moved object;
+  typed values are not changed (#688).
 
 ## 0.4.15 (2026-12-04)
 

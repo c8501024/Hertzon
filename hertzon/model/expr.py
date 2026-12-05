@@ -332,6 +332,23 @@ def split_list(text: str) -> list[str]:
     return out
 
 
+# below the resolution of the geometry: OpenCASCADE's Precision::Confusion with the model built in metres. Picked
+# points carry float noise of about 1e-16 m from the display mesh and the camera (#688); below this, OpenCASCADE
+# treats two points as the same anyway
+RESOLUTION_M = 1e-7
+
+
+def clean_length(value_m: float) -> float:
+    """A picked length or coordinate (metres) with float noise below the geometry's resolution set to 0."""
+    return 0.0 if abs(value_m) < RESOLUTION_M else float(value_m)
+
+
+def clean_point(p):
+    """A picked point (metres) with every coordinate below the geometry's resolution set to 0."""
+    import numpy as np
+    return np.array([clean_length(float(x)) for x in p])
+
+
 def fmt_length(value_m: float, unit: str = "mm") -> str:
     v = value_m / LENGTH_UNITS[unit]
     return f"{v:.6g}{unit}"
