@@ -12,6 +12,9 @@ the GitHub release notes.
   with the live link, and `python -m hertzon.mcp --install antigravity` works without the GUI (#683).
 
 ### Fixed
+- **An imported body subtracted from several objects cuts all of them**: every use of an imported body now works
+  on its own copy of the body read from the file; before, the first Subtract consumed it and the second object
+  failed with "Subtract produced an empty object" (#685).
 - **Up / Down in the Properties panel no longer scrolls sideways** when a value is wider than the panel: the Name
   column stays in view; a row below the panel still comes into view (#686).
 - **Hidden objects leave the selection**: Hide Selection no longer leaves the highlight of a transparent body or a
