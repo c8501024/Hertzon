@@ -1263,6 +1263,12 @@ class MainWindow(QMainWindow):
         self._follow_helper_plots()
         if what in ("variables", "all", "model", "results"):
             self._follow_variation()
+        if what in ("analysis", "all"):            # parametric setups added, removed or renamed (#701)
+            for w in list(getattr(self, "report_tabs", {}).values()):
+                try:
+                    w.update_families()
+                except Exception:  # noqa: BLE001
+                    pass
         self._note_open_region(what in ("analysis", "settings", "boundaries", "excitations"))
         if what in ("attributes",):
             self.view.restyle_all()
@@ -5289,6 +5295,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_reports(self) -> None:
         for w in self.report_tabs.values():
+            w.update_families()                   # a parametric setup solved since the window was opened (#701)
             if w._family():
                 w._fill_solutions()
                 w.refresh()

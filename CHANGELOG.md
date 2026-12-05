@@ -23,6 +23,11 @@ the GitHub release notes.
   `2.77556e-14,-2.77556e-14,0`. Values below 0.1 µm (the resolution of the geometry) are set to 0 in drawn
   points, the coordinate boxes, Measure, Object CS / Face CS and points in the coordinates of a moved object;
   typed values are not changed (#688).
+- **Cut planes are blank inside conductors**: a cut plane or a drawn sheet through a PEC body (or a metal above
+  the surface impedance limit) no longer shows values inside it, where the solver has no field; the solve saves its
+  list of conductor tetrahedra with the mesh, older results use the conductor objects (#695).
+- **A parametric setup added while a report is open appears in its Families list**, and so does a second one; a
+  removed one goes back to Nominal. Before, the report had to be closed and opened again (#701).
 
 ## 0.4.15 (2026-12-04)
 
