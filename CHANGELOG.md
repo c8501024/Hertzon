@@ -11,6 +11,11 @@ the GitHub release notes.
   exists), like for Claude Code, the Claude desktop app, Codex and VS Code; it is also registered automatically
   with the live link, and `python -m hertzon.mcp --install antigravity` works without the GUI (#683).
 
+### Fixed
+- **An imported body subtracted from several objects cuts all of them**: every use of an imported body now works
+  on its own copy of the body read from the file; before, the first Subtract consumed it and the second object
+  failed with "Subtract produced an empty object" (#685).
+
 ## 0.4.15 (2026-12-04)
 
 ### Changed

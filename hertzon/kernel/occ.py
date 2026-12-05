@@ -433,7 +433,6 @@ class BuildContext:
     design: Design
     ev: Evaluator
     imports: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
-    used_imports: set[tuple[int, int]] = field(default_factory=set)
     built: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
     stack: list[str] = field(default_factory=list)
@@ -818,11 +817,11 @@ def _create(cmd: Command, ctx: BuildContext) -> list[tuple[int, int]]:
         idx = ev.integer(p.get("Body", "0") or "0")
         if idx >= len(bodies):
             raise GeometryError(f"Body {idx} not found in '{path}' ({len(bodies)} bodies)")
-        dt = bodies[idx]
-        if dt in ctx.used_imports:
-            dt = o.copy([dt])[0]
-        ctx.used_imports.add(dt)
-        return [dt]
+        # every Import gets its own copy of the body read from the file (#685): a Subtract that consumes its
+        # tool would otherwise take the body read from the file with it, and a later Import of the same body
+        # (the <tool>_tool copy of a Subtract from two objects) would be copied from nothing. The bodies read
+        # from the files are removed at the end of the build.
+        return [o.copy([bodies[idx]])[0]]
     raise GeometryError(f"Unknown create command {k}")
 
 
@@ -1715,10 +1714,10 @@ def build_design(design: Design, ev: Evaluator, names: list[str] | None = None,
             ctx.built[obj.name] = dt
         except Exception as e:  # noqa: BLE001
             ctx.errors[obj.name] = str(e)
-    # drop import bodies nobody referenced
-    unused = [dt for lst in ctx.imports.values() for dt in lst if dt not in ctx.used_imports]
-    if unused:
-        _occ().remove(unused, recursive=True)
+    # drop the bodies read from the files: every Import works on a copy of its body
+    read = [dt for lst in ctx.imports.values() for dt in lst]
+    if read:
+        _occ().remove(read, recursive=True)
     _occ().synchronize()
     return ctx
 
