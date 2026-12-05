@@ -63,6 +63,7 @@ def _view(first_fit, tess, bodies):
         plotter=types.SimpleNamespace(renderer=types.SimpleNamespace(ResetCameraClippingRange=lambda: None)),
         refresh_cs=lambda: None, _remove_obj=lambda n: None, _make_actors=lambda n, t: object(), update_grid=lambda: None,
         refresh_selection=lambda full=False: None, _refresh_assignments=lambda: None, request_render=lambda: None,
+        _depth_order=lambda: None,
         fit_all=lambda: fits.append(1))
     v.refresh_geometry = ModelerView.refresh_geometry.__get__(v)
     return v, fits

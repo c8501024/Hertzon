@@ -13,5 +13,6 @@ from vtkmodules.vtkFiltersModeling import vtkPolyDataPointSampler  # noqa: F401
 from vtkmodules.vtkFiltersSources import vtkGlyphSource2D  # noqa: F401
 from vtkmodules.vtkInteractionStyle import vtkInteractorStyleTrackballCamera  # noqa: F401
 from vtkmodules.vtkRenderingAnnotation import vtkAxesActor  # noqa: F401
-from vtkmodules.vtkRenderingCore import (vtkActor, vtkActor2D, vtkCellPicker, vtkDataSetMapper,  # noqa: F401
-                                         vtkPointPicker, vtkPolyDataMapper2D, vtkRenderer, vtkTextActor)
+from vtkmodules.vtkRenderingCore import (VTK_SURFACE, vtkActor, vtkActor2D, vtkCellPicker, vtkDataSetMapper,  # noqa: F401
+                                         vtkPointPicker, vtkPolyDataMapper2D, vtkProp3D, vtkRenderer,
+                                         vtkTextActor)

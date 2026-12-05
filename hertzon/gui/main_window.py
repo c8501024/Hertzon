@@ -26,7 +26,7 @@ from ..model.expr import LENGTH_UNITS, clean_length, clean_point
 from ..model.materials import is_conductor, normalize_color
 from ..solver.results import results_dir, ResultStore
 from .doc import Document, Pick, material_targets, result_dir
-from .viewer import ModelerView, PLANE_NORMAL
+from .viewer import ModelerView, PLANE_NORMAL, SNAP_MODES
 from .trees import ProjectTree, ModelTree, ROLE as TREE_ROLE, solution_state
 from .panels import PropertiesPanel, MessageManager, ProgressPanel, SolutionDataDialog, rename_object
 from .dialogs import (edit_assignment, edit_setup, edit_sweep, edit_sphere, ObjectPropertiesDialog, VariablesDialog,
@@ -2042,12 +2042,17 @@ class MainWindow(QMainWindow):
         sp = float(s.value("grid/spacing", 0) or 0)
         v.grid_spacing = sp if sp > 0 else None
         v.show_grid = s.value("grid/show", v.show_grid, type=bool)
-        from .viewer import SNAP_MODES
+        from .viewer import SNAP_MODES, SNAP_MODES_V1
         modes = s.value("snap/modes", None)
         if modes is not None:
             if isinstance(modes, str):
                 modes = [m for m in modes.split(",") if m]
             v.snap_modes = {m for m in modes if m in SNAP_MODES}
+            # modes added since the settings were saved start on (On Edge, #702)
+            known = s.value("snap/known", None)
+            known = [m for m in known.split(",") if m] if isinstance(known, str) else \
+                (list(known) if known is not None else list(SNAP_MODES_V1))
+            v.snap_modes |= {m for m in SNAP_MODES if m not in known}
         elif not s.value("grid/snap_vertices", True, type=bool):
             v.snap_modes = {"grid"}
         v.snap_tolerance = int(s.value("snap/tolerance", v.snap_tolerance))
@@ -2064,6 +2069,7 @@ class MainWindow(QMainWindow):
         s.setValue("grid/spacing", v.grid_spacing or 0.0)
         s.setValue("grid/show", v.show_grid)
         s.setValue("snap/modes", ",".join(sorted(v.snap_modes)))
+        s.setValue("snap/known", ",".join(SNAP_MODES))
         s.setValue("snap/tolerance", int(v.snap_tolerance))
         s.sync()
 
@@ -6317,8 +6323,12 @@ class MainWindow(QMainWindow):
         if name != self.doc.design_name:
             self._close_reports()
             self.view.clear_overlays()
-            self.doc.set_design(name)
+            # set before the switch: its rebuild fits the view and clears the flag; set afterwards, the flag stayed on
+            # and the first edit in the design fitted the view again (#696)
             self.view._first_fit = fit
+            self.doc.set_design(name)
+            if not fit:
+                self.view._first_fit = False    # the switch may pass an empty model, which asks for a fit
 
     def _project_context(self, data, pos) -> None:
         m = QMenu(self)
