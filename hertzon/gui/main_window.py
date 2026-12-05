@@ -2086,9 +2086,53 @@ class MainWindow(QMainWindow):
             return self.file_save()
         return True
 
+    # the design open in each project file when it was last closed (#703), for projects closed without saving
+    OPEN_DESIGNS_KEY = "projects/open_designs"
+    OPEN_DESIGNS_MAX = 50
+
+    def _open_designs(self) -> dict:
+        try:
+            d = json.loads(self.settings.value(self.OPEN_DESIGNS_KEY, "{}") or "{}")
+            return d if isinstance(d, dict) else {}
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def _remember_open_design(self) -> None:
+        """Keep the open design of the current project file in the settings (newest last, at most 50 files)."""
+        import time
+        p = self.doc.project
+        if not p.path or len(p.designs) < 2:
+            return
+        d = self._open_designs()
+        key = str(Path(p.path).resolve())
+        d.pop(key, None)
+        d[key] = [self.doc.design_name, time.time()]
+        while len(d) > self.OPEN_DESIGNS_MAX:
+            d.pop(next(iter(d)))
+        self.settings.setValue(self.OPEN_DESIGNS_KEY, json.dumps(d))
+
+    def _design_to_open(self, proj: Project, path: str) -> str:
+        """The design to show when the project file is opened: the one open when it was last closed here, unless
+        the file was saved after that (also elsewhere), then the one saved with it; the first one if it's gone."""
+        names = [x.name for x in proj.designs]
+        name = proj.open_design
+        try:
+            seen = self._open_designs().get(str(Path(path).resolve()))
+            if seen and seen[0] in names and float(seen[1]) >= Path(path).stat().st_mtime - 1.0:
+                name = seen[0]
+        except Exception:  # noqa: BLE001
+            pass
+        return name if name in names else names[0]
+
+    def _save_project(self, path) -> None:
+        self.doc.project.open_design = self.doc.design_name
+        self.doc.project.save(path)
+
     def set_project(self, project: Project) -> None:
+        self._remember_open_design()
         self.doc.project = project
-        self.doc.design_name = project.designs[0].name
+        names = [d.name for d in project.designs]
+        self.doc.design_name = project.open_design if project.open_design in names else names[0]
         self.doc.undo_stack.clear()
         self.doc.redo_stack.clear()
         self.doc.selection = []
@@ -2219,6 +2263,8 @@ class MainWindow(QMainWindow):
             try:
                 proj = Project.load(load_from)
                 proj.path = None if as_copy else path
+                if not as_copy:
+                    proj.open_design = self._design_to_open(proj, path)
                 if not as_copy:              # examples live in the install folder: not remembered
                     from . import file_folders
                     file_folders.remember_project(path, self.settings)
@@ -2245,7 +2291,7 @@ class MainWindow(QMainWindow):
     def file_save(self) -> bool:
         if not self.doc.project.path:
             return self.file_save_as()
-        self.doc.project.save(self.doc.project.path)
+        self._save_project(self.doc.project.path)
         self.doc.dirty = False
         self._drop_autosave()
         self._update_title()
@@ -2272,7 +2318,7 @@ class MainWindow(QMainWindow):
         try:
             keep = self.doc.project.path           # an autosave copy must not become the project file
             try:
-                self.doc.project.save(self._autosave_path())
+                self._save_project(self._autosave_path())
             finally:
                 self.doc.project.path = keep
         except Exception as e:  # noqa: BLE001
@@ -2450,7 +2496,7 @@ class MainWindow(QMainWindow):
         if not path.endswith(".hzn"):
             path += ".hzn"
         self.doc.project.name = Path(path).stem
-        self.doc.project.save(path)
+        self._save_project(path)
         file_folders.remember_project(path, self.settings, saved=True)
         self.doc.dirty = False
         self._add_recent(path)
@@ -2485,6 +2531,7 @@ class MainWindow(QMainWindow):
                 ev.ignore()
                 return
             self._save_window_settings()
+            self._remember_open_design()
             self._cloud_timer.stop()
             if self.solver.busy:
                 self.solver.abort()

@@ -10,6 +10,9 @@ the GitHub release notes.
   `~/.gemini/config/mcp_config.json` (and the older `~/.gemini/antigravity/mcp_config.json` when that folder
   exists), like for Claude Code, the Claude desktop app, Codex and VS Code; it is also registered automatically
   with the live link, and `python -m hertzon.mcp --install antigravity` works without the GUI (#683).
+- **A project opens with the design that was open last**: the open design is saved with the project and, for a
+  project closed without saving, remembered for its file; a design that no longer exists falls back to the first
+  one. The model of the other designs is not built at opening (#703).
 
 ### Fixed
 - **An imported body subtracted from several objects cuts all of them**: every use of an imported body now works
