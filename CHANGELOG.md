@@ -23,6 +23,10 @@ the GitHub release notes.
   `2.77556e-14,-2.77556e-14,0`. Values below 0.1 µm (the resolution of the geometry) are set to 0 in drawn
   points, the coordinate boxes, Measure, Object CS / Face CS and points in the coordinates of a moved object;
   typed values are not changed (#688).
+- **Remesh (stable) no longer solves a mesh with tetrahedra without volume**: when gmsh leaves slivers between
+  nearly touching or tangent faces, the pass is meshed again with the same element sizes and another random seed,
+  then with gmsh's optimizer; before, the solve failed or gave NaN S-parameters. Passes without slivers are
+  unchanged (#694).
 
 ## 0.4.15 (2026-12-04)
 

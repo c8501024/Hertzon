@@ -3589,7 +3589,57 @@ def _refine_stable(m, error, lengths, pct: float, growth: float, step: int, snap
         emit("progress", value=50, text=f"Pass {step}: adjusting refinement to reach {pct:g}% (attempt {attempt + 1})")
         frac = float(np.clip(frac * pct / max(grow, 1.0), 1e-4, 0.9))
     m._stable_frac = frac
-    return grow
+    _stable_without_slivers(m, amr, growth, step)
+    return (m.mesh.n_tets / n0 - 1) * 100
+
+
+def _stable_without_slivers(m, amr, growth: float, step: int, tries: int = 3) -> None:
+    """The stable re-mesh with the same size field again, when gmsh left tetrahedra without volume (slivers
+    between nearly touching or tangent faces): their element matrices hold NaN and the pass failed or gave NaN
+    S-parameters (#694). As remesh_degenerate for the initial mesh: another random seed of the mesher first, then
+    gmsh's own optimizer (swaps and smoothing, boundaries kept). Not gmsh's Netgen optimizer: it crashed the
+    process on a patch with a copper ground solid. A pass without slivers keeps its mesh and its time."""
+    from .bisect import mesh_quality
+    try:
+        import gmsh
+        bad = int((mesh_quality(m) < DEGENERATE_QUALITY).sum())
+    except Exception:  # noqa: BLE001
+        return
+    if not bad:
+        return
+    seed = gmsh.option.getNumber("Mesh.RandomSeed")
+
+    def remesh() -> int:
+        m._reset_mesh()
+        amr.set_refinement_function(growth, 2.0)
+        m.generate_mesh(True)
+        return int((mesh_quality(m) < DEGENERATE_QUALITY).sum())
+    try:
+        for k in range(1, tries + 1):
+            warn(f"Pass {step}: the stable re-mesh has {bad} tetrahedra without volume; meshing again with "
+                 f"another seed ({k} of {tries})")
+            gmsh.option.setNumber("Mesh.RandomSeed", seed + 7 * k)
+            bad = remesh()
+            if not bad:
+                info(f"Pass {step}: re-meshed without slivers, {m.mesh.n_tets} tetrahedra")
+                return
+        warn(f"Pass {step}: still {bad} tetrahedra without volume; optimizing the mesh with gmsh")
+        generate = gmsh.model.mesh.generate
+
+        def generate_and_optimize(dim=3):
+            generate(dim)
+            gmsh.model.mesh.optimize("")
+        gmsh.model.mesh.generate = generate_and_optimize
+        try:
+            bad = remesh()
+        finally:
+            gmsh.model.mesh.generate = generate
+        if not bad:
+            info(f"Pass {step}: optimized mesh without slivers, {m.mesh.n_tets} tetrahedra")
+    except Exception as ex:  # noqa: BLE001
+        warn(f"Pass {step}: meshing again failed ({ex})")
+    finally:
+        gmsh.option.setNumber("Mesh.RandomSeed", seed)
 
 
 def _refine_delaunay(m, error, lengths, pct: float, growth: float, step: int, out=None):
