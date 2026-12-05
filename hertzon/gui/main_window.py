@@ -22,7 +22,7 @@ from ..model.duplicate import duplicate as duplicate_objects
 from ..model import schema
 from ..model.design import (Project, Design, Command, Assignment, FaceRef, Setup, Sweep, InfiniteSphere, Report,
                             FieldPlot, circuit_setup, design_from_dict)
-from ..model.expr import LENGTH_UNITS
+from ..model.expr import LENGTH_UNITS, clean_length, clean_point
 from ..model.materials import is_conductor, normalize_color
 from ..solver.results import results_dir, ResultStore
 from .doc import Document, Pick, material_targets, result_dir
@@ -1429,7 +1429,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Object CS", "Select exactly one object first.")
             return
         c = np.asarray(self.doc.tess[objs[0]].points, float)
-        c = (c.min(axis=0) + c.max(axis=0)) / 2 / LENGTH_UNITS[self.des.units]
+        c = clean_point((c.min(axis=0) + c.max(axis=0)) / 2) / LENGTH_UNITS[self.des.units]
         k = 1
         while f"ObjectCS{k}" in self.des.cs_names():
             k += 1
@@ -1529,7 +1529,7 @@ class MainWindow(QMainWindow):
         f = lambda v: ",".join(f"{a:.6g}" for a in v)  # noqa: E731
         self.doc.checkpoint()
         cs = CoordSys(name, "Face", "Global")
-        cs.props.update(Mode="Axis/Position", Origin=f(c / s), XAxis=f(x), YPoint=f(y))
+        cs.props.update(Mode="Axis/Position", Origin=f(clean_point(c) / s), XAxis=f(x), YPoint=f(y))
         cs.props["Face"] = f"{sel[0].obj}:{fi}"
         self.des.coord_systems.append(cs)
         self.des.working_cs = name
@@ -1669,7 +1669,7 @@ class MainWindow(QMainWindow):
             t = self.doc.tess.get(sel[0].obj)
             if t is not None and sel[0].index < len(t.face_area):
                 s = LENGTH_UNITS[self.des.units]
-                c = t.face_center[sel[0].index]
+                c = clean_point(t.face_center[sel[0].index])
                 txt += (f"   area {t.face_area[sel[0].index] / s ** 2:.6g} {self.des.units}²,"
                         f" center ({c[0] / s:.4g}, {c[1] / s:.4g}, {c[2] / s:.4g})")
         self.hint.setText("Selected: " + txt)
@@ -1716,7 +1716,7 @@ class MainWindow(QMainWindow):
         self.mode_label.setText(f"  {mode.capitalize()} mode  ")
 
     def _fmt(self, v: float) -> str:
-        return f"{v / LENGTH_UNITS[self.des.units]:.6g}"
+        return f"{clean_length(v) / LENGTH_UNITS[self.des.units]:.6g}"
 
     def _pt(self, p) -> str:
         return ",".join(self._fmt(x) for x in p)
@@ -2964,7 +2964,7 @@ class MainWindow(QMainWindow):
         last = self.view.draw.points[-1] if self.view.draw and self.view.draw.points else None
         if self.coord_mode.currentText() == "Relative" and last is not None:
             p = np.asarray(p) - last
-        x, y, z = (float(c) for c in p)
+        x, y, z = (float(c) for c in clean_point(p))       # no float noise in the coordinate boxes (#688)
         cs = self.coord_sys.currentText()
         if cs == "Cylindrical":
             vals = (f"{math.hypot(x, y) / s:.6g}", f"{math.degrees(math.atan2(y, x)):.6g}deg", f"{z / s:.6g}")
@@ -3007,7 +3007,8 @@ class MainWindow(QMainWindow):
         self.view.plotter.interactor.setFocus()
 
     def _draw_finished(self, kind: str, pts: list) -> None:
-        P = [np.asarray(p, float) for p in pts]
+        # picked points without float noise (#688): a corner snapped to the origin is 0,0,0, not 2.8e-14
+        P = [clean_point(np.asarray(p, float)) for p in pts]
         if kind == "IntegrationLine":
             self._line_drawn(P)
             return
@@ -3783,9 +3784,14 @@ class MainWindow(QMainWindow):
             self.doc.select([Pick(i.text()) for i in lw.selectedItems()])
 
     def set_visible(self, vis: bool) -> None:
-        for n in self.doc.selected_objects():
+        names = self.doc.selected_objects()
+        for n in names:
             self.des.obj(n).visible = vis
         self.doc.dirty = True
+        if not vis and names:
+            # a hidden object leaves the selection (#687): no highlight of it stays in the view, and Delete or
+            # the Properties panel do not act on what the user no longer sees
+            self.doc.select([s for s in self.doc.selection if s.obj not in names])
         self.view.restyle_all()
         self.model_tree.rebuild()
 
