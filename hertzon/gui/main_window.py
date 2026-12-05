@@ -2654,7 +2654,9 @@ class MainWindow(QMainWindow):
                 # only count the shells here; the solids are built once by the model rebuild below
                 bodies = K.import_stl(path, LENGTH_UNITS[self.des.units], count_only=True, simplify=simp)
             else:
-                bodies = gmsh.model.occ.importShapes(path, highestDimOnly=True)
+                # through the CAD cache (#697): a STEP/IGES file is translated once here, and the build below reads
+                # the BREP it leaves (it translated the file a second time before)
+                bodies = K.import_cad(path, LENGTH_UNITS[self.des.units])
             gmsh.model.occ.synchronize()
         except Exception as e:  # noqa: BLE001
             QMessageBox.critical(self, "Import", f"Import failed:\n{e}")
@@ -4422,8 +4424,9 @@ class MainWindow(QMainWindow):
                  and o.name in self.doc.tess and self.doc.tess[o.name].dim == 3]
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
+            boxes = {n: self.doc.tess[n].bbox for n in names}
             return classify_overlaps(self.doc.project, self.des,
-                                     K.solid_overlaps(self.des, self.doc.evaluator(), names))
+                                     K.solid_overlaps(self.des, self.doc.evaluator(), names, boxes=boxes))
         except Exception as e:  # noqa: BLE001
             self.msgs.add("warning", f"Overlap check failed: {e}")
             return None

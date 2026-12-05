@@ -31,6 +31,8 @@ def test_the_overlap_check_finds_every_overlapping_pair_whatever_the_order_of_th
     K.ensure_gmsh("overlap_test")
     ref = set()
     for a, b in itertools.combinations(names, 2):                  # every pair in a model of its own: nothing can disturb it
+        if des.obj(a).material == des.obj(b).material:
+            continue                                               # same material: not checked (#698)
         cur = gmsh.model.getCurrent()
         gmsh.model.add("pair")
         try:
