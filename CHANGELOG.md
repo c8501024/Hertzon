@@ -3,6 +3,14 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Added
+- **Antigravity in Tools > AI Assistants (MCP)**: *Register* writes the Hertzon server into Antigravity's
+  `~/.gemini/config/mcp_config.json` (and the older `~/.gemini/antigravity/mcp_config.json` when that folder
+  exists), like for Claude Code, the Claude desktop app, Codex and VS Code; it is also registered automatically
+  with the live link, and `python -m hertzon.mcp --install antigravity` works without the GUI (#683).
+
 ## 0.4.15 (2026-12-04)
 
 ### Changed

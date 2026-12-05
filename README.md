@@ -349,16 +349,16 @@ region, ports, radiation boundaries) are left out. See [docs/GERBER_EXPORT.md](d
 
 What MCP is and how Hertzon uses it for co-design: [docs/MCP.md](docs/MCP.md). The [tutorial](docs/TUTORIAL.md#5-let-an-ai-assistant-build-and-run-it-mcp) shows the setup and example prompts.
 
-Hertzon ships an MCP server, so Claude Code, Codex or VS Code (Copilot agent mode) can build and run
+Hertzon ships an MCP server, so Claude Code, Codex, VS Code (Copilot agent mode) or Antigravity can build and run
 simulations: "build a 2.45 GHz patch on FR4 with a lumped port, solve it and give me S11 and the gain".
 
 1. **Tools > AI Assistants (MCP)...**: press *Register* next to your assistant (Claude Code gets an
    entry in `~/.claude.json`, the Claude desktop app in `claude_desktop_config.json`, Codex in
-   `~/.codex/config.toml`, VS Code in its user `mcp.json`).
-   Without the GUI: `python -m hertzon.mcp --install claude` (or `desktop`, `codex`, `vscode`, `all`);
+   `~/.codex/config.toml`, VS Code in its user `mcp.json`, Antigravity in `~/.gemini/config/mcp_config.json`).
+   Without the GUI: `python -m hertzon.mcp --install claude` (or `desktop`, `codex`, `vscode`, `antigravity`, `all`);
    `python -m hertzon.mcp --config` prints the settings for other clients.
 2. Tick **Let AI assistants work in this window**. This also registers Hertzon with every installed
-   Claude Code, Claude desktop app and Codex that does not list it yet. Changes then appear in the open window at once
+   Claude Code, Claude desktop app, Codex and Antigravity that does not list it yet. Changes then appear in the open window at once
    (Ctrl+Z undoes them) and analyses run in its solve queue. Without the live link the assistant works
    on the `.hzn` files and runs the solver in the background.
 3. Start a new session of the assistant and ask for a simulation.

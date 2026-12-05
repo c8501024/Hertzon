@@ -11,7 +11,7 @@ watches every step in the open window and makes the decisions.
 program that speaks MCP (an *MCP server*) describes what it can do as a list of **tools**: each tool has a
 name, a short explanation and its parameters, for example "create a box with these dimensions" or "run
 this analysis and return S11". An AI assistant that speaks MCP (an *MCP client*, such as Claude Code, the
-Claude desktop app, Codex or VS Code in agent mode) reads this list and can then call the tools on its own
+Claude desktop app, Codex, VS Code in agent mode or Antigravity) reads this list and can then call the tools on its own
 while it works on your request.
 
 You can think of MCP as the USB port for AI assistants: one plug, and any assistant can use any program

@@ -1,4 +1,4 @@
-"""Register the Hertzon MCP server with AI assistants (Claude Code, Claude desktop app, Codex, VS Code).
+"""Register the Hertzon MCP server with AI assistants (Claude Code, Claude desktop app, Codex, VS Code, Antigravity).
 
 Used by Tools > AI Assistants and by ``python -m hertzon.mcp --install <client>``.
 """
@@ -14,9 +14,9 @@ from pathlib import Path
 
 NAME = "hertzon"
 ROOT = Path(__file__).resolve().parents[2]
-CLIENTS = ("claude", "desktop", "codex", "vscode")
+CLIENTS = ("claude", "desktop", "codex", "vscode", "antigravity")
 TITLES = {"claude": "Claude Code", "desktop": "Claude desktop app", "codex": "Codex",
-          "vscode": "VS Code (Copilot agent mode)"}
+          "vscode": "VS Code (Copilot agent mode)", "antigravity": "Antigravity"}
 
 
 def python_exe() -> str:
@@ -321,17 +321,56 @@ def vscode_remove() -> str:
     return "Removed from VS Code."
 
 
+# ---- Antigravity (~/.gemini/config/mcp_config.json) ------------------------------------------------
+def _gemini_home() -> Path:
+    return Path.home() / ".gemini"
+
+
+def antigravity_configs() -> list[Path]:
+    """Antigravity reads its MCP servers from ~/.gemini/config/mcp_config.json; older versions used
+    ~/.gemini/antigravity/mcp_config.json, which is kept up to date as well when that folder exists."""
+    paths = [_gemini_home() / "config" / "mcp_config.json"]
+    legacy = _gemini_home() / "antigravity"
+    if legacy.is_dir():
+        paths.append(legacy / "mcp_config.json")
+    return paths
+
+
+def antigravity_status() -> str:
+    return "registered" if any(_json_has(p, "mcpServers") for p in antigravity_configs()) else "not registered"
+
+
+def antigravity_install() -> str:
+    done = []
+    for p in antigravity_configs():
+        _json_edit(p, "mcpServers", server_spec())
+        done.append(str(p))
+    return ("Registered for Antigravity in " + ", ".join(done) +
+            ". In the agent panel open ... > MCP Servers > Manage MCP Servers and press Refresh "
+            "(or restart Antigravity).")
+
+
+def antigravity_remove() -> str:
+    for p in antigravity_configs():
+        if p.exists():
+            _json_edit(p, "mcpServers", None)
+    return "Removed from Antigravity."
+
+
 # ---- common --------------------------------------------------------------------------------------
 def status(client: str) -> str:
-    return {"claude": claude_status, "desktop": desktop_status, "codex": codex_status, "vscode": vscode_status}[client]()
+    return {"claude": claude_status, "desktop": desktop_status, "codex": codex_status,
+            "vscode": vscode_status, "antigravity": antigravity_status}[client]()
 
 
 def install(client: str) -> str:
-    return {"claude": claude_install, "desktop": desktop_install, "codex": codex_install, "vscode": vscode_install}[client]()
+    return {"claude": claude_install, "desktop": desktop_install, "codex": codex_install,
+            "vscode": vscode_install, "antigravity": antigravity_install}[client]()
 
 
 def remove(client: str) -> str:
-    return {"claude": claude_remove, "desktop": desktop_remove, "codex": codex_remove, "vscode": vscode_remove}[client]()
+    return {"claude": claude_remove, "desktop": desktop_remove, "codex": codex_remove,
+            "vscode": vscode_remove, "antigravity": antigravity_remove}[client]()
 
 
 def installed(client: str) -> bool:
@@ -342,10 +381,13 @@ def installed(client: str) -> bool:
         return desktop_config().parent.is_dir()
     if client == "codex":
         return codex_config().parent.is_dir()
+    if client == "antigravity":
+        return (_gemini_home() / "antigravity").is_dir() or antigravity_configs()[0].exists()
     return any(p.parent.parent.is_dir() for p in vscode_configs())
 
 
-AUTO = ("claude", "desktop", "codex")      # VS Code asks to trust each server, so it stays a manual choice
+# VS Code asks to trust each server, so it stays a manual choice
+AUTO = ("claude", "desktop", "codex", "antigravity")
 RESTART = {
     "claude": "Claude Code: end running sessions (/exit, or close the Claude Code window) and start a new one; "
               "/mcp then lists hertzon.",
@@ -358,6 +400,8 @@ RESTART = {
              "servers.",
     "vscode": "VS Code: reload the window (Ctrl+Shift+P > Developer: Reload Window), choose Agent mode in the chat "
               "and allow the hertzon server when asked.",
+    "antigravity": "Antigravity: in the agent panel open ... > MCP Servers > Manage MCP Servers and press Refresh, "
+                   "or quit Antigravity and start it again; hertzon is then listed with its tools.",
 }
 
 
@@ -390,4 +434,5 @@ def snippets() -> str:
     return ("Claude Code (terminal):\n  " + " ".join(_quote(a) for a in claude_command()) + "\n\n"
             f"Codex ({codex_config()}):\n" + codex_block() + "\n"
             "VS Code (mcp.json):\n" + vs + "\n\n"
-            "Claude Desktop, Cursor and other clients (mcpServers):\n" + generic + "\n")
+            f"Claude Desktop, Antigravity ({antigravity_configs()[0]}), Cursor and other clients "
+            "(mcpServers):\n" + generic + "\n")
