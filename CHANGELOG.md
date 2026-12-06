@@ -13,6 +13,9 @@ the GitHub release notes.
 - **Snap mode "On Edge"** (×, Modeler > Snap Mode): with no corner or centre near the cursor, a drawn point snaps
   onto the nearest visible edge, exactly on its line or arc. On for new installations and for settings saved
   before it existed (#702).
+- **A project opens with the design that was open last**: the open design is saved with the project and, for a
+  project closed without saving, remembered for its file; a design that no longer exists falls back to the first
+  one. The model of the other designs is not built at opening (#703).
 
 ### Fixed
 - **An imported body subtracted from several objects cuts all of them**: every use of an imported body now works
