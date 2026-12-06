@@ -2324,12 +2324,23 @@ class Bridge:
                                 tet_obj=tet_obj, obj_names=np.array(names or [""], dtype=str),
                                 obj_ptr=np.cumsum([0] + [len(i) for i in members]).astype(np.int64),
                                 obj_tets=np.concatenate(members or [np.zeros(0, int)]).astype(np.int32),
-                                **self.curved_mesh())
+                                **self.curved_mesh(), **self._conductor_tets())
             stats.append({"object": "Total", **tet_statistics(nodes, tets)})
             self.store.write_json("mesh_stats.json", {"tets": int(tets.shape[0]), "nodes": int(nodes.shape[0]),
                                                       "objects": stats})
         except Exception as ex:  # noqa: BLE001
             warn(f"Could not save mesh: {ex}")
+
+    def _conductor_tets(self) -> dict:
+        """The tetrahedra the solve leaves out as conductors (PEC, metals above the surface impedance limit), saved
+        with the mesh so that cut planes leave them blank (#695). Only when they are known already (the solve or the
+        curved mesh found them): saving the mesh computes nothing more."""
+        try:
+            from . import emerge_patches as EP
+            c = EP._CONDUCTOR_TETS.get(id(self.m.mesh))
+            return {} if c is None else {"cond_tets": np.asarray(c, np.int32)}
+        except Exception:  # noqa: BLE001
+            return {}
 
     def curved_mesh(self) -> dict:
         """Curved tetrahedra (ids, edge midpoint displacements (nc, 6, 3) in curvilinear._PAIRS order), saved
