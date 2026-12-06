@@ -127,3 +127,37 @@ def test_no_python_event_filter_on_the_application():
             and re.search(r"\b(app|QApplication\.instance\(\)|QCoreApplication\.instance\(\))\.installEventFilter",
                           p.read_text(encoding="utf-8"))]
     assert not hits, hits
+
+
+def test_up_down_in_a_wide_value_column_does_not_scroll_sideways(app):
+    """#686: with a Value cell wider than the panel, Up / Down made the Value column the first one and pushed the
+    Name column out of view. A cell whose column is in view is only scrolled to vertically now."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from hertzon.gui.props import PropertyGrid
+    from hertzon.model.schema import Prop
+    ps = [Prop(f"P{i}", "text", "x") for i in range(30)]
+    g = PropertyGrid()
+    g.resize(300, 200)
+    g.set(ps, {p.name: "1" for p in ps})
+    g.show()
+    app.processEvents()
+    t = g.table
+    t.setColumnWidth(1, 700)
+    app.processEvents()
+    bar, vbar = t.horizontalScrollBar(), t.verticalScrollBar()
+    r = t.visualRect(t.model().index(0, 1))
+    QTest.mouseClick(t.viewport(), Qt.LeftButton, pos=r.topLeft() + QPoint(20, 5))
+    app.processEvents()
+    assert bar.value() == 0 and (t.currentRow(), t.currentColumn()) == (0, 1)
+    QTest.keyClick(t, Qt.Key_Down)
+    app.processEvents()
+    assert t.currentRow() == 1 and bar.value() == 0
+    for _ in range(28):                      # rows below the panel still come into view, vertically only
+        QTest.keyClick(t, Qt.Key_Down)
+    app.processEvents()
+    assert t.currentRow() == 29 and vbar.value() > 0 and bar.value() == 0
+    t.setCurrentCell(29, 2)                  # a column out of view still comes into view
+    app.processEvents()
+    assert bar.value() > 0
+    g.close()

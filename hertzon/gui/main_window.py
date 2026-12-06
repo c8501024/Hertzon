@@ -22,11 +22,11 @@ from ..model.duplicate import duplicate as duplicate_objects
 from ..model import schema
 from ..model.design import (Project, Design, Command, Assignment, FaceRef, Setup, Sweep, InfiniteSphere, Report,
                             FieldPlot, circuit_setup, design_from_dict)
-from ..model.expr import LENGTH_UNITS
+from ..model.expr import LENGTH_UNITS, clean_length, clean_point
 from ..model.materials import is_conductor, normalize_color
 from ..solver.results import results_dir, ResultStore
 from .doc import Document, Pick, material_targets, result_dir
-from .viewer import ModelerView, PLANE_NORMAL
+from .viewer import ModelerView, PLANE_NORMAL, SNAP_MODES
 from .trees import ProjectTree, ModelTree, ROLE as TREE_ROLE, solution_state
 from .panels import PropertiesPanel, MessageManager, ProgressPanel, SolutionDataDialog, rename_object
 from .dialogs import (edit_assignment, edit_setup, edit_sweep, edit_sphere, ObjectPropertiesDialog, VariablesDialog,
@@ -1263,6 +1263,12 @@ class MainWindow(QMainWindow):
         self._follow_helper_plots()
         if what in ("variables", "all", "model", "results"):
             self._follow_variation()
+        if what in ("analysis", "all"):            # parametric setups added, removed or renamed (#701)
+            for w in list(getattr(self, "report_tabs", {}).values()):
+                try:
+                    w.update_families()
+                except Exception:  # noqa: BLE001
+                    pass
         self._note_open_region(what in ("analysis", "settings", "boundaries", "excitations"))
         if what in ("attributes",):
             self.view.restyle_all()
@@ -1429,7 +1435,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Object CS", "Select exactly one object first.")
             return
         c = np.asarray(self.doc.tess[objs[0]].points, float)
-        c = (c.min(axis=0) + c.max(axis=0)) / 2 / LENGTH_UNITS[self.des.units]
+        c = clean_point((c.min(axis=0) + c.max(axis=0)) / 2) / LENGTH_UNITS[self.des.units]
         k = 1
         while f"ObjectCS{k}" in self.des.cs_names():
             k += 1
@@ -1529,7 +1535,7 @@ class MainWindow(QMainWindow):
         f = lambda v: ",".join(f"{a:.6g}" for a in v)  # noqa: E731
         self.doc.checkpoint()
         cs = CoordSys(name, "Face", "Global")
-        cs.props.update(Mode="Axis/Position", Origin=f(c / s), XAxis=f(x), YPoint=f(y))
+        cs.props.update(Mode="Axis/Position", Origin=f(clean_point(c) / s), XAxis=f(x), YPoint=f(y))
         cs.props["Face"] = f"{sel[0].obj}:{fi}"
         self.des.coord_systems.append(cs)
         self.des.working_cs = name
@@ -1669,7 +1675,7 @@ class MainWindow(QMainWindow):
             t = self.doc.tess.get(sel[0].obj)
             if t is not None and sel[0].index < len(t.face_area):
                 s = LENGTH_UNITS[self.des.units]
-                c = t.face_center[sel[0].index]
+                c = clean_point(t.face_center[sel[0].index])
                 txt += (f"   area {t.face_area[sel[0].index] / s ** 2:.6g} {self.des.units}²,"
                         f" center ({c[0] / s:.4g}, {c[1] / s:.4g}, {c[2] / s:.4g})")
         self.hint.setText("Selected: " + txt)
@@ -1716,7 +1722,7 @@ class MainWindow(QMainWindow):
         self.mode_label.setText(f"  {mode.capitalize()} mode  ")
 
     def _fmt(self, v: float) -> str:
-        return f"{v / LENGTH_UNITS[self.des.units]:.6g}"
+        return f"{clean_length(v) / LENGTH_UNITS[self.des.units]:.6g}"
 
     def _pt(self, p) -> str:
         return ",".join(self._fmt(x) for x in p)
@@ -2042,12 +2048,17 @@ class MainWindow(QMainWindow):
         sp = float(s.value("grid/spacing", 0) or 0)
         v.grid_spacing = sp if sp > 0 else None
         v.show_grid = s.value("grid/show", v.show_grid, type=bool)
-        from .viewer import SNAP_MODES
+        from .viewer import SNAP_MODES, SNAP_MODES_V1
         modes = s.value("snap/modes", None)
         if modes is not None:
             if isinstance(modes, str):
                 modes = [m for m in modes.split(",") if m]
             v.snap_modes = {m for m in modes if m in SNAP_MODES}
+            # modes added since the settings were saved start on (On Edge, #702)
+            known = s.value("snap/known", None)
+            known = [m for m in known.split(",") if m] if isinstance(known, str) else \
+                (list(known) if known is not None else list(SNAP_MODES_V1))
+            v.snap_modes |= {m for m in SNAP_MODES if m not in known}
         elif not s.value("grid/snap_vertices", True, type=bool):
             v.snap_modes = {"grid"}
         v.snap_tolerance = int(s.value("snap/tolerance", v.snap_tolerance))
@@ -2064,6 +2075,7 @@ class MainWindow(QMainWindow):
         s.setValue("grid/spacing", v.grid_spacing or 0.0)
         s.setValue("grid/show", v.show_grid)
         s.setValue("snap/modes", ",".join(sorted(v.snap_modes)))
+        s.setValue("snap/known", ",".join(SNAP_MODES))
         s.setValue("snap/tolerance", int(v.snap_tolerance))
         s.sync()
 
@@ -2086,9 +2098,53 @@ class MainWindow(QMainWindow):
             return self.file_save()
         return True
 
+    # the design open in each project file when it was last closed (#703), for projects closed without saving
+    OPEN_DESIGNS_KEY = "projects/open_designs"
+    OPEN_DESIGNS_MAX = 50
+
+    def _open_designs(self) -> dict:
+        try:
+            d = json.loads(self.settings.value(self.OPEN_DESIGNS_KEY, "{}") or "{}")
+            return d if isinstance(d, dict) else {}
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def _remember_open_design(self) -> None:
+        """Keep the open design of the current project file in the settings (newest last, at most 50 files)."""
+        import time
+        p = self.doc.project
+        if not p.path or len(p.designs) < 2:
+            return
+        d = self._open_designs()
+        key = str(Path(p.path).resolve())
+        d.pop(key, None)
+        d[key] = [self.doc.design_name, time.time()]
+        while len(d) > self.OPEN_DESIGNS_MAX:
+            d.pop(next(iter(d)))
+        self.settings.setValue(self.OPEN_DESIGNS_KEY, json.dumps(d))
+
+    def _design_to_open(self, proj: Project, path: str) -> str:
+        """The design to show when the project file is opened: the one open when it was last closed here, unless
+        the file was saved after that (also elsewhere), then the one saved with it; the first one if it's gone."""
+        names = [x.name for x in proj.designs]
+        name = proj.open_design
+        try:
+            seen = self._open_designs().get(str(Path(path).resolve()))
+            if seen and seen[0] in names and float(seen[1]) >= Path(path).stat().st_mtime - 1.0:
+                name = seen[0]
+        except Exception:  # noqa: BLE001
+            pass
+        return name if name in names else names[0]
+
+    def _save_project(self, path) -> None:
+        self.doc.project.open_design = self.doc.design_name
+        self.doc.project.save(path)
+
     def set_project(self, project: Project) -> None:
+        self._remember_open_design()
         self.doc.project = project
-        self.doc.design_name = project.designs[0].name
+        names = [d.name for d in project.designs]
+        self.doc.design_name = project.open_design if project.open_design in names else names[0]
         self.doc.undo_stack.clear()
         self.doc.redo_stack.clear()
         self.doc.selection = []
@@ -2219,6 +2275,8 @@ class MainWindow(QMainWindow):
             try:
                 proj = Project.load(load_from)
                 proj.path = None if as_copy else path
+                if not as_copy:
+                    proj.open_design = self._design_to_open(proj, path)
                 if not as_copy:              # examples live in the install folder: not remembered
                     from . import file_folders
                     file_folders.remember_project(path, self.settings)
@@ -2245,7 +2303,7 @@ class MainWindow(QMainWindow):
     def file_save(self) -> bool:
         if not self.doc.project.path:
             return self.file_save_as()
-        self.doc.project.save(self.doc.project.path)
+        self._save_project(self.doc.project.path)
         self.doc.dirty = False
         self._drop_autosave()
         self._update_title()
@@ -2272,7 +2330,7 @@ class MainWindow(QMainWindow):
         try:
             keep = self.doc.project.path           # an autosave copy must not become the project file
             try:
-                self.doc.project.save(self._autosave_path())
+                self._save_project(self._autosave_path())
             finally:
                 self.doc.project.path = keep
         except Exception as e:  # noqa: BLE001
@@ -2450,7 +2508,7 @@ class MainWindow(QMainWindow):
         if not path.endswith(".hzn"):
             path += ".hzn"
         self.doc.project.name = Path(path).stem
-        self.doc.project.save(path)
+        self._save_project(path)
         file_folders.remember_project(path, self.settings, saved=True)
         self.doc.dirty = False
         self._add_recent(path)
@@ -2485,6 +2543,7 @@ class MainWindow(QMainWindow):
                 ev.ignore()
                 return
             self._save_window_settings()
+            self._remember_open_design()
             self._cloud_timer.stop()
             if self.solver.busy:
                 self.solver.abort()
@@ -2654,7 +2713,9 @@ class MainWindow(QMainWindow):
                 # only count the shells here; the solids are built once by the model rebuild below
                 bodies = K.import_stl(path, LENGTH_UNITS[self.des.units], count_only=True, simplify=simp)
             else:
-                bodies = gmsh.model.occ.importShapes(path, highestDimOnly=True)
+                # through the CAD cache (#697): a STEP/IGES file is translated once here, and the build below reads
+                # the BREP it leaves (it translated the file a second time before)
+                bodies = K.import_cad(path, LENGTH_UNITS[self.des.units])
             gmsh.model.occ.synchronize()
         except Exception as e:  # noqa: BLE001
             QMessageBox.critical(self, "Import", f"Import failed:\n{e}")
@@ -2964,7 +3025,7 @@ class MainWindow(QMainWindow):
         last = self.view.draw.points[-1] if self.view.draw and self.view.draw.points else None
         if self.coord_mode.currentText() == "Relative" and last is not None:
             p = np.asarray(p) - last
-        x, y, z = (float(c) for c in p)
+        x, y, z = (float(c) for c in clean_point(p))       # no float noise in the coordinate boxes (#688)
         cs = self.coord_sys.currentText()
         if cs == "Cylindrical":
             vals = (f"{math.hypot(x, y) / s:.6g}", f"{math.degrees(math.atan2(y, x)):.6g}deg", f"{z / s:.6g}")
@@ -3007,7 +3068,8 @@ class MainWindow(QMainWindow):
         self.view.plotter.interactor.setFocus()
 
     def _draw_finished(self, kind: str, pts: list) -> None:
-        P = [np.asarray(p, float) for p in pts]
+        # picked points without float noise (#688): a corner snapped to the origin is 0,0,0, not 2.8e-14
+        P = [clean_point(np.asarray(p, float)) for p in pts]
         if kind == "IntegrationLine":
             self._line_drawn(P)
             return
@@ -3783,9 +3845,14 @@ class MainWindow(QMainWindow):
             self.doc.select([Pick(i.text()) for i in lw.selectedItems()])
 
     def set_visible(self, vis: bool) -> None:
-        for n in self.doc.selected_objects():
+        names = self.doc.selected_objects()
+        for n in names:
             self.des.obj(n).visible = vis
         self.doc.dirty = True
+        if not vis and names:
+            # a hidden object leaves the selection (#687): no highlight of it stays in the view, and Delete or
+            # the Properties panel do not act on what the user no longer sees
+            self.doc.select([s for s in self.doc.selection if s.obj not in names])
         self.view.restyle_all()
         self.model_tree.rebuild()
 
@@ -4416,8 +4483,9 @@ class MainWindow(QMainWindow):
                  and o.name in self.doc.tess and self.doc.tess[o.name].dim == 3]
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
+            boxes = {n: self.doc.tess[n].bbox for n in names}
             return classify_overlaps(self.doc.project, self.des,
-                                     K.solid_overlaps(self.des, self.doc.evaluator(), names))
+                                     K.solid_overlaps(self.des, self.doc.evaluator(), names, boxes=boxes))
         except Exception as e:  # noqa: BLE001
             self.msgs.add("warning", f"Overlap check failed: {e}")
             return None
@@ -5283,6 +5351,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_reports(self) -> None:
         for w in self.report_tabs.values():
+            w.update_families()                   # a parametric setup solved since the window was opened (#701)
             if w._family():
                 w._fill_solutions()
                 w.refresh()
@@ -6311,8 +6380,12 @@ class MainWindow(QMainWindow):
         if name != self.doc.design_name:
             self._close_reports()
             self.view.clear_overlays()
-            self.doc.set_design(name)
+            # set before the switch: its rebuild fits the view and clears the flag; set afterwards, the flag stayed on
+            # and the first edit in the design fitted the view again (#696)
             self.view._first_fit = fit
+            self.doc.set_design(name)
+            if not fit:
+                self.view._first_fit = False    # the switch may pass an empty model, which asks for a fit
 
     def _project_context(self, data, pos) -> None:
         m = QMenu(self)

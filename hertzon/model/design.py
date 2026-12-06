@@ -366,6 +366,7 @@ class Project:
     designs: list[Design] = field(default_factory=lambda: [Design()])
     variables: dict[str, str] = field(default_factory=dict)       # project variables ($name)
     materials: list[Material] = field(default_factory=list)       # project-local materials
+    open_design: str = ""          # the design that was open when the project was saved; opening shows it (#703)
     path: str | None = None
 
     def material(self, name: str) -> Material:
@@ -531,6 +532,7 @@ def project_from_dict(d: dict) -> Project:
     p.variables = dict(d.get("variables", {}))
     p.materials = [Material.from_dict(m) for m in d.get("materials", [])]
     p.designs = [design_from_dict(x) for x in d.get("designs", [])] or [Design()]
+    p.open_design = str(d.get("open_design", "") or "")
     if int(d.get("version", 1) or 1) < 2:
         from .objframe import migrate_global_points
         from ..kernel.occ import migrate_thicken_direction

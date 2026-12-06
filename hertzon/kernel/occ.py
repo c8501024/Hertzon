@@ -433,7 +433,6 @@ class BuildContext:
     design: Design
     ev: Evaluator
     imports: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
-    used_imports: set[tuple[int, int]] = field(default_factory=set)
     built: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
     stack: list[str] = field(default_factory=list)
@@ -818,11 +817,11 @@ def _create(cmd: Command, ctx: BuildContext) -> list[tuple[int, int]]:
         idx = ev.integer(p.get("Body", "0") or "0")
         if idx >= len(bodies):
             raise GeometryError(f"Body {idx} not found in '{path}' ({len(bodies)} bodies)")
-        dt = bodies[idx]
-        if dt in ctx.used_imports:
-            dt = o.copy([dt])[0]
-        ctx.used_imports.add(dt)
-        return [dt]
+        # every Import gets its own copy of the body read from the file (#685): a Subtract that consumes its
+        # tool would otherwise take the body read from the file with it, and a later Import of the same body
+        # (the <tool>_tool copy of a Subtract from two objects) would be copied from nothing. The bodies read
+        # from the files are removed at the end of the build.
+        return [o.copy([bodies[idx]])[0]]
     raise GeometryError(f"Unknown create command {k}")
 
 
@@ -1715,55 +1714,114 @@ def build_design(design: Design, ev: Evaluator, names: list[str] | None = None,
             ctx.built[obj.name] = dt
         except Exception as e:  # noqa: BLE001
             ctx.errors[obj.name] = str(e)
-    # drop import bodies nobody referenced
-    unused = [dt for lst in ctx.imports.values() for dt in lst if dt not in ctx.used_imports]
-    if unused:
-        _occ().remove(unused, recursive=True)
+    # drop the bodies read from the files: every Import works on a copy of its body
+    read = [dt for lst in ctx.imports.values() for dt in lst]
+    if read:
+        _occ().remove(read, recursive=True)
     _occ().synchronize()
     return ctx
 
 
-def solid_overlaps(design: Design, ev: Evaluator, names: list[str]) -> list[tuple[str, str, float, float, float]]:
-    """Pairs of the named solids that share volume: (a, b, overlap volume, volume of a, volume of b), in m^3.
-    Built in a scratch model (the current model is restored); pairs whose bounding boxes do not overlap are
-    skipped without a boolean operation."""
-    if not gmsh.isInitialized():
-        ensure_gmsh()
-    cur = gmsh.model.getCurrent()
-    gmsh.model.add("hertzon_overlap")
-    try:
-        ctx = build_design(design, ev, names=names)
-        occ = _occ()
-        solids = {n: [d for d in ctx.built.get(n, []) if d[0] == 3] for n in names}
-        solids = {n: dt for n, dt in solids.items() if dt}
-        vol = {n: sum(occ.getMass(3, t) for _, t in dt) for n, dt in solids.items()}
-        box = {n: _bbox(dt) for n, dt in solids.items()}
-        out = []
-        ns = list(solids)
-        for i, a in enumerate(ns):
-            for b in ns[i + 1:]:
-                if not all(box[a][k] < box[b][k + 3] and box[b][k] < box[a][k + 3] for k in range(3)):
+# overlap volumes of solid pairs, kept between Validation Checks (#698): (key a, key b) -> m^3, and key -> volume
+_OVERLAP_CACHE: dict = {}
+_OVERLAP_CACHE_MAX = 50000
+
+
+def _overlap_key(design: Design, obj: GeoObject, ev: Evaluator) -> str:
+    """object_key plus the size and date of every file the object reads (its own Imports and those of its tools)."""
+    files = []
+
+    def walk(o: GeoObject, seen: set) -> None:
+        for c in o.history:
+            f = c.props.get("File", "") if c.kind == "Import" else ""
+            if f:
+                try:
+                    st = os.stat(f)
+                    files.append([f, st.st_size, st.st_mtime_ns])
+                except OSError:
+                    files.append([f])
+            for t in c.props.get("Tools", "").split(","):
+                t = t.strip()
+                if t and design.has_obj(t) and t not in seen:
+                    seen.add(t)
+                    walk(design.obj(t), seen)
+    walk(obj, {obj.name})
+    return object_key(design, obj, ev) + "|" + json.dumps(files)
+
+
+def _boxes_meet(a, b, pad: float = 0.0) -> bool:
+    return all(a[k] < b[k + 3] + pad and b[k] < a[k + 3] + pad for k in range(3))
+
+
+def solid_overlaps(design: Design, ev: Evaluator, names: list[str],
+                   boxes: dict | None = None) -> list[tuple[str, str, float, float, float]]:
+    """Pairs of the named solids of different materials that share volume: (a, b, overlap volume, volume of a,
+    volume of b), in m^3. Built in a scratch model (the current model is restored). Pairs of the same material are
+    not checked (an overlap of one material changes nothing for the solve). ``boxes``: bounding boxes (xmin, ymin,
+    zmin, xmax, ymax, zmax) of the display tessellation; solids whose boxes (with a margin) meet no other solid of
+    another material are never built. The overlap of each pair is kept (keyed by both objects' definitions and the
+    files they read), so an unchanged pair is not intersected again (#698)."""
+    mats = {n: str(design.obj(n).material) for n in names}
+    pairs = [(a, b) for i, a in enumerate(names) for b in names[i + 1:] if mats[a] != mats[b]]
+    if boxes:
+        def padded(n):
+            bx = boxes.get(n)
+            return None if bx is None else (bx, 0.02 * max(bx[3] - bx[0], bx[4] - bx[1], bx[5] - bx[2], 0.0) + 1e-9)
+        pb = {n: padded(n) for n in names}
+        pairs = [(a, b) for a, b in pairs if pb[a] is None or pb[b] is None
+                 or _boxes_meet(pb[a][0], pb[b][0], pb[a][1] + pb[b][1])]
+    if not pairs:
+        return []
+    keys = {n: _overlap_key(design, design.obj(n), ev) for n in {x for p in pairs for x in p}}
+    C = _OVERLAP_CACHE
+    todo = [(a, b) for a, b in pairs if (keys[a], keys[b]) not in C or keys[a] not in C or keys[b] not in C]
+    if todo:
+        if len(C) > _OVERLAP_CACHE_MAX:
+            C.clear()
+        if not gmsh.isInitialized():
+            ensure_gmsh()
+        cur = gmsh.model.getCurrent()
+        gmsh.model.add("hertzon_overlap")
+        try:
+            need = sorted({x for p in todo for x in p}, key=names.index)
+            ctx = build_design(design, ev, names=need)
+            occ = _occ()
+            solids = {n: [d for d in ctx.built.get(n, []) if d[0] == 3] for n in need}
+            solids = {n: dt for n, dt in solids.items() if dt}
+            for n, dt in solids.items():
+                C[keys[n]] = sum(occ.getMass(3, t) for _, t in dt)
+            box = {n: _bbox(dt) for n, dt in solids.items()}
+            for a, b in todo:
+                if a not in solids or b not in solids:
+                    continue
+                if not _boxes_meet(box[a], box[b]):
+                    C[(keys[a], keys[b])] = 0.0
                     continue
                 try:
                     r, _ = occ.intersect(solids[a], solids[b], removeObject=False, removeTool=False)
                 except Exception:  # noqa: BLE001
                     continue
-                v = sum(occ.getMass(3, t) for d, t in r if d == 3)
+                C[(keys[a], keys[b])] = sum(occ.getMass(3, t) for d, t in r if d == 3)
                 # only the new result volumes go: a solid that lies completely inside the other one is its own
                 # intersection, and removing it took it out of the scratch model, so every later pair with it found
                 # nothing (#615)
                 new = [e for e in r if e not in solids[a] and e not in solids[b]]
                 if new:
                     occ.remove(new, recursive=True)
-                if v > 1e-6 * min(vol[a], vol[b]):
-                    out.append((a, b, v, vol[a], vol[b]))
-        return out
-    finally:
-        gmsh.model.remove()
-        try:
-            gmsh.model.setCurrent(cur)
-        except Exception:  # noqa: BLE001
-            pass
+        finally:
+            gmsh.model.remove()
+            try:
+                gmsh.model.setCurrent(cur)
+            except Exception:  # noqa: BLE001
+                pass
+    out = []
+    for a, b in pairs:
+        v, va, vb = C.get((keys[a], keys[b])), C.get(keys[a]), C.get(keys[b])
+        if v is None or va is None or vb is None:
+            continue
+        if v > 1e-6 * min(va, vb):
+            out.append((a, b, v, va, vb))
+    return out
 
 
 def sheet_placement(design: Design, ev: Evaluator, conductor=None) -> list[tuple[str, str, str]]:

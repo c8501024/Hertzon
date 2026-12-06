@@ -1,6 +1,6 @@
 """python -m hertzon.mcp            run the MCP server on stdio (started by the AI assistant)
-python -m hertzon.mcp --install claude|desktop|codex|vscode|all    register it with an assistant
-python -m hertzon.mcp --uninstall claude|desktop|codex|vscode|all
+python -m hertzon.mcp --install claude|desktop|codex|vscode|antigravity|all    register it with an assistant
+python -m hertzon.mcp --uninstall claude|desktop|codex|vscode|antigravity|all
 python -m hertzon.mcp --config     print the configuration for manual setup"""
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def _version() -> str:
         from importlib.metadata import version
         return version("hertzon")
     except Exception:  # noqa: BLE001
-        return "0.4.15"
+        return "0.4.16"
 
 
 if __name__ == "__main__":

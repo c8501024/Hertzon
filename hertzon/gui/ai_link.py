@@ -377,8 +377,8 @@ class AiAssistantsDialog(QDialog):
         self.resize(760, 620)
         lay = QVBoxLayout(self)
         intro = QLabel(
-            "Hertzon includes an MCP server. Registered with Claude Code, Codex or VS Code, the assistant can "
-            "build models, assign ports and boundaries, run analyses and read the results, for example "
+            "Hertzon includes an MCP server. Registered with Claude Code, Codex, VS Code or Antigravity, the "
+            "assistant can build models, assign ports and boundaries, run analyses and read the results, for example "
             "\"build a 2.45 GHz patch antenna on FR4 and give me S11 and the gain\".")
         intro.setWordWrap(True)
         lay.addWidget(intro)

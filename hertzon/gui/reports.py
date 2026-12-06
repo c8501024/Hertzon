@@ -730,9 +730,13 @@ class ReportWindow(QWidget):
         self.sol.currentTextChanged.connect(self._sol_changed)
         form.addRow("Solution:", self.sol)
         self.families = None
-        if report.kind in FAMILY_KINDS and doc.design.parametrics:
-            # Families: one curve per variation of a parametric setup
-            fr = QHBoxLayout()
+        self._fam_row = None
+        if report.kind in FAMILY_KINDS:
+            # Families: one curve per variation of a parametric setup. The row is there for every report of these
+            # kinds, hidden while the design has no parametric setup: one added later shows up (#701)
+            self._fam_row = QWidget()
+            fr = QHBoxLayout(self._fam_row)
+            fr.setContentsMargins(0, 0, 0, 0)
             self.families = QComboBox()
             self.families.addItems(["Nominal"] + [ps.name for ps in doc.design.parametrics])
             fam = report.props.get("families", "")
@@ -743,7 +747,8 @@ class ReportWindow(QWidget):
             fv.clicked.connect(self.family_values)
             fr.addWidget(self.families, 1)
             fr.addWidget(fv)
-            form.addRow("Families:", fr)
+            form.addRow("Families:", self._fam_row)
+            form.setRowVisible(self._fam_row, bool(doc.design.parametrics))
             if self._family():
                 self._fill_solutions()
         self.cat = QComboBox()
@@ -779,6 +784,7 @@ class ReportWindow(QWidget):
                 self.ff_var.setToolTip("Variation of the parametric setup shown (Families)")
                 self.ff_var.currentTextChanged.connect(self._ff_var_changed)
                 form.addRow("Variation:", self.ff_var)
+                form.setRowVisible(self.ff_var, bool(self._family()))
             if self._family():
                 self._fill_solutions()
             if report.kind == "Radiation Pattern":   # the 2D cut; the 3D polar plot shows the whole sphere
@@ -1493,8 +1499,27 @@ class ReportWindow(QWidget):
             self._filling_var = False
         return [pick]
 
+    def update_families(self) -> None:
+        """Fill the Families list again with the parametric setups of the design (one added, removed or renamed
+        while the window is open), keeping the chosen one; Nominal when it is gone."""
+        if self.families is None:
+            return
+        names = [ps.name for ps in self.doc.design.parametrics]
+        cur = self.families.currentText()
+        if [self.families.itemText(i) for i in range(self.families.count())] != ["Nominal"] + names:
+            self.families.blockSignals(True)
+            self.families.clear()
+            self.families.addItems(["Nominal"] + names)
+            self.families.setCurrentText(cur if cur in names else "Nominal")
+            self.families.blockSignals(False)
+        self._form.setRowVisible(self._fam_row, bool(names))
+        if self.families.currentText() != cur:
+            self._families_changed(self.families.currentText())
+
     def _families_changed(self, name: str) -> None:
         self.report.props["families"] = self._family()
+        if getattr(self, "ff_var", None) is not None:
+            self._form.setRowVisible(self.ff_var, bool(self._family()))
         self._fill_solutions()
         if getattr(self, "xvar", None) is not None:
             self._fill_xaxis()
