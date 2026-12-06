@@ -50,6 +50,10 @@ the GitHub release notes.
   overlap of one material changes nothing for the solve), solids whose display boxes meet no solid of another
   material are not built, and the overlap of every unchanged pair is reused, so a second check without changes
   builds nothing (#698).
+- **Remesh (stable) no longer solves a mesh with tetrahedra without volume**: when gmsh leaves slivers between
+  nearly touching or tangent faces, the pass is meshed again with the same element sizes and another random seed,
+  then with gmsh's optimizer; before, the solve failed or gave NaN S-parameters. Passes without slivers are
+  unchanged (#694).
 
 ## 0.4.15 (2026-12-04)
 
