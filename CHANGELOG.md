@@ -3,7 +3,7 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.4.16 (2026-12-06)
 
 ### Added
 - **Antigravity in Tools > AI Assistants (MCP)**: *Register* writes the Hertzon server into Antigravity's
