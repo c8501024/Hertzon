@@ -533,7 +533,6 @@ def project_from_dict(d: dict) -> Project:
     p.materials = [Material.from_dict(m) for m in d.get("materials", [])]
     p.designs = [design_from_dict(x) for x in d.get("designs", [])] or [Design()]
     p.open_design = str(d.get("open_design", "") or "")
-    p.open_design = str(d.get("open_design", "") or "")
     if int(d.get("version", 1) or 1) < 2:
         from .objframe import migrate_global_points
         from ..kernel.occ import migrate_thicken_direction
