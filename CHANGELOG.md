@@ -44,6 +44,12 @@ the GitHub release notes.
   list of conductor tetrahedra with the mesh, older results use the conductor objects (#695).
 - **A parametric setup added while a report is open appears in its Families list**, and so does a second one; a
   removed one goes back to Nominal. Before, the report had to be closed and opened again (#701).
+- **Importing a STEP or IGES file translates it once**: the body count at import now reads the file through the
+  CAD cache, so the build that follows reads the cached BREP instead of translating the file a second time (#697).
+- **Faster Validation Check on models with many solids**: pairs of the same material are not intersected (an
+  overlap of one material changes nothing for the solve), solids whose display boxes meet no solid of another
+  material are not built, and the overlap of every unchanged pair is reused, so a second check without changes
+  builds nothing (#698).
 
 ## 0.4.15 (2026-12-04)
 
