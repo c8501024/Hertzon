@@ -973,7 +973,7 @@ class SnapModeDialog(QDialog):
         f.addRow("Snap tolerance", self.tol)
         lay.addLayout(f)
         info = QLabel("Symbols: + grid, \u25a1 vertex, \u25b3 edge center, \u25cb face center, "
-                      "\u25c7 quadrant, \u2295 arc center")
+                      "\u25c7 quadrant, \u2295 arc center, \u00d7 on edge")
         info.setWordWrap(True)
         info.setStyleSheet("color: #606060;")
         lay.addWidget(info)
