@@ -39,6 +39,11 @@ the GitHub release notes.
 - **Faces of see-through bodies can be picked in face mode**: the end face of an air or vacuum body drawn with
   Transparency 0.95 or more (the annulus of a coax) can be selected for a port; in object mode clicks still go
   through such a body (#700).
+- **Cut planes are blank inside conductors**: a cut plane or a drawn sheet through a PEC body (or a metal above
+  the surface impedance limit) no longer shows values inside it, where the solver has no field; the solve saves its
+  list of conductor tetrahedra with the mesh, older results use the conductor objects (#695).
+- **A parametric setup added while a report is open appears in its Families list**, and so does a second one; a
+  removed one goes back to Nominal. Before, the report had to be closed and opened again (#701).
 
 ## 0.4.15 (2026-12-04)
 
