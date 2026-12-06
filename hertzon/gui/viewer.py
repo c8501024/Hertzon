@@ -126,6 +126,7 @@ class ObjActors:
     edge_mesh: pv.PolyData | None = None
     tess_id: int = 0
     dim: int = 3
+    depth_level: int = -1           # polygon offset level of a solid, see ModelerView._depth_order
 
 
 @dataclass
@@ -157,9 +158,11 @@ FREE_KINDS = OP_KINDS | {"IntegrationLine", "PlaceComponent"}
 HEIGHT_PHASE = {"CreateBox": {2}, "CreateCylinder": {2}, "CreateCone": {3}, "CreateRegularPolyhedron": {2}}
 
 
-SNAP_MODES = ("grid", "vertex", "edge_center", "face_center", "quadrant", "arc_center")
+SNAP_MODES = ("grid", "vertex", "edge_center", "face_center", "quadrant", "arc_center", "on_edge")
 SNAP_LABELS = {"grid": "Grid", "vertex": "Vertex", "edge_center": "Edge Center", "face_center": "Face Center",
-               "quadrant": "Quadrant", "arc_center": "Arc Center"}
+               "quadrant": "Quadrant", "arc_center": "Arc Center", "on_edge": "On Edge"}
+# snap modes of versions before On Edge: settings that list only these never saw a newer mode, which then starts on
+SNAP_MODES_V1 = ("grid", "vertex", "edge_center", "face_center", "quadrant", "arc_center")
 # priority bonus in pixels: a vertex wins over an edge center at nearly the same spot, and so on
 SNAP_PRIORITY = {"vertex": 0.0, "edge_center": 2.0, "quadrant": 2.0, "arc_center": 3.0, "face_center": 4.0}
 
@@ -369,6 +372,101 @@ def keep_focal_plane_in_view(ren) -> None:
     near, far = cam.GetClippingRange()
     if d > 0 and near > 0.5 * d:
         cam.SetClippingRange(0.5 * d, max(far, 2 * d))
+
+
+def _cell_view_ranges(act, cp, V):
+    """Per cell of the actor's polydata (polygons, lines, points) the smallest and largest view coordinates
+    (right, up, depth from the camera at cp), or None when the actor holds no plain polydata in world coordinates."""
+    from vtkmodules.util.numpy_support import vtk_to_numpy
+    m = act.GetMapper() if hasattr(act, "GetMapper") else None
+    data = m.GetInput() if m is not None else None
+    if data is None or not data.IsA("vtkPolyData") or data.GetNumberOfPoints() == 0:
+        return None
+    M = act.GetMatrix()
+    if any(abs(M.GetElement(i, j) - (i == j)) > 1e-12 for i in range(4) for j in range(4)):
+        return None
+    Q = (vtk_to_numpy(data.GetPoints().GetData()).astype(float) - cp) @ V.T
+    los, his = [], []
+    for ca in (data.GetPolys(), data.GetLines(), data.GetVerts(), data.GetStrips()):
+        if ca is None or ca.GetNumberOfCells() == 0:
+            continue
+        off = vtk_to_numpy(ca.GetOffsetsArray()).astype(np.int64)
+        con = vtk_to_numpy(ca.GetConnectivityArray()).astype(np.int64)
+        start = off[:-1][off[1:] > off[:-1]]
+        if not len(start):
+            continue
+        X = Q[con]
+        los.append(np.minimum.reduceat(X, start, axis=0))
+        his.append(np.maximum.reduceat(X, start, axis=0))
+    if not los:
+        return None
+    return np.vstack(los), np.vstack(his)
+
+
+def raise_near_plane(ren, props, skip=()) -> None:
+    """After a clipping range reset: put the near plane just in front of the nearest visible surface (#693).
+
+    With the camera inside the scene bounds (the floor grid makes them wide, so nearly always when zoomed in) VTK
+    puts the near plane at a tiny fraction of the far plane, and the 24-bit depth buffer then resolved only about
+    z^2 / near / 2^24: a tenth of a millimetre a few centimetres from the camera, so faces that touch or lie a few
+    hundredths of a millimetre apart were drawn in stripes. ``props``: the 3D props that count (all but ``skip``,
+    the floor grid). The depth found is a lower bound of the nearest visible point (from bounding boxes, and from
+    the single cells of a prop whose box holds the camera), so nothing visible is cut away; when that can't be
+    worked out (the camera inside the box of a prop that isn't plain polydata) nothing changes."""
+    cam = ren.GetActiveCamera()
+    if cam.GetParallelProjection():
+        return
+    near, far = cam.GetClippingRange()
+    cp = np.array(cam.GetPosition())
+    dop = np.array(cam.GetDirectionOfProjection())
+    up = np.array(cam.GetViewUp())
+    up = up - dop * float(up @ dop)
+    nu = float(np.linalg.norm(up))
+    if nu <= 0:
+        return
+    up /= nu
+    right = np.cross(dop, up)
+    w, h = ren.GetSize()
+    ty = math.tan(math.radians(cam.GetViewAngle() / 2))
+    tx = ty * max(w, 1) / max(h, 1)
+    if cam.GetUseHorizontalViewAngle():
+        tx, ty = ty, ty * max(h, 1) / max(w, 1)
+    # a little wider than the view: never cut what lies at its border
+    tx, ty = tx * 1.05, ty * 1.05
+    V = np.array([right, up, dop])
+    zmin = math.inf
+    for act in props:
+        if any(act is k for k in skip) or not act.GetVisibility():
+            continue
+        b = act.GetBounds()
+        if b is None or not np.all(np.isfinite(b)) or b[0] > b[1]:
+            continue
+        C = np.array([[b[i], b[2 + j], b[4 + k]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])
+        Q = (C - cp) @ V.T
+        lo, hi = Q.min(0), Q.max(0)
+        if hi[2] <= 0:
+            continue                                  # behind the camera
+        if lo[2] <= 0 and lo[0] <= 0 <= hi[0] and lo[1] <= 0 <= hi[1]:
+            r = _cell_view_ranges(act, cp, V)         # the camera lies in the box: look at the cells themselves
+            if r is None:
+                return
+            lo, hi = r
+            front = hi[:, 2] > 0
+            lo, hi = lo[front], hi[front]
+            if not len(lo):
+                continue
+        else:
+            lo, hi = lo[None], hi[None]
+        dx = np.where(lo[:, 0] > 0, lo[:, 0], np.where(hi[:, 0] < 0, -hi[:, 0], 0.0))
+        dy = np.where(lo[:, 1] > 0, lo[:, 1], np.where(hi[:, 1] < 0, -hi[:, 1], 0.0))
+        z = np.maximum.reduce([lo[:, 2], dx / tx, dy / ty])
+        z = z[z <= hi[:, 2]]                          # what reaches into the view
+        if len(z):
+            zmin = min(zmin, float(z.min()))
+        if zmin <= near / 0.9:
+            return
+    if math.isfinite(zmin) and near < 0.9 * zmin < far:
+        cam.SetClippingRange(0.9 * zmin, far)
 
 
 def nice_length(x: float) -> float:
@@ -592,7 +690,7 @@ class ModelerView(QWidget):
         self._cube_press = False
         self.scale_bar = ScaleBar(p.renderer, lambda: self.length_unit, self._scale_center,
                                   lambda: self.plotter.interactor.devicePixelRatioF())
-        p.renderer.AddObserver("ResetCameraClippingRangeEvent", lambda *a: keep_focal_plane_in_view(p.renderer))
+        p.renderer.AddObserver("ResetCameraClippingRangeEvent", lambda *a: self._clipping_reset())
         # over the model, so the shafts stay with their X/Y/Z captions when a solid sits at the origin
         self.working_cs = WorkingCSActor(self._top_layer())
         self.actors: dict[str, ObjActors] = {}
@@ -648,6 +746,40 @@ class ModelerView(QWidget):
         doc.geometryChanged.connect(self.refresh_geometry)
         doc.selectionChanged.connect(self.refresh_selection)
         QTimer.singleShot(0, self.fit_all)   # empty project: start on a 10 cm x 10 cm working area
+
+    def _clipping_reset(self) -> None:
+        ren = self.plotter.renderer
+        try:
+            props = ren.GetViewProps()
+            acts = [props.GetItemAsObject(i) for i in range(props.GetNumberOfItems())]
+            raise_near_plane(ren, [a for a in acts if isinstance(a, vtk.vtkProp3D)],
+                             skip=(self.grid_actor, self.origin_actor))
+        except Exception:  # noqa: BLE001
+            pass
+        keep_focal_plane_in_view(ren)
+
+    # polygon offset levels of the solids, smallest body in front (#693)
+    DEPTH_LEVELS = 4
+
+    def _depth_order(self) -> None:
+        """Two solids that share a face: the smaller one (the inner body, the patch on a substrate, the conductor in a
+        dielectric) is drawn on the shared face, as the solver gives that face to it. Without it every solid had the
+        same polygon offset and the GPU picked a winner per pixel (stripes). Larger bodies are pushed back by a few
+        depth units, in at most DEPTH_LEVELS steps, so a body can't show through a thin one in front of it."""
+        vols = {}
+        for n, a in self.actors.items():
+            t = self.doc.tess.get(n)
+            if a.surface is not None and a.dim == 3 and t is not None:
+                vols[n] = float(f"{abs(float(t.volume)):.6g}")
+        distinct = sorted(set(vols.values()))
+        rank = {v: i for i, v in enumerate(distinct)}
+        top = max(len(distinct) - 1, 1)
+        for n, v in vols.items():
+            lvl = round((self.DEPTH_LEVELS - 1) * rank[v] / top) if len(distinct) > 1 else 0
+            mp = self.actors[n].surface.GetMapper()
+            if getattr(self.actors[n], "depth_level", None) != lvl:
+                mp.SetRelativeCoincidentTopologyPolygonOffsetParameters(lvl, 2 * lvl)
+                self.actors[n].depth_level = lvl
 
     def request_render(self) -> None:
         """Redraw the view once the current event is handled. Several changes in one step (geometry,
@@ -1677,6 +1809,7 @@ class ModelerView(QWidget):
                 continue
             if name not in self.actors:
                 self.actors[name] = self._make_actors(name, t)
+        self._depth_order()
         self.update_grid()
         self.refresh_selection(full=True)
         self._refresh_assignments()
@@ -1762,7 +1895,9 @@ class ModelerView(QWidget):
             prop.SetOpacity(op)
             prop.SetRepresentationToWireframe() if o.wireframe else prop.SetRepresentationToSurface()
             a.surface.SetVisibility(vis)
-            a.surface.SetPickable(vis and o.transparency < 0.95)
+            # an almost invisible body (air) must not catch the clicks meant for what is inside it, but in face mode
+            # its faces are the ones ports and boundaries are assigned to (#700)
+            a.surface.SetPickable(vis and (o.transparency < 0.95 or self.doc.selection_mode == "face"))
             if o.history[0].kind == "CreateRegion":
                 a.surface.SetPickable(vis)
         if a.edges is not None:
@@ -2351,8 +2486,9 @@ class ModelerView(QWidget):
         w1 = np.array(ren.GetWorldPoint()[:3]) / (ren.GetWorldPoint()[3] or 1)
         return w0, w1 - w0
 
-    def _display_coords(self, X: np.ndarray) -> np.ndarray:
-        """World points (N,3) to display pixels (N,2) and a mask of points in front of the camera."""
+    def _display_coords(self, X: np.ndarray, with_w: bool = False):
+        """World points (N,3) to display pixels (N,2) and a mask of points in front of the camera (with_w: also the
+        homogeneous w of each point, for perspective-correct interpolation along a segment)."""
         ren = self.plotter.renderer
         cam = ren.GetActiveCamera()
         M = cam.GetCompositeProjectionTransformMatrix(ren.GetTiledAspectRatio(), -1, 1)
@@ -2366,7 +2502,8 @@ class ModelerView(QWidget):
         W, Hh = ren.GetRenderWindow().GetSize()
         x0, y0 = vp[0] * W, vp[1] * Hh
         sx, sy = (vp[2] - vp[0]) * W, (vp[3] - vp[1]) * Hh
-        return np.c_[x0 + (nx + 1) * sx / 2, y0 + (ny + 1) * sy / 2], ok
+        D = np.c_[x0 + (nx + 1) * sx / 2, y0 + (ny + 1) * sy / 2]
+        return (D, ok, w) if with_w else (D, ok)
 
     def _candidates(self):
         pts, kinds = [], []
@@ -2394,20 +2531,99 @@ class ModelerView(QWidget):
         return np.vstack(pts), kinds
 
     def snap_geometry(self, pos) -> tuple[np.ndarray | None, str]:
-        """Nearest object snap point (vertex, edge center, face center, quadrant, arc center) within the
-        snap tolerance in pixels."""
+        """Nearest visible object snap point (vertex, edge center, face center, quadrant, arc center) within the
+        snap tolerance in pixels; then, with none of those near, the nearest point on a visible edge (On Edge)."""
         X, kinds = self._candidates()
-        if not len(X):
-            return None, ""
-        D, ok = self._display_coords(X)
-        d = np.hypot(D[:, 0] - pos[0], D[:, 1] - pos[1])
-        d[~ok] = np.inf
-        score = d + np.array([SNAP_PRIORITY.get(k, 5.0) for k in kinds])
-        score[d > self.snap_tolerance] = np.inf
-        i = int(np.argmin(score))
-        if not np.isfinite(score[i]):
-            return None, ""
-        return X[i].copy(), kinds[i]
+        if len(X):
+            D, ok = self._display_coords(X)
+            d = np.hypot(D[:, 0] - pos[0], D[:, 1] - pos[1])
+            d[~ok] = np.inf
+            score = d + np.array([SNAP_PRIORITY.get(k, 5.0) for k in kinds])
+            score[d > self.snap_tolerance] = np.inf
+            # points hidden behind a body don't snap (#699): the nearest visible one does
+            for i in np.argsort(score, kind="stable")[:12]:
+                if not np.isfinite(score[i]):
+                    break
+                if self._snap_visible(X[i], D[i]):
+                    return X[i].copy(), kinds[i]
+        if "on_edge" in self.snap_modes:
+            q = self._on_edge_point(pos)
+            if q is not None:
+                return q, "on_edge"
+        return None, ""
+
+    def _snap_visible(self, P: np.ndarray, D: np.ndarray) -> bool:
+        """The world point P (shown at the display position D) is not hidden behind an opaque surface. Transparent
+        bodies (an air box, a see-through substrate) hide nothing."""
+        ren = self.plotter.renderer
+        pk = getattr(self, "_vis_picker", None)
+        if pk is None:
+            pk = self._vis_picker = vtk.vtkCellPicker()
+            pk.SetTolerance(0.0)
+            pk.PickFromListOn()
+        pk.InitializePickList()
+        n = 0
+        for a in self.actors.values():
+            s = a.surface
+            if s is None or not s.GetVisibility() or not s.GetPickable():
+                continue
+            prop = s.GetProperty()
+            if prop.GetOpacity() < self.SEE_THROUGH_OPACITY or prop.GetRepresentation() != vtk.VTK_SURFACE:
+                continue
+            pk.AddPickList(s)
+            n += 1
+        if not n or not pk.Pick(float(D[0]), float(D[1]), 0, ren) or pk.GetActor() is None:
+            return True
+        cam = ren.GetActiveCamera()
+        cp = np.array(cam.GetPosition())
+        dop = np.array(cam.GetDirectionOfProjection())
+        hit = np.array(pk.GetPickPosition(), float)
+        # a few pixels of slack: the point lies on the surface the ray hits (its own face, a neighbour at the corner)
+        tol = 4.0 / max(pixels_per_world(ren, P), 1e-300)
+        return float((hit - cp) @ dop) >= float((np.asarray(P, float) - cp) @ dop) - tol
+
+    def _on_edge_point(self, pos) -> np.ndarray | None:
+        """On Edge snap: the point of a visible edge nearest to the cursor on screen, within the snap tolerance. It
+        lies on the edge itself: perspective-correct along the segment, and on the circle for an arc (#702)."""
+        names, acts, X3, ia, ib, so, sc, eid = self._edge_segments()
+        if not len(ia):
+            return None
+        use = np.array([a.edge_mesh is not None and a.edges is not None and bool(a.edges.GetVisibility())
+                        for a in acts], bool)
+        keep = use[so]
+        ia, ib, so, sc = ia[keep], ib[keep], so[keep], sc[keep]
+        if not len(ia):
+            return None
+        xy, ok, w = self._display_coords(X3, with_w=True)
+        P = np.array(pos[:2], float)
+        A, B = xy[ia], xy[ib]
+        d = B - A
+        L2 = np.maximum((d ** 2).sum(1), 1e-12)
+        t = np.clip(((P - A) * d).sum(1) / L2, 0, 1)
+        dist = np.linalg.norm(A + t[:, None] * d - P, axis=1)
+        dist[~(ok[ia] & ok[ib])] = np.inf
+        order = np.lexsort((dist, sc))                  # per line its closest segment
+        first = np.r_[True, sc[order][1:] != sc[order][:-1]]
+        j = order[first]
+        j = j[dist[j] <= self.snap_tolerance]
+        for b in j[np.argsort(dist[j], kind="stable")][:6]:
+            wa, wb = w[ia[b]], w[ib[b]]
+            den = (1 - t[b]) * wb + t[b] * wa
+            u = float(t[b] * wa / den) if abs(den) > 1e-300 else float(t[b])
+            Q = X3[ia[b]] + u * (X3[ib[b]] - X3[ia[b]])
+            tess = self.doc.tess.get(names[int(so[b])])
+            k = int(eid[sc[b]])
+            if tess is not None and k < len(tess.edges):
+                circ = _circle(np.asarray(tess.edges[k], float))
+                if circ is not None:                    # onto the arc, not its chord
+                    ctr, R, nrm = circ
+                    v = Q - ctr
+                    v = v - (v @ nrm) * nrm
+                    if np.linalg.norm(v) > 0:
+                        Q = ctr + R * v / np.linalg.norm(v)
+            if self._snap_visible(Q, self._display_coords(Q.reshape(1, 3))[0][0]):
+                return Q
+        return None
 
     # surfaces drawn with less opacity count as see-through for zooming
     SEE_THROUGH_OPACITY = 0.99
@@ -2498,8 +2714,10 @@ class ModelerView(QWidget):
             return
         glyph = {"grid": "SetGlyphTypeToCross", "vertex": "SetGlyphTypeToSquare",
                  "edge_center": "SetGlyphTypeToTriangle", "face_center": "SetGlyphTypeToCircle",
-                 "quadrant": "SetGlyphTypeToDiamond", "arc_center": "SetGlyphTypeToCircle"}[kind]
+                 "quadrant": "SetGlyphTypeToDiamond", "arc_center": "SetGlyphTypeToCircle",
+                 "on_edge": "SetGlyphTypeToCross"}[kind]
         getattr(src, glyph)()
+        src.SetRotationAngle(45 if kind == "on_edge" else 0)      # On Edge: x
         src.SetCross(kind == "arc_center")
         src.SetScale(11 if kind == "grid" else 17)
         color = (0.1, 0.35, 0.85) if kind == "grid" else (0.9, 0.1, 0.1)

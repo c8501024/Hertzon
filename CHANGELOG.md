@@ -10,6 +10,12 @@ the GitHub release notes.
   `~/.gemini/config/mcp_config.json` (and the older `~/.gemini/antigravity/mcp_config.json` when that folder
   exists), like for Claude Code, the Claude desktop app, Codex and VS Code; it is also registered automatically
   with the live link, and `python -m hertzon.mcp --install antigravity` works without the GUI (#683).
+- **Snap mode "On Edge"** (×, Modeler > Snap Mode): with no corner or centre near the cursor, a drawn point snaps
+  onto the nearest visible edge, exactly on its line or arc. On for new installations and for settings saved
+  before it existed (#702).
+- **A project opens with the design that was open last**: the open design is saved with the project and, for a
+  project closed without saving, remembered for its file; a design that no longer exists falls back to the first
+  one. The model of the other designs is not built at opening (#703).
 
 ### Fixed
 - **An imported body subtracted from several objects cuts all of them**: every use of an imported body now works
@@ -23,6 +29,16 @@ the GitHub release notes.
   `2.77556e-14,-2.77556e-14,0`. Values below 0.1 µm (the resolution of the geometry) are set to 0 in drawn
   points, the coordinate boxes, Measure, Object CS / Face CS and points in the coordinates of a moved object;
   typed values are not changed (#688).
+- **Touching solids are drawn without stripes**: where two solids share a face, the smaller one (the inner body,
+  the patch on its substrate) is drawn there, as the solver gives it that face; and the near plane follows the
+  model, so faces a few hundredths of a millimetre apart no longer flicker when zoomed in (#693).
+- **The camera stays after opening another design**: the first edit in a design opened from the project tree no
+  longer fits the view again (#696).
+- **Drawing no longer snaps to corners hidden behind a body**: only points that can be seen snap; transparent
+  bodies such as the air box hide nothing (#699).
+- **Faces of see-through bodies can be picked in face mode**: the end face of an air or vacuum body drawn with
+  Transparency 0.95 or more (the annulus of a coax) can be selected for a port; in object mode clicks still go
+  through such a body (#700).
 - **Cut planes are blank inside conductors**: a cut plane or a drawn sheet through a PEC body (or a metal above
   the surface impedance limit) no longer shows values inside it, where the solver has no field; the solve saves its
   list of conductor tetrahedra with the mesh, older results use the conductor objects (#695).
