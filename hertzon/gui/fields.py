@@ -370,6 +370,49 @@ def _cut(work: pv.UnstructuredGrid, normal, origin, per_element: bool) -> pv.Pol
     return pv.wrap(cut.GetOutput())
 
 
+def conductor_cells(doc, mesh: dict | None, ncells: int) -> np.ndarray:
+    """Cells of the solver mesh inside conductors the solver treats by their surface (PEC, metals above the surface
+    impedance limit): it has no field there, only what interpolating the surface field into them gives (#695).
+    The solve's own list (cond_tets, saved with the mesh) when there is one, so it follows the limit the solve
+    used; older results: the tetrahedra of conductor objects."""
+    if mesh is None:
+        return np.zeros(0, np.int64)
+    if "cond_tets" in mesh:
+        c = np.asarray(mesh["cond_tets"], np.int64)
+        return c[(c >= 0) & (c < ncells)]
+    if "tet_obj" not in mesh or "obj_names" not in mesh or len(mesh["tet_obj"]) != ncells:
+        return np.zeros(0, np.int64)
+    from ..model.materials import is_conductor
+    cond = []
+    for i, name in enumerate(str(n) for n in mesh["obj_names"]):
+        try:
+            ob = doc.design.obj(name) if name and doc.design.has_obj(name) else None
+        except Exception:  # noqa: BLE001
+            ob = None
+        if ob is None:
+            continue
+        try:
+            if is_conductor(doc.project.material(ob.material)):
+                cond.append(i)
+        except Exception:  # noqa: BLE001
+            if str(ob.material).lower() == "pec":
+                cond.append(i)
+    if not cond:
+        return np.zeros(0, np.int64)
+    return np.flatnonzero(np.isin(np.asarray(mesh["tet_obj"], np.int64), cond))
+
+
+def without_cells(work: pv.UnstructuredGrid, drop: np.ndarray) -> pv.UnstructuredGrid:
+    """The grid without the cells drop (with its point data)."""
+    if not len(drop):
+        return work
+    keep = np.ones(work.n_cells, bool)
+    keep[drop] = False
+    out = work.extract_cells(np.flatnonzero(keep))
+    out.field_data.update({k: work.field_data[k] for k in work.field_data.keys()})
+    return out
+
+
 def _sheet_cut(work: pv.UnstructuredGrid, cad: pv.PolyData) -> pv.PolyData | None:
     """Field on a flat sheet that is not part of the solver mesh (a drawn cut plane): the solver mesh cut by
     the sheet's plane and cropped to the sheet. Unlike interpolating onto the sheet's own triangles, the
@@ -1040,6 +1083,13 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
     mesh = _mesh_of(grid)
     tet4 = int(grid.field_data["npt"][0]) > 0 if "npt" in grid.field_data else False
     names = [str(n) for n in mesh["obj_names"]] if mesh is not None and "obj_names" in mesh else []
+    cut_grid = {}
+
+    def cuttable() -> pv.UnstructuredGrid:
+        """The grid for cut planes: without the cells inside conductors, where the solver has no field (#695)."""
+        if "g" not in cut_grid:
+            cut_grid["g"] = without_cells(work, conductor_cells(doc, mesh, work.n_cells))
+        return cut_grid["g"]
 
     def on_solver_mesh(obj: str, full: pv.PolyData, face: int = -1):
         """Field on the solver mesh triangles of an object or of one of its faces (per-object values),
@@ -1063,7 +1113,7 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
                     surf = _surface(work, mesh, *sel, both=False, toward_owner=pec)
                 elif ob is not None and not ob.model:
                     # non-model: a plane is cut from the solver mesh, other shapes are interpolated
-                    return _sheet_cut(work, cad) or _refined(cad, mesh)
+                    return _sheet_cut(cuttable(), cad) or _refined(cad, mesh)
                 else:
                     # sheets, and the walls of unmeshed solids (PEC): faces with one tet only
                     solid = ob is not None and getattr(ob, "dim", 2) == 3
@@ -1074,7 +1124,7 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
                     if not solid and surf.area < 0.5 * cad.area:
                         # a sheet the solver mesh does not follow (e.g. drawn after the solve): the few
                         # element faces that happen to lie on it are no plot; interpolate like a non-model sheet
-                        return _sheet_cut(work, cad) or _refined(cad, mesh)
+                        return _sheet_cut(cuttable(), cad) or _refined(cad, mesh)
                 if surf.n_cells:
                     return surf
             except Exception as e:  # noqa: BLE001
@@ -1118,7 +1168,7 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
         i = int(np.argmax(np.abs(normal)))
         if val.strip():
             center[i] = float(doc.evaluator().length(val))
-        sl = _cut(work, normal, center, tet4)
+        sl = _cut(cuttable(), normal, center, tet4)
         sl.field_data["fromgrid"] = np.array([1])
         targets.append(sl)
     if not targets:
