@@ -17,6 +17,8 @@ the GitHub release notes.
   fields, what it builds, how it is optimized and the default substrate, and the `create_structure` description
   lists all keys. `create_patch_antenna`, `create_hairpin_filter` and `create_hairpin_diplexer` are no longer
   listed but still work. The plugin skills and the documentation use the wizard way.
+- **Properties panel**: selecting an object shows only its creation command and its attributes. Later commands
+  such as Unite or Move are no longer listed as tabs; select them under the object in the model tree to edit them.
 
 ## 0.4.16 (2026-12-06)
 
