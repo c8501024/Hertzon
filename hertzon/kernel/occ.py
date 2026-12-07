@@ -1448,6 +1448,17 @@ def _apply(cmd: Command, dt: list[tuple[int, int]], ctx: BuildContext, owner: st
         cps = o.copy([(2, f) for f in keep])
         o.remove(dt, recursive=True)
         return cps
+    if k == "KeepEdges":
+        # Create Object From Edge: a copy of the selected edges (curves), the rest of the object is dropped
+        o.synchronize()
+        edges = object_edges(dt)
+        ids = {int(e) for e in p.get("Edges", "").split(",") if e.strip()}
+        sel = [edges[i] for i in sorted(ids) if 0 <= i < len(edges)]
+        if not sel:
+            raise GeometryError("No valid edges selected")
+        cps = o.copy([(1, e) for e in sel])
+        o.remove(dt, recursive=True)
+        return cps
     if k == "KeepBody":
         idx = ev.integer(p.get("Body", "0") or "0")
         top = max(d for d, _ in dt)

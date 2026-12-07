@@ -155,6 +155,7 @@ GEOMETRY: dict[str, list[Prop]] = {
                 P("Vertices", "text", "", help="Vertex indices of a sheet, comma separated: a chamfer at each")],
     "UncoverFaces": [P("Faces", "text", "", help="Face indices, comma separated")],
     "KeepFaces": [P("Faces", "text", "", help="Face indices, comma separated")],
+    "KeepEdges": [P("Edges", "text", "", help="Edge indices, comma separated")],
     "SweepFacesAlongNormal": [P("Faces", "text", ""), P("Distance", "length", "1")],
     "KeepBody": [P("Body", "int", "0")],
     "Section": [P("Base", "point", "0,0,0"), P("Normal", "vector", "0,0,1")],

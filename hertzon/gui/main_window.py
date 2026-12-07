@@ -424,6 +424,8 @@ class MainWindow(QMainWindow):
         s.addAction("Sweep Faces Along Normal...", lambda: self.face_op("SweepFacesAlongNormal"))
         s.addAction("Section...", self.section)
         s.addAction("Connect", lambda: self.two_object_op("Connect"))
+        ed = m.addMenu("Edge")
+        ed.addAction("Create Object From Edge", self.object_from_edges)
         m.addAction("Fillet...", self.fillet)
         m.addAction("Chamfer...", self.chamfer)
         m.addSeparator()
@@ -3431,6 +3433,23 @@ class MainWindow(QMainWindow):
         from ..model import faces as F
         self.doc.checkpoint()
         new = F.object_from_faces(self.des, obj, [int(f) for f in faces.split(",") if f])
+        self.doc.commit("model")
+        self.msgs.add("info", f"Created {', '.join(new)}")
+        self.set_mode("object")
+        self.doc.select([Pick(n) for n in new])
+
+    def object_from_edges(self) -> None:
+        """Create Object From Edge: the selected edges become new line objects, the objects are unchanged."""
+        if self.doc.selection_mode != "edge" or not self.doc.selection:
+            QMessageBox.information(self, "Edges", "Select edges (press E) first.")
+            return
+        from ..model import faces as F
+        by_obj: dict[str, list[int]] = {}
+        for s in self.doc.selection:
+            if s.index >= 0 and s.index not in by_obj.setdefault(s.obj, []):
+                by_obj[s.obj].append(s.index)
+        self.doc.checkpoint()
+        new = [n for obj, edges in by_obj.items() for n in F.object_from_edges(self.des, obj, edges)]
         self.doc.commit("model")
         self.msgs.add("info", f"Created {', '.join(new)}")
         self.set_mode("object")
@@ -7507,6 +7526,7 @@ class MainWindow(QMainWindow):
                 m.addAction("Hide Selection", lambda: self.set_visible(False))
                 m.addAction("Properties...", self.edit_selected_properties)
             elif mode == "edge":
+                m.addAction("Create Object From Edge", self.object_from_edges)
                 m.addAction("Fillet...", self.fillet)
                 m.addAction("Chamfer...", self.chamfer)
             elif mode == "vertex":

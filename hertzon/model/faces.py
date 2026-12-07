@@ -1,6 +1,7 @@
-"""New objects from faces of existing objects, which stay as they are.
+"""New objects from faces and edges of existing objects, which stay as they are.
 
-Create Object From Face: one sheet per selected face, a copy of the face. Connect on faces: the selected faces of
+Create Object From Face: one sheet per selected face, a copy of the face. Create Object From Edge: one line object
+per selected edge, a copy of the edge (history plus KeepEdges). Connect on faces: the selected faces of
 two objects (or two faces of one object) are joined by a loft into a new solid. Each sheet is the source object
 with its history plus KeepFaces, so it follows the source when its dimensions change. Used by the modeler."""
 from __future__ import annotations
@@ -42,6 +43,18 @@ def _face_sheet(design: Design, obj: str, faces: list[int], base: str) -> GeoObj
 def object_from_faces(design: Design, obj: str, faces: list[int]) -> list[str]:
     """Create Object From Face: one new sheet per face of `obj`; `obj` is unchanged. Returns the new names."""
     return [_face_sheet(design, obj, [f], f"{obj}_ObjectFromFace").name for f in faces]
+
+
+def object_from_edges(design: Design, obj: str, edges: list[int]) -> list[str]:
+    """Create Object From Edge: one new line object per edge of `obj`; `obj` is unchanged. Each line is the source
+    with its history plus KeepEdges, so it follows the source when its dimensions change. Returns the new names."""
+    out = []
+    for e in edges:
+        name = design.unique_name(f"{obj}_ObjectFromEdge")
+        c = copy_object(design, obj, name, [Command("KeepEdges", {"Edges": str(e)})], tool_suffix=f"_{name}")
+        c.group, c.consumed_by, c.visible = "", None, True
+        out.append(c.name)
+    return out
 
 
 def face_profiles(picks: list[tuple[str, int]]) -> list[tuple[str, list[int]]]:
