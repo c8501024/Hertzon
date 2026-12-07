@@ -45,7 +45,7 @@ def error(srv, _tool, **args) -> str:
 def _project(server, tmp_path):
     path = str(tmp_path / "s.hzn")
     call(server, "create_project", path=path)
-    call(server, "create_patch_antenna", frequency_ghz=2.45)
+    call(server, "create_structure", key="patch", spec={"f0": 2.45})
     return path
 
 

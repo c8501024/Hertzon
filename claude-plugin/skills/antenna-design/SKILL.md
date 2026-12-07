@@ -1,11 +1,21 @@
 ---
 name: antenna-design
-description: "Know-how for modelling, solving and tuning antennas in Hertzon (patch, monopole, dipole, IFA/PIFA, multi-band, small antennas on boards): open region, ports, adaptive frequencies, far fields and efficiency. Use together with hf-design-loop whenever an antenna is designed or analysed."
+description: "Know-how for modelling, solving and tuning antennas in Hertzon (patch, monopole, dipole, IFA/PIFA, UWB, arrays, multi-band, small antennas on boards): standard antennas from the Design Wizard (list_structures/create_structure), open region, ports, adaptive frequencies, far fields and efficiency. Use together with hf-design-loop whenever an antenna is designed or analysed."
 ---
 
 # Antennas in Hertzon
 
 Use this with the design loop (skill `hf-design-loop`). It covers what is specific to radiating structures.
+
+## Start from the Design Wizard
+
+Standard antennas are built by the Design Wizard over MCP, not by hand: `list_structures()` lists them
+(rectangular, circular and circularly polarized patch, dipole, monopole, inverted-F (IFA), UWB disc and
+rectangular monopoles, phased array element, patch array N x M) with the fields of each specification, what
+gets built and how it is optimized. `create_structure(key=..., spec={...})` makes the parametrized 3D design
+with port, open region, far-field sphere, setup and a ready optimization (for example
+`create_structure(key="ifa", spec={"f0": 2.45})`). Model by hand only what the wizard does not offer, or start
+from a wizard design and change it.
 
 ## Model
 
@@ -63,11 +73,13 @@ Use this with the design loop (skill `hf-design-loop`). It covers what is specif
   circulating on parts that do not radiate), stays weak whatever the dimensions; it needs a resonance of its
   own. The skill `results-check` shows how to tell these cases apart.
 - Patch: length sets the frequency, inset or feed position sets the match, substrate height and permittivity
-  set the bandwidth. `create_patch_antenna()` builds one with its optimizer PatchOpt; run that optimization
+  set the bandwidth. `create_structure(key="patch", spec={"frequency_ghz": f})` builds one with its optimizer
+  PatchOpt; run that optimization
   directly (`run_simulation()` with optimization "PatchOpt"): it usually meets the match in one or two solves. The
   assistant's setup is tuned for that optimization.
 - IFA/PIFA: total length from the short sets the frequency, the feed-to-short distance sets the resistance,
-  the height above ground and the ground clearance set the bandwidth.
+  the height above ground and the ground clearance set the bandwidth. `create_structure(key="ifa")` builds a
+  printed IFA with these as variables and its optimization.
 - Monopole/dipole: length sets the frequency; a wider or tapered element gives more bandwidth.
 - A second band usually needs a second resonance: a second driven arm or branch of another length, a higher
   mode of a long arm (for example its 3/4-wavelength mode), a slot or a parasitic element. Matching parts

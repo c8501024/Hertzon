@@ -394,8 +394,8 @@ Details: [claude-plugin/README.md](claude-plugin/README.md).
 The server offers tools to create projects, set variables and design settings, draw and import
 geometry, list faces (index, centre, normal), assign boundaries, ports and mesh operations, define
 setups, sweeps and far-field spheres, validate, run, follow the adaptive passes, read S-parameters,
-gain or RCS, and render a picture of the model. It also reaches the newer features: the patch antenna and
-hairpin filter assistants, all three optimizers with *Apply to Design*, derivative tuning, circuit designs
+gain or RCS, and render a picture of the model. It also reaches the newer features: every structure of the
+Design Wizard, all three optimizers with *Apply to Design*, derivative tuning, circuit designs
 (schematic, analysis, 3D layout and back, 3D designs from other projects), exports (Touchstone, STEP, Gerber,
 EMerge script), PCB import and the stackup, the board of a circuit (Auto Place, Connect, Match Phase), where
 analyses run (`cloud`), post-processing on the saved fields (`evaluate_fields`, `get_power_budget`, port modes),

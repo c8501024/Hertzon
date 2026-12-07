@@ -205,7 +205,7 @@ window.HZ_AI_DEMOS = [
   steps: [
     {t: 3.0, who: "user", text: "Design a 2.45 GHz patch antenna on 1.6 mm FR-4 and optimize it for 20 dB return loss."},
     {t: 3.0, tool: "create_project", text: "Patch245.hzn, opens in the Hertzon window"},
-    {t: 5.1, tool: "create_patch_antenna", text: "2.45 GHz, FR4_epoxy, 1.6 mm: inset-fed patch 37.2 × 28.8 mm with its optimizer PatchOpt"},
+    {t: 5.1, tool: "create_structure", text: "2.45 GHz, FR4_epoxy, 1.6 mm: inset-fed patch 37.2 × 28.8 mm with its optimizer PatchOpt"},
     {t: 7.9, tool: "run_simulation", text: "PatchOpt right away: Derivative Trust Region on Lp and inset"},
     {t: 8.0, tool: "get_status", text: "waits for PatchOpt"},
     {t: 57.7, runs: 1},
