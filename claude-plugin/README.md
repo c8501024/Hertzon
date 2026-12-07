@@ -11,7 +11,7 @@ approach stays the assistant's own; the skills set no fixed order of steps.
 
 | Part | Name | What it does |
 |---|---|---|
-| Skill | `hf-design-loop` | What Hertzon offers for a design: design assistants and tuning for simple structures, broad batched search for demanding ones, systems of many parts assembled on the board (`board`) with a serial and parallel cloud estimate (`cloud`), coarse setups, convergence reported to the user |
+| Skill | `hf-design-loop` | What Hertzon offers for a design: the Design Wizard (`list_structures`, `create_structure`) and tuning for simple structures, broad batched search for demanding ones, systems of many parts assembled on the board (`board`) with a serial and parallel cloud estimate (`cloud`), coarse setups, convergence reported to the user |
 | Skill | `circuit-first` | Multi-fidelity for planar circuits: design and optimize in the circuit (Design Wizard or a schematic of your own), then check and correct in full wave with a few 3D solves; systems of several parts; active circuits |
 | Skill | `antenna-design` | Open region, feeds, adaptive frequencies for several bands, far-field efficiency, typical tuning knobs |
 | Skill | `results-check` | Mesh convergence, ports, power balance, efficiency split, counter tests, confirmed cause versus hypothesis |

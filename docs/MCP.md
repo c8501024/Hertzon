@@ -49,7 +49,7 @@ the MCP server (**Register** next to Claude Code), loads from your Hertzon folde
 
 | Part | What it adds |
 |---|---|
-| Skill `hf-design-loop` | what Hertzon offers for a design: design assistants and tuning for simple structures, broad batched search for demanding ones, systems of many parts assembled on the board (`board`) with a serial and parallel cloud estimate (`cloud`), coarse setups, convergence reported to the user |
+| Skill `hf-design-loop` | what Hertzon offers for a design: the Design Wizard (`list_structures`, `create_structure`) and tuning for simple structures, broad batched search for demanding ones, systems of many parts assembled on the board (`board`) with a serial and parallel cloud estimate (`cloud`), coarse setups, convergence reported to the user |
 | Skill `circuit-first` | multi-fidelity for planar circuits: design and optimize in the circuit, then check and correct in full wave with a few 3D solves; systems of several parts assembled on the board |
 | Skill `antenna-design` | open region, feeds, adaptive frequencies for several bands, far-field efficiency instead of S11 alone, how to extend a design that meets one band but not the other |
 | Skill `results-check` | mesh convergence, ports, power balance, efficiency split, counter tests, confirmed cause versus hypothesis |
@@ -97,8 +97,9 @@ iterate by hand, and the fewer tokens and the smaller the models it needs:
 
 - **Solving**: 3D full-wave FEM with adaptive meshing, fast and interpolating sweeps, solving on remote and
   cloud machines.
-- **Design assistants**: the patch antenna, hairpin filter and hairpin diplexer assistants turn a specification
-  into a model.
+- **Design Wizard**: `list_structures` and `create_structure` turn a specification into a ready model with its
+  optimization, for every structure of the wizard (antennas such as patch, IFA, dipole, monopole, UWB and
+  arrays; matching networks, couplers, dividers, filters such as hairpin and diplexer; feed networks).
 - **Optimizers**: three optimizers for design variables, among them a derivative trust region on the
   adaptive mesh, so the AI states the goal and Hertzon does the iterations in one call.
 - **Derivative tuning**: sensitivities from mesh morphing tell how S-parameters change with each variable

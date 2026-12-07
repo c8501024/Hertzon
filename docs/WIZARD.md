@@ -285,9 +285,12 @@ edge element for the current beam, to compare with the unit cell at the same sca
 
 ## AI assistants (MCP)
 
-`list_structures` returns the catalogue with the fields of every available structure; `create_structure(key,
-spec, material, height_mm, ...)` does what the wizard does. Then `run_simulation(design=<circuit>,
-optimization="MultiFidelity1")` and `apply_optimization`.
+`list_structures` returns the catalogue: for every available structure the fields of its specification, what it
+builds, how it is optimized and the default substrate. `create_structure(key, spec, material, height_mm, ...)`
+does what the wizard does, for every structure, the ones with a designer of their own (rectangular patch,
+hairpin, diplexer) included: for these the spec holds the fields of their designer, e.g.
+`create_structure(key="hairpin", spec={"passband_ghz": [2.3, 2.6], "resonators": 3})`. The result names the
+optimization to run: `run_simulation(design=..., optimization=...)` and `apply_optimization`.
 
 ## What comes next
 

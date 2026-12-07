@@ -70,8 +70,12 @@ class PropertiesPanel(QWidget):
         o = des.obj(name)
         self.target = ("object", name)
         self.title.setText(f"{name}")
+        # Selecting the object shows only its creation command and attributes; later
+        # commands (Unite, Move, ...) are listed under it in the model tree and show
+        # their own properties when selected there.
+        shown = 0 if command_index is None or command_index < 0 else command_index
         for i, c in enumerate(o.history):
-            if command_index is not None and i != command_index and command_index >= 0:
+            if i != shown:
                 continue
             vals = dict(c.props)
 
