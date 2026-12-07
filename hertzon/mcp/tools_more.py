@@ -1,7 +1,10 @@
 """MCP tools for the design assistants, the optimizers, derivative tuning and circuit designs.
 
-- create_patch_antenna / create_hairpin_filter / create_hairpin_diplexer: the rectangular patch, hairpin filter
-  and hairpin diplexer of Tools > Design Wizard, with setup, sweep and optimization, as a new design of the project
+- list_structures / create_structure: Tools > Design Wizard, the one way to every structure the wizard builds
+  (antennas, matching, couplers, dividers, filters, feed networks), each with its synthesis, setup, sweep and
+  optimization. The rectangular patch, the hairpin filter and the hairpin diplexer have their own designers in
+  the GUI; over MCP they are keys of create_structure too (create_patch_antenna, create_hairpin_filter and
+  create_hairpin_diplexer remain callable for older prompts but are no longer listed)
 - apply_optimization: the best (or a chosen) evaluation of an optimization into the design variables, its
   solution taken over as the setup's solution (as 'Apply to Design')
 - compute_tuning / get_tuning: the derivative tuning model of a solved setup and the S-parameters at other
@@ -247,37 +250,95 @@ def t_create_hairpin_diplexer(args):
 # ------------------------------------------------------------------------------------------------
 # design wizard (model/structures)
 # ------------------------------------------------------------------------------------------------
+# the structures with their own designer dialog (Designer in the catalogue): the fields of their specification,
+# as create_structure(spec=...) takes them, what they build and how they are optimized
+_COMMON = ("material", "height_mm", "copper_um", "min_feature_mm", "name")
+
+
+def _designer(st) -> dict:
+    return DESIGNERS[st.designer]
+
+
+def _optimization_text(st) -> str:
+    if st.designer:
+        return _designer(st)["optimization"]
+    if st.kind == "3d":
+        how = ("a few 3D solves with the derivative tuning model" if st.optimizer == "Derivative Trust Region"
+               else "3D solves")
+        on = "the sweep of the band" if st.solution.endswith("Sweep") else "the adaptive solution at the frequency"
+        return f"{st.optimizer} on the 3D design ({on}; {how})"
+    return (f"{st.optimizer} on the circuit, multi-fidelity: the circuit is the coarse model, a few 3D solves of "
+            "the 3D design correct it (multi_fidelity=false: circuit only)")
+
+
+def _builds_text(st) -> str:
+    if st.designer:
+        return _designer(st)["builds"]
+    if st.key == "array":
+        return "3D designs of the elements and the array, the feed network as a circuit"
+    return "3D design" if st.kind == "3d" else "circuit and its 3D layout with the same variables"
+
+
 def t_list_structures(args):
     from ..model import structures as ST
     out = []
     for st in ST.CATALOG:
         row = {"key": st.key, "title": st.title, "category": st.category, "status": st.status,
-               "description": st.description, "ports": st.ports}
-        if st.designer:
-            row["tool"] = {"antenna_patch": "create_patch_antenna",
-                           "filter_hairpin": "create_hairpin_filter",
-                           "filter_diplexer": "create_hairpin_diplexer"}.get(st.designer, "")
-        elif st.status == ST.AVAILABLE:
-            row["fields"] = [{"key": f.key, "label": f.label, "default": f.default, "unit": f.unit,
-                              "min": f.lo, "max": f.hi} | ({"choices": list(f.choices)} if f.choices else {})
-                             for f in st.fields]
+               "description": st.description, "use": st.use, "ports": st.ports}
+        if st.status == ST.AVAILABLE:
+            row["builds"] = _builds_text(st)
+            row["optimization"] = _optimization_text(st)
+            if st.designer:
+                dz = _designer(st)
+                row["fields"] = [{"key": k, "required": k in dz["required"]} | v for k, v in dz["spec"].items()]
+                row["substrate_default"] = dz["material"]
+            else:
+                row["fields"] = [{"key": f.key, "label": f.label, "default": f.default, "unit": f.unit,
+                                  "min": f.lo, "max": f.hi} | ({"choices": list(f.choices)} if f.choices else {})
+                                 for f in st.fields]
+                row["substrate_default"] = ST.Substrate.material
         if st.needs:
             row["needs"] = st.needs
         out.append(row)
     return {"categories": dict(ST.CATEGORIES), "structures": out,
-            "next": "create_structure(key=..., spec={field: value}) for an available structure; the ones with a "
-                    "'tool' have their own tool"}
+            "next": "create_structure(key=..., spec={field: value}) for any available structure (antennas, filters "
+                    "and the rest alike); fields left out keep their defaults; material, height_mm, copper_um "
+                    "set the substrate"}
+
+
+def _create_designer(ctx: Ctx, st, args) -> dict:
+    """A structure with its own designer (patch, hairpin, diplexer) from create_structure: its spec as the
+    arguments of the designer."""
+    dz = _designer(st)
+    spec = dict(args.get("spec") or {})
+    for a, b in dz.get("aliases", {}).items():
+        if a in spec and b not in spec:
+            spec[b] = spec.pop(a)
+    unknown = sorted(set(spec) - set(dz["spec"]) - set(_COMMON))
+    if unknown:
+        raise ToolError(f"{st.title}: unknown field(s) {unknown}; fields: {', '.join(dz['spec'])}")
+    missing = [k for k in dz["required"] if k not in spec]
+    if missing:
+        raise ToolError(f"{st.title}: give spec {missing} (see list_structures)")
+    a = {k: v for k, v in args.items() if k not in ("key", "spec", "range_pct", "multi_fidelity")} | spec
+    r = dz["handler"](a)
+    opts = r.pop("optimizations", None)
+    if opts is None and isinstance(r.get("optimization"), dict):
+        opts = [r["optimization"]]
+    first = next((o["name"] for o in opts or [] if o["name"].endswith("SM")), (opts or [{}])[0].get("name"))
+    return {"structure": st.key, "design_3d": r.pop("design"), "optimization": first,
+            **{k: v for k, v in r.items() if k != "optimization"}, "optimizations": opts or []}
 
 
 def t_create_structure(args):
     from ..model import structures as ST
     ctx = load(args, design_required=False)
     try:
-        st = ST.structure(str(args["key"]))
+        st = ST.structure(str(args["key"]).strip().lower())
     except KeyError as e:
         raise ToolError(str(e)) from None
     if st.designer:
-        raise ToolError(f"{st.title} has its own tool: see list_structures")
+        return _create_designer(ctx, st, args)
     sub = ST.Substrate()
     mat, er, tand = _substrate(ctx, args.get("material"), sub.material)
     sub = ST.Substrate(material=mat, er=er, tand=tand, h=float(args.get("height_mm", sub.h)),
@@ -294,7 +355,7 @@ def t_create_structure(args):
     if len(r.designs) == 1:                    # an antenna: the 3D design holds the optimization
         d3 = r.designs[0]
         errors = _new_design_ctx(ctx, d3, f"{st.title} {d3.name}")
-        return {"design_3d": d3.name, "optimization": r.optimization,
+        return {"structure": st.key, "design_3d": d3.name, "optimization": r.optimization,
                 "variables": [{"name": v.name, "start": v.text(), "min": v.text(v.lo), "max": v.text(v.hi),
                                "meaning": v.meaning, "optimized": v.include} for v in r.synthesis.variables],
                 "synthesis": r.synthesis.note, "goals": d3.optimetrics[0].goals, "warnings": r.warnings,
@@ -305,7 +366,7 @@ def t_create_structure(args):
         main = next(d for d in r.designs if d.name == r.main)
         ctx.proj.designs.extend(d for d in r.designs if d is not main)
         errors = _new_design_ctx(ctx, main, f"{st.title} {main.name}")
-        return {"design_3d": main.name, "optimization": r.optimization,
+        return {"structure": st.key, "design_3d": main.name, "optimization": r.optimization,
                 "designs": [{"name": d.name, "kind": getattr(d, "kind", "3d"), "about": r.notes.get(d.name, "")}
                             for d in r.designs],
                 "variables": [{"name": v.name, "start": v.text(), "min": v.text(v.lo), "max": v.text(v.hi),
@@ -318,7 +379,7 @@ def t_create_structure(args):
     circ, d3 = r.designs
     ctx.proj.designs.append(d3)                # the circuit is added last: it holds the optimization, shown next
     errors = _new_design_ctx(ctx, circ, f"{st.title} {circ.name}")
-    return {"circuit": circ.name, "design_3d": d3.name, "optimization": r.optimization,
+    return {"structure": st.key, "circuit": circ.name, "design_3d": d3.name, "optimization": r.optimization,
             "variables": [{"name": v.name, "start": v.text(), "min": v.text(v.lo), "max": v.text(v.hi),
                            "meaning": v.meaning, "optimized": v.include} for v in r.synthesis.variables],
             "synthesis": r.synthesis.note, "goals": circ.optimetrics[0].goals, "warnings": r.warnings,
@@ -1297,67 +1358,106 @@ PART = {"type": "object", "properties": {
     "pin": {"type": "integer", "description": "pin of this part for attach (default 1)"},
     "new_name": {"type": "string"}}}
 
+_STR = {"type": "string"}
+_BOOL = {"type": "boolean"}
+PATCH_SPEC = {
+    "frequency_ghz": dict(NUM, description="resonance frequency in GHz (also as 'f0')"),
+    "return_loss_db": {"type": "number", "description": "goal at the frequency (default 20)"},
+    "feed_impedance": dict(NUM, description="ohm (default 50)"),
+    "margin_mm": {"type": "number", "description": "ground beyond the patch; 0 automatic"},
+    "optimization": dict(_BOOL, description="add the optimization PatchOpt (default true)")}
+HAIRPIN_SPEC = {
+    "passband_ghz": dict(RANGE, description="[start, stop] in GHz"),
+    "resonators": {"type": "integer", "description": "2 to 9 (default 3)"},
+    "stopbands_ghz": {"type": "array", "items": RANGE, "description": "default: from the passband"},
+    "insertion_loss_db": NUM, "return_loss_db": NUM, "ripple_db": NUM, "rejection_db": NUM,
+    "board_mm": NUM, "region_mm": NUM, "resonator_impedance": NUM, "feed_impedance": NUM, "inner_width_mm": NUM,
+    "gap_mm": RANGE, "miter": RANGE,
+    "length_pct": {"type": "array", "items": NUM, "description": "[min, start, max] % of the guided wavelength"},
+    "sweep_ghz": {"type": "array", "items": NUM, "description": "[start, stop, step]; default from the passband"},
+    "design_frequency_ghz": NUM,
+    "optimization": dict(_BOOL, description="add the optimizations and the circuit model (default true)")}
+DIPLEXER_SPEC = {
+    "channel_a": {"type": "object", "description": "passband_ghz [start, stop] (required), resonators, "
+                                                   "insertion_loss_db, return_loss_db, ripple_db, rejection_db"},
+    "channel_b": {"type": "object", "description": "as channel_a"},
+    "channel_c": {"type": "object", "description": "as channel_a; makes a triplexer (star junction, channel C to "
+                                                   "Port 4)"},
+    "isolation_db": NUM,
+    "junction": {"type": "string", "enum": ["tee", "resonator"],
+                 "description": "tee (default): T-junction and lines; resonator: a common hairpin between the "
+                                "channels, tapped by Port 1 (smaller)"},
+    "resonator_impedance": NUM, "feed_impedance": NUM, "inner_width_mm": NUM, "gap_mm": RANGE, "feed_mm": NUM,
+    "margin_mm": NUM,
+    "sweep_ghz": {"type": "array", "items": NUM, "description": "[start, stop, step]; default from the passbands"},
+    "optimization": dict(_BOOL, description="add the optimizations and the circuit model (default true)")}
+_SUBSTRATE = {"material": {"type": "string", "description": "substrate material (see list_materials)"},
+              "height_mm": NUM, "copper_um": NUM, "min_feature_mm": NUM, "name": _STR}
+
+DESIGNERS = {
+    "antenna_patch": dict(
+        handler=t_create_patch_antenna, spec=PATCH_SPEC, required=["frequency_ghz"], aliases={"f0": "frequency_ghz"},
+        material="FR4_epoxy",
+        builds="3D design: inset-fed patch from the transmission line model (variables Wp, Lp, inset, wf ...), "
+               "setup, far-field sphere, a switched-off sweep",
+        optimization="PatchOpt: Derivative Trust Region on Lp and inset for the return loss at the frequency (a "
+                     "few 3D solves with the derivative tuning model)"),
+    "filter_hairpin": dict(
+        handler=t_create_hairpin_filter, spec=HAIRPIN_SPEC, required=["passband_ghz"], material="Rogers RO4350B (tm)",
+        builds="3D design of a tapped hairpin bandpass of N resonators (variables L, w, b, g, yP, M) with setup "
+               "and sweep, and its circuit model",
+        optimization="on the filter mask (insertion loss, ripple, return loss, rejection): HairpinSM space "
+                     "mapping (the circuit model is optimized in seconds, a few 3D solves correct it; fastest), "
+                     "HairpinDTR derivative trust region (few solves near the goal), HairpinCG conjugate gradient"),
+    "filter_diplexer": dict(
+        handler=t_create_hairpin_diplexer, spec=DIPLEXER_SPEC, required=["channel_a", "channel_b"],
+        material="Rogers RO4350B (tm)",
+        builds="3D design of two hairpin filters on a T-junction or a common resonator (with channel_c a "
+               "triplexer on a star junction; Port 1 common, channel A to Port 2, B to 3, C to 4), and the same "
+               "design as a circuit",
+        optimization="on the channel masks and the isolation: DiplexerSM space mapping with the circuit (a few "
+                     "3D solves), DiplexerCG conjugate gradient"),
+}
+
+
+def _available_keys() -> str:
+    from ..model import structures as ST
+    out = []
+    for cat, label in ST.CATEGORIES:
+        keys = [f"{s.key} ({s.title})" for s in ST.CATALOG if s.category == cat and s.status == ST.AVAILABLE]
+        if keys:
+            out.append(f"{label}: {', '.join(keys)}")
+    return "; ".join(out)
+
+
+# the designers as tools of their own, from before the wizard took them in: callable for older prompts and
+# scripts, not listed (one way to every structure: list_structures and create_structure)
+_LEGACY = dict(available=lambda: False)
+
 TOOLS = [
-    Tool("create_patch_antenna", "Tools > Design Wizard > Rectangular patch: an inset-fed rectangular microstrip patch from the "
-         "transmission line model as a new parametrized design (variables Wp, Lp, inset, wf ...), with setup, "
-         "far-field sphere, a switched-off sweep and the optimization 'PatchOpt' of Lp and inset on the return loss "
-         "at the frequency (Derivative Trust Region: a few solves with the derivative tuning model).",
-         _schema({"frequency_ghz": NUM, "return_loss_db": {"type": "number", "description": "goal at the frequency "
-                                                                                          "(default 20)"},
-                  "material": {"type": "string", "description": "substrate (default FR4_epoxy)"},
-                  "height_mm": NUM, "copper_um": NUM, "feed_impedance": NUM,
-                  "margin_mm": {"type": "number", "description": "ground beyond the patch; 0 automatic"},
-                  "optimization": {"type": "boolean"}, "name": {"type": "string"}}, ["frequency_ghz"]),
-         t_create_patch_antenna),
-    Tool("create_hairpin_filter", "Tools > Design Wizard > Hairpin bandpass: a tapped hairpin band-pass filter of N resonators as a new "
-         "parametrized design (L, w, b, g, yP, M), with setup, sweep and the optimization 'HairpinCG' on the "
-         "filter mask (insertion loss, ripple, return loss in the passband, rejection in the stopbands).",
-         _schema({"passband_ghz": RANGE, "resonators": {"type": "integer", "description": "2 to 9 (default 3)"},
-                  "stopbands_ghz": {"type": "array", "items": RANGE,
-                                    "description": "default: from the passband"},
-                  "insertion_loss_db": NUM, "return_loss_db": NUM, "ripple_db": NUM, "rejection_db": NUM,
-                  "material": {"type": "string", "description": "substrate (default Rogers RO4350B (tm))"},
-                  "height_mm": NUM, "copper_um": NUM, "board_mm": NUM, "region_mm": NUM,
-                  "resonator_impedance": NUM, "feed_impedance": NUM, "inner_width_mm": NUM, "gap_mm": RANGE,
-                  "miter": RANGE, "length_pct": {"type": "array", "items": NUM,
-                                                 "description": "[min, start, max] % of the guided wavelength"},
-                  "min_feature_mm": NUM, "sweep_ghz": {"type": "array", "items": NUM,
-                                                       "description": "[start, stop, step]; default from the passband"},
-                  "design_frequency_ghz": NUM, "optimization": {"type": "boolean"}, "name": {"type": "string"}},
-                 ["passband_ghz"]), t_create_hairpin_filter),
-    Tool("create_hairpin_diplexer", "Tools > Design Wizard > Hairpin diplexer: two tapped hairpin filters on a "
-         "T-junction (or a common resonator) as a new parametrized design, or with channel_c a triplexer on a star "
-         "junction (common Port 1; channel A to Port 2, B to Port 3, C to Port 4; variables L_A, g_A, yP_A, j_A ... "
-         "per channel), with the same design as a circuit and the space mapping optimization 'DiplexerSM' on the "
-         "channel masks and the isolation.",
-         _schema({"channel_a": {"type": "object", "description": "passband_ghz [start, stop] (required), resonators, "
-                                "insertion_loss_db, return_loss_db, ripple_db, rejection_db"},
-                  "channel_b": {"type": "object", "description": "as channel_a"},
-                  "channel_c": {"type": "object", "description": "as channel_a; makes a triplexer (star junction, "
-                                                                 "channel C to Port 4)"},
-                  "isolation_db": NUM,
-                  "junction": {"type": "string", "enum": ["tee", "resonator"],
-                               "description": "tee (default): T-junction and lines; resonator: a common hairpin "
-                                              "between the channels, tapped by Port 1 (smaller)"},
-                  "material": {"type": "string", "description": "substrate (default Rogers RO4350B (tm))"},
-                  "height_mm": NUM, "copper_um": NUM, "resonator_impedance": NUM, "feed_impedance": NUM,
-                  "inner_width_mm": NUM, "gap_mm": RANGE, "feed_mm": NUM, "margin_mm": NUM, "min_feature_mm": NUM,
-                  "sweep_ghz": {"type": "array", "items": NUM,
-                                "description": "[start, stop, step]; default from the passbands"},
-                  "optimization": {"type": "boolean"}, "name": {"type": "string"}},
-                 ["channel_a", "channel_b"]), t_create_hairpin_diplexer),
-    Tool("list_structures", "Tools > Design Wizard: the catalogue of structures (couplers, dividers, matching "
-         "networks, filters, antennas) with their status, and for the available ones the fields of the "
-         "specification.", _schema({}), t_list_structures),
-    Tool("create_structure", "Tools > Design Wizard: an available structure of list_structures from its "
-         "specification, as a circuit with named design variables, its 3D design with the same variables and an "
-         "optimization on the circuit with multi-fidelity (the circuit is the coarse model, the 3D design the fine "
-         "one: a few 3D solves).",
-         _schema({"key": {"type": "string", "description": "e.g. 'branchline', 'qwt' (see list_structures)"},
-                  "spec": {"type": "object", "description": "field: value, e.g. {'f0': 2.45, 'c': 3}; missing "
+    Tool("create_patch_antenna", "Same as create_structure(key='patch', spec=...); kept for older prompts.",
+         _schema(PATCH_SPEC | _SUBSTRATE, ["frequency_ghz"]), t_create_patch_antenna, **_LEGACY),
+    Tool("create_hairpin_filter", "Same as create_structure(key='hairpin', spec=...); kept for older prompts.",
+         _schema(HAIRPIN_SPEC | _SUBSTRATE, ["passband_ghz"]), t_create_hairpin_filter, **_LEGACY),
+    Tool("create_hairpin_diplexer", "Same as create_structure(key='diplexer', spec=...); kept for older prompts.",
+         _schema(DIPLEXER_SPEC | _SUBSTRATE, ["channel_a", "channel_b"]), t_create_hairpin_diplexer, **_LEGACY),
+    Tool("list_structures", "Tools > Design Wizard: every structure Hertzon synthesizes and builds as a "
+         "ready-to-solve, parametrized design (antennas incl. patch, IFA, dipole, monopole, UWB, arrays; matching; "
+         "couplers; dividers; filters incl. hairpin, edge-coupled, diplexer; feed networks). Per structure: status, "
+         "the fields of its specification with defaults, what it builds and how it is optimized. Start here for "
+         "any standard antenna or circuit structure.", _schema({}), t_list_structures, read_only=True),
+    Tool("create_structure", "Tools > Design Wizard: build a structure of list_structures from its specification "
+         "as new design(s) of the project, with synthesized start values, named variables, setup, sweep and a "
+         "ready optimization (run_simulation(optimization=...), then apply_optimization). Available keys: "
+         + _available_keys() + ".",
+         _schema({"key": {"type": "string", "description": "structure key from list_structures, e.g. 'ifa', "
+                                                          "'patch', 'hairpin', 'branchline'"},
+                  "spec": {"type": "object", "description": "field: value (fields from list_structures), e.g. "
+                                                            "{'f0': 2.45} or {'passband_ghz': [2.3, 2.6]}; missing "
                                                             "fields keep their defaults; a field with choices "
                                                             "takes the index or the text, e.g. {'feed': 'coplanar'}"},
-                  "material": {"type": "string", "description": "substrate (default Rogers RO4350B (tm))"},
+                  "material": {"type": "string", "description": "substrate (default per structure, see "
+                                                                "list_structures substrate_default)"},
                   "height_mm": NUM, "copper_um": NUM, "min_feature_mm": NUM,
                   "range_pct": {"type": "number", "description": "variable ranges +- % (default 20)"},
                   "multi_fidelity": {"type": "boolean", "description": "default true"},

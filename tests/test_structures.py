@@ -516,7 +516,18 @@ def test_mcp_list_and_create(server, tmp_path):
     err, text = _call(server, "list_structures")
     assert not err
     rows = {s["key"]: s for s in json.loads(text)["structures"]}
-    assert rows["patch"]["tool"] == "create_patch_antenna" and rows["branchline"]["fields"]
+    assert rows["branchline"]["fields"] and "Conjugate Gradient" in rows["branchline"]["optimization"]
+    # every available structure, the designers too, has its fields, what it builds and its optimization
+    for r in rows.values():
+        if r["status"] == "available":
+            assert r["fields"] and r["builds"] and r["optimization"] and r["substrate_default"], r["key"]
+    assert rows["patch"]["fields"][0]["key"] == "frequency_ghz" and rows["patch"]["fields"][0]["required"]
+    assert "PatchOpt" in rows["patch"]["optimization"] and "HairpinSM" in rows["hairpin"]["optimization"]
+    assert "Derivative Trust Region" in rows["ifa"]["optimization"]
+    # the keys are in the tool description, so a client sees the IFA without calling list_structures
+    desc = {t["name"]: t["description"] for t in
+            server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]}
+    assert "ifa (Inverted-F (IFA))" in desc["create_structure"] and "hairpin" in desc["create_structure"]
     _call(server, "create_project", path=str(tmp_path / "a.hzn"))
     err, text = _call(server, "create_structure", key="branchline", spec={"f0": 5.8, "c": 3})
     assert not err, text

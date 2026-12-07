@@ -23,8 +23,8 @@ part detunes the circuit. Ask once, before the layout, for every lumped part the
 answer, take the default by frequency and say so: 0603 below 4 GHz, 0402 up to 10 GHz, 0201 above (the
 structure's package Auto does the same). Above about 20 GHz a chip is too large: use a printed (thin-film) resistor
 or a sheet, and say that the part is idealized.
-Hairpin filters and diplexers have their own assistants (`create_hairpin_filter()`, `create_hairpin_diplexer()`,
-optimizer Space Mapping).
+Hairpin filters and diplexers are wizard structures too (`create_structure(key="hairpin")`, `key="diplexer"`):
+they build the 3D design and its circuit model with a space mapping optimization (HairpinSM, DiplexerSM).
 
 ## 2. New structure: build the circuit yourself
 

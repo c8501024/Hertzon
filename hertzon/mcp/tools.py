@@ -83,10 +83,12 @@ Conventions
   get_geometry(include_edges=true) lists them; render_image(label_faces_of=..., label_what="edges") shows them.
 - Coordinate systems: set_coordinate_system makes one the working CS; new objects are created in it.
 
-Design assistants, optimizers and tuning
-- create_patch_antenna, create_hairpin_filter and create_hairpin_diplexer make complete parametrized designs
-  (geometry, ports, setup, sweep, optimization) from a specification; start there for patches, hairpin filters
-  and diplexers.
+Design Wizard, optimizers and tuning
+- Design Wizard: list_structures shows every structure Hertzon builds (antennas such as patch, IFA, dipole,
+  monopole, UWB monopoles, patch arrays; matching networks, couplers, dividers, filters such as hairpin,
+  edge-coupled and diplexers; feed networks), with the fields of each specification, what it builds and how it
+  is optimized. create_structure(key, spec) makes a complete parametrized design (geometry, ports, setup,
+  sweep, optimization) from it. Start there for any standard structure before modelling by hand.
 - Optimizers (set_optimization optimizer=...): "Conjugate Gradient" (gradient by finite differences, many
   solves, robust near a good start), "Latin Hypercube + Nelder-Mead" (sample of the ranges, then simplex
   chains: far from the start, several resonances, antennas), "Derivative Trust Region" (one solve per round

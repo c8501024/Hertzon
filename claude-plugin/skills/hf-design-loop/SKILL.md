@@ -17,8 +17,9 @@ With **Let AI assistants work in this window** every change appears in the open 
 
 ## What Hertzon offers
 
-- Design assistants: `create_patch_antenna()`, `create_hairpin_filter()`, `create_hairpin_diplexer()`,
-  `list_structures()` / `create_structure()` (a circuit and its 3D design with shared variables). An assistant
+- Design Wizard: `list_structures()` lists every structure Hertzon builds (antennas such as patch, IFA, dipole,
+  monopole, UWB, arrays; matching, couplers, dividers, filters such as hairpin and diplexer; feed networks) with
+  its fields, what it builds and its optimization; `create_structure(key, spec)` builds it. A structure
   sets up mesh, ports and, where it applies, an optimization; `run_simulation()` with `optimization=...`
   solves the starting design itself.
 - Shipped examples: `list_examples()`, `open_example()`.
@@ -39,8 +40,8 @@ With **Let AI assistants work in this window** every change appears in the open 
 
 ## Many variants at once
 
-For a simple structure (a single patch, a standard filter) start with the design assistant
-(`create_patch_antenna()`, `create_hairpin_filter()`, ...) or `list_structures()`, one solve and then
+For a simple structure (a single patch, an IFA, a standard filter) start with the Design Wizard
+(`list_structures()`, then `create_structure()`), one solve and then
 derivative tuning or the optimization it sets up. No broad search is needed there.
 
 A demanding design (several bands, tight space, an unusual topology) is found fastest by exploring
@@ -71,8 +72,8 @@ model:
 
 - Split it into its parts and their interfaces first: function, band, port impedance and the phase each
   path must have. Write this plan down for the user before solving anything.
-- Design each part on its own, with ports at the interface impedance (a design assistant or
-  `list_structures()` where one fits, `create_circuit()` for what a circuit can describe), and check it on its
+- Design each part on its own, with ports at the interface impedance (the Design Wizard,
+  `create_structure()`, where one fits, `create_circuit()` for what a circuit can describe), and check it on its
   own. Parts that should be solved at the same time go into projects of their own: every project opens in its
   own Hertzon window, and each window has its own solve queue.
 - Assemble the system in a circuit: every part as a 3D design block (type EM, `import_3d_designs()` brings

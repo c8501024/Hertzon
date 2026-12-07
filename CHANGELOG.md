@@ -10,6 +10,14 @@ the GitHub release notes.
   object, a copy of the edge; the source object is unchanged. The line keeps the history of its source and follows
   it when its dimensions change, like Create Object From Face (#689).
 
+### Changed
+- **MCP: one way to every Design Wizard structure.** `create_structure` now also builds the rectangular patch
+  (`key="patch"`), the hairpin filter (`"hairpin"`) and the hairpin diplexer (`"diplexer"`) with their
+  optimizations (PatchOpt, HairpinSM/DTR/CG, DiplexerSM/CG); `list_structures` gives for every structure the
+  fields, what it builds, how it is optimized and the default substrate, and the `create_structure` description
+  lists all keys. `create_patch_antenna`, `create_hairpin_filter` and `create_hairpin_diplexer` are no longer
+  listed but still work. The plugin skills and the documentation use the wizard way.
+
 ## 0.4.16 (2026-12-06)
 
 ### Added

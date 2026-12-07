@@ -41,22 +41,37 @@ def error(srv, _tool, **args) -> str:
 
 def test_new_tools_are_listed(server):
     names = {t["name"] for t in server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]}
-    assert {"create_patch_antenna", "create_hairpin_filter", "create_hairpin_diplexer", "apply_optimization", "compute_tuning", "get_tuning",
+    assert {"list_structures", "create_structure", "apply_optimization", "compute_tuning", "get_tuning",
             "create_circuit", "get_circuit", "edit_circuit", "circuit_layout", "import_3d_designs"} <= names
+    # one way to every structure: the designers of patch, hairpin and diplexer are keys of create_structure;
+    # their old tools stay callable for older prompts but are not listed
+    assert not {"create_patch_antenna", "create_hairpin_filter", "create_hairpin_diplexer"} & names
+
+
+def test_old_designer_tools_still_work(server, tmp_path):
+    call(server, "create_project", path=str(tmp_path / "old.hzn"))
+    p = call(server, "create_patch_antenna", frequency_ghz=2.45)
+    assert p["design"] == "Patch_2.45GHz" and p["optimization"]["optimizer"] == "Derivative Trust Region"
 
 
 def test_patch_and_hairpin_assistants_and_optimizers(server, tmp_path):
     call(server, "create_project", path=str(tmp_path / "a.hzn"))
-    p = call(server, "create_patch_antenna", frequency_ghz=2.45)
-    assert p["design"] == "Patch_2.45GHz" and p["optimization"]["optimizer"] == "Derivative Trust Region"
+    p = call(server, "create_structure", key="patch", spec={"f0": 2.45})
+    assert p["design_3d"] == "Patch_2.45GHz" and p["optimization"] == "PatchOpt"
+    assert p["optimizations"][0]["optimizer"] == "Derivative Trust Region"
     assert 27 < float(p["variables"]["Lp"].removesuffix("mm")) < 30
     s = call(server, "get_project", design="Patch_2.45GHz")
     assert s["optimizations"][0]["name"] == "PatchOpt" and s["optimizations"][0]["solution"] == "Setup1 : LastAdaptive"
-    assert "Unknown material" in error(server, "create_patch_antenna", frequency_ghz=2.45, material="nothing")
-    assert "not a substrate" in error(server, "create_patch_antenna", frequency_ghz=2.45, material="copper")
+    assert "Unknown material" in error(server, "create_structure", key="patch", spec={"frequency_ghz": 2.45},
+                                       material="nothing")
+    assert "not a substrate" in error(server, "create_structure", key="patch", spec={"frequency_ghz": 2.45},
+                                      material="copper")
+    assert "give spec ['frequency_ghz']" in error(server, "create_structure", key="patch")
+    assert "unknown field" in error(server, "create_structure", key="patch", spec={"f0": 2.45, "Lp": 3})
 
-    h = call(server, "create_hairpin_filter", passband_ghz=[2.3, 2.6], resonators=3)
-    assert h["design"] == "Hairpin_N3" and h["optimizations"][0]["name"] == "HairpinCG"
+    h = call(server, "create_structure", key="hairpin", spec={"passband_ghz": [2.3, 2.6], "resonators": 3})
+    assert h["design_3d"] == "Hairpin_N3" and h["optimizations"][0]["name"] == "HairpinCG"
+    assert h["optimization"] == "HairpinSM" and h["circuit_model"] == "Hairpin_N3_Circuit"
     assert h["stopbands_ghz"] == [[2.0, 2.2], [2.7, 2.9]]
     # the trust region takes at most six variables; the hairpin optimization has six, a seventh is refused
     o = call(server, "set_optimization", design="Hairpin_N3", name="HairpinCG", optimizer="Derivative Trust Region",
@@ -71,25 +86,27 @@ def test_patch_and_hairpin_assistants_and_optimizers(server, tmp_path):
 
 def test_diplexer_assistant(server, tmp_path):
     call(server, "create_project", path=str(tmp_path / "d.hzn"))
-    r = call(server, "create_hairpin_diplexer", channel_a={"passband_ghz": [2.25, 2.45]},
-             channel_b={"passband_ghz": [2.65, 2.85], "resonators": 5}, isolation_db=30)
-    assert r["design"] == "Diplexer_N3_N5" and r["circuit_model"] == "Diplexer_N3_N5_Circuit"
+    r = call(server, "create_structure", key="diplexer", spec={
+        "channel_a": {"passband_ghz": [2.25, 2.45]}, "channel_b": {"passband_ghz": [2.65, 2.85], "resonators": 5},
+        "isolation_db": 30})
+    assert r["design_3d"] == "Diplexer_N3_N5" and r["circuit_model"] == "Diplexer_N3_N5_Circuit"
     assert [o["name"] for o in r["optimizations"]] == ["DiplexerSM", "DiplexerCG"]
     assert "g2_B" in r["optimizations"][0]["variables"] and "j_A" in r["optimizations"][0]["variables"]
     s = call(server, "get_project", design="Diplexer_N3_N5")
     assert {"Diplexer_N3_N5", "Diplexer_N3_N5_Circuit"} <= {d if isinstance(d, str) else d["name"] for d in s["designs"]}
-    t = call(server, "create_hairpin_diplexer", channel_a={"passband_ghz": [2.0, 2.15]},
-             channel_b={"passband_ghz": [2.6, 2.75]}, channel_c={"passband_ghz": [2.3, 2.45]})
-    assert t["design"] == "Triplexer_N3_N3_N3" and "j_C" in t["optimizations"][0]["variables"]
-    assert "overlap" in error(server, "create_hairpin_diplexer", channel_a={"passband_ghz": [2.3, 2.5]},
-                              channel_b={"passband_ghz": [2.4, 2.6]})
+    t = call(server, "create_structure", key="diplexer", spec={
+        "channel_a": {"passband_ghz": [2.0, 2.15]}, "channel_b": {"passband_ghz": [2.6, 2.75]},
+        "channel_c": {"passband_ghz": [2.3, 2.45]}})
+    assert t["design_3d"] == "Triplexer_N3_N3_N3" and "j_C" in t["optimizations"][0]["variables"]
+    assert "overlap" in error(server, "create_structure", key="diplexer", spec={
+        "channel_a": {"passband_ghz": [2.3, 2.5]}, "channel_b": {"passband_ghz": [2.4, 2.6]}})
 
 
 def test_apply_optimization_and_tuning_state(server, tmp_path):
     from hertzon.solver.results import _safe, studies_dir
     path = str(tmp_path / "o.hzn")
     call(server, "create_project", path=path)
-    call(server, "create_patch_antenna", frequency_ghz=5.8)
+    call(server, "create_structure", key="patch", spec={"f0": 5.8})
     assert "no evaluated design" in error(server, "apply_optimization", optimization="PatchOpt")
     folder = studies_dir(path, "Patch_5.8GHz") / _safe("PatchOpt")
     folder.mkdir(parents=True)
@@ -164,7 +181,7 @@ def test_circuit_build_solve_layout_and_back(server, tmp_path):
 def test_3d_design_block_in_a_circuit(server, tmp_path):
     src = str(tmp_path / "src.hzn")
     call(server, "create_project", path=src)
-    call(server, "create_patch_antenna", frequency_ghz=2.45, optimization=False)
+    call(server, "create_structure", key="patch", spec={"f0": 2.45, "optimization": False})
     call(server, "create_project", path=str(tmp_path / "dst.hzn"))
     imp = call(server, "import_3d_designs", file=src)
     assert imp["imported"] == ["Patch_2.45GHz"]
@@ -299,7 +316,7 @@ def test_switching_on_the_patch_sweep_keeps_the_model(server, tmp_path):
     from hertzon.solver.results import results_dir
     path = str(tmp_path / "s.hzn")
     call(server, "create_project", path=path)
-    call(server, "create_patch_antenna", frequency_ghz=2.45)
+    call(server, "create_structure", key="patch", spec={"f0": 2.45})
     p = Project.load(path)
     d = p.design("Patch_2.45GHz")
     st = d.setup("Setup1")
@@ -332,7 +349,7 @@ def test_wideband_sweep_and_short_padding_are_flagged(server, tmp_path):
     from hertzon.model.validate import sweep_coverage
     path = str(tmp_path / "w.hzn")
     call(server, "create_project", path=path)
-    call(server, "create_patch_antenna", frequency_ghz=2.45)
+    call(server, "create_structure", key="patch", spec={"f0": 2.45})
     r = call(server, "set_sweep", name="Sweep", props={"Enabled": "True"})
     assert "warnings" not in r
     r = call(server, "set_sweep", name="UWB", props={"SweepType": "Interpolating", "Distribution": "Linear Count",
@@ -354,7 +371,7 @@ def test_sweep_choices_are_checked_and_points_take_semicolons(server, tmp_path):
     choice does not matter; Single Points accept ';' (as the schema says) and ','; the schema help of the sweep's
     Points is about frequencies, not polyline points."""
     call(server, "create_project", path=str(tmp_path / "c.hzn"))
-    call(server, "create_patch_antenna", frequency_ghz=2.45)
+    call(server, "create_structure", key="patch", spec={"f0": 2.45})
     msg = error(server, "set_sweep", name="P", props={"Distribution": "SinglePoints", "Points": "2.4GHz;2.5GHz"})
     assert "Distribution 'SinglePoints' is not valid" in msg and "Single Points" in msg
     r = call(server, "set_sweep", name="P", props={"SweepType": "discrete", "Distribution": "single points",
@@ -405,7 +422,7 @@ def test_tuning_state_of_a_window_job(server, tmp_path, monkeypatch):
     from hertzon.solver import tuning as T
     path = str(tmp_path / "t.hzn")
     call(server, "create_project", path=path)
-    call(server, "create_patch_antenna", frequency_ghz=5.8)
+    call(server, "create_structure", key="patch", spec={"f0": 5.8})
 
     class FakeWindow:
         def __init__(self):
