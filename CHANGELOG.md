@@ -3,7 +3,7 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.4.17 (2026-12-07)
 
 ### Added
 - **Create Object From Edge** (Modeler > Edge, or right click on edges): each selected edge becomes a new line
