@@ -91,6 +91,8 @@ class GeoObject:
                 d = 2
             elif cmd.kind in ("UncoverFaces", "KeepFaces", "Section"):
                 d = 2
+            elif cmd.kind == "KeepEdges":
+                d = 1
             elif cmd.kind == "Cover" and d == 1:
                 d = 2
         return d

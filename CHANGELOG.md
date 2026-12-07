@@ -3,6 +3,13 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Added
+- **Create Object From Edge** (Modeler > Edge, or right click on edges): each selected edge becomes a new line
+  object, a copy of the edge; the source object is unchanged. The line keeps the history of its source and follows
+  it when its dimensions change, like Create Object From Face (#689).
+
 ## 0.4.16 (2026-12-06)
 
 ### Added

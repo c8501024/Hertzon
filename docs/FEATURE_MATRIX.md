@@ -34,7 +34,7 @@ Legend: **✔** implemented and tested · **◐** implemented with limitations �
 | Move, Rotate, Mirror, Scale, Duplicate along line / around axis / mirror | Edit > Arrange / Duplicate | ✔ | |
 | Object groups (also of solids, sheets and lines together), ungroup, rename | Edit > Group (Ctrl+G) / Ungroup (Ctrl+Shift+G), model tree > Groups | ✔ | A group is selected and transformed as one unit; SMD components are groups; saved in the project |
 | Thicken sheet, Sweep along vector / around axis / along path, Cover lines | Draw / Modeler | ✔ | |
-| Connect (loft) two sheets or lines, or faces of solids into a new solid; Create Object From Face, Detach / Uncover Faces | Modeler > Surface, right click on faces | ✔ | |
+| Connect (loft) two sheets or lines, or faces of solids into a new solid; Create Object From Face, Detach / Uncover Faces; Create Object From Edge | Modeler > Surface, Modeler > Edge, right click on faces or edges | ✔ | |
 | Fillet, Chamfer | Modeler > Fillet / Chamfer | ◐ | Edges of solids; on flat sheets fillet and chamfer work on the selected vertices |
 | Import STEP / IGES / BREP, Export STEP | File / Modeler | ✔ | |
 | PCB stackup: layers, thicknesses, materials, checks with suggestions, Gerber job file (.gbrjob) | Modeler > PCB Stackup | ✔ | Editor with cross-section and top view with rulers; stk_ variables, board coordinate systems and substrate from the stackup |
