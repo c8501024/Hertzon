@@ -3,6 +3,16 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Changed
+- **Why the adaptive meshing stopped.** The results now record whether the passes ended at Maximum Passes, at the
+  tetrahedra limit (Maximum Refinement), on the memory guard (with the memory the next pass would have needed and
+  the memory available) or on an abort. Solution Data shows the reason next to "Not converged", and the MCP
+  convergence warning gives the step that helps for it: after the memory guard it no longer advises to raise
+  Maximum Passes, but points to more memory, a cloud server or a smaller model, such as an array solved as its
+  elements with the feed network as a circuit (#628).
+
 ## 0.4.17 (2026-12-07)
 
 ### Added
