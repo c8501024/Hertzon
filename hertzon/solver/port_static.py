@@ -13,14 +13,14 @@ effective permittivity
 
     Zo = 1 / (c0 sqrt(C Cvac)),   eps_eff0 = C / Cvac.
 
-The full-wave port solve keeps its propagation constant; the impedance follows it in frequency like the power-
-voltage impedance of a quasi-TEM line,
+The full-wave port solve keeps its propagation constant. In frequency the impedance follows the port mode's own
+impedance (its definition: Zpv, Zpi or Zvi) relative to the same mode near DC on the same mesh (a second modal
+analysis at f / 20): the coarse face makes it too low by about the same factor at every frequency. Without that
+analysis it follows the power-voltage impedance of a quasi-TEM line,
 
     Zo(f) = Zo sqrt(eps_eff0 / eps_eff(f)) (eps_eff(f) - 1) / (eps_eff0 - 1)
 
-(1 for a uniformly filled line: coax, stripline). eps_eff(f) is the one of the port mode, relative to the mode of
-the same port mesh at DC (a second modal analysis at f / 4, extrapolated): the coarse face shifts eps_eff by
-about 1 %, more than a line disperses at low frequencies. The 3D mesh and the S-parameters are not touched;
+(1 for a uniformly filled line: coax, stripline). The 3D mesh and the S-parameters are not touched;
 the impedance enters the port impedance, its reports and the renormalization.
 """
 from __future__ import annotations
@@ -34,7 +34,7 @@ C0 = 299792458.0
 TOL = 5e-4          # relative change of Zo between refinements at which the extrapolated value is taken
 MAX_TRIS = 60000    # refinement stops here (extrapolated from the last steps)
 THETA = 0.5         # Doerfler marking: the triangles that carry this share of the estimated error are refined
-LOW = 4.0           # the second modal analysis for the DC eps_eff of the port mesh is at f / LOW
+LOW = 20.0          # the modal analysis of the port mesh near DC is at f / LOW
 
 
 def _grads(xy: np.ndarray, T: np.ndarray):
@@ -266,7 +266,7 @@ def _islands(edges: np.ndarray) -> np.ndarray:
 def cross_section(sim, port, freq: float) -> dict | None:
     """The cross-section of an EMerge wave port for line_impedance: nodes in the plane of the port, the field
     triangles, their permittivity, the conductor edges with their conductor and the signal conductor; None when
-    it is no two-conductor TEM port (fewer than two conductors, magnetic materials)."""
+    it is no two-conductor TEM port (not exactly two conductors, magnetic materials)."""
     mesh = sim.mesh
     er, ur, cond, _ = sim._tri_materials(freq)
     itri = np.asarray(mesh.get_triangles(port.tags))
@@ -286,7 +286,7 @@ def cross_section(sim, port, freq: float) -> dict | None:
         return None
     edges = mesh.edges[:, eids]
     island = _islands(edges)
-    if len(set(island.tolist())) < 2:
+    if len(set(island.tolist())) != 2:      # more conductors: the mode is not "signal against all others"
         return None
     tris = mesh.tris[:, field]
     used = np.unique(np.concatenate([tris.ravel(), edges.ravel()]))
@@ -402,11 +402,9 @@ def static_line(sim, port, freq: float) -> dict | None:
 _BUSY: set = set()
 
 
-def _fem_eeff_dc(sim, port, plain, args, kwargs, k0: float, eeff: float) -> float | None:
-    """The effective permittivity at DC of the port mode on the 3D mesh: a second modal analysis at k0 / LOW,
-    extrapolated with the low-frequency law eps_eff(f) = a + b f^2. The port is left as it was. The coarse port
-    mesh shifts eps_eff by about 1 %, more than the dispersion of a line at low frequencies, so the dispersion
-    is taken relative to this value and not to the static eps_eff."""
+def _fem_dc(sim, port, plain, args, kwargs, k0: float) -> float | None:
+    """The impedance of the port mode on the 3D mesh near DC: a second modal analysis at k0 / LOW (same port,
+    same mesh, same impedance definition), cached per port mesh. The port is left as it was."""
     key = _geometry_key(sim, port)
     hit = _cached(port, "_hzn_fem_dc", key)
     if hit is not _MISSING:
@@ -415,20 +413,17 @@ def _fem_eeff_dc(sim, port, plain, args, kwargs, k0: float, eeff: float) -> floa
     saved = {n: (dict(v) if isinstance(v, dict) else list(v) if isinstance(v, list) else v)
              for n, v in port.__dict__.items()}
     freq = float(k0) * C0 / (2 * np.pi)
-    kl = None
     out = None
     logger.disable("emerge")
     _BUSY.add(id(port))
     try:
-        kw = dict(kwargs, freq=freq / LOW)
-        plain(sim, port, *args, **kw)
+        plain(sim, port, *args, **dict(kwargs, freq=freq / LOW))
         kl = next((k for k in port.available_modes if abs(k - k0 / LOW) < 1e-9 * k0), None)
         modes = port.available_modes.get(kl) if kl is not None else None
-        if modes and getattr(modes[0], "modetype", None) == "TEM":
-            el = float(np.real(complex(modes[0].beta / kl) ** 2))
-            dc = el - (eeff - el) / (LOW ** 2 - 1)
-            if np.isfinite(dc) and dc > 0:
-                out = dc
+        if modes and getattr(modes[0], "modetype", None) == "TEM" and modes[0].Z0 is not None:
+            z = float(abs(modes[0].Z0))
+            if np.isfinite(z) and z > 0:
+                out = z
     except Exception as ex:  # noqa: BLE001
         logger.debug(f"Port {getattr(port, 'port_number', '?')}: low-frequency mode not solved ({ex})")
     finally:
@@ -442,8 +437,10 @@ def _fem_eeff_dc(sim, port, plain, args, kwargs, k0: float, eeff: float) -> floa
 
 def correct_modes(sim, port, plain=None, args=(), kwargs=None) -> None:
     """Replaces the impedance of the single TEM mode of a wave port (every solved frequency) with the one of
-    its cross-section. Its dispersion follows the solved propagation constant, relative to the one of the same
-    port mesh at DC (_fem_eeff_dc; without it the static eps_eff)."""
+    its cross-section, times the change of the port mode's own impedance (in the port's definition: Zpv, Zpi
+    or Zvi) from DC to the frequency on the same mesh (_fem_dc). The coarse face makes the port mode's
+    impedance too low by about the same factor at every frequency, so the ratio is right where its value is
+    not. Without _fem_dc the quasi-TEM dispersion of the solved propagation constant is used."""
     nmodes = len(getattr(port, "port_modes", None) or [1])
     if nmodes != 1:
         return
@@ -457,13 +454,13 @@ def correct_modes(sim, port, plain=None, args=(), kwargs=None) -> None:
         st = static_line(sim, port, freq)
         if st is None:
             return
-        eeff = float(np.real(complex(md.beta / k0) ** 2)) if k0 else st["eeff"]
-        dc = None
-        if plain is not None and k0 and abs(eeff - st["eeff"]) > 1e-6 * st["eeff"]:
-            dc = _fem_eeff_dc(sim, port, plain, args, kwargs or {}, k0, eeff)
-        rel = eeff * st["eeff"] / dc if dc else eeff
         fem = md.Z0
-        md.Z0 = st["zo"] * dispersion(st["eeff"], rel)
+        eeff = float(np.real(complex(md.beta / k0) ** 2)) if k0 else st["eeff"]
+        dc = _fem_dc(sim, port, plain, args, kwargs or {}, k0) if plain is not None and k0 else None
+        if dc and 1 / 3 < float(abs(fem)) / dc < 3:
+            md.Z0 = st["zo"] * float(abs(fem)) / dc
+        else:
+            md.Z0 = st["zo"] * dispersion(st["eeff"], eeff)
         md._hzn_zo = True
         if not getattr(port, "_hzn_zo_told", False):
             port._hzn_zo_told = True
