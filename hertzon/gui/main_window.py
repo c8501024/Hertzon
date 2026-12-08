@@ -1195,7 +1195,7 @@ class MainWindow(QMainWindow):
 
         def run_fields(text, fn):    # fields computed on demand: progress window unless already inside one
             if threading.current_thread() is not threading.main_thread():
-                return fn(None)                  # inside a post-processing worker already
+                return fn(getattr(self, "_post_prog", None))     # inside a post-processing worker already
             if getattr(self, "_post_busy", False):
                 # a redraw (adaptive pass, timer) while another computation runs in the worker: the field
                 # kernels must not run in two threads at once (numba aborts the whole program)
@@ -2239,7 +2239,6 @@ class MainWindow(QMainWindow):
         prog.setCancelButton(None)
         prog.setWindowModality(Qt.WindowModal)
         prog.setMinimumDuration(400)
-        QApplication.setOverrideCursor(Qt.WaitCursor)
 
         import threading
         state = {"text": None}
@@ -2260,14 +2259,14 @@ class MainWindow(QMainWindow):
                     fn()
                 except BaseException as e:  # noqa: BLE001
                     err.append(e)
-            th = threading.Thread(target=work, daemon=True)
-            th.start()
-            while th.is_alive():
-                th.join(0.03)
+            def tick():
                 if state["text"] is not None:
                     prog.setLabelText(f"Opening {Path(path).name} ...\n{state['text']}")
                     state["text"] = None
-                QApplication.processEvents()
+            from .busy import wait
+            th = threading.Thread(target=work, daemon=True)
+            th.start()
+            wait(th, tick=tick)             # the window stays alive, the Hertzon symbol pulses at the pointer
             if err:
                 raise err[0]
         K.PROGRESS = on_prog
@@ -2291,7 +2290,6 @@ class MainWindow(QMainWindow):
             K.PROGRESS = None
             self.doc.__dict__.pop("run_heavy", None)
             prog.close()
-            QApplication.restoreOverrideCursor()
         if load_from != path:
             self.doc.dirty = True
             self._update_title()
@@ -2725,7 +2723,6 @@ class MainWindow(QMainWindow):
         self.doc.checkpoint()
         base = Path(path).stem
         from PySide6.QtWidgets import QApplication, QProgressDialog
-        QApplication.setOverrideCursor(Qt.WaitCursor)
         self.statusBar().showMessage(f"Importing {Path(path).name} ({len(bodies)} bodies) ...")
         prog = QProgressDialog(f"Importing {Path(path).name} ...", "", 0, 100 * max(1, len(bodies)) + 1, self)
         prog.setWindowTitle("Import")
@@ -2770,7 +2767,6 @@ class MainWindow(QMainWindow):
             ticker.stop()
             self.doc.__dict__.pop("run_heavy", None)
             prog.close()
-            QApplication.restoreOverrideCursor()
             self.statusBar().clearMessage()
         self.msgs.add("info", f"Imported {len(bodies)} bodies from {path} in {self.doc.last_build_time:.2f} s")
         self.view.fit_all()
@@ -4500,16 +4496,16 @@ class MainWindow(QMainWindow):
         from ..model.validate import classify_overlaps
         names = [o.name for o in self.des.live_objects() if o.model and o.history[0].kind != "CreateRegion"
                  and o.name in self.doc.tess and self.doc.tess[o.name].dim == 3]
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        from . import busy
         try:
             boxes = {n: self.doc.tess[n].bbox for n in names}
-            return classify_overlaps(self.doc.project, self.des,
-                                     K.solid_overlaps(self.des, self.doc.evaluator(), names, boxes=boxes))
+            ev = self.doc.evaluator()
+            return busy.run(lambda: classify_overlaps(self.doc.project, self.des,
+                                                      K.solid_overlaps(self.des, ev, names, boxes=boxes)),
+                            "Checking for overlapping solids ...", self._status_text)
         except Exception as e:  # noqa: BLE001
             self.msgs.add("warning", f"Overlap check failed: {e}")
             return None
-        finally:
-            QApplication.restoreOverrideCursor()
 
     def resolve_overlaps(self, ovs) -> None:
         """Subtract the winner of each overlap from the loser (as Subtract with Clone tool objects), so the
@@ -4550,15 +4546,15 @@ class MainWindow(QMainWindow):
         """Sheets through conductors or ending inside solids (kernel.occ.sheet_placement), None if it failed."""
         from ..kernel import occ as K
         from ..model.materials import is_conductor
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        from . import busy
         try:
-            return K.sheet_placement(self.des, self.doc.evaluator(),
-                                     lambda n: is_conductor(self.doc.project.material(self.des.obj(n).material)))
+            ev = self.doc.evaluator()
+            return busy.run(lambda: K.sheet_placement(
+                self.des, ev, lambda n: is_conductor(self.doc.project.material(self.des.obj(n).material))),
+                "Checking sheets ...", self._status_text)
         except Exception as e:  # noqa: BLE001
             self.msgs.add("warning", f"Sheet check failed: {e}")
             return None
-        finally:
-            QApplication.restoreOverrideCursor()
 
     def validation_check(self) -> bool:
         dlg = ValidationDialog(self.doc, self, self.solid_overlaps(), self.resolve_overlaps, self.sheet_placement())
@@ -5273,34 +5269,42 @@ class MainWindow(QMainWindow):
             setups = [s.name for s in self.des.setups if s.props.get("Enabled", "True") == "True"][:1]
         self.analyze(setups, mesh_only=True)
 
+    def _status_text(self, text: str) -> None:
+        """Status bar text while the window waits for a worker thread (gui.busy); "" clears it."""
+        bar = self.statusBar()
+        bar.showMessage(text) if text else bar.clearMessage()
+
     def run_post(self, text: str, fn):
-        """Post-processing in a worker thread; the GUI stays usable and the progress window shows it."""
+        """Post-processing in a worker thread (gui.busy.wait): the window repaints and runs its timers, the progress
+        window shows it, and after a moment the pulsing Hertzon symbol follows the mouse pointer. Clicks and keys are
+        not accepted meanwhile: a double click on a plot must not start the same computation again. Called from the
+        worker of another run_post (a field plot that needs field data or far fields), fn runs in place and reports
+        to that run's progress row."""
         import threading
-        from PySide6.QtWidgets import QApplication
+        from .busy import wait
+        if threading.current_thread() is not threading.main_thread():
+            prog = getattr(self, "_post_prog", None)
+            return fn(prog if prog is not None else (lambda _v: None))
         if getattr(self, "_post_busy", False):
             raise RuntimeError("Post-processing is still running")
         self._post_busy = True
         st = {"v": 0.0, "res": None, "err": None}
+        self._post_prog = lambda v: st.__setitem__("v", v)
 
         def work():
             try:
-                st["res"] = fn(lambda v: st.__setitem__("v", v))
+                st["res"] = fn(self._post_prog)
             except BaseException as e:  # noqa: BLE001
                 st["err"] = e
-        th = threading.Thread(target=work, daemon=True)
+        th = threading.Thread(target=work, name="hertzon-post", daemon=True)
         th.start()
-        QApplication.setOverrideCursor(Qt.BusyCursor)
         try:
-            while th.is_alive():
-                th.join(0.03)
-                self.progress.post_progress(text, 100 * st["v"])
-                # clicks and keys wait in the queue until the result is there: a double click on a plot
-                # must not start the same computation again while this one runs
-                QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
+            wait(th, self._status_text, f"{text} ...",
+                 tick=lambda: self.progress.post_progress(text, 100 * st["v"]))
         finally:
-            QApplication.restoreOverrideCursor()
             self.progress.post_progress(None)
             self._post_busy = False
+            self._post_prog = None
         if st["err"] is not None:
             raise st["err"]
         return st["res"]
@@ -5315,9 +5319,10 @@ class MainWindow(QMainWindow):
         self._redraw_field_plots()
 
     def _redraw_field_plots(self) -> None:
+        waiting, self._plots_waiting = getattr(self, "_plots_waiting", set()), set()
         for p in list(self.des.field_plots):
-            if p.name in self.view.overlay_actors:
-                self._draw_field_plot(p.name, loud=False)
+            if p.name in self.view.overlay_actors or p.name in waiting:
+                self._draw_field_plot(p.name, loud=p.name in waiting)
 
     def _pass_finished(self, key: str, msg: dict) -> None:
         """Refresh reports after every adaptive pass (LastAdaptive is available while solving)."""
@@ -5636,13 +5641,10 @@ class MainWindow(QMainWindow):
 
     def _make_equations(self) -> None:
         if self.calc_window is None:
-            from PySide6.QtGui import QGuiApplication, QCursor
             from .calculator import EquationsTab
-            QGuiApplication.setOverrideCursor(QCursor(Qt.WaitCursor))   # the web engine starts (a second or two)
-            try:
+            from . import busy
+            with busy.blocking():                      # the web engine starts (a second or two), in this thread
                 self.calc_window = EquationsTab(self)
-            finally:
-                QGuiApplication.restoreOverrideCursor()
             self.calc_window.hide()
             self.calc_window.build_ribbon(self.ribbon.page("Equation"))
             self._eq_page = self.ribbon.count() - 1
@@ -6048,10 +6050,21 @@ class MainWindow(QMainWindow):
                 self.msgs.add("info", f"Field plot '{name}': no solution yet, analyze "
                                       f"{repr(setup) if setup else 'the setup'} first")
             return False
+        from .busy import waiting
+        if waiting():
+            # the window waits for a worker thread (another plot, a computation, a rebuild) and a timer or the end
+            # of an analysis asks for this plot: the field kernels must not run in two threads at once, and one
+            # wait at a time keeps it simple; drawn when it is done
+            self._plots_waiting = getattr(self, "_plots_waiting", set()) | {name}
+            self._live_refresh(plots=True)
+            return False
+        # computed in a worker thread (run_post): the window stays alive and shows the pulsing Hertzon symbol;
+        # the plot reads copies of the display meshes it lies on, the view keeps drawing its own
+        snap = F.ViewSnapshot(self.view, [*(fp.objects or []), *[r.obj for r in (fp.faces or [])]])
         if fp.quantity == "Mesh":
             try:
-                meshes, info = F.mesh_overlay(self.doc, self.view, fp.solution, fp.objects,
-                                              fp.props.get("Quality", "None"))
+                meshes, info = self.run_post(f"Mesh plot '{name}'", lambda _p: F.mesh_overlay(
+                    self.doc, snap, fp.solution, fp.objects, fp.props.get("Quality", "None")))
             except Exception as e:  # noqa: BLE001
                 if loud:
                     self.msgs.add("error", f"{name}: {e}")
@@ -6070,10 +6083,9 @@ class MainWindow(QMainWindow):
             self._overlay_info[name] = info
             return True
         try:
-            meshes, info = F.make_overlay(self.doc, self.view, fp.quantity, fp.solution,
-                                          int(fp.props.get("freq", 0)), int(fp.props.get("port", 1)),
-                                          float(fp.props.get("phase", 0)), fp.faces, fp.objects, fp.plane,
-                                          attrs=fp.props, animating=False)
+            meshes, info = self.run_post(f"Field plot '{name}'", lambda _p: F.make_overlay(
+                self.doc, snap, fp.quantity, fp.solution, int(fp.props.get("freq", 0)), int(fp.props.get("port", 1)),
+                float(fp.props.get("phase", 0)), fp.faces, fp.objects, fp.plane, attrs=fp.props, animating=False))
         except Exception as e:  # noqa: BLE001
             if loud:
                 self.msgs.add("error", f"Field plot '{name}': {e}")
@@ -7256,15 +7268,14 @@ class MainWindow(QMainWindow):
         if not ok:
             return
         self.doc.checkpoint()
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        from . import busy
         try:
-            r = CS.calibrate(self.doc.project, circ, sets[item])
+            r = busy.run(lambda: CS.calibrate(self.doc.project, circ, sets[item]), "Calibrating to 3D ...",
+                         self._status_text)
         except Exception as e:  # noqa: BLE001 (no solution, port mismatch, circuit errors)
-            QApplication.restoreOverrideCursor()
             self.doc.undo()
             QMessageBox.warning(self, "Calibrate to 3D", str(e))
             return
-        QApplication.restoreOverrideCursor()
         self.doc.commit("all", geometry=False)
         vals = ", ".join(f"{k} = {v:.4g}" for k, v in r.values.items())
         self.msgs.add("info", f"Calibrated {circ.name} to {CS.source(self.doc.project, circ).name} "

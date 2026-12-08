@@ -96,6 +96,102 @@ def building() -> bool:
     return _ACTIVE > 0
 
 
+_BADGE: PulseBadge | None = None     # one symbol for the whole process (only one wait runs at a time)
+_WAITING = 0                         # wait() loops running in the window's thread
+
+
+def waiting() -> bool:
+    """The window's thread waits for a worker thread (wait): no second long computation may start now."""
+    return _WAITING > 0
+
+
+def _badge() -> PulseBadge:
+    global _BADGE
+    if _BADGE is None:
+        _BADGE = PulseBadge()
+    return _BADGE
+
+
+def wait(th: threading.Thread, status=None, text: str = "", tick=None) -> bool:
+    """Wait in the window's thread until the worker thread ``th`` (started by the caller) ends. The window repaints
+    and its timers run; clicks and keys wait in the queue for the first SHOW_AFTER seconds, then the pulsing symbol
+    follows the mouse pointer and, being application-modal, makes Qt drop them. The symbol is the only busy sign:
+    no wait cursor of the system. ``tick()`` runs every few milliseconds (a progress bar); ``status(text)`` shows the
+    text in the status bar while the symbol shows. While it waits, ``building()`` is true: the worker may use gmsh,
+    a rebuild asked for meanwhile follows when it is done. Returns whether the symbol was shown."""
+    global _ACTIVE, _WAITING
+    app = QApplication.instance()
+    shown = False
+    t0 = time.perf_counter()
+    _ACTIVE += 1
+    _WAITING += 1
+    try:
+        while th.is_alive():
+            th.join(0.015)
+            if tick is not None:
+                tick()
+            if not shown and time.perf_counter() - t0 > SHOW_AFTER and th.is_alive():
+                shown = True
+                _badge().start()
+                if status and text:
+                    status(text)
+            # before the symbol shows, input waits; while it shows (modal), Qt drops input to the windows
+            app.processEvents(QEventLoop.AllEvents if shown else QEventLoop.ExcludeUserInputEvents)
+    finally:
+        _ACTIVE -= 1
+        _WAITING -= 1
+        if shown:
+            app.processEvents()           # input that waited goes to the blocked windows: dropped
+            if not _WAITING:
+                _BADGE.stop()
+            if status and text:
+                status("")
+    return shown
+
+
+def run(fn, text: str = "", status=None):
+    """``fn()`` in a worker thread while the window waits (wait): its result, or its error raised here. For work that
+    does not touch Qt (files, network, numpy, gmsh). Without an application or called from a worker thread, fn runs
+    in place. Asked for while another wait runs (a timer during it), it is refused: the work could collide."""
+    if QApplication.instance() is None or threading.current_thread() is not threading.main_thread():
+        return fn()
+    if waiting():
+        raise RuntimeError("Hertzon is still busy with another computation; try again when it is done")
+    out: dict = {}
+
+    def work() -> None:
+        try:
+            out["res"] = fn()
+        except BaseException as e:  # noqa: BLE001 - handed to the caller below
+            out["err"] = e
+    th = threading.Thread(target=work, name="hertzon-busy", daemon=True)
+    th.start()
+    wait(th, status, text)
+    if "err" in out:
+        raise out["err"]
+    return out.get("res")
+
+
+class blocking:  # noqa: N801 - used like a function: ``with busy.blocking(): ...``
+    """For the rare work that must run in the window's thread (making a large widget): the symbol shows at the
+    pointer at once, drawn once (it cannot pulse while the thread is busy), instead of the system's wait cursor."""
+
+    def __enter__(self):
+        self.shown = QApplication.instance() is not None and threading.current_thread() is threading.main_thread() \
+            and not waiting()
+        if self.shown:
+            b = _badge()
+            b.start()
+            b.repaint()
+            QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
+        return self
+
+    def __exit__(self, *_):
+        if self.shown and not waiting():
+            _BADGE.stop()
+        return False
+
+
 class BusyRunner:
     """Runs ``fn`` in a worker thread; meanwhile the window keeps working (repaints, timers) without user input, and
     after SHOW_AFTER seconds the pulsing symbol follows the mouse pointer. Called from a worker thread, ``fn`` simply
@@ -105,7 +201,6 @@ class BusyRunner:
     def __init__(self, status=None):
         self.status = status            # callable(text) for the status bar, or None
         self.running = False
-        self._badge: PulseBadge | None = None
         self.last_shown = False         # the symbol was shown during the last run (tests, telemetry)
 
     def __call__(self, fn, text: str = "Building the model ...") -> None:
@@ -123,33 +218,11 @@ class BusyRunner:
             except BaseException as e:  # noqa: BLE001 - handed to the caller below
                 err.append(e)
         th = threading.Thread(target=work, name="hertzon-rebuild", daemon=True)
-        global _ACTIVE
         self.running = True
-        _ACTIVE += 1
-        self.last_shown = False
-        t0 = time.perf_counter()
         th.start()
         try:
-            while th.is_alive():
-                th.join(0.015)
-                if not self.last_shown and time.perf_counter() - t0 > SHOW_AFTER and th.is_alive():
-                    self.last_shown = True
-                    if self._badge is None:
-                        self._badge = PulseBadge()
-                    self._badge.start()
-                    QApplication.setOverrideCursor(Qt.BusyCursor)
-                    if self.status:
-                        self.status(text)
-                # before the symbol shows, input waits; while it shows (modal), Qt drops input to the windows
-                app.processEvents(QEventLoop.AllEvents if self.last_shown else QEventLoop.ExcludeUserInputEvents)
+            self.last_shown = wait(th, self.status, text)
         finally:
-            if self.last_shown:
-                app.processEvents()           # input that waited goes to the blocked windows: dropped
-                self._badge.stop()
-                QApplication.restoreOverrideCursor()
-                if self.status:
-                    self.status("")
             self.running = False
-            _ACTIVE -= 1
         if err:
             raise err[0]

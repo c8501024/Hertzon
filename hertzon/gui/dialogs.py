@@ -1333,33 +1333,21 @@ class OptionsDialog(QDialog):
             pass
 
     def _toggle_share(self) -> None:
-        from PySide6.QtCore import Qt as _Qt
-        from PySide6.QtWidgets import QApplication
+        from . import busy
         from ..remote import local
-        QApplication.setOverrideCursor(_Qt.WaitCursor)
-        try:
-            if self._share_running:
-                local.stop()
-                info = local.status()
-            else:
-                info = local.start()
-                if info is None:
-                    self.share_state.setText("The service did not start; see service.log in "
-                                             f"{local.default_workdir()}")
-                    return
-        finally:
-            QApplication.restoreOverrideCursor()
+        running = self._share_running
+        info = busy.run(lambda: (local.stop(), local.status())[1] if running else local.start())
+        if info is None and not running:
+            self.share_state.setText("The service did not start; see service.log in "
+                                     f"{local.default_workdir()}")
+            return
         self._share_status(info, checked=True)
 
     def _find_remote(self) -> None:
-        from PySide6.QtCore import Qt as _Qt
-        from PySide6.QtWidgets import QApplication, QInputDialog
+        from PySide6.QtWidgets import QInputDialog
+        from . import busy
         from ..remote.client import RemoteError, discover, pair
-        QApplication.setOverrideCursor(_Qt.WaitCursor)
-        try:
-            found = discover()
-        finally:
-            QApplication.restoreOverrideCursor()
+        found = busy.run(discover)
         try:
             from ..remote import local
             own = local.status()
@@ -1579,21 +1567,16 @@ class OptionsDialog(QDialog):
 
     def _cloud_check(self) -> None:
         """Check the token, load locations and server types with prices, list Hertzon's servers."""
-        from PySide6.QtCore import Qt as _Qt
-        from PySide6.QtWidgets import QApplication
+        from . import busy
         from ..remote.client import RemoteError
-        QApplication.setOverrideCursor(_Qt.WaitCursor)
+        prov = self._cloud_provider()
+        at = self._cloud_field(self.cloud_location)
         try:
-            prov = self._cloud_provider()
-            locs = prov.locations()
-            self._cloud_types = prov.server_types()
-            self._cloud_types_at = self._cloud_field(self.cloud_location)
-            servers = prov.servers()
+            locs, types, servers = busy.run(lambda: (prov.locations(), prov.server_types(), prov.servers()))
         except RemoteError as ex:
             self.cloud_state.setText(str(ex))
             return
-        finally:
-            QApplication.restoreOverrideCursor()
+        self._cloud_types, self._cloud_types_at = types, at
         cur = self.cloud_location.currentText().split()[0] if self.cloud_location.currentText() else ""
         self.cloud_location.blockSignals(True)
         self.cloud_location.clear()
@@ -1613,18 +1596,15 @@ class OptionsDialog(QDialog):
         key = self._cloud_key()
         aws = key in ("aws", "gcp", "azure")
         if aws and loc != getattr(self, "_cloud_types_at", loc):      # the types (and prices) of the region or zone
-            from PySide6.QtCore import Qt as _Qt
-            from PySide6.QtWidgets import QApplication
+            from . import busy
             from ..remote.client import RemoteError
-            QApplication.setOverrideCursor(_Qt.WaitCursor)
+            prov = self._cloud_provider(loc)
             try:
-                self._cloud_types = self._cloud_provider(loc).server_types()
+                self._cloud_types = busy.run(prov.server_types)
                 self._cloud_types_at = loc
             except RemoteError as ex:
                 self.cloud_state.setText(str(ex))
                 return
-            finally:
-                QApplication.restoreOverrideCursor()
         cur = self._cloud_field(self.cloud_type)
         self.cloud_type.clear()
         for t in self._cloud_types:
@@ -1797,24 +1777,27 @@ class OptionsDialog(QDialog):
             "change them.")
 
     def _test_remote(self) -> None:
-        from PySide6.QtCore import Qt as _Qt
-        from PySide6.QtWidgets import QApplication
+        from . import busy
         from .. import __version__
         from ..remote.client import RemoteError, RemoteHost
-        QApplication.setOverrideCursor(_Qt.WaitCursor)
-        try:
-            if self._ssh_mode():
-                host = self._ssh_host()
+        if self._ssh_mode():
+            host = self._ssh_host()
+
+            def ask():
                 host.ensure()
                 info = host.info()
                 host.session.close()
-            else:
-                info = RemoteHost(self.remote_addr.text(), self.remote_token.text(), timeout=10).info()
+                return info
+        else:
+            addr, tok = self.remote_addr.text(), self.remote_token.text()
+
+            def ask():
+                return RemoteHost(addr, tok, timeout=10).info()
+        try:
+            info = busy.run(ask)
         except RemoteError as ex:
             self.remote_state.setText(str(ex))
             return
-        finally:
-            QApplication.restoreOverrideCursor()
         self._hpc_remote_state(info)
         text = (f"Connected: {info.get('host')}, Hertzon {info.get('hertzon')}, {info.get('cores')} cores"
                 + (", busy" if info.get("busy") else "") + (f", {info['queued']} queued" if info.get("queued") else ""))

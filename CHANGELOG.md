@@ -12,6 +12,12 @@ the GitHub release notes.
   convergence warning gives the step that helps for it: after the memory guard it no longer advises to raise
   Maximum Passes, but points to more memory, a cloud server or a smaller model, such as an array solved as its
   elements with the feed network as a circuit (#628).
+- **The pulsing Hertzon symbol whenever Hertzon is busy.** Field plots, mesh plots and animation frames are now
+  computed in the background, also while an analysis runs: the window keeps drawing and the Hertzon symbol pulses
+  at the mouse pointer instead of the system's wait cursor (field data and far fields already were, but showed
+  only the system cursor). The same goes for the overlap and sheet checks, opening and importing, the Gerber
+  export analysis, Remote and Cloud checks in Tools > Options, the benchmark submission, registering AI
+  assistants and Calibrate to 3D. Clicks and keys are not taken meanwhile, as before.
 
 ## 0.4.17 (2026-12-07)
 
