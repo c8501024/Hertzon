@@ -233,6 +233,21 @@ def _regular_points(surf: pv.DataSet, h: float) -> pv.PolyData:
     return pv.PolyData(pv.wrap(smp.GetOutput()).points)
 
 
+class ViewSnapshot:
+    """What a plot reads from the 3D view: the display meshes of the objects it lies on, copied in the window's thread.
+    The plot is then computed in a worker thread (gui.busy) while the view keeps drawing its own meshes."""
+
+    def __init__(self, view, names):
+        from types import SimpleNamespace
+        self.actors = {}
+        for n in dict.fromkeys(names):
+            a = view.actors.get(n)
+            if a is not None:
+                self.actors[n] = SimpleNamespace(
+                    mesh=None if a.mesh is None else a.mesh.copy(deep=True),
+                    edge_mesh=None if getattr(a, "edge_mesh", None) is None else a.edge_mesh.copy(deep=True))
+
+
 def store_for(doc, solution: str) -> tuple[ResultStore, str]:
     setup, _, sol = [x.strip() for x in solution.partition(":")]
     return ResultStore(result_dir(doc, setup)), sol

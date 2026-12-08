@@ -317,7 +317,7 @@ def precompute(win, fps, frames: list[tuple[str, dict]]) -> list[tuple[str, dict
             freqs[fp.name] = []
     out = [(label, {}) for label, _ in frames]
     for j, fp in enumerate(fps):
-        static = prep = None
+        static = prep = snap = None
         fixed = fp.quantity.startswith("ComplexMag") and frames and frames[0][1].get("swept") == "phase"
         for i, (label, o) in enumerate(frames):
             if prog.wasCanceled():
@@ -340,15 +340,21 @@ def precompute(win, fps, frames: list[tuple[str, dict]]) -> list[tuple[str, dict
                     out[i][1][fp.name] = out[0][1][fp.name]
                 continue
             try:
+                # computed in the post-processing worker (the window stays alive, the Hertzon symbol pulses)
+                run = getattr(win, "run_post", None) or (lambda _t, fn: fn(None))
+                if snap is None:
+                    snap = F.ViewSnapshot(win.view, [*(fp.objects or []), *[r.obj for r in (fp.faces or [])]])
                 if sw == "phase":
                     # only the phase changes: the plot is built once, every frame just turns the field
                     if prep is None:
-                        prep = F.prepare_overlay(win.doc, win.view, fp.quantity, fp.solution, fi, port,
-                                                 fp.faces, fp.objects, fp.plane, attrs=fp.props)
+                        prep = run(f"Animation '{fp.name}'", lambda _p: F.prepare_overlay(
+                            win.doc, snap, fp.quantity, fp.solution, fi, port, fp.faces, fp.objects, fp.plane,
+                            attrs=fp.props))
                     meshes, _ = F.overlay_at(prep, ph, animating=True)
                 else:
-                    meshes, _ = F.make_overlay(win.doc, win.view, fp.quantity, fp.solution, fi, port, ph,
-                                               fp.faces, fp.objects, fp.plane, attrs=fp.props, animating=True)
+                    meshes, _ = run(f"Animation '{fp.name}'", lambda _p: F.make_overlay(
+                        win.doc, snap, fp.quantity, fp.solution, fi, port, ph, fp.faces, fp.objects, fp.plane,
+                        attrs=fp.props, animating=True))
             except Exception:  # noqa: BLE001
                 if len(fps) == 1:
                     raise
