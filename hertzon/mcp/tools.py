@@ -1967,7 +1967,7 @@ def _status(ctx: Ctx, setup: str, sweep: str = "") -> dict:
             cn = _conv_note(ctx.des, setup, st)
             if cn and cn.get("warning"):
                 res["convergence_warning"] = cn["warning"]
-                for k in ("stopped_by", "phase_note", "drift_warning"):
+                for k in ("stopped_by", "memory_guard", "phase_note", "drift_warning"):
                     if cn.get(k):
                         res[k] = cn[k]
     if st is not None:
@@ -2035,7 +2035,8 @@ def _study_status(ctx: Ctx, name: str, kind: str) -> dict:
                 res["variations_not_converged"] = bad
                 res["convergence_warning"] = (
                     f"{len(bad)} of {len(rows)} variations did NOT converge (their adaptive passes stopped before "
-                    "the Delta S target): compare them with care. Raise MaximumPasses of the setup to refine them.")
+                    "the Delta S target): compare them with care. get_status of a variation's setup says why they "
+                    "stopped and what helps (MaximumPasses, the tetrahedra limit or the memory guard).")
         else:
             hist = (st.read_json("history.json") or {}).get("evaluations", [])
             best = st.read_json("best.json")
@@ -3054,8 +3055,10 @@ TOOLS = [
     Tool("get_status", "State of a setup's analysis (queued, running, done, failed), adaptive passes with "
          "tetrahedra and Delta S, and the last log lines. wait_seconds waits while it runs (up to 25 min in "
          "Claude Code, 2 min in Claude Desktop, 9 min otherwise); for long analyses tell the user the expected time and call "
-         "it again with wait_seconds. convergence_warning: the passes stopped before the Delta S target; raise "
-         "MaximumPasses and run again (it continues from the last mesh) before using the numbers.",
+         "it again with wait_seconds. convergence_warning: the passes stopped before the Delta S target, "
+         "with the next step for the reason in stopped_by (MaximumPasses: raise it and run again, it continues "
+         "from the last mesh; MaximumRefinement: the tetrahedra limit; memory guard: the next pass would not fit, "
+         "more passes do not help) before using the numbers.",
          _schema({"setup": {"type": "string"}, "sweep": {"type": "string"},
                   "wait_seconds": {"type": "number"}, "parametric": {"type": "string", "description": "a parametric setup instead of a setup"},
                   "optimization": {"type": "string", "description": "an optimization instead of a setup"}}), t_get_status, True),

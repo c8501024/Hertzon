@@ -13,7 +13,9 @@ conclusions. These are the checks that tell a trustworthy result from a wrong on
 - `get_status()` lists the adaptive passes with tetrahedra and Delta S; `get_results()` kind `convergence`
   gives the history; `show_result()` with what `solutions` shows the convergence table to the user.
   `get_status()` and `get_results()` add a `convergence_warning` when the target was not reached: such
-  numbers are not converged. Raising `MaximumPasses` and solving again continues from the last mesh.
+  numbers are not converged. `stopped_by` says why the passes ended and the warning says what helps:
+  after `MaximumPasses`, raising it and solving again continues from the last mesh; after the memory guard,
+  more passes do not help (more memory, a cloud server or a smaller model do).
 - Delta S should fall from pass to pass. If it jumps, suspect the port or a geometry detail far below the
   mesh size.
 - Deep dips and high-Q points are the least reliable. Say so in the report.
