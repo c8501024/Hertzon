@@ -1554,6 +1554,13 @@ def t_set_field_plot(args):
         fp.plane = "XY@"
     if "volume" in args:
         fp.props["Volume"] = str(bool(args["volume"]))
+    if args.get("volume_type") is not None:
+        from ..gui.fields import VOLUME_TYPES
+        if args["volume_type"] not in VOLUME_TYPES:
+            raise ToolError(f"volume_type must be one of {VOLUME_TYPES}")
+        fp.props["VolumeType"] = args["volume_type"]
+    if args.get("iso_surfaces") is not None:
+        fp.props["IsoSurfaces"] = str(max(1, min(30, int(args["iso_surfaces"]))))
     if args.get("mode") is not None:
         # a mode of a wave port with several modes: the number of that excitation in the stored fields
         from ..solver.results import ResultStore
@@ -1967,7 +1974,7 @@ def _status(ctx: Ctx, setup: str, sweep: str = "") -> dict:
             cn = _conv_note(ctx.des, setup, st)
             if cn and cn.get("warning"):
                 res["convergence_warning"] = cn["warning"]
-                for k in ("stopped_by", "phase_note", "drift_warning"):
+                for k in ("stopped_by", "memory_guard", "phase_note", "drift_warning"):
                     if cn.get(k):
                         res[k] = cn[k]
     if st is not None:
@@ -2035,7 +2042,8 @@ def _study_status(ctx: Ctx, name: str, kind: str) -> dict:
                 res["variations_not_converged"] = bad
                 res["convergence_warning"] = (
                     f"{len(bad)} of {len(rows)} variations did NOT converge (their adaptive passes stopped before "
-                    "the Delta S target): compare them with care. Raise MaximumPasses of the setup to refine them.")
+                    "the Delta S target): compare them with care. get_status of a variation's setup says why they "
+                    "stopped and what helps (MaximumPasses, the tetrahedra limit or the memory guard).")
         else:
             hist = (st.read_json("history.json") or {}).get("evaluations", [])
             best = st.read_json("best.json")
@@ -3010,8 +3018,12 @@ TOOLS = [
                   "solution": {"type": "string", "description": "'Setup1 : LastAdaptive' or a sweep with fields"},
                   "objects": {"type": "array", "items": {"type": "string"}}, "faces": FACES,
                   "plane": {"type": "string", "description": "cut plane 'XY', 'YZ' or 'XZ' with position: 'XY@1mm'"},
-                  "volume": {"type": "boolean", "description": "inside the objects (dots or arrows), not on "
-                                                               "their surface"},
+                  "volume": {"type": "boolean", "description": "inside the solids (volume plot), not on "
+                                                               "their surface; vectors as arrows"},
+                  "volume_type": {"type": "string", "enum": ["Iso Surfaces", "Cloud"],
+                                  "description": "a scalar volume plot: nested see-through iso surfaces "
+                                                 "(default) or a cloud of coloured dots"},
+                  "iso_surfaces": {"type": "integer", "description": "number of iso surfaces (default 6)"},
                   "port": {"type": "integer", "description": "the excitation: a port number, or with mode the port "
                                                             "of a wave port with several modes (else the excitation "
                                                             "number of get_results kind=ports)"},
@@ -3054,8 +3066,10 @@ TOOLS = [
     Tool("get_status", "State of a setup's analysis (queued, running, done, failed), adaptive passes with "
          "tetrahedra and Delta S, and the last log lines. wait_seconds waits while it runs (up to 25 min in "
          "Claude Code, 2 min in Claude Desktop, 9 min otherwise); for long analyses tell the user the expected time and call "
-         "it again with wait_seconds. convergence_warning: the passes stopped before the Delta S target; raise "
-         "MaximumPasses and run again (it continues from the last mesh) before using the numbers.",
+         "it again with wait_seconds. convergence_warning: the passes stopped before the Delta S target, "
+         "with the next step for the reason in stopped_by (MaximumPasses: raise it and run again, it continues "
+         "from the last mesh; MaximumRefinement: the tetrahedra limit; memory guard: the next pass would not fit, "
+         "more passes do not help) before using the numbers.",
          _schema({"setup": {"type": "string"}, "sweep": {"type": "string"},
                   "wait_seconds": {"type": "number"}, "parametric": {"type": "string", "description": "a parametric setup instead of a setup"},
                   "optimization": {"type": "string", "description": "an optimization instead of a setup"}}), t_get_status, True),

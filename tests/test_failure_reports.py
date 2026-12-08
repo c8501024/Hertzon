@@ -187,6 +187,23 @@ def test_guard_stops_before_a_pass_that_does_not_fit(monkeypatch, capfd):
     assert B.next_pass_too_large(20000, 30, sweep=True)                  # x1.15 for the sweep does not
     assert "Stopping refinement: the next pass and the frequency sweep on its mesh would need about 32.2 GB" \
         in capfd.readouterr().out
+    assert B.LAST_GUARD["need_gb"] == 32.2 and B.LAST_GUARD["available_gb"] == 30.0
+
+
+def test_stop_reason_of_the_adaptive_passes(monkeypatch):
+    """convergence.json says why the passes ended, with the forecast of the memory guard (#628)."""
+    monkeypatch.setattr(B, "memory_forecast", lambda n, c: (40 * 2 ** 30, 30 * 2 ** 30))
+    assert B.next_pass_too_large(20000, 30, sweep=False)
+    res = {}
+    B.stop_info(res, "memory_guard", [{}] * 3, 15)
+    assert res["stop_reason"] == "memory_guard" and res["memory_guard"]["need_gb"] == 40.0
+    res = {}
+    B.stop_info(res, None, [{}] * 15, 15)      # resumed run that already had all its passes
+    assert res == {"stop_reason": "max_passes"}
+    res = {}
+    B.stop_info(res, None, [{}] * 2, 15)
+    assert res == {}
+    assert set(B.STOP_REASONS) >= {"converged", "max_passes", "tetrahedra_limit", "memory_guard"}
 
 
 def test_guard_leaves_room_for_the_solutions_of_a_sweep_with_many_ports(monkeypatch, capfd):

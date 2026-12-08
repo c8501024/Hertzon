@@ -13,11 +13,11 @@ import secrets
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer, Qt
+from PySide6.QtCore import QObject, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtNetwork import QHostAddress, QTcpServer
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox, QPushButton, QGridLayout,
-                               QGroupBox, QPlainTextEdit, QDialogButtonBox, QMessageBox, QApplication)
+                               QGroupBox, QPlainTextEdit, QDialogButtonBox, QMessageBox)
 
 from ..mcp import clients
 from ..mcp import settings as mcp_settings
@@ -112,8 +112,10 @@ class AiLink(QObject):
         self._bufs[sock] = self._bufs.get(sock, b"") + bytes(sock.readAll())
         if b"\n" not in self._bufs[sock]:
             return
-        if getattr(self.win.doc, "busy", False):
-            # the model is being built in a worker thread (gmsh is not shared): answer when it is done
+        from .busy import building
+        if getattr(self.win.doc, "busy", False) or building():
+            # the window waits for a worker thread (the model is built, a plot computed: gmsh and the field kernels
+            # are used by one thread at a time): answer when it is done
             QTimer.singleShot(50, lambda s=sock: self._on_read(s) if s in self._bufs else None)
             return
         line = self._bufs[sock].split(b"\n", 1)[0]
@@ -445,26 +447,31 @@ class AiAssistantsDialog(QDialog):
             self.win.msgs.add("info", "AI assistant link off")
 
     def _refresh(self) -> None:
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            for c, lab in self.status.items():
+        from . import busy
+
+        def ask() -> dict:
+            out = {}
+            for c in list(self.status):
                 try:
-                    lab.setText(clients.status(c))
+                    out[c] = clients.status(c)
                 except Exception as e:  # noqa: BLE001
-                    lab.setText(f"unknown ({e})")
-        finally:
-            QApplication.restoreOverrideCursor()
+                    out[c] = f"unknown ({e})"
+            return out
+        try:
+            texts = busy.run(ask)
+        except RuntimeError:                      # busy with something else: asked again when the page shows
+            return
+        for c, lab in self.status.items():
+            lab.setText(texts.get(c, "unknown"))
 
     def _do(self, client: str, install: bool) -> None:
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        from . import busy
         try:
-            msg = (clients.install if install else clients.remove)(client)
+            msg = busy.run(lambda: (clients.install if install else clients.remove)(client))
         except Exception as e:  # noqa: BLE001
-            QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, clients.TITLES[client], str(e))
             self._refresh()
             return
-        QApplication.restoreOverrideCursor()
         removed = set(removed_clients(self.win.settings))
         (removed.discard if install else removed.add)(client)
         self.win.settings.setValue("ai/removed", sorted(removed))

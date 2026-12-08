@@ -130,6 +130,49 @@ def efficiency_breakdown(Pinc: float, Pacc: float, Prad: float, Ploss: float | N
     return out
 
 
+# stop_reason of convergence.json (solver/bridge.py STOP_REASONS) -> stopped_by of the MCP answers
+STOPPED_BY = {"max_passes": "MaximumPasses", "tetrahedra_limit": "MaximumRefinement", "memory_guard": "memory guard",
+              "error_estimate": "error estimate", "aborted": "aborted"}
+
+
+def next_step(reason: str | None, conv: dict, max_passes: int | None, max_tets: float | None) -> str:
+    """What to do about an adaptive mesh that did not converge, by why its passes stopped."""
+    if reason == "memory_guard":
+        g = conv.get("memory_guard") or {}
+        need = (f" (the next pass would need about {g['need_gb']:.1f} GB, {g['available_gb']:.1f} GB available)"
+                if g.get("need_gb") is not None and g.get("available_gb") is not None else "")
+        return ("The memory guard stopped the refinement" + need + ": the results are those of the last pass that "
+                "fitted. Raising MaximumPasses or MaximumRefinement does NOT help. Ways on: run it on a computer "
+                "with more memory or a cloud server (tool cloud); a smaller PercentRefinement so that a smaller "
+                "next pass still fits; a sweep that keeps fewer solutions (fewer points, SaveFields off); or a "
+                "smaller model. An array is best solved as its elements with one lumped port each and no feed "
+                "lines, with the feed network designed as a circuit and set_sources(from_circuit=...) taking its "
+                "waves into the elements (tutorial section 17). Tell the user which limit stopped it.")
+    if reason == "tetrahedra_limit":
+        lim = f" (MaximumRefinement {max_tets:g})" if max_tets else " (MaximumRefinement)"
+        return ("The mesh reached the tetrahedra limit" + lim + "; more passes cannot refine further. Check the "
+                "port and small features first; if they are right, raise MaximumRefinement with set_setup and run "
+                "the analysis again: it continues from the last adaptive mesh. The memory guard still stops the "
+                "passes before the memory runs out.")
+    if reason == "error_estimate":
+        return ("The error estimate was not finite (NaN) in every tetrahedron, so the mesh could not be refined. "
+                "Read the log (get_status) for the tetrahedra and materials involved; check materials, ports and "
+                "very thin or touching parts before solving again.")
+    if reason == "early":
+        return (f"The passes stopped before MaximumPasses ({max_passes}) for a reason this older result does not "
+                "record: the memory guard, an abort or a failed error estimate. Read the log (get_status) for a "
+                "line starting 'Stopping refinement' (memory guard: raising MaximumPasses does not help, it needs "
+                "more memory or a smaller model) before changing the setup.")
+    if reason == "aborted":
+        return "The analysis was aborted before it converged; run it again to continue from the last adaptive mesh."
+    if max_passes:
+        return (f"Raise MaximumPasses (now {max_passes}) with set_setup, for example by 5, and run the analysis "
+                "again: it continues from the last adaptive mesh, so only the extra passes cost time. Do not add "
+                "mesh operations, change the basis order or start a mesh study for this.")
+    return ("Raise MaximumPasses with set_setup, for example by 5, and run the analysis again: it continues "
+            "from the last adaptive mesh, so only the extra passes cost time.")
+
+
 def convergence_note(conv: dict, target: float | None = None, max_passes: int | None = None,
                      max_tets: int | None = None) -> dict:
     """Converged flag, last Delta S, target, why the passes stopped, and a warning with the next step when the
@@ -149,19 +192,20 @@ def convergence_note(conv: dict, target: float | None = None, max_passes: int | 
         out["delta_s_history"] = [_r(x, 3) for x in ds]
     if not out["converged"] and not conv.get("running"):
         tets = conv.get("final_tets") or (passes[-1].get("tets") if passes else None)
-        if max_tets and tets and tets >= 0.95 * max_tets:
-            out["stopped_by"] = "MaximumRefinement"
-            step = (f"The mesh reached the tetrahedra limit (MaximumRefinement {max_tets:g}); more passes cannot "
-                    "refine further. Check the port and small features before raising the limit.")
-        else:
-            if max_passes and len(passes) >= max_passes:
-                out["stopped_by"] = "MaximumPasses"
-            step = (f"Raise MaximumPasses (now {max_passes}) with set_setup, for example by 5, and run the analysis "
-                    "again: it continues from the last adaptive mesh, so only the extra passes cost time. Do not add "
-                    "mesh operations, change the basis order or start a mesh study for this."
-                    if max_passes else
-                    "Raise MaximumPasses with set_setup, for example by 5, and run the analysis again: it continues "
-                    "from the last adaptive mesh, so only the extra passes cost time.")
+        reason = conv.get("stop_reason")
+        if reason is None:
+            # convergence.json of a run before stop_reason was written: guess from the limits
+            if max_tets and tets and tets >= 0.95 * max_tets:
+                reason = "tetrahedra_limit"
+            elif max_passes and len(passes) >= max_passes:
+                reason = "max_passes"
+            elif max_passes and passes:
+                reason = "early"
+        if reason in STOPPED_BY:
+            out["stopped_by"] = STOPPED_BY[reason]
+        if reason == "memory_guard" and conv.get("memory_guard"):
+            out["memory_guard"] = conv["memory_guard"]
+        step = next_step(reason, conv, max_passes, max_tets)
         out["warning"] = (
             "The adaptive mesh did NOT converge" + (f" (last Delta S {last:.3g}" if last is not None else " (")
             + (f", target {target:g})" if target is not None else ")")

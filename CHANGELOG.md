@@ -6,6 +6,12 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Field plots inside volumes as iso surfaces.** A scalar field plot inside selected solids (Plot on
+  "(selection: inside solids, volume plot)") now shows nested see-through iso surfaces of the field in the
+  solid's tetrahedra by default: the weak values faint, the strong ones more opaque, so the strong field inside
+  shows through. Modify Attributes > Plots chooses the style (Iso Surfaces or the dot Cloud as before) and the
+  number of iso surfaces; the iso values follow the colour scale (limits, log, dB), the phase slider and the
+  phase animation. Vectors keep their arrows. Also in the MCP tool `set_field_plot` (`volume_type`, `iso_surfaces`).
 - **De-embedding of lumped ports** (Post Processing tab of a Lumped Port, *De-embed port parasitics*): removes the
   shunt capacitance across the port sheet and the series inductance of the current along its height from the
   S-parameters, so the reference plane moves from the sheet to the conductors, useful on thick substrates (#717).
@@ -15,6 +21,28 @@ the GitHub release notes.
   Microstrip on 3.175 mm RO4003C: L = 0.41 nH, C = 0.064 pF, and the phase of S21 of a 40 mm line agrees with
   wave ports within 1.1° up to 4 GHz (without de-embedding up to 15.6° off).
 - **Section** also cuts sheets: the cut of a sheet with the plane is a line.
+
+### Changed
+- **Circuit from 3D matches the 3D design more closely.** Parallel lines up to 10 substrate heights apart (before:
+  2) are taken as coupled lines in Create Circuit: at 4 heights the even mode of a pair is still 2.7 % slower than
+  a single line (2D field solution), which put the phase of a Wilkinson divider several degrees off. The sheet of a
+  lumped part across a gap is a line of its size on each side of the part, so its inductance and capacitance are
+  included (isolation of the divider at high frequency). A junction where both strips of a coupled line leave one
+  side becomes an EM block, both strips keep the same piece of line in it, and a resistor across the ends of
+  coupled arms is no longer left out. Wilkinson on 0.508 mm at 2.45 GHz against a fine 3D reference, RMS error of
+  all S-parameters: 0.049 before, 0.013 now; at 10 GHz 0.078 before, 0.045 now (port parasitics de-embedded).
+- **Why the adaptive meshing stopped.** The results now record whether the passes ended at Maximum Passes, at the
+  tetrahedra limit (Maximum Refinement), on the memory guard (with the memory the next pass would have needed and
+  the memory available) or on an abort. Solution Data shows the reason next to "Not converged", and the MCP
+  convergence warning gives the step that helps for it: after the memory guard it no longer advises to raise
+  Maximum Passes, but points to more memory, a cloud server or a smaller model, such as an array solved as its
+  elements with the feed network as a circuit (#628).
+- **The pulsing Hertzon symbol whenever Hertzon is busy.** Field plots, mesh plots and animation frames are now
+  computed in the background, also while an analysis runs: the window keeps drawing and the Hertzon symbol pulses
+  at the mouse pointer instead of the system's wait cursor (field data and far fields already were, but showed
+  only the system cursor). The same goes for the overlap and sheet checks, opening and importing, the Gerber
+  export analysis, Remote and Cloud checks in Tools > Options, the benchmark submission, registering AI
+  assistants and Calibrate to 3D. Clicks and keys are not taken meanwhile, as before.
 
 ## 0.4.17 (2026-12-07)
 

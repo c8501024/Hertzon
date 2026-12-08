@@ -150,7 +150,7 @@ Details in [CIRCUIT.md](CIRCUIT.md).
 | Loss power, radiation efficiency Prad / (Prad + Ploss), power balance | ✔ Antenna Parameters, report quantities `LossPower`, `PowerBalance`; optional power balance convergence in the setup |
 | Field overlays on faces, objects and cut planes: Mag, Complex Mag and Vector of E, H, Jsurf and J (volume current sigma E), phase animation | ✔ (with nothing selected, the faces or objects are picked in the 3D view) |
 | Near Field Line: E and H along a line (`Mag_E`, `ComplexMag_E`, `E_X` ... `H_Z`; mag, dB, re, im, ang) | ✔ Results > Create Near Fields Report > Line; field names as in Plot Fields, phase slider and animation for the components, markers, right-click > *Skin Depth* (exponential fit of the decay) |
-| Volume field plots (scalar field through a solid as coloured dots) | ✔ Plot on "(selection, inside solids)" |
+| Volume field plots (scalar field inside a solid as see-through iso surfaces or coloured dots, vectors as arrows) | ✔ Plot on "(selection: inside solids, volume plot)" |
 | Export Touchstone, CSV, images | ✔ (CSV and Copy Data hold the curves as drawn, in the units of the axes) |
 | Export Gerber X2 (copper layers, profile) and Excellon (PTH / NPTH), File > Export > Gerber ([details](GERBER_EXPORT.md)) | ✔ |
 | Optimization: conjugate gradient (projected Polak-Ribiere+), goals on report expressions, error-area or worst-case cost, filter mask, parallel gradient evaluations | ✔ |
