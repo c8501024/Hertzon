@@ -29,7 +29,8 @@ def test_round_trip_gives_the_original_circuit(key):
     assert CF.compare_netlists(circ, rc) == []
     assert rc.settings[CF.SOURCE] == d3.name
     f = np.linspace(0.3, 2.0, 25) * float(SC.max_frequency(p, circ) or 5e9)
-    assert np.max(np.abs(_s(p, circ, f) - _s(p, rc, f))) < 1e-9
+    # a gap measured in the layout is written with 6 digits (1 nm off): up to 4e-6 near the spurious band
+    assert np.max(np.abs(_s(p, circ, f) - _s(p, rc, f))) < 1e-5
 
 
 def test_ring_of_the_rat_race_is_recognized():
@@ -60,6 +61,40 @@ def test_unrecognized_copper_is_reported_not_guessed():
     p, circ, d3 = _structure("wilkinson")
     rc, notes = CF.circuit_from_design(p, d3)
     assert any("no circuit model" in n for n in notes)
+
+
+def test_resistor_between_coupled_arms_is_kept():
+    """On a thick substrate the arms of the Wilkinson run so close that they become a coupled line: the resistor
+    across their ends still connects to the two arms (it was left out as not between two line ends)."""
+    from hertzon.model.structures import Substrate
+    res = S.create_structure("wilkinson", substrate=Substrate(h=1.524))
+    p = Project("w")
+    p.materials += res.materials
+    p.designs += res.designs
+    d3 = next(d for d in res.designs if d.kind != "circuit" and d.objects)
+    rc, notes = CF.circuit_from_design(p, d3)
+    types = [c.type for c in rc.components]
+    assert "MCLIN" in types and types.count("R") == 1
+    assert not any("not between two line ends" in n for n in notes)
+
+
+def test_parallel_arms_are_coupled_and_their_junction_is_an_em_block():
+    """The arms of the Wilkinson on 0.508 mm run 4 h apart and the outputs 3 h apart: coupled lines (their even
+    mode is several percent slower than a single line). The input tee, where both strips of the coupled arms
+    leave one side, has no junction model: an EM block, into which both strips keep the same piece of line. The
+    resistor sheet is a line of its size on each side of the part."""
+    p, circ, d3 = _structure("wilkinson")
+    rc, notes = CF.circuit_from_design(p, d3)
+    types = [c.type for c in rc.components]
+    assert types.count("MCLIN") == 2 and types.count("EM") == 1 and types.count("R") == 1
+    block = p.design(f"{d3.name}_EM1")
+    ev = block.evaluator(p)
+    xs = sorted(round(ev.points(e.props["IntegrationLine"])[0][0] * 1e3, 4) for e in block.excitations)
+    h = ev.length(d3.variables["h"]) * 1e3
+    # the two arm ports at the same distance, 2 h beyond the tee
+    assert xs[1] == xs[2] and xs[1] - xs[0] > 2 * h
+    sheet = [c for c in rc.components if c.type == "MLIN" and c.props["W"] == "T2_W3"]
+    assert len(sheet) == 2
 
 
 def test_circuit_analyzes_the_band_of_the_3d_design():

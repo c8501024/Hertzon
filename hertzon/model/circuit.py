@@ -93,7 +93,7 @@ TYPES: dict[str, TypeInfo] = {
                      "included)", "Transmission Lines"),
     "MCLIN": TypeInfo("Coupled Microstrip", "MSC", {**_SUB, "W": "1mm", "S": "0.3mm", "L": "10mm"},
                       [(-40, -10), (40, -10), (-40, 10), (40, 10)],
-                      "Symmetric coupled microstrip lines, even and odd mode (Garg-Bahl)", "Transmission Lines"),
+                      "Symmetric coupled microstrip lines, even and odd mode (Kirschning-Jansen, with dispersion)", "Transmission Lines"),
     "MTEE": TypeInfo("Microstrip Tee", "MT", {**_SUB, "W1": "1.1mm", "W2": "1.1mm", "W3": "1.1mm"},
                      [(-30, 0), (30, 0), (0, 30)],
                      "T junction of microstrip lines (Hammerstad): W1 and W2 the main line, W3 the branch. The "

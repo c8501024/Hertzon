@@ -439,11 +439,11 @@ def test_single_stub_matches_the_load():
 def test_edge_coupled_bandpass_synthesis():
     from hertzon.model.structures.base import Substrate
     from hertzon.model.structures.filters import EdgeCoupledBandpass, coupled_lines
-    from hertzon.solver.tlines import coupled_microstrip
+    from hertzon.solver.tlines import coupled_microstrip_gb as coupled_microstrip     # the filter keeps Garg-Bahl
     # Pozar example 8.8: N = 3, 0.5 dB, 10 %: J Z0 = 0.3137, 0.1187, 0.1187, 0.3137
     assert np.allclose(EdgeCoupledBandpass.inverters(3, 0.5, 0.1), [0.3137, 0.1187, 0.1187, 0.3137], atol=2e-4)
     sub = Substrate()
-    w, s, _ = coupled_lines(sub, 70.0, 37.0, 5.0)
+    w, s, _ = coupled_lines(sub, 70.0, 37.0, 5.0, garg_bahl=True)
     (ze, _), (zo, _) = coupled_microstrip(5e9, w * 1e-3, s * 1e-3, sub.h * 1e-3, sub.t * 1e-6, sub.er, 0, sub.sigma)
     assert ze == pytest.approx(70, rel=1e-4) and zo == pytest.approx(37, rel=1e-4)
     p, r = _made("edge")

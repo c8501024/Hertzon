@@ -130,9 +130,11 @@ def open_end_extension(w: float, h: float, t: float, er: float) -> float:
     return 0.412 * h * (ee + 0.3) * (u + 0.264) / ((ee - 0.258) * (u + 0.8))
 
 
-@lru_cache(maxsize=8192)     # pure: a circuit analysis asks for the same values many times
-def coupled_microstrip(f: float, w: float, s: float, h: float, t: float, er: float, tand: float, cond: float):
-    """((Z0e, gamma_e), (Z0o, gamma_o)) of symmetric coupled microstrip (Garg-Bahl, static modes)."""
+@lru_cache(maxsize=8192)
+def coupled_microstrip_gb(f: float, w: float, s: float, h: float, t: float, er: float, tand: float, cond: float):
+    """((Z0e, gamma_e), (Z0o, gamma_o)) of symmetric coupled microstrip (Garg-Bahl, static modes). The synthesis
+    of the coupled-line filters still uses it, so that their layouts stay the same; the circuit analysis uses
+    coupled_microstrip."""
     from scipy.special import ellipk
 
     def caps(eps: float) -> tuple[float, float]:
@@ -156,6 +158,105 @@ def coupled_microstrip(f: float, w: float, s: float, h: float, t: float, er: flo
         ee = c / c1
         beta = 2 * math.pi * f * math.sqrt(ee) / C0
         ad = math.pi * f / C0 * er * (ee - 1) / (math.sqrt(ee) * (er - 1)) * tand if er > 1 else 0.0
+        out.append((z0, complex(ad + rs / (z0 * w), beta)))
+    return out[0], out[1]
+
+
+def _coupled_ee(u: float, g: float, er: float, ee0: float, mode: str) -> float:
+    """Static even ("e") or odd ("o") mode effective permittivity of zero-thickness coupled strips (Kirschning-
+    Jansen); ee0: that of the single strip."""
+    if mode == "e":
+        v = u * (20 + g * g) / (10 + g * g) + g * math.exp(-g)
+        ae = 1 + math.log((v ** 4 + (v / 52) ** 2) / (v ** 4 + 0.432)) / 49 + math.log(1 + (v / 18.1) ** 3) / 18.7
+        be = 0.564 * ((er - 0.9) / (er + 3)) ** 0.053
+        return (er + 1) / 2 + (er - 1) / 2 * (1 + 10 / v) ** (-ae * be)
+    ao = 0.7287 * (ee0 - (er + 1) / 2) * (1 - math.exp(-0.179 * u))
+    bo = 0.747 * er / (0.15 + er)
+    co = bo - (bo - 0.207) * math.exp(-0.414 * u)
+    do = 0.593 + 0.694 * math.exp(-0.562 * u)
+    return ((er + 1) / 2 + ao - ee0) * math.exp(-co * g ** do) + ee0
+
+
+def coupled_microstrip_static(w: float, s: float, h: float, t: float, er: float):
+    """((Z0e, eeff_e), (Z0o, eeff_o)) of symmetric coupled microstrip at low frequency (Kirschning-Jansen 1984,
+    valid for 0.1 <= w/h <= 10, 0.1 <= s/h <= 10; within 0.3 % of a 2D field solution for the even and odd
+    effective permittivity). The strip thickness t widens the strips for the impedances (Hammerstad-Bekkadal,
+    Jansen: more for the odd mode, whose field is concentrated in the gap) and lowers the effective permittivity
+    of both modes as it lowers that of the single line (more of the field in the air)."""
+    u0 = w / h
+    g = min(max(s / h, 0.01), 50.0)
+    if t > 0:
+        tn = t / h
+        dw = h * tn / math.pi * math.log(1 + 4 * math.e / (tn * (1 / math.tanh(math.sqrt(6.517 * u0))) ** 2))
+        dt = 2 * t * h / (s * er)
+        we = w + dw * (1 - 0.5 * math.exp(-0.69 * dw / dt))
+        wo = we + dt
+        thin = microstrip_static(w, h, t, er)[1] / microstrip_static(w, h, 0.0, er)[1]
+    else:
+        we = wo = w
+        thin = 1.0
+    ee_w = microstrip_static(w, h, 0.0, er)[1]
+    out = []
+    for mode, wm in (("e", we), ("o", wo)):
+        u = wm / h
+        z0, ee0 = microstrip_static(wm, h, 0.0, er)
+        q1 = 0.8695 * u ** 0.194
+        q2 = 1 + 0.7519 * g + 0.189 * g ** 2.31
+        q3 = 0.1975 + (16.6 + (8.4 / g) ** 6) ** -0.387 + math.log(g ** 10 / (1 + (g / 3.4) ** 10)) / 241
+        q4 = 2 * q1 / q2 / (math.exp(-g) * u ** q3 + (2 - math.exp(-g)) * u ** -q3)
+        ee = _coupled_ee(u, g, er, ee0, mode)
+        q = q4
+        if mode == "o":
+            q5 = 1.794 + 1.14 * math.log(1 + 0.638 / (g + 0.517 * g ** 2.43))
+            q6 = 0.2305 + math.log(g ** 10 / (1 + (g / 5.8) ** 10)) / 281.3 + math.log(1 + 0.598 * g ** 1.154) / 5.1
+            q7 = (10 + 190 * g * g) / (1 + 82.3 * g ** 3)
+            q8 = math.exp(-6.5 - 0.95 * math.log(g) - (g / 0.15) ** 5)
+            q9 = math.log(q7) * (q8 + 1 / 16.5)
+            q = q4 - q5 / q2 * math.exp(math.log(u) * q6 * u ** -q9)
+        z = z0 * math.sqrt(ee0 / ee) / (1 - z0 / ETA0 * math.sqrt(ee0) * q)
+        if t > 0:       # the effective permittivity of the strips as drawn, lowered as for the single line
+            ee = _coupled_ee(u0, g, er, ee_w, mode) * thin
+        out.append((z, ee))
+    return out[0], out[1]
+
+
+def coupled_microstrip_eeff(f: float, w: float, s: float, h: float, er: float, ee_e: float,
+                            ee_o: float) -> tuple[float, float]:
+    """Even and odd effective permittivity over frequency (Kirschning-Jansen)."""
+    u, g = w / h, min(max(s / h, 0.01), 50.0)
+    fn = f * 1e-9 * h * 1e3                       # GHz * mm
+    p1 = 0.27488 + (0.6315 + 0.525 / (1 + 0.0157 * fn) ** 20) * u - 0.065683 * math.exp(-8.7513 * u)
+    p2 = 0.33622 * (1 - math.exp(-0.03442 * er))
+    p3 = 0.0363 * math.exp(-4.6 * u) * (1 - math.exp(-((fn / 38.7) ** 4.97)))
+    p4 = 1 + 2.751 * (1 - math.exp(-((er / 15.916) ** 8)))
+    p5 = 0.334 * math.exp(-3.3 * (er / 15) ** 3) + 0.746
+    p6 = p5 * math.exp(-((fn / 18) ** 0.368))
+    p7 = 1 + 4.069 * p6 * g ** 0.479 * math.exp(-1.347 * g ** 0.595 - 0.17 * g ** 2.5)
+    fe = p1 * p2 * ((p3 * p4 + 0.1844 * p7) * fn) ** 1.5763
+    p8 = 0.7168 * (1 + 1.076 / (1 + 0.0576 * (er - 1)))
+    p9 = p8 - 0.7913 * (1 - math.exp(-((fn / 20) ** 1.424))) * math.atan(2.481 * (er / 8) ** 0.946)
+    p10 = 0.242 * (er - 1) ** 0.55
+    p11 = 0.6366 * (math.exp(-0.3401 * fn) - 1) * math.atan(1.263 * (u / 3) ** 1.629)
+    p12 = p9 + (1 - p9) / (1 + 1.183 * u ** 1.376)
+    p13 = 1.695 * p10 / (0.414 + 1.605 * p10)
+    p14 = 0.8928 + 0.1072 * (1 - math.exp(-0.42 * (fn / 20) ** 3.215))
+    p15 = abs(1 - 0.8928 * (1 + p11) * math.exp(-p13 * g ** 1.092) * p12 / p14)
+    fo = p1 * p2 * ((p3 * p4 + 0.1844) * fn * p15) ** 1.5763
+    return er - (er - ee_e) / (1 + fe), er - (er - ee_o) / (1 + fo)
+
+
+@lru_cache(maxsize=8192)     # pure: a circuit analysis asks for the same values many times
+def coupled_microstrip(f: float, w: float, s: float, h: float, t: float, er: float, tand: float, cond: float):
+    """((Z0e, gamma_e), (Z0o, gamma_o)) of symmetric coupled microstrip: Kirschning-Jansen static modes and
+    dispersion; the mode impedances follow the dispersion as the single line does."""
+    (ze0, ee0), (zo0, eo0) = coupled_microstrip_static(w, s, h, t, er)
+    ee, eo = coupled_microstrip_eeff(f, w, s, h, er, ee0, eo0) if er > 1 else (ee0, eo0)
+    rs = surface_resistance(f, cond)
+    out = []
+    for z0s, e0, e in ((ze0, ee0, ee), (zo0, eo0, eo)):
+        z0 = z0s * math.sqrt(e0 / e) * (e - 1) / (e0 - 1) if e0 > 1 + 1e-9 else z0s
+        beta = 2 * math.pi * f * math.sqrt(e) / C0
+        ad = math.pi * f / C0 * er * (e - 1) / (math.sqrt(e) * (er - 1)) * tand if er > 1 else 0.0
         out.append((z0, complex(ad + rs / (z0 * w), beta)))
     return out[0], out[1]
 
