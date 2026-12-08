@@ -208,16 +208,12 @@ class ShortedStubBandpass(Structure):
         return 0.1 * spec["f0"], 1.9 * spec["f0"], 241
 
 
-def coupled_lines(sub: Substrate, z0e: float, z0o: float, f_ghz: float,
-                  garg_bahl: bool = False) -> tuple[float, float, float]:
+def coupled_lines(sub: Substrate, z0e: float, z0o: float, f_ghz: float) -> tuple[float, float, float]:
     """Width, gap (mm) and mean effective permittivity of symmetric coupled microstrip with the even and odd mode
-    impedances z0e, z0o (the same model as the circuit, solved for w and s). garg_bahl: the former static model,
-    which the edge-coupled filter keeps so that its layout (a benchmark model) stays the same."""
+    impedances z0e, z0o (the same model as the circuit, solved for w and s)."""
     from scipy.optimize import fsolve
 
-    from ...solver.tlines import coupled_microstrip, coupled_microstrip_gb
-    if garg_bahl:
-        coupled_microstrip = coupled_microstrip_gb   # noqa: F811
+    from ...solver.tlines import coupled_microstrip
     h, t, f = sub.h * 1e-3, sub.t * 1e-6, f_ghz * 1e9
 
     def modes(x):
@@ -236,14 +232,12 @@ def coupled_lines(sub: Substrate, z0e: float, z0o: float, f_ghz: float,
     return 1e3 * math.exp(x[0]), 1e3 * math.exp(x[1]), ee
 
 
-def coupled_gap(sub: Substrate, w_mm: float, kc: float, f_ghz: float, garg_bahl: bool = False) -> tuple[float, float]:
+def coupled_gap(sub: Substrate, w_mm: float, kc: float, f_ghz: float) -> tuple[float, float]:
     """Gap (mm) of coupled microstrip of width w_mm with the coupling (Z0e - Z0o) / (Z0e + Z0o) = kc, and the mean
     effective permittivity."""
     from scipy.optimize import brentq
 
-    from ...solver.tlines import coupled_microstrip, coupled_microstrip_gb
-    if garg_bahl:
-        coupled_microstrip = coupled_microstrip_gb   # noqa: F811
+    from ...solver.tlines import coupled_microstrip
     h, t, f, w = sub.h * 1e-3, sub.t * 1e-6, f_ghz * 1e9, w_mm * 1e-3
 
     def modes(s):
@@ -303,10 +297,10 @@ class EdgeCoupledBandpass(Structure):
         # one width for all sections, from the strongest (outer) coupling: with different widths the corner of a
         # wide resonator would touch the end of the narrower line before it (the gap between them is
         # S + (W_k - W_k+1)/2); the coupling of each section is set by its gap
-        w = coupled_lines(sub, *zs[0], f0, garg_bahl=True)[0]
+        w = coupled_lines(sub, *zs[0], f0)[0]
         syn.variables.append(Variable("W", w, "width of all resonators"))
         for k, (ze, zo) in enumerate(zs, 1):
-            s_k, ee = coupled_gap(sub, w, (ze - zo) / (ze + zo), f0, garg_bahl=True)
+            s_k, ee = coupled_gap(sub, w, (ze - zo) / (ze + zo), f0)
             # a quarter wavelength of the mean phase constant, less the open end extension of the free ends
             lq = C0 / (f0 * 1e9) / math.sqrt(ee) * 1e3 / 4 - 1e3 * open_end_extension(
                 w * 1e-3, sub.h * 1e-3, sub.t * 1e-6, sub.er)

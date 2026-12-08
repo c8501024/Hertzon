@@ -29,8 +29,7 @@ def test_round_trip_gives_the_original_circuit(key):
     assert CF.compare_netlists(circ, rc) == []
     assert rc.settings[CF.SOURCE] == d3.name
     f = np.linspace(0.3, 2.0, 25) * float(SC.max_frequency(p, circ) or 5e9)
-    # a gap measured in the layout is written with 6 digits (1 nm off): up to 4e-6 near the spurious band
-    assert np.max(np.abs(_s(p, circ, f) - _s(p, rc, f))) < 1e-5
+    assert np.max(np.abs(_s(p, circ, f) - _s(p, rc, f))) < 1e-9
 
 
 def test_ring_of_the_rat_race_is_recognized():

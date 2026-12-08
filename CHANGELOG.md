@@ -16,15 +16,12 @@ the GitHub release notes.
 ### Changed
 - **Circuit from 3D matches the 3D design more closely.** Parallel lines up to 10 substrate heights apart (before:
   2) are taken as coupled lines in Create Circuit: at 4 heights the even mode of a pair is still 2.7 % slower than
-  a single line, which put the phase of a Wilkinson divider several degrees off. The coupled-line model of the
-  circuit simulator is now Kirschning-Jansen with dispersion (within 0.3 % of a 2D field solution; Garg-Bahl was
-  off by up to 2 % and had no dispersion). The coupled-line couplers are synthesized with it; the edge-coupled
-  filter keeps Garg-Bahl so that its layout stays the same. The sheet of a lumped part across a gap is a line of its
-  size on each side of the part, so its inductance and capacitance are included (isolation of the divider at high
-  frequency). A junction where both strips of a coupled line leave one side becomes an EM block, both strips keep
-  the same piece of line in it, and a resistor across the ends of coupled arms is no longer left out. Wilkinson on
-  0.508 mm at 2.45 GHz against a fine 3D reference, RMS error of all S-parameters: 0.049 before, 0.027 now (0.022
-  with the port parasitics de-embedded in both); at 10 GHz 0.078 before, 0.053 now (0.047).
+  a single line (2D field solution), which put the phase of a Wilkinson divider several degrees off. The sheet of a
+  lumped part across a gap is a line of its size on each side of the part, so its inductance and capacitance are
+  included (isolation of the divider at high frequency). A junction where both strips of a coupled line leave one
+  side becomes an EM block, both strips keep the same piece of line in it, and a resistor across the ends of
+  coupled arms is no longer left out. Wilkinson on 0.508 mm at 2.45 GHz against a fine 3D reference, RMS error of
+  all S-parameters: 0.049 before, 0.013 now; at 10 GHz 0.078 before, 0.045 now (port parasitics de-embedded).
 - **Why the adaptive meshing stopped.** The results now record whether the passes ended at Maximum Passes, at the
   tetrahedra limit (Maximum Refinement), on the memory guard (with the memory the next pass would have needed and
   the memory available) or on an abort. Solution Data shows the reason next to "Not converged", and the MCP
