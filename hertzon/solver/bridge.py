@@ -29,7 +29,8 @@ from . import facematch
 from . import cad_repair
 from . import sparta_setup
 from . import port_modes as PM
-from .results import ResultStore, port_entries, deembed_renormalize, running_status, STOP_REASONS
+from .results import (ResultStore, port_entries, deembed_renormalize, running_status, lumped_parasitics,
+                      deembed_lumped_terminals, STOP_REASONS)
 from .sweeps import single_point_warning, sweep_frequencies  # noqa: F401  (re-exported: bridge.sweep_frequencies)
 from .emerge_compat import amr as _amr
 
@@ -1235,6 +1236,84 @@ class Bridge:
         h = float(ext[hdir])
         return area / h, h, tuple(d)
 
+    def lumped_port_parasitics(self, a: Assignment, w: float, h: float, tags: list[int], d=(0, 0, 1)) -> dict:
+        """{"port_l": H, "port_c": F} removed from the S-parameters of a lumped port (De-embed port parasitics:
+        Port simulation of the line it feeds, or Manual values), {} with None."""
+        p, ev = a.props, self.ev
+        mode = p.get("PortParasitics", "None")
+        if mode == "Manual":
+            out = {"port_l": float(ev.value(p.get("PortInductance") or "0")),
+                   "port_c": float(ev.value(p.get("PortCapacitance") or "0"))}
+        elif mode == "Port simulation":
+            out = self.simulate_port(a, w, h, tags, d)
+            if not out:
+                return {}
+        else:
+            return {}
+        info(f"{a.name}: de-embedding the port, series L = {out['port_l'] * 1e9:.4g} nH, "
+             f"shunt C = {out['port_c'] * 1e12:.4g} pF removed from the S-parameters")
+        return out
+
+    def simulate_port(self, a: Assignment, w: float, h: float, tags: list[int], d=(0, 0, 1)) -> dict:
+        """Port simulation (port_parasitics): series L and shunt C of the lumped port a from two short solves of
+        the line it feeds. {} with a warning when the port does not feed a line."""
+        import gmsh
+        from . import port_parasitics as PP
+        if a.faces or not a.objects:
+            warn(f"{a.name}: the port simulation needs the port as a sheet object; the port is not de-embedded")
+            return {}
+        boxes = np.array([gmsh.model.getBoundingBox(2, t) for t in tags], float)
+        pbox = np.r_[boxes[:, :3].min(axis=0), boxes[:, 3:].max(axis=0)]
+        c = np.mean([gmsh.model.occ.getCenterOfMass(2, t) for t in tags], axis=0)
+        lo, hi = gmsh.model.getParametrizationBounds(2, tags[0])
+        nrm = np.asarray(gmsh.model.getNormal(tags[0], [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2]), float)[:3]
+        nrm = nrm / (np.linalg.norm(nrm) or 1.0)
+        size = max(w, h)
+        tol = 1e-4 * size
+        names = {o.name: o for o in self.design.live_objects() if o.model}
+        objects = {nm: t.bbox for nm, t in self.tess.items() if nm in names and t is not None
+                   and names[nm].history[0].kind != "CreateRegion"}
+        conductors = set()
+        for nm, o in names.items():
+            try:
+                if self.project.material(o.material).pec:
+                    conductors.add(nm)
+            except Exception:  # noqa: BLE001
+                pass
+        for b in self.design.boundaries:
+            if b.enabled and b.kind in PP.CONDUCTOR_BOUNDARIES:
+                conductors |= set(b.objects)
+        side = PP.line_side(pbox, nrm, objects, conductors - set(a.objects), tol)
+        if not side:
+            warn(f"{a.name}: the port simulation needs a port at the end of a line (the conductors at the port go "
+                 "on to one side); the port is not de-embedded")
+            return {}
+        nrm = side * nrm
+        l1, l2 = PP.line_lengths(size)
+        keep = PP.line_objects(c, nrm, size, l2, objects, set(a.objects))
+        f_lo, f_hi = lowest_frequency(self.design, self.setup, self.ev), highest_frequency(self.design, self.setup,
+                                                                                            self.ev)
+        sig = PP.signal_objects(pbox, d, objects, conductors - set(a.objects), tol)
+        across = np.cross(nrm, np.asarray(d, float))
+        lines = [PP.aux_project(self.project, self.design, a, c, nrm, size, objects, keep, L, f_lo, f_hi,
+                                signal=tuple(sig), across=(across, w / 2)) for L in (l1, l2)]
+        emit("progress", value=4, text=f"Port simulation of {a.name}")
+        info(f"{a.name}: port simulation, lines of {l1 * 1e3:.4g} and {l2 * 1e3:.4g} mm with "
+             f"{', '.join(keep) or 'no objects'}")
+        try:
+            # equal ports elsewhere or turned the other way (both ends of a line) share one port simulation
+            key = "\n".join(PP.signature(q, c, nrm, d, size) for q in lines)
+            r = PP.simulate(lines[0], lines[1], l1, l2, Path(self.out) / "port_simulation", key)
+        except Exception as ex:  # noqa: BLE001
+            warn(f"{a.name}: {ex}; the port is not de-embedded")
+            return {}
+        info(f"{a.name}: port simulation{' (from the cache)' if r.get('cached') else ''}: fit rms {r['rms']:.3g}, "
+             f"line Zo {np.mean(r['zo']):.4g} ohm, eps_eff {np.mean(r['eeff']):.4g}")
+        if r["rms"] > 0.05:
+            warn(f"{a.name}: the port simulation fits poorly (rms {r['rms']:.2g}); check the de-embedded "
+                 "S-parameters")
+        return {"port_l": r["port_l"], "port_c": r["port_c"]}
+
     def lumped_voltage_line(self, a: Assignment, tags: list[int]):
         """The voltage line of a lumped port: its Integration Line. Without one (or with one away from the sheet)
         None, and EMerge takes a line from the sheet's lowest node, along the edge of the sheet."""
@@ -1366,6 +1445,7 @@ class Bridge:
                 if line is not None:
                     port.voltage_integration_line.append(line)
                 info(f"Lumped port {num}: width {w * 1e3:.4g} mm, height {h * 1e3:.4g} mm, direction {d}")
+                parasitics = self.lumped_port_parasitics(e, w, h, tags, d)
             else:  # Floquet
                 port = self.floquet_port(e, sel, tags, num)
             if term is not None:
@@ -1375,10 +1455,10 @@ class Bridge:
                 elif e.kind == "Lumped Port":
                     z = lumped_impedance(ev, p)
                     term.ports.append({"name": e.name, "number": num, "kind": "lumped", "z0": float(np.real(z)),
-                                       "terminals": [e.name], "zref": [z]})
+                                       "terminals": [e.name], "zref": [z], **parasitics})
                 else:
                     raise RuntimeError(f"Port '{e.name}': {e.kind}s are not available in a terminal solution")
-                if p.get("Deembed") == "True":
+                if e.kind == "Wave Port" and p.get("Deembed") == "True":
                     DEEMBED[num] = ev.length(p["DeembedDistance"])
             modes = nmodes if e.kind == "Wave Port" else len(getattr(port, "port_modes", None) or [1])
             renorm, renorm_ohm = None, None
@@ -1389,7 +1469,8 @@ class Bridge:
             self.port_map.append({"name": e.name, "number": num, "kind": e.kind, "modes": modes,
                                   "mode_names": FLOQUET_MODES[:modes] if e.kind == "Floquet Port" else None,
                                   "renorm": renorm, "renorm_ohm": renorm_ohm,
-                                  "deembed": ev.length(p["DeembedDistance"]) if p.get("Deembed") == "True" else 0.0})
+                                  "deembed": ev.length(p["DeembedDistance"]) if p.get("Deembed") == "True" else 0.0,
+                                  **(parasitics if e.kind == "Lumped Port" else {})})
             info(f"Excitation '{e.name}' ({e.kind}) port {num} on {len(tags)} face(s)")
         pw = self.plane_wave()
         if pw is not None:
@@ -5107,11 +5188,14 @@ def postprocess_ports(freq, S, z0, port_map: list) -> tuple[np.ndarray, np.ndarr
     de-embedded and referred to the terminal impedances when they are made (terminals.Terminals)."""
     S = np.array(S, complex)
     if TERMINALS is not None:
+        rows = [q if q.get("kind") == "lumped" else {} for q in TERMINALS.ports for _ in q["terminals"]]
+        if any(lumped_parasitics(q) != (0.0, 0.0) for q in rows):
+            S = deembed_lumped_terminals(S, freq, TERMINALS.zref, rows)
         return S, np.asarray(z0, complex).ravel()
     n = S.shape[1]
     ports = port_entries(port_map)[:n]
     beta = port_beta(np.asarray(freq, float), n) if any(q.get("deembed") for q in ports) else None
-    return deembed_renormalize(S, z0, ports, beta)
+    return deembed_renormalize(S, z0, ports, beta, freq=freq)
 
 
 def _z0(grid) -> np.ndarray:

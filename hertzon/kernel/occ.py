@@ -1476,8 +1476,11 @@ def _apply(cmd: Command, dt: list[tuple[int, int]], ctx: BuildContext, owner: st
         c = np.array([(xmin + xmax) / 2, (ymin + ymax) / 2, (zmin + zmax) / 2])
         c = c - n * ((c - b) @ n)
         disk = o.addDisk(*c, big, big, zAxis=list(n))
-        out, _ = o.intersect([d for d in dt if d[0] == 3], [(2, disk)])
-        res = [d for d in out if d[0] == 2]
+        if any(d[0] == 3 for d in dt):
+            out, _ = o.intersect([d for d in dt if d[0] == 3], [(2, disk)])
+            res = [d for d in out if d[0] == 2]
+        else:
+            res = _section_sheet([d for d in dt if d[0] == 2], (2, disk), b, n)
         if not res:
             raise GeometryError("The plane does not cut the object")
         return res
@@ -2194,6 +2197,32 @@ class Tess:
     face_normal: list[tuple] = field(default_factory=list)
     face_center: list[tuple] = field(default_factory=list)
     volume: float = 0.0
+
+
+def _section_sheet(sheets: list, disk: tuple, b: np.ndarray, n: np.ndarray) -> list:
+    """Cut of sheets with the plane (point b, normal n) given as the disk: the lines where they cross it (the
+    common part of a sheet and a crossing disk is empty in OCC, so the sheet is split by the disk and its edges
+    in the plane are kept)."""
+    o = gmsh.model.occ
+    if not sheets:
+        o.remove([disk], recursive=True)
+        return []
+    out, omap = o.fragment(sheets, [disk])
+    o.synchronize()
+    pieces = [d for m in omap[:len(sheets)] for d in m]
+    edges = []
+    for d in pieces:
+        for _, e in gmsh.model.getBoundary([d], combined=False, oriented=False):
+            lo, hi = gmsh.model.getParametrizationBounds(1, abs(e))
+            pts = np.asarray(gmsh.model.getValue(1, abs(e), list(np.linspace(lo[0], hi[0], 5))), float)
+            pts = pts.reshape(-1, 3)
+            size = max(float(np.linalg.norm(pts[-1] - pts[0])), float(np.linalg.norm(pts[2] - pts[0])), 1e-12)
+            if np.max(np.abs((pts - b) @ n)) <= 1e-6 * size + 1e-12 and abs(e) not in edges:
+                edges.append(abs(e))
+    res = o.copy([(1, e) for e in edges]) if edges else []
+    o.remove(out, recursive=True)
+    o.synchronize()
+    return res
 
 
 def configure_display_mesh(diag: float, quality: str = "normal") -> None:
