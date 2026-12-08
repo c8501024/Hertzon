@@ -2,8 +2,9 @@
 
 Every part with a physical form is shown with its copper (pads, lines, junctions) to scale in mm. Drag a part to
 move it (it snaps to the grid, and a pin snaps onto a pin of the same net nearby), R turns the selected parts by
-90 degrees. Thin lines (ratsnest) show connections of the schematic the board does not make yet; copper of two
-nets on each other is outlined in red. The Track tool draws copper: click the corners, double-click or
+90 degrees, L locks them (a locked part is not dragged, turned or moved by Auto Place). With one part selected,
+Position shows its X, Y and rotation; a typed value places it exactly. Thin lines (ratsnest) show connections of
+the schematic the board does not make yet; copper of two nets on each other is outlined in red. The Track tool draws copper: click the corners, double-click or
 right-click to end; Del deletes the selected parts' placement back to automatic or a selected track.
 
 3D design blocks (Wilkinson, rat-race, filters of the Design Wizard, any 3D design with ports on its edge) are
@@ -13,12 +14,13 @@ still missing (only those of the selected parts, if any are selected), round the
 Match Phase gives the selected routes the same insertion phase at f0 with meanders. Double-click a bend of a
 route to set its radius, or a miter for a 90 degree bend. A route whose parts were
 moved is outlined in red: Connect lays it again after deleting it.
-Create 3D Layout (here or in the schematic) builds the 3D design from this board."""
+Create 3D Layout (Simulation ribbon) builds the 3D design from this board; the ribbon also switches between the
+schematic and the board (Editor group)."""
 from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -27,13 +29,17 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QDoubleSpinBox,
     QFormLayout,
+    QFrame,
     QGraphicsItem,
     QGraphicsPathItem,
     QGraphicsScene,
     QGraphicsView,
+    QHBoxLayout,
     QLabel,
+    QLayout,
+    QMenu,
+    QMessageBox,
     QPushButton,
-    QToolBar,
     QVBoxLayout,
     QWidget,
 )
@@ -53,6 +59,64 @@ RLC = QColor("#c4473a")
 RATS = QColor("#2f6db5")
 BAD = QColor("#d0021b")
 BOARD_BG = QColor("#1f3b28")
+
+
+class FlowLayout(QLayout):
+    """Widgets in a row that wraps onto the next line when the window is too narrow (the tool groups)."""
+
+    def __init__(self, parent=None, spacing: int = 6):
+        super().__init__(parent)
+        self._items = []
+        self.setSpacing(spacing)
+
+    def addItem(self, item) -> None:
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, i):
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i):
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientations(0)
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, w: int) -> int:
+        return self._lay(QRect(0, 0, w, 0), False)
+
+    def setGeometry(self, rect) -> None:
+        super().setGeometry(rect)
+        self._lay(rect, True)
+
+    def sizeHint(self) -> QSize:
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:
+        size = QSize()
+        for it in self._items:
+            size = size.expandedTo(it.minimumSize())
+        m = self.contentsMargins()
+        return size + QSize(m.left() + m.right(), m.top() + m.bottom())
+
+    def _lay(self, rect, apply: bool) -> int:
+        m = self.contentsMargins()
+        r = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        x, y, line = r.x(), r.y(), 0
+        for it in self._items:
+            hint = it.sizeHint()
+            if x + hint.width() > r.right() + 1 and line > 0:
+                x, y, line = r.x(), y + line + self.spacing(), 0
+            if apply:
+                it.setGeometry(QRect(QPoint(x, y), hint))
+            x += hint.width() + self.spacing()
+            line = max(line, hint.height())
+        return y + line - rect.y() + m.bottom()
 
 
 def to_scene(x: float, y: float) -> QPointF:
@@ -76,6 +140,7 @@ class PartItem(QGraphicsItem):
         self.setFlags(QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemIsMovable |
                       QGraphicsItem.ItemSendsGeometryChanges)
         self.bad = False
+        self.locked = False
         x0, y0, x1, y1 = bp.outline()
         m = 0.3
         self._rect = QRectF(x0 * S - m * S, -y1 * S - m * S, (x1 - x0 + 2 * m) * S, (y1 - y0 + 2 * m) * S)
@@ -89,6 +154,12 @@ class PartItem(QGraphicsItem):
         area = self._rect.width() * self._rect.height() / (S * S)
         self.base_z = -area / (1.0 + area)
         self.setZValue(self.base_z)
+
+    def set_locked(self, on: bool) -> None:
+        """A locked part stays where it is: it cannot be dragged, turned or moved by Auto Place."""
+        self.locked = on
+        self.setFlag(QGraphicsItem.ItemIsMovable, not on)
+        self.update()
 
     def lift(self) -> None:
         """On top of the other parts until it is deselected (picked by clicking again at the same place)."""
@@ -145,6 +216,8 @@ class PartItem(QGraphicsItem):
             p.setPen(QPen(QColor("white"), 0, Qt.DotLine))
             p.setBrush(Qt.NoBrush)
             p.drawRect(self._rect)
+        if self.locked:
+            self._paint_lock(p)
         # the name, upright whatever the rotation
         x0, y0, x1, y1 = self.bp.outline()
         if self.bp.type in ("PORT", "VDC", "IDC"):
@@ -163,6 +236,23 @@ class PartItem(QGraphicsItem):
                    self.bp.name)
         p.restore()
 
+    def _paint_lock(self, p: QPainter) -> None:
+        """A small padlock in the top right corner of the part, upright whatever the rotation."""
+        r = self._rect
+        t = p.worldTransform()
+        px = 1.0 / max(1e-9, math.hypot(t.m11(), t.m12()))      # scene units per screen pixel
+        a = min(14 * px, 0.45 * min(r.width(), r.height()))      # about 14 pixels, inside the part
+        p.save()
+        p.translate(r.right() - 0.6 * a, r.top() + 0.6 * a)
+        p.rotate(-self.rotation())
+        p.setPen(QPen(QColor("#f0f0f0"), 0.12 * a))
+        p.setBrush(Qt.NoBrush)
+        p.drawArc(QRectF(-0.28 * a, -0.55 * a, 0.56 * a, 0.6 * a), 0, 180 * 16)
+        p.setPen(QPen(QColor("#202020"), 0))
+        p.setBrush(QBrush(QColor("#f0f0f0")))
+        p.drawRect(QRectF(-0.4 * a, -0.25 * a, 0.8 * a, 0.6 * a))
+        p.restore()
+
     def itemChange(self, change, value):
         if change == QGraphicsItem.ItemSelectedHasChanged and not value:
             self.setZValue(self.base_z)
@@ -176,7 +266,7 @@ class PartItem(QGraphicsItem):
 
     def placement(self) -> BD.Placement:
         x, y = to_board(self.pos())
-        return BD.Placement(round(x, 6), round(y, 6), (-self.rotation()) % 360)
+        return BD.Placement(round(x, 6), round(y, 6), (-self.rotation()) % 360, self.locked)
 
 
 class TrackItem(QGraphicsPathItem):
@@ -246,8 +336,20 @@ class BoardView(QGraphicsView):
         super().mousePressEvent(e)
 
     def mouseMoveEvent(self, e) -> None:
-        self.editor.track_move(self.mapToScene(e.position().toPoint()))
+        p = self.mapToScene(e.position().toPoint())
+        self.editor.track_move(p)
+        self.editor.show_cursor(p)
         super().mouseMoveEvent(e)
+
+    def contextMenuEvent(self, e) -> None:
+        if self.editor.track_mode:          # the right click ends the track
+            return
+        p = self.mapToScene(e.pos())
+        under = self.editor.parts_at(p)
+        if under and not under[0].isSelected():
+            self.scene().clearSelection()
+            under[0].setSelected(True)
+        self.editor.context_menu(e.globalPos())
 
     def mouseReleaseEvent(self, e) -> None:
         super().mouseReleaseEvent(e)
@@ -266,6 +368,8 @@ class BoardView(QGraphicsView):
     def keyPressEvent(self, e) -> None:
         if e.key() == Qt.Key_R:
             self.editor.rotate_selected()
+        elif e.key() == Qt.Key_L:
+            self.editor.toggle_lock()
         elif e.key() in (Qt.Key_Delete, Qt.Key_Backspace):
             self.editor.delete_selected()
         elif e.key() == Qt.Key_Escape:
@@ -297,62 +401,122 @@ class BoardEditor(QWidget):
         self.notes: list[str] = []
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        bar = QToolBar()                 # folds into its extension menu when the area is narrow
-        bar.setContentsMargins(6, 2, 6, 2)
+        bar = QWidget()                  # the tool groups in a row, wrapping onto a second line when narrow
+        flow = FlowLayout(bar, spacing=4)
+        flow.setContentsMargins(6, 2, 6, 2)
+        self.bar = bar
+        row = None
+
+        def group(title):
+            """A titled group of the toolbar (like a ribbon group): its controls in a row, the name below."""
+            nonlocal row
+            box = QFrame()
+            h = QHBoxLayout(box)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(4)
+            if flow.count():               # a line between the groups, at the left of every group but the first
+                sep = QFrame()
+                sep.setFrameShape(QFrame.VLine)
+                sep.setFrameShadow(QFrame.Sunken)
+                h.addWidget(sep)
+            v = QVBoxLayout()
+            h.addLayout(v)
+            v.setContentsMargins(4, 0, 4, 0)
+            v.setSpacing(1)
+            row = QHBoxLayout()
+            row.setSpacing(4)
+            row.setContentsMargins(0, 0, 0, 0)
+            v.addLayout(row)
+            cap = QLabel(title)
+            cap.setAlignment(Qt.AlignCenter)
+            cap.setStyleSheet(f"color: {MUTED}; font-size: 8pt;")
+            v.addWidget(cap)
+            flow.addWidget(box)
+            return box
+
+        def add(w):
+            row.addWidget(w)
+            return w
 
         def btn(text, tip, fn):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(fn)
-            bar.addWidget(b)
-            return b
-        btn("Schematic", "Back to the schematic", self.schematicRequested.emit)
-        btn("Auto Place", "Place all parts again as the schematic is drawn (the placement so far is replaced)",
-            self.auto_place)
+            return add(b)
+
+        def spin(lo, hi, dec, step, suffix, value, tip="", width=96):
+            sb = QDoubleSpinBox()
+            sb.setRange(lo, hi)
+            sb.setDecimals(dec)
+            sb.setSingleStep(step)
+            sb.setSuffix(suffix)
+            sb.setValue(value)
+            sb.setKeyboardTracking(False)
+            if tip:
+                sb.setToolTip(tip)
+            sb.setMaximumWidth(width)
+            return add(sb)
+
+        group("Edit")
         btn("Rotate (R)", "Turn the selected parts by 90 degrees", self.rotate_selected)
+        self.lock_btn = btn("Lock (L)", "Lock the selected parts where they are: they cannot be dragged or turned, "
+                            "and Auto Place keeps them. Again to unlock", self.toggle_lock)
+
+        group("Position")
+        add(QLabel("X"))
+        self.pos_x = spin(-10000.0, 10000.0, 3, 0.05, " mm", 0.0,
+                          "X of the selected part's origin on the board (type a value and press Enter)")
+        add(QLabel("Y"))
+        self.pos_y = spin(-10000.0, 10000.0, 3, 0.05, " mm", 0.0, "Y of the selected part's origin on the board")
+        self.pos_rot = add(QComboBox())
+        self.pos_rot.addItems(["0°", "90°", "180°", "270°"])
+        self.pos_rot.setToolTip("Rotation of the selected part, counter-clockwise")
+        self.pos_x.editingFinished.connect(self._position_edited)
+        self.pos_y.editingFinished.connect(self._position_edited)
+        self.pos_rot.activated.connect(lambda _i: self._position_edited())
+
+        group("Board")
+        btn("Auto Place", "Place all parts again as the schematic is drawn: the placement so far is replaced "
+            "(locked parts stay), the tracks are deleted", self.auto_place)
+        btn("Fit", "Show the whole board", self.fit_all)
+
+        group("Draw")
         self.track_btn = btn("Track", "Draw a track: click the corners, double-click or right-click to end, Esc "
                              "cancels. Tracks are copper the schematic does not have (DC routing)", self.toggle_track)
         self.track_btn.setCheckable(True)
-        bar.addWidget(QLabel("width"))
-        self.track_w = QDoubleSpinBox()
-        self.track_w.setRange(0.05, 5.0)
-        self.track_w.setSingleStep(0.05)
-        self.track_w.setValue(0.3)
-        self.track_w.setSuffix(" mm")
-        bar.addWidget(self.track_w)
+        add(QLabel("width"))
+        self.track_w = spin(0.05, 5.0, 2, 0.05, " mm", 0.3, width=80)
+
+        group("Route")
         btn("Connect", "Lay lines of the impedance Z0 for the connections still missing (only those of the selected "
             "parts, if any): round the other copper, with Arc or Miter bends and a taper where a pin is wider or "
             "narrower. The lines are part of the circuit simulation", self.connect)
-        bar.addWidget(QLabel("Z0"))
-        self.z0 = QDoubleSpinBox()
-        self.z0.setRange(5.0, 200.0)
-        self.z0.setDecimals(1)
-        self.z0.setValue(50.0)
-        self.z0.setSuffix(" ohm")
-        bar.addWidget(self.z0)
-        self.bend_style = QComboBox()
+        add(QLabel("Z0"))
+        self.z0 = spin(5.0, 200.0, 1, 1.0, " ohm", 50.0, width=84)
+        self.bend_style = add(QComboBox())
         self.bend_style.addItems(list(RT.STYLES))
         self.bend_style.setToolTip("Bends of the lines Connect lays: circular (radius 3 line widths) or 50 % mitered")
-        bar.addWidget(self.bend_style)
         btn("Match Phase", "Give the selected routes the same insertion phase at f0: the shorter ones get a meander",
             self.match_phase)
-        bar.addWidget(QLabel("f0"))
-        self.f0 = QDoubleSpinBox()
-        self.f0.setRange(0.001, 1000.0)
-        self.f0.setDecimals(3)
-        self.f0.setValue(1.0)
-        self.f0.setSuffix(" GHz")
-        bar.addWidget(self.f0)
-        btn("Fit", "Show the whole board", self.fit_all)
-        btn("Create 3D Layout", "Build the 3D design (FEM) from this board: copper, lumped parts on their pads, a "
-            "port at every pad of a transistor or IC", self.layoutRequested.emit)
+        add(QLabel("f0"))
+        self.f0 = spin(0.001, 1000.0, 3, 0.1, " GHz", 1.0)
+
         lay.addWidget(bar)
+        st = QHBoxLayout()
+        st.setContentsMargins(0, 0, 0, 0)
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setStyleSheet(f"color: {MUTED}; padding: 2px 8px;")
-        lay.addWidget(self.status)
+        st.addWidget(self.status, 1)
+        self.cursor_label = QLabel()
+        self.cursor_label.setStyleSheet(f"color: {MUTED}; padding: 2px 8px;")
+        self.cursor_label.setToolTip("Position of the mouse on the board")
+        st.addWidget(self.cursor_label)
+        lay.addLayout(st)
         self.view = BoardView(self)
         lay.addWidget(self.view, 1)
+        self.scene.selectionChanged.connect(self._sync_selection)
+        self._sync_selection()
 
     @property
     def des(self):
@@ -379,6 +543,7 @@ class BoardEditor(QWidget):
             pl = self.board.placements.get(name, BD.Placement())
             it.setPos(to_scene(pl.x, pl.y))
             it.setRotation(-pl.rot)
+            it.set_locked(pl.locked)
             self.scene.addItem(it)
             self.items[name] = it
         for i, tr in enumerate(self.board.tracks):
@@ -398,6 +563,7 @@ class BoardEditor(QWidget):
             self.scene.addItem(RouteItem(i, r, BD.route_ok(self.parts, self.board, r), self._tips.get(i, "")))
         self.loading = False
         self.refresh()
+        self._sync_selection()
 
     def _route_tips(self) -> None:
         self._tips = {}
@@ -476,20 +642,99 @@ class BoardEditor(QWidget):
     def moved(self) -> None:
         self._dirty = True
         self.refresh()
+        self._sync_selection()
 
     def release(self) -> None:
         if self._dirty:
             self._dirty = False
             self.store()
 
+    def selected_parts(self) -> list[PartItem]:
+        return [it for it in self.scene.selectedItems() if isinstance(it, PartItem)]
+
     def rotate_selected(self) -> None:
-        sel = [it for it in self.scene.selectedItems() if isinstance(it, PartItem)]
+        sel = [it for it in self.selected_parts() if not it.locked]
         if not sel:
+            if self.selected_parts():
+                self.status.setText("Rotate: the selected parts are locked (L unlocks them)")
             return
         for it in sel:
             it.setRotation(it.rotation() - 90)
         self.store()
         self.refresh()
+        self._sync_selection()
+
+    def toggle_lock(self) -> None:
+        """Lock the selected parts, or unlock them if all of them are locked."""
+        sel = self.selected_parts()
+        if not sel:
+            self.status.setText("Lock: select the parts to lock first")
+            return
+        on = not all(it.locked for it in sel)
+        for it in sel:
+            it.set_locked(on)
+        self.store()
+        self._sync_selection()
+
+    # ---- the position of the selected part ----------------------------------------------------------------
+    def _sync_selection(self) -> None:
+        """Position fields and the Lock button follow the selection: one part shows its X, Y and rotation."""
+        if not hasattr(self, "pos_x"):
+            return
+        sel = self.selected_parts()
+        one = sel[0] if len(sel) == 1 else None
+        for w in (self.pos_x, self.pos_y, self.pos_rot):
+            w.blockSignals(True)
+        if one is not None:
+            pl = one.placement()
+            self.pos_x.setValue(pl.x)
+            self.pos_y.setValue(pl.y)
+            self.pos_rot.setCurrentIndex(round(pl.rot / 90.0) % 4)
+        for w in (self.pos_x, self.pos_y, self.pos_rot):
+            w.setEnabled(one is not None and not one.locked)
+            w.blockSignals(False)
+        tip = ("Select one part to see and type its position" if one is None else
+               f"{one.bp.name} is locked (L unlocks it)" if one.locked else "")
+        for w in (self.pos_x, self.pos_y, self.pos_rot):
+            w.setStatusTip(tip)
+        self.lock_btn.setText("Unlock (L)" if sel and all(it.locked for it in sel) else "Lock (L)")
+        self.lock_btn.setEnabled(bool(sel))
+
+    def _position_edited(self) -> None:
+        """X, Y or rotation typed in: the part goes exactly there (no grid, no snapping)."""
+        sel = self.selected_parts()
+        if len(sel) != 1 or sel[0].locked:
+            return
+        it = sel[0]
+        pl = it.placement()
+        x, y, rot = round(self.pos_x.value(), 6), round(self.pos_y.value(), 6), 90.0 * self.pos_rot.currentIndex()
+        if abs(x - pl.x) < 1e-9 and abs(y - pl.y) < 1e-9 and abs((rot - pl.rot) % 360) < 1e-9:
+            return
+        self.loading = True               # no snapping: the typed value is the position
+        try:
+            it.setPos(to_scene(x, y))
+            it.setRotation(-rot)
+        finally:
+            self.loading = False
+        self.store()
+        self.refresh()
+
+    def show_cursor(self, p: QPointF) -> None:
+        x, y = to_board(p)
+        self.cursor_label.setText(f"x {x:.2f}  y {y:.2f} mm")
+
+    def context_menu(self, pos) -> None:
+        sel = self.selected_parts()
+        m = QMenu(self)
+        if sel:
+            m.addAction("Rotate (R)", self.rotate_selected).setEnabled(not all(it.locked for it in sel))
+            m.addAction("Unlock (L)" if all(it.locked for it in sel) else "Lock (L)", self.toggle_lock)
+            m.addSeparator()
+        if any(isinstance(it, (TrackItem, RouteItem)) for it in self.scene.selectedItems()):
+            m.addAction("Delete (Del)", self.delete_selected)
+            m.addSeparator()
+        m.addAction("Fit", self.fit_all)
+        m.exec(pos)
 
     def delete_selected(self) -> None:
         tracks = sorted((it.index for it in self.scene.selectedItems() if isinstance(it, TrackItem)), reverse=True)
@@ -623,8 +868,15 @@ class BoardEditor(QWidget):
             self.status.setText(f"{what}: " + " · ".join(warnings[:4]))
 
     def auto_place(self) -> None:
+        keep = {n: it.placement() for n, it in self.items.items() if it.locked}
+        if QMessageBox.question(self, "Auto Place", "Place all parts again as the schematic is drawn?\n\n"
+                                "The placement so far is replaced and the tracks are deleted"
+                                + (f"; the {len(keep)} locked part(s) stay where they are." if keep else ".")
+                                + " Undo (Ctrl+Z) brings it back.") != QMessageBox.Yes:
+            return
         self.doc.checkpoint()
         b, _ = BD.auto_place(self.doc.project, self.des)
+        b.placements.update(keep)
         b.tracks = []
         BD.store(self.des, b)
         self.doc.commit("circuit", geometry=False)      # rebuilds through the change signal

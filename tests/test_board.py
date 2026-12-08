@@ -183,3 +183,59 @@ def test_small_part_on_a_larger_one_is_clickable_and_a_second_click_picks_the_on
     assert click() == ["Port1"]                    # and round again
     assert line.zValue() == line.base_z            # back in its place once deselected
     assert port.pos() == line.pos()                # clicks move nothing
+
+
+def test_locked_placement_round_trips_and_old_lists_still_load():
+    b = BD.Board({"A": BD.Placement(1.0, 2.0, 90.0, True), "B": BD.Placement(3.0, 4.0, 0.0)})
+    d = json.loads(b.to_json())
+    assert d["placements"] == {"A": [1.0, 2.0, 90.0, 1], "B": [3.0, 4.0, 0.0]}   # unlocked: as before
+    back = BD.Board.from_json(b.to_json())
+    assert back.placements["A"].locked and not back.placements["B"].locked
+
+
+def test_board_editor_position_fields_and_lock():
+    """#566: the X, Y and rotation of one selected part are shown and typed in exactly (no snapping); a locked
+    part is not dragged, turned or moved by Auto Place, and the lock is stored with the board (undo)."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    QApplication.instance() or QApplication([])
+    from hertzon.gui.board_editor import BoardEditor
+    from hertzon.gui.doc import Document
+    p, d = _amp()
+    doc = Document(p)
+    doc.set_design("Net")
+    ed = BoardEditor(doc)
+    ed.rebuild()
+    assert not ed.pos_x.isEnabled() and not ed.lock_btn.isEnabled()          # nothing selected
+    ms2 = ed.items["MS2"]
+    ms2.setSelected(True)
+    assert ed.pos_x.isEnabled() and ed.pos_x.value() == pytest.approx(8.2) and ed.pos_y.value() == pytest.approx(-0.95)
+    # typed in: exactly there, even within the snap distance of the pad it left
+    ed.pos_x.setValue(8.333)
+    ed._position_edited()
+    assert BD.load(d).placements["MS2"].x == pytest.approx(8.333)
+    ed.pos_rot.setCurrentIndex(2)
+    ed._position_edited()
+    assert BD.load(d).placements["MS2"].rot == 180
+    # locked: stored, not movable, not turned, fields off
+    ed.toggle_lock()
+    assert BD.load(d).placements["MS2"].locked and ed.lock_btn.text() == "Unlock (L)"
+    assert not ed.pos_x.isEnabled() and not (ms2.flags() & ms2.GraphicsItemFlag.ItemIsMovable)
+    ed.rotate_selected()
+    assert BD.load(d).placements["MS2"].rot == 180
+    # Auto Place keeps it where it is
+    orig = QMessageBox.question
+    QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Yes)
+    try:
+        ed.auto_place()
+    finally:
+        QMessageBox.question = orig
+    pl = BD.load(d).placements["MS2"]
+    assert (pl.x, pl.rot, pl.locked) == (pytest.approx(8.333), 180, True)
+    assert ed.items["MS2"].locked
+    # undo takes the lock back with the rest
+    doc.undo()
+    doc.undo()
+    ed.rebuild()
+    assert not BD.load(doc.design).placements["MS2"].locked and not ed.items["MS2"].locked

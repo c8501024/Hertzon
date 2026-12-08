@@ -12,8 +12,17 @@ the GitHub release notes.
   shows through. Modify Attributes > Plots chooses the style (Iso Surfaces or the dot Cloud as before) and the
   number of iso surfaces; the iso values follow the colour scale (limits, log, dB), the phase slider and the
   phase animation. Vectors keep their arrows. Also in the MCP tool `set_field_plot` (`volume_type`, `iso_surfaces`).
+- **Board layout: position, lock and a clear switch.** In the board view of a circuit (Board Layout), the
+  Position fields show the X, Y and rotation of the selected part, and a typed value places it exactly (no grid,
+  no snapping). Lock (L, also on right-click) fixes the selected parts: they cannot be dragged or turned and Auto
+  Place keeps them; a padlock marks them. The mouse position on the board is shown next to the status line.
 
 ### Changed
+- **Board layout tools in groups.** The circuit ribbon has an Editor group with Schematic and Board Layout (on the
+  Schematic and Simulation pages; the one shown is highlighted), in place of the Schematic button in the board's
+  tool row. The tool row of the board is grouped (Edit, Position, Board, Draw, Route) and wraps onto a second line
+  when the window is narrow instead of hiding tools. Auto Place asks before it replaces the placement. Create 3D
+  Layout is in the ribbon (Simulation > 3D Layout) (#566).
 - **Circuit from 3D matches the 3D design more closely.** Parallel lines up to 10 substrate heights apart (before:
   2) are taken as coupled lines in Create Circuit: at 4 heights the even mode of a pair is still 2.7 % slower than
   a single line (2D field solution), which put the phase of a Wilkinson divider several degrees off. The sheet of a
