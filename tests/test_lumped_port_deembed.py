@@ -150,3 +150,23 @@ def test_section_of_a_sheet_is_a_line_and_sweeps_to_a_sheet():
     bb = gmsh.model.getBoundingBox(*ctx.built["Tr"][0])
     assert bb[1] == pytest.approx(5e-3, abs=1e-6) and bb[4] == pytest.approx(7e-3, abs=1e-6)
     assert bb[3] - bb[0] == pytest.approx(3e-3, abs=1e-6)
+
+
+def test_both_ends_of_a_line_share_one_port_simulation():
+    from hertzon.model.design import Assignment
+    p, d = _board()
+    d.add_object("CreateRectangle", name="P2", Position="-w/2,30mm,0", Axis="Y", XSize="w", ZSize="h")
+    d.boundaries.append(Assignment("PE", "Perfect E", {}, objects=["Gnd", "Tr"]))
+    for k, nm in enumerate(("P1", "P2"), 1):
+        d.excitations.append(Assignment(str(k), "Lumped Port", {"PortNumber": str(k), "Impedance": "50ohm",
+                                                                "PortParasitics": "Port simulation"}, objects=[nm]))
+    keep = ["Sub", "Gnd", "Tr"]
+    sig = []
+    for e, c, n in ((d.excitations[0], (0, 0, 0.00075), (0, 1, 0)), (d.excitations[1], (0, 0.03, 0.00075), (0, -1, 0))):
+        aux = PP.aux_project(p, d, e, c, n, 0.003, BOXES, keep, 0.009, 1e9, 4e9)
+        sig.append(PP.signature(aux, c, n, (0, 0, 1), 0.003))
+    assert sig[0] == sig[1]
+    # another width is another port
+    d.variables["w"] = "2mm"
+    aux = PP.aux_project(p, d, d.excitations[0], (0, 0, 0.00075), (0, 1, 0), 0.003, BOXES, keep, 0.009, 1e9, 4e9)
+    assert PP.signature(aux, (0, 0, 0.00075), (0, 1, 0), (0, 0, 1), 0.003) != sig[0]

@@ -1236,7 +1236,7 @@ class Bridge:
         h = float(ext[hdir])
         return area / h, h, tuple(d)
 
-    def lumped_port_parasitics(self, a: Assignment, w: float, h: float, tags: list[int]) -> dict:
+    def lumped_port_parasitics(self, a: Assignment, w: float, h: float, tags: list[int], d=(0, 0, 1)) -> dict:
         """{"port_l": H, "port_c": F} removed from the S-parameters of a lumped port (De-embed port parasitics:
         Port simulation of the line it feeds, or Manual values), {} with None."""
         p, ev = a.props, self.ev
@@ -1245,7 +1245,7 @@ class Bridge:
             out = {"port_l": float(ev.value(p.get("PortInductance") or "0")),
                    "port_c": float(ev.value(p.get("PortCapacitance") or "0"))}
         elif mode == "Port simulation":
-            out = self.simulate_port(a, w, h, tags)
+            out = self.simulate_port(a, w, h, tags, d)
             if not out:
                 return {}
         else:
@@ -1254,7 +1254,7 @@ class Bridge:
              f"shunt C = {out['port_c'] * 1e12:.4g} pF removed from the S-parameters")
         return out
 
-    def simulate_port(self, a: Assignment, w: float, h: float, tags: list[int]) -> dict:
+    def simulate_port(self, a: Assignment, w: float, h: float, tags: list[int], d=(0, 0, 1)) -> dict:
         """Port simulation (port_parasitics): series L and shunt C of the lumped port a from two short solves of
         the line it feeds. {} with a warning when the port does not feed a line."""
         import gmsh
@@ -1293,13 +1293,17 @@ class Bridge:
         keep = PP.line_objects(c, nrm, size, l2, objects, set(a.objects))
         f_lo, f_hi = lowest_frequency(self.design, self.setup, self.ev), highest_frequency(self.design, self.setup,
                                                                                             self.ev)
-        lines = [PP.aux_project(self.project, self.design, a, c, nrm, size, objects, keep, L, f_lo, f_hi)
-                 for L in (l1, l2)]
+        sig = PP.signal_objects(pbox, d, objects, conductors - set(a.objects), tol)
+        across = np.cross(nrm, np.asarray(d, float))
+        lines = [PP.aux_project(self.project, self.design, a, c, nrm, size, objects, keep, L, f_lo, f_hi,
+                                signal=tuple(sig), across=(across, w / 2)) for L in (l1, l2)]
         emit("progress", value=4, text=f"Port simulation of {a.name}")
         info(f"{a.name}: port simulation, lines of {l1 * 1e3:.4g} and {l2 * 1e3:.4g} mm with "
              f"{', '.join(keep) or 'no objects'}")
         try:
-            r = PP.simulate(lines[0], lines[1], l1, l2, Path(self.out) / "port_simulation" / a.name)
+            # equal ports elsewhere or turned the other way (both ends of a line) share one port simulation
+            key = "\n".join(PP.signature(q, c, nrm, d, size) for q in lines)
+            r = PP.simulate(lines[0], lines[1], l1, l2, Path(self.out) / "port_simulation", key)
         except Exception as ex:  # noqa: BLE001
             warn(f"{a.name}: {ex}; the port is not de-embedded")
             return {}
@@ -1441,7 +1445,7 @@ class Bridge:
                 if line is not None:
                     port.voltage_integration_line.append(line)
                 info(f"Lumped port {num}: width {w * 1e3:.4g} mm, height {h * 1e3:.4g} mm, direction {d}")
-                parasitics = self.lumped_port_parasitics(e, w, h, tags)
+                parasitics = self.lumped_port_parasitics(e, w, h, tags, d)
             else:  # Floquet
                 port = self.floquet_port(e, sel, tags, num)
             if term is not None:

@@ -70,6 +70,22 @@ def line_side(port_box, normal, objects: dict, conductors: set, tol: float) -> f
     return sides.pop() if len(sides) == 1 else 0.0
 
 
+def signal_objects(port_box, updir, objects: dict, conductors: set, tol: float) -> set:
+    """The conductors touching the port sheet at the end of its voltage line (updir: start to end)."""
+    plo, phi = np.asarray(port_box[:3], float), np.asarray(port_box[3:], float)
+    v = np.asarray(updir, float)
+    mid = float(((plo + phi) / 2) @ v)
+    out = set()
+    for name in conductors:
+        bb = objects.get(name)
+        if bb is None:
+            continue
+        lo, hi = np.asarray(bb[:3], float), np.asarray(bb[3:], float)
+        if _hits(lo, hi, plo, phi, tol) and float(((lo + hi) / 2) @ v) > mid:
+            out.add(name)
+    return out
+
+
 def line_objects(center, normal, size: float, length: float, objects: dict, skip: set) -> list[str]:
     """Objects that the auxiliary line keeps: those the plane a little behind the port cuts within the window
     around the port (objects: name -> bbox)."""
@@ -94,10 +110,13 @@ def line_objects(center, normal, size: float, length: float, objects: dict, skip
 
 
 def aux_project(project: Project, design: Design, port: Assignment, center, normal, size: float,
-                objects: dict, keep: list[str], length: float, fmin: float, fmax: float) -> Project:
+                objects: dict, keep: list[str], length: float, fmin: float, fmax: float,
+                signal: tuple = (), across=None) -> Project:
     """A project with the line that `port` feeds: every object in `keep` is cut by the plane a little behind the
     port, swept over `length` along `normal` (into the line) and limited to a window around the port; the port
-    sheet sits at both ends. objects: name -> bbox of the model objects (m)."""
+    sheet sits at both ends. objects: name -> bbox of the model objects (m). The objects in `signal` (the
+    conductor at the end of the voltage line) keep only the width of the port, across = (direction, half
+    width): another line of the same copper nearby (the other arm of a junction) is not part of this line."""
     c, n = np.asarray(center, float), np.asarray(normal, float)
     delta = 0.05 * size
     reach = 5.0 * size
@@ -123,9 +142,15 @@ def aux_project(project: Project, design: Design, port: Assignment, center, norm
         o.history.append(Command.new("SweepAlongVector", Vector=_vec(length * n)))
         o.history.append(Command.new("Move", Vector=_vec(-delta * n)))
         if window is not None:
+            lo, hi = window[0].copy(), window[1].copy()
+            if o.name in signal and across is not None:
+                ua = int(np.argmax(np.abs(across[0])))
+                if abs(across[0][ua]) > 0.999 and ua != axis:
+                    half = float(across[1]) + 0.05 * size
+                    lo[ua], hi[ua] = c[ua] - half, c[ua] + half
             w = d.add_object("CreateBox", name=d.unique_name(f"HZN_Window_{o.name}"), material="vacuum",
-                             Position=_vec(window[0]), XSize=_fmt(window[1][0] - window[0][0]),
-                             YSize=_fmt(window[1][1] - window[0][1]), ZSize=_fmt(window[1][2] - window[0][2]))
+                             Position=_vec(lo), XSize=_fmt(hi[0] - lo[0]), YSize=_fmt(hi[1] - lo[1]),
+                             ZSize=_fmt(hi[2] - lo[2]))
             o.history.append(Command.new("Intersect", Tools=w.name))
             w.consumed_by = o.name
     # the port sheet at both ends
@@ -267,9 +292,73 @@ def fit(freq, S1, S2, l1: float, l2: float, z0=(50.0, 50.0)) -> dict:
             "zo": [float(z.real) for z in Z], "eeff": [float(e) for e in (sol.x[4::4])], "freq": f.tolist()}
 
 
-def simulate(p_short: Project, p_long: Project, l1: float, l2: float, folder: Path) -> dict:
-    """Solves both lines (cached by their content) and fits the port parasitics."""
-    key = project_key(p_short) + project_key(p_long)
+def signature(p: Project, center, normal, updir, size: float) -> str:
+    """Geometry of an auxiliary line in the frame of its port (origin at the port centre, n into the line, v along
+    the voltage line, u across), so that equal ports at other places or turned the other way share one port
+    simulation: per built object its role (material, conductor boundaries, port end), bounding box and size in
+    that frame, mirrored across u where that sorts first."""
+    import gmsh
+    from ..kernel import occ as K
+    d = p.designs[0]
+    n = np.asarray(normal, float)
+    v = np.asarray(updir, float)
+    v = v - (v @ n) * n
+    v = v / (np.linalg.norm(v) or 1.0)
+    u = np.cross(n, v)
+    c = np.asarray(center, float)
+    q = max(1e-3 * size, 1e-9)        # well above the tolerance gmsh pads bounding boxes with
+    roles = {}
+    for b in d.boundaries:
+        for o in b.objects:
+            roles.setdefault(o, []).append(json.dumps([b.kind, sorted(b.props.items())]))
+    prev = gmsh.model.getCurrent()
+    gmsh.model.add("hertzon_port_signature")
+    try:
+        ctx = K.build_design(d, d.evaluator(p), names=[o.name for o in d.live_objects() if o.model])
+        rows = []
+        for name, ents in ctx.built.items():
+            o = d.obj(name)
+            role = [o.material, sorted(roles.get(name, [])),
+                    "A" if name.startswith(PORT_OBJ[0]) else "B" if name.startswith(PORT_OBJ[1]) else ""]
+            for dim, tag in ents:
+                bb = np.asarray(gmsh.model.getBoundingBox(dim, tag), float)
+                corners = np.array([[x, y, z] for x in bb[[0, 3]] for y in bb[[1, 4]] for z in bb[[2, 5]]]) - c
+                loc = np.stack([corners @ u, corners @ v, corners @ n], 1)
+                mass = gmsh.model.occ.getMass(dim, tag) if dim > 0 else 0.0
+                rows.append((role, dim, loc.min(0), loc.max(0), mass / q ** dim))
+    finally:
+        gmsh.model.remove()
+        gmsh.model.setCurrent(prev)
+    if ctx.errors:
+        raise RuntimeError("the line of the port simulation could not be built: " + "; ".join(ctx.errors.values()))
+
+    def text(mirror: bool) -> str:
+        out = []
+        for role, dim, lo, hi, m in rows:
+            lo, hi = lo.copy(), hi.copy()
+            if mirror:
+                lo[0], hi[0] = -hi[0], -lo[0]
+            out.append(json.dumps([role, dim, np.round(lo / q).astype(int).tolist(),
+                                   np.round(hi / q).astype(int).tolist(), round(float(m), 1)]))
+        return "\n".join(sorted(out))
+    exc = [sorted((k, v) for k, v in e.props.items() if k not in ("IntegrationLine", "PortNumber"))
+           for e in d.excitations]
+    rest = json.dumps([exc, [s.props for s in d.setups], [[w.props for w in s.sweeps] for s in d.setups],
+                       sorted(d.settings.items()), sorted(d.variables.items())], sort_keys=True, default=str)
+    return min(text(False), text(True)) + rest
+
+
+def simulate(p_short: Project, p_long: Project, l1: float, l2: float, folder: Path, key_text: str | None = None) -> dict:
+    """Solves both lines and fits the port parasitics. Cached in `folder` by key_text (signature of both
+    lines) or by their content."""
+    try:
+        from .. import __version__ as ver
+    except ImportError:  # pragma: no cover
+        ver = ""
+    if key_text is not None:
+        key = hashlib.sha1((key_text + str(ver) + f"{l1:.9g},{l2:.9g}").encode()).hexdigest()[:20]
+    else:
+        key = project_key(p_short) + project_key(p_long)
     cache = folder / f"{key}.json"
     if cache.exists():
         try:
