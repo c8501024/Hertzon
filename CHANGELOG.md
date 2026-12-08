@@ -3,6 +3,19 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Added
+- **De-embedding of lumped ports** (Post Processing tab of a Lumped Port, *De-embed port parasitics*): removes the
+  shunt capacitance across the port sheet and the series inductance of the current along its height from the
+  S-parameters, so the reference plane moves from the sheet to the conductors, useful on thick substrates (#717).
+  *Port simulation* solves two short pieces of the line the port feeds (the model's cross-section just behind the
+  port, with the port at both ends) and fits L and C, like a line-line calibration; *Manual* takes given values.
+  The mesh and the solution of the design are unchanged; the port simulations are cached with the results.
+  Microstrip on 3.175 mm RO4003C: L = 0.41 nH, C = 0.064 pF, and the phase of S21 of a 40 mm line agrees with
+  wave ports within 1.1° up to 4 GHz (without de-embedding up to 15.6° off).
+- **Section** also cuts sheets: the cut of a sheet with the plane is a line.
+
 ## 0.4.17 (2026-12-07)
 
 ### Added

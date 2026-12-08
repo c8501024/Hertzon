@@ -127,6 +127,10 @@ HELP: dict[str, str] = {
                        "the S-parameters are then power waves.",
     "Deembed": "Shift the port reference plane.",
     "DeembedDistance": "De-embedding distance; positive values move the reference plane into the port.",
+    "PortParasitics": "Remove the shunt capacitance and series inductance of a lumped port sheet from the "
+                      "S-parameters (Port simulation of the line it feeds, or Manual values).",
+    "PortInductance": "Series inductance removed from the lumped port.",
+    "PortCapacitance": "Shunt capacitance across the lumped port removed from it.",
     "Impedance": "Port reference impedance (Ohm); may be complex (12-150j ohm), the S-parameters are then power "
                  "waves (S11 = 0 for the conjugate load).",
     "Permittivity": "Relative permittivity of the medium at the Floquet port. EMerge's Floquet port assumes free "
