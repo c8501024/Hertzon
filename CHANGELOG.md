@@ -5,6 +5,14 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Field plots inside volumes as iso surfaces.** A scalar field plot inside selected solids (Plot on
+  "(selection: inside solids, volume plot)") now shows nested see-through iso surfaces of the field in the
+  solid's tetrahedra by default: the weak values faint, the strong ones more opaque, so the strong field inside
+  shows through. Modify Attributes > Plots chooses the style (Iso Surfaces or the dot Cloud as before) and the
+  number of iso surfaces; the iso values follow the colour scale (limits, log, dB), the phase slider and the
+  phase animation. Vectors keep their arrows. Also in the MCP tool `set_field_plot` (`volume_type`, `iso_surfaces`).
+
 ### Changed
 - **Why the adaptive meshing stopped.** The results now record whether the passes ended at Maximum Passes, at the
   tetrahedra limit (Maximum Refinement), on the memory guard (with the memory the next pass would have needed and
