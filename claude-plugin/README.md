@@ -37,3 +37,10 @@ approach stays the assistant's own; the skills set no fixed order of steps.
 Installed from GitHub (step 2), the plugin follows the repository: `claude plugin update hertzon@hertzon` takes
 the latest version. Simulation results can be wrong, whoever sets the model up; the engineer stays responsible
 for checking them.
+
+## Citing
+
+If you publish work done with Hertzon and an AI assistant, please cite Hertzon and also the paper on AI agents in
+antenna design: D. Mair and D. Baumgarten, "Antenna Design at a Turning Point: Giving general-purpose AI agents the
+freedom to choose their tools," [arXiv:2611.37276](https://arxiv.org/abs/2611.37276), 2026. BibTeX and the other
+references are in [Citing Hertzon](../README.md#citing-hertzon).
