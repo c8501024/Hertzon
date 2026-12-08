@@ -44,6 +44,16 @@ the GitHub release notes.
   export analysis, Remote and Cloud checks in Tools > Options, the benchmark submission, registering AI
   assistants and Calibrate to 3D. Clicks and keys are not taken meanwhile, as before.
 
+### Fixed
+- **Line impedance of wave ports.** The impedance of a TEM wave port depended on the coarse triangles of the port
+  face: near the edges of a strip the field is singular, and the adaptive refinement watches the S-parameters,
+  which hardly see Zo. A 100 ohm microstrip came out at 88 ohm, and the impedance of a width sweep was not monotonic
+  (#723). A port with one TEM mode between two conductors now takes its impedance from a 2D field solution of its
+  cross-section (adaptive, a few seconds per port, curved conductors follow their curve); its frequency dependence
+  follows the solved propagation constant. The message log shows both values. The 3D mesh, the propagation
+  constant and the S-parameters normalized to the port are unchanged; the port impedance, its reports and the
+  renormalization to a reference impedance follow. Multimode, waveguide (TE/TM) and terminal ports are unchanged.
+
 ## 0.4.17 (2026-12-07)
 
 ### Added
