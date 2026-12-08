@@ -61,6 +61,72 @@ def test_terminal_rows_with_a_complex_reference():
     assert np.max(abs(S - T.s_from_z(Z, zr_real))) < 1e-12
 
 
+def _boxed(Z, boxes):
+    """Port side of Z behind a two-port box (ABCD per frequency, port side first) at every port: z11 - z12 (Z + z22)^-1 z21."""
+    out = np.array(Z, complex)
+    for k in range(len(F)):
+        Zk = np.array(Z[k], complex)
+        for i, bx in enumerate(boxes):
+            if bx is None:
+                continue
+            a, b, c, d = (v[k] for v in bx)
+            z11, z12, z21, z22 = a / c, (a * d - b * c) / c, 1 / c, d / c      # the box as Z
+            # the box (port 2 on port i of the network, I_2 = -I_i) and its outer port; eliminate I_i
+            M = np.zeros((len(Zk) + 1, len(Zk) + 1), complex)
+            M[:len(Zk), :len(Zk)] = Zk
+            M[i, i] += z22
+            M[i, -1] = -z21
+            M[-1, i] = -z12
+            M[-1, -1] = z11
+            Zf = M                                     # [V_net..., V_out] = M [I..., I_out] after the box
+            keep = [j for j in range(len(Zk)) if j != i] + [len(Zk)]
+            idx = [j for j in range(len(Zk) + 1) if j not in keep]
+            Zk = (Zf[np.ix_(keep, keep)] - Zf[np.ix_(keep, idx)] @ np.linalg.inv(Zf[np.ix_(idx, idx)])
+                  @ Zf[np.ix_(idx, keep)])
+            order = list(range(i)) + [len(Zk) - 1] + list(range(i, len(Zk) - 1))
+            Zk = Zk[np.ix_(order, order)]
+        out[k] = Zk
+    return out
+
+
+def _port_box(L, C, zo, ee, d):
+    """Shunt C, series L, then the line of length d (Zo, eps_eff per frequency), ABCD from the port."""
+    w = 2 * np.pi * F
+    g = 1j * w / PP.C0 * np.sqrt(ee)
+    sh, se = (1 + 0 * w, 0 * w, 1j * w * C, 1 + 0 * w), (1 + 0 * w, 1j * w * L, 0 * w, 1 + 0 * w)
+    ln = (np.cosh(g * d), zo * np.sinh(g * d), np.sinh(g * d) / zo, np.cosh(g * d))
+
+    def mul(X, Y):
+        return (X[0] * Y[0] + X[1] * Y[2], X[0] * Y[1] + X[1] * Y[3], X[2] * Y[0] + X[3] * Y[2],
+                X[2] * Y[1] + X[3] * Y[3])
+    return mul(mul(sh, se), ln)
+
+
+def test_a_length_of_line_is_removed_exactly():
+    Z = _z(2)
+    zo, ee = np.array([47.0, 48.0, 49.0]) + 0.3j, np.array([2.8, 2.85, 2.9]) - 0.004j
+    line = {"freq": F.tolist(), "zo": zo.real.tolist(), "zo_im": zo.imag.tolist(), "eeff": ee.real.tolist(),
+            "eeff_im": ee.imag.tolist()}
+    L, C = [0.4e-9, 0.0], [0.06e-12, 0.0]
+    boxes = [_port_box(L[0], C[0], zo, ee, 0.004), None]
+    S_meas = T.s_from_z(_boxed(Z, boxes), np.array([50.0, 50.0]))
+    ports = [{"port_l": L[0], "port_c": C[0], "line": dict(line, d=0.004)}, {}]
+    S, _ = deembed_renormalize(S_meas, [50.0, 50.0], ports, None, freq=F)
+    assert np.max(abs(S - T.s_from_z(Z, np.array([50.0, 50.0])))) < 1e-11
+    # complex terminal reference
+    zr = np.array([20 - 40j, 50])
+    S = deembed_lumped_terminals(T.s_from_z(_boxed(Z, boxes), zr), F, zr, ports)
+    assert np.max(abs(S - T.s_from_z(Z, zr))) < 1e-9
+    # a negative distance adds the line again
+    back = [{"line": dict(line, d=-0.004)}, {}]
+    S_in = T.s_from_z(Z, np.array([50.0, 50.0]))
+    S_add = deembed_lumped(S_in, F, np.array([50.0, 50.0]), back)
+    S_ref = T.s_from_z(_boxed(Z, [_port_box(0.0, 0.0, zo, ee, 0.004), boxes[1]]), np.array([50.0, 50.0]))
+    assert np.max(abs(S_add - S_ref)) < 1e-11
+    # without a distance the line is ignored
+    assert np.array_equal(deembed_lumped(S_in, F, [50.0, 50.0], [{"line": dict(line, d=0.0)}, {}]), S_in)
+
+
 def test_off_keeps_the_s_parameters_to_the_last_bit():
     S = T.s_from_z(_z(2), np.array([50.0, 50.0]))
     ports = [{"name": "1"}, {"name": "2", "port_l": 0.0, "port_c": 0.0}]
@@ -133,6 +199,8 @@ def test_lumped_port_schema():
     assert p.default == "None" and p.choices == ("None", "Port simulation", "Manual") and p.tab == "Post Processing"
     assert not schema.is_visible(props["PortInductance"], {"PortParasitics": "Port simulation"})
     assert schema.is_visible(props["PortCapacitance"], {"PortParasitics": "Manual"})
+    assert schema.is_visible(props["DeembedDistance"], {"PortParasitics": "Port simulation"})
+    assert not schema.is_visible(props["DeembedDistance"], {"PortParasitics": "Manual"})
 
 
 def test_section_of_a_sheet_is_a_line_and_sweeps_to_a_sheet():

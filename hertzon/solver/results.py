@@ -489,23 +489,68 @@ def lumped_parasitics(q: dict) -> tuple[float, float]:
     return float(q.get("port_l") or 0.0), float(q.get("port_c") or 0.0)
 
 
+def lumped_line(q: dict) -> dict | None:
+    """The line behind a lumped port removed with its parasitics (port row q, port_entries): {"d": length in m,
+    "freq", "zo", "eeff" (+ "zo_im", "eeff_im")} from the port simulation, None without."""
+    line = q.get("line")
+    return line if line and float(line.get("d") or 0.0) != 0.0 else None
+
+
+def lumped_deembeds(q: dict) -> bool:
+    """True if the lumped port row q removes anything (parasitics or a length of line)."""
+    return lumped_parasitics(q) != (0.0, 0.0) or lumped_line(q) is not None
+
+
+def _line_constants(line: dict, f: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(Zo, gamma) of the line of a port simulation at the frequencies f (linear in frequency between the
+    frequencies of the port simulation, constant beyond)."""
+    fl = np.asarray(line["freq"], float)
+
+    def at(key):
+        v = np.asarray(line.get(key) or [0.0] * len(fl), float)
+        return np.interp(f, fl, v) if len(fl) > 1 else np.full(len(f), v[0])
+    zo = at("zo") + 1j * at("zo_im")
+    ee = at("eeff") + 1j * at("eeff_im")
+    return zo, 1j * 2 * np.pi * f / 299792458.0 * np.sqrt(ee)
+
+
+def lumped_box(q: dict, f) -> tuple | None:
+    """ABCD (A, B, C, D per frequency) of the box cascaded in front of a lumped port to remove what lies between
+    the port and the reference plane, None if nothing. Seen from the port: a shunt C across the terminals, a
+    series L, then a line of length d to the plane. The inverse, line of length -d, series -L, shunt -C, undoes
+    it exactly."""
+    L, C = lumped_parasitics(q)
+    line = lumped_line(q)
+    if not L and not C and line is None:
+        return None
+    f = np.asarray(f, float)
+    w = 2 * np.pi * f
+    Zs, Yp = -1j * w * L, -1j * w * C                   # series -L, then shunt -C (the inverse box)
+    M = (1 + Zs * Yp, Zs, Yp, np.ones_like(Zs))
+    if line is not None:
+        zo, g = _line_constants(line, f)
+        gl = -g * float(line["d"])
+        T = (np.cosh(gl), zo * np.sinh(gl), np.sinh(gl) / zo, np.cosh(gl))
+        M = (T[0] * M[0] + T[1] * M[2], T[0] * M[1] + T[1] * M[3], T[2] * M[0] + T[3] * M[2],
+             T[2] * M[1] + T[3] * M[3])
+    return M
+
+
 def deembed_lumped(S: np.ndarray, freq, z0, ports: list) -> np.ndarray:
-    """Removes the parasitics of the lumped ports from S (frequency x n x n, referred to the real port impedances
-    z0): seen from the port, the port adds a shunt capacitance C across its terminals and behind it a series
-    inductance L to the structure. The inverse two-port (series -L, then shunt -C) is cascaded in front of the
-    port, exactly, so the reference plane moves from the port to the conductors. Rows without parasitics stay
-    unchanged to the last bit."""
+    """Removes the parasitics of the lumped ports, and a length of the line behind them where asked, from S
+    (frequency x n x n, referred to the real port impedances z0): seen from the port, the port adds a shunt
+    capacitance C across its terminals and behind it a series inductance L to the structure. The inverse two-port
+    (lumped_box) is cascaded in front of the port, exactly, so the reference plane moves from the port to the
+    conductors, or along the line by its length. Rows without either stay unchanged to the last bit."""
     S = np.asarray(S, complex)
     n = S.shape[1]
     zr = np.resize(np.real(np.asarray(z0, complex)).ravel(), n)
     fl = np.resize(np.asarray(freq, float).ravel(), len(S))
     for i, q in enumerate(ports[:n]):
-        L, C = lumped_parasitics(q)
-        if not L and not C:
+        box = lumped_box(q, fl)
+        if box is None:
             continue
-        w = 2 * np.pi * fl
-        Zs, Yp = -1j * w * L, -1j * w * C                   # series -L, then shunt -C (the inverse box)
-        A, B, Cc, D = 1 + Zs * Yp, Zs, Yp, np.ones_like(Zs)
+        A, B, Cc, D = box
         r = float(zr[i]) or 50.0
         den = A + B / r + Cc * r + D
         x11, x12 = (A + B / r - Cc * r - D) / den, 2 * (A * D - B * Cc) / den
@@ -533,6 +578,10 @@ def deembed_lumped_terminals(S: np.ndarray, freq, zref, rows: list) -> np.ndarra
         return deembed_lumped(S, freq, zr.real, rows)
     fl = np.resize(np.asarray(freq, float).ravel(), len(S))
     Z = z_from_s(S, zr)
+    if any(lumped_line(q) is not None for q in rows[:n]):
+        # a length of line: through a real 50 ohm reference, where the two-port cascade is exact
+        r50 = np.full(n, 50.0)
+        return s_from_z(z_from_s(deembed_lumped(s_from_z(Z, r50), fl, r50, rows), r50), zr)
     for k, f in enumerate(fl):
         w = 2 * np.pi * f
         Y = np.linalg.inv(Z[k])
