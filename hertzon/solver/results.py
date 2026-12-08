@@ -22,6 +22,17 @@ from pathlib import Path
 import numpy as np
 
 
+# stop_reason (bridge.adaptive_loop) in convergence.json: why the adaptive passes ended
+STOP_REASONS = {
+    "converged": "Delta S reached its target",
+    "max_passes": "MaximumPasses reached",
+    "tetrahedra_limit": "tetrahedra limit (MaximumRefinement) reached",
+    "memory_guard": "memory guard: the next pass would not fit into the memory",
+    "error_estimate": "the error estimate was not finite, the mesh could not be refined",
+    "aborted": "aborted by the user",
+}
+
+
 def port_entries(port_map: list) -> list[dict]:
     """One entry per row of S: a port with several modes has a row per mode, in port number order."""
     out = []

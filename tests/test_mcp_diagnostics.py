@@ -145,6 +145,28 @@ def test_convergence_note_names_the_next_step():
     assert "warning" not in dg.convergence_note(dict(conv, running=True), 0.02, max_passes=3)
 
 
+def test_convergence_note_follows_the_stop_reason_of_the_run():
+    """#628: the memory guard stopped a 4x4 array after 6 of 15 passes; the warning said "Raise MaximumPasses"."""
+    conv = {"passes": [{"pass": k, "tets": 100000 * k, "delta_s": 0.1} for k in range(1, 7)], "converged": False,
+            "final_tets": 600000, "stop_reason": "memory_guard",
+            "memory_guard": {"need_gb": 70.4, "available_gb": 61.2, "tets": 600000, "next_tets": 780000}}
+    n = dg.convergence_note(conv, 0.02, max_passes=15, max_tets=1e7)
+    assert n["stopped_by"] == "memory guard" and n["memory_guard"]["need_gb"] == 70.4
+    assert "70.4 GB, 61.2 GB available" in n["warning"] and "does NOT help" in n["warning"]
+    assert "Raise MaximumPasses" not in n["warning"] and "from_circuit" in n["warning"]
+    n = dg.convergence_note(dict(conv, stop_reason="tetrahedra_limit"), 0.02, max_passes=15, max_tets=6e5)
+    assert n["stopped_by"] == "MaximumRefinement" and "raise MaximumRefinement" in n["warning"]
+    n = dg.convergence_note(dict(conv, stop_reason="max_passes"), 0.02, max_passes=6, max_tets=1e7)
+    assert n["stopped_by"] == "MaximumPasses" and "Raise MaximumPasses (now 6)" in n["warning"]
+    n = dg.convergence_note(dict(conv, stop_reason="aborted"), 0.02, max_passes=15)
+    assert n["stopped_by"] == "aborted" and "Raise MaximumPasses" not in n["warning"]
+    # an older result without stop_reason that stopped early: no advice to raise the passes
+    old = {k: v for k, v in conv.items() if k not in ("stop_reason", "memory_guard")}
+    n = dg.convergence_note(old, 0.02, max_passes=15, max_tets=1e7)
+    assert "stopped_by" not in n and "Stopping refinement" in n["warning"]
+    assert "Raise MaximumPasses" not in n["warning"]
+
+
 def test_convergence_note_spots_a_phase_driven_delta_s():
     conv = {"passes": [{"delta_s": 0.05, "delta_mag": 0.03}, {"delta_s": 0.021, "delta_mag": 0.004}],
             "converged": False}
@@ -168,6 +190,12 @@ def test_get_status_warns_when_not_converged(server, tmp_path):
     s = call(server, "get_status", setup="Setup1")
     assert s["converged"] is False and s["stopped_by"] == "MaximumPasses"
     assert "Raise MaximumPasses (now 4)" in s["convergence_warning"]
+    st.write_json("convergence.json", {"passes": [{"pass": k, "tets": 100 * k, "delta_s": 0.05} for k in range(1, 3)],
+                                       "converged": False, "final_tets": 200, "stop_reason": "memory_guard",
+                                       "memory_guard": {"need_gb": 9.5, "available_gb": 8.0}})
+    s = call(server, "get_status", setup="Setup1")
+    assert s["stopped_by"] == "memory guard" and s["memory_guard"]["available_gb"] == 8.0
+    assert "Raise MaximumPasses" not in s["convergence_warning"]
     st.write_json("convergence.json", {"passes": [{"pass": 1, "tets": 100}, {"pass": 2, "tets": 200, "delta_s": 0.01}],
                                        "converged": True, "final_tets": 200})
     assert "convergence_warning" not in call(server, "get_status", setup="Setup1")

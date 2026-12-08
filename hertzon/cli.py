@@ -578,7 +578,8 @@ def solve(args, rep: Reporter) -> dict:
         conv = store.read_json("convergence.json", {}) or {}
         freq, S, z0, ports = data["freq"], data["S"], data["z0"], data.get("ports", [])
         summary.update(cached=cached, results=str(folder), converged=conv.get("converged"),
-                       passes=len(conv.get("passes", []) or []), tetrahedra=conv.get("final_tets"))
+                       passes=len(conv.get("passes", []) or []), tetrahedra=conv.get("final_tets"),
+                       **({"stop_reason": conv["stop_reason"]} if conv.get("stop_reason") else {}))
     from .solver.results import port_entries
     rows = port_entries(ports) if ports else []
     z = np.real(np.ravel(z0)[:S.shape[1]]) if np.size(z0) else np.array([50.0])

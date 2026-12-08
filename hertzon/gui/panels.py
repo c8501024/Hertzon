@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListW
 from ..model import schema
 from ..model.materials import normalize_color
 from .props import PropertyGrid
-from ..solver.results import ResultStore, results_dir
+from ..solver.results import ResultStore, results_dir, STOP_REASONS
 from .doc import object_attributes, result_dir
 
 
@@ -803,6 +803,11 @@ class SolutionDataDialog(QDialog):
         w = QWidget()
         lay = QVBoxLayout(w)
         state = "Converged" if conv.get("converged") else ("Not converged" if passes else "No data")
+        if passes and not conv.get("converged") and conv.get("stop_reason") in STOP_REASONS:
+            state += f" (stopped: {STOP_REASONS[conv['stop_reason']]})"
+            g = conv.get("memory_guard") or {}
+            if conv["stop_reason"] == "memory_guard" and g.get("need_gb") is not None:
+                state += f", next pass about {g['need_gb']:.1f} GB of {g.get('available_gb', 0):.1f} GB available"
         fa = conv.get("frequencies") or []
         pw = bool(conv.get("plane_wave") or conv.get("quantity") == "Delta Energy")
         dq = "Delta Energy" if pw else "Delta S"

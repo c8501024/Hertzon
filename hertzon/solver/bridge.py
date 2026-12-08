@@ -29,7 +29,7 @@ from . import facematch
 from . import cad_repair
 from . import sparta_setup
 from . import port_modes as PM
-from .results import ResultStore, port_entries, deembed_renormalize, running_status
+from .results import ResultStore, port_entries, deembed_renormalize, running_status, STOP_REASONS
 from .sweeps import single_point_warning, sweep_frequencies  # noqa: F401  (re-exported: bridge.sweep_frequencies)
 from .emerge_compat import amr as _amr
 
@@ -1852,7 +1852,9 @@ class Bridge:
         self.store.write_json("convergence.json", conv)
         self.step("Adaptive meshing", t)
         status = "converged" if conv.get("converged") else "not converged"
-        info(f"Adaptive meshing {status}: {conv['final_tets']} tetrahedra after {len(conv['passes'])} passes")
+        why = "" if conv.get("converged") else STOP_REASONS.get(conv.get("stop_reason", ""), "")
+        info(f"Adaptive meshing {status}: {conv['final_tets']} tetrahedra after {len(conv['passes'])} passes"
+             + (f" (stopped: {why})" if why else ""))
         emit("convergence", **conv)
         # Solve once on the final mesh at the adaptive frequencies: S-matrix + fields ("LastAdaptive")
         t = time.time()
@@ -1943,11 +1945,14 @@ class Bridge:
         ratio = float(p.get("RefinementRatio", "0.6"))
         growth = float(p.get("GrowthRate", "1.6"))
         passes, prev, passed, converged = [], None, 0, False
+        stop = None
+        LAST_GUARD.clear()
         self._pw_fields = None
         _amr(m).reset()
         for step in range(1, maxp + 1):
             if (self.out / "ABORT").exists():
                 warn("Adaptive meshing aborted by user")
+                stop = "aborted"
                 break
             emit("progress", value=12 + 40 * (step - 1) / maxp, text=f"Adaptive pass {step} of max {maxp}")
             warn_memory_before_solve(f"Pass {step}", m.mesh.n_tets, passes[-1]["tets"] if passes else 0)
@@ -1989,13 +1994,20 @@ class Bridge:
             emit("passdata", step=step)
             if passed >= min_conv and step >= min_passes:
                 converged = True
+                stop = "converged"
                 break
-            if step == maxp or m.mesh.n_tets >= max_tets:
+            if step == maxp:
+                stop = "max_passes"
+                break
+            if m.mesh.n_tets >= max_tets:
+                warn(f"Maximum number of tetrahedra reached ({m.mesh.n_tets} >= {max_tets})")
+                stop = "tetrahedra_limit"
                 break
             # like the port driven passes: stop on the last mesh that fits rather than run out of memory
             points, fast, keep = self.sweep_load()
             if next_pass_too_large(m.mesh.n_tets, pct, sweep=self._plane_wave_sweeps(), n_exc=len(fields),
                                    points=points, fast=fast, fields=keep):
+                stop = "memory_guard"
                 break
             self._pw_fields = None
             pec = [int(t) for bc in m.mw.bc.oftype(PEC) for t in m.mesh.get_triangles(bc.tags)]
@@ -2007,6 +2019,7 @@ class Bridge:
             error = finite_error(combine_frequency_errors(np.asarray(errors, float).T), fields[0] if fields else None,
                                  step)
             if error is None:
+                stop = "error_estimate"
                 break
             last_n = m.mesh.n_tets
             ids = select_refinement_indices(error, incl)[::-1]
@@ -2036,8 +2049,10 @@ class Bridge:
                         break
                     ratio = ratio * (1.25 if grow > pct * 2.0 else 0.8)
             info(f"Pass {step + 1}: mesh refined to {m.mesh.n_tets} tetrahedra (+{grow:.1f}%)")
-        return {"passes": passes, "converged": converged, "max_delta_s": max_de, "quantity": "Delta Energy",
-                "plane_wave": True}
+        res = {"passes": passes, "converged": converged, "max_delta_s": max_de, "quantity": "Delta Energy",
+               "plane_wave": True}
+        stop_info(res, stop, passes, maxp)
+        return res
 
     def solve_scattered(self, freqs) -> list:
         m = self.m
@@ -3164,11 +3179,14 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         info(f"Continuing the adaptive analysis from pass {first} ({m.mesh.n_tets} tetrahedra)")
     t_pass = time.time()
     last = None
+    stop = None              # why the passes ended (stop_reason in convergence.json)
+    LAST_GUARD.clear()
     from .port_modes import ModeTracker
     tracker = ModeTracker()       # the port modes of every pass, matched to those of the previous pass
     for step in range(first, maxp + 1):
         if (out / "ABORT").exists():
             warn("Adaptive meshing aborted by user")
+            stop = "aborted"
             break
         emit("progress", value=12 + 40 * (step - 1) / maxp, text=f"Adaptive pass {step} of max {maxp}")
         warn_memory_before_solve(f"Pass {step}", m.mesh.n_tets, passes[-1]["tets"] if passes else 0)
@@ -3251,16 +3269,20 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         t_pass = time.time()
         if passed >= min_conv and step >= min_passes:
             converged = True
+            stop = "converged"
             info(f"Pass {step}: converged (Delta S = {row['delta_s']:.4g})")
             break
         if step == maxp:
+            stop = "max_passes"
             break
         if m.mesh.n_tets >= max_tets:
             warn(f"Maximum number of tetrahedra reached ({m.mesh.n_tets} >= {max_tets})")
+            stop = "tetrahedra_limit"
             break
         if next_pass_too_large(m.mesh.n_tets, pct, sweep=True, n_exc=_excitations(fields[-1], Ss[-1]),
                                points=sweep_load[0], fast=sweep_load[1],
                                fields=sweep_load[2] if len(sweep_load) > 2 else True):
+            stop = "memory_guard"
             break
         if on_pass is not None:
             # current mesh + fields as "LastAdaptive" so they can be plotted while the solve continues
@@ -3286,6 +3308,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         error = finite_error(combine_frequency_errors(errors), fields[0] if fields else None, step)
         info(f"Pass {step}: error estimate {time.time() - t_err:.2f} s ({m.mesh.n_tets} tetrahedra)")
         if error is None:
+            stop = "error_estimate"
             break
         emit("progress", value=12 + 40 * (step - 0.4) / maxp, text=f"Pass {step}: refining the mesh")
         t_ref = time.time()
@@ -3353,6 +3376,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
     m.state.reload()
     m.state.store_geometry_data()
     res = {"passes": passes, "converged": converged, "max_delta_s": max_ds}
+    stop_info(res, stop, passes, maxp)
     if use_pow:
         res["max_power_balance"], res["max_delta_eff"] = max_pb, max_de
     if last is not None and last[4] == m.mesh.n_tets:
@@ -4281,10 +4305,30 @@ def next_pass_too_large(n_tets: int, pct: float, sweep: bool, n_exc: int = 0, po
         need = need * SWEEP_MEMORY_FACTOR + sweep_memory(next_tets, n_tets, n_exc, points, fast, fields)
     if not avail or need <= GUARD_FRACTION * avail:
         return False
+    LAST_GUARD.clear()
+    LAST_GUARD.update(need_gb=round(need / 2**30, 2), available_gb=round(avail / 2**30, 2),
+                      usable_fraction=GUARD_FRACTION, tets=int(n_tets), next_tets=int(next_tets), sweep=bool(sweep))
     warn(f"Stopping refinement: the next pass{' and the frequency sweep on its mesh' if sweep else ''} would need "
-         f"about {need / 2**30:.1f} GB of memory, {avail / 2**30:.1f} GB available. "
-         f"Reduce Maximum Refinement or use coarser settings.")
+         f"about {need / 2**30:.1f} GB of memory, {avail / 2**30:.1f} GB available. The results are those of the "
+         f"last pass that fitted ({int(n_tets)} tetrahedra). More passes need more memory (a larger computer or "
+         f"a cloud server), a coarser initial mesh, fewer sweep points kept in memory or a smaller model, for "
+         f"example an array solved as its elements with the feed network as a circuit.")
     return True
+
+
+# why the memory guard stopped the last refinement (next_pass_too_large): written to convergence.json
+LAST_GUARD: dict = {}
+
+def stop_info(res: dict, stop: str | None, passes: list, maxp: int) -> None:
+    """Add stop_reason (a key of STOP_REASONS) and, for the memory guard, its forecast to the result of the
+    adaptive passes. A resumed run that already had MaximumPasses passes runs none and stops on max_passes."""
+    if stop is None and passes and len(passes) >= maxp:
+        stop = "max_passes"
+    if stop is None:
+        return
+    res["stop_reason"] = stop
+    if stop == "memory_guard" and LAST_GUARD:
+        res["memory_guard"] = dict(LAST_GUARD)
 
 
 def _excitations(field, S) -> int:
