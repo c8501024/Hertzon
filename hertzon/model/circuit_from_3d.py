@@ -39,8 +39,9 @@ TABLE = "CircuitOfTable"          # circuit setting: element -> 3D objects and v
 EM_OF = "EmBlockOf"               # 3D design setting: the 3D design an EM block of a recognized circuit is cut from
 
 TOL = 1e-6          # mm: coordinates closer than this are the same
-COUPLE_H = 2.0      # coupled pair if the gap is below COUPLE_H * h
-NOTE_H = 4.0        # weaker coupling up to NOTE_H * h is reported as neglected
+COUPLE_H = 10.0     # coupled pair if the gap is below COUPLE_H * h (the coupled model holds up to 10 h; at
+#                    4 h the even mode of a 70 ohm pair is still 2.7 % slower than a single line)
+NOTE_H = 20.0       # weaker coupling up to NOTE_H * h is reported as neglected
 GAP_H = 2.0         # end-to-end gap below GAP_H * h is a series gap (MGAP)
 
 
@@ -239,7 +240,20 @@ def _extract(project: Project, design: Design) -> Board:
             continue
         p0, p1 = Point(pts[0][0] * 1e3, pts[0][1] * 1e3), Point(pts[1][0] * 1e3, pts[1][1] * 1e3)
         kind = "shunt" if abs(pts[0][2] - pts[1][2]) > 0.5 * zt else "series"
-        b.lumped.append((a.name, kind, p0, p1, dict(a.props), list(a.objects)))
+        props = dict(a.props)
+        dts = [x for n in a.objects for x in ctx.built.get(n, [])]
+        dx, dy = pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]
+        if kind == "series" and dts and max(abs(dx), abs(dy)) > 0:
+            bb = K._bbox(dts)
+            if bb[5] - bb[2] < 1e-6:
+                # the sheet of a series part on the board: a resistive strip over the ground plane, its inductance
+                # and capacitance matter at high frequency (taken as a line of its size around the part)
+                along_x = abs(dx) >= abs(dy)
+                ex, ey = bb[3] - bb[0] - 2e-7, bb[4] - bb[1] - 2e-7          # less the tolerance of the box
+                ln, wd = (ex, ey) if along_x else (ey, ex)
+                d = (math.copysign(1.0, dx), 0.0) if along_x else (0.0, math.copysign(1.0, dy))
+                props["_sheet"] = (ln * 1e3, wd * 1e3, d, ((bb[0] + bb[3]) / 2 * 1e3, (bb[1] + bb[4]) / 2 * 1e3))
+        b.lumped.append((a.name, kind, p0, p1, props, list(a.objects)))
     fmax = 0.0
     for st in design.setups:
         for key in ("Frequency",):
@@ -693,9 +707,10 @@ def _connect(rec: Recognition):
             g = ta.seg.intersection(tb.seg)
             if not g.is_empty and g.length > TOL and ta.out[0] == -tb.out[0] and ta.out[1] == -tb.out[1]:
                 links.append((i, j, g))
-                count.setdefault(i, set()).add(id(pb))
-                count.setdefault(j, set()).add(id(pa))
-    # a junction side that touches several pieces (two lines leaving one side) has no junction model
+                count.setdefault(i, set()).add(j)
+                count.setdefault(j, set()).add(i)
+    # a junction side that touches several line ends (two lines leaving one side, also the two strips of one
+    # coupled line) has no junction model
     rec.bad_junctions = set()
     for i, others in count.items():
         if terms[i][0].kind == "junction" and len(others) > 1:
@@ -734,7 +749,8 @@ def _connect(rec: Recognition):
     def nearest(pt: Point):
         """The terminal of a line piece nearest to a point on its outline (a part attached at the side of a line
         near its end), or None."""
-        c = [i for i, (p, t) in enumerate(terms) if p.kind != "junction" and p.rect.exterior.distance(pt) < 1e-3]
+        # the strip of the terminal itself: the second strip of a coupled line is not the piece's own rectangle
+        c = [i for i, (p, t) in enumerate(terms) if p.kind != "junction" and t.piece.rect.exterior.distance(pt) < 1e-3]
         if not c:
             return None
         i = min(c, key=lambda i: terms[i][1].seg.distance(pt))
@@ -992,7 +1008,20 @@ def elements(rec: Recognition) -> list[Element]:
                            (c.x, c.y), [vn]))
     for name_, kind, ns, props, objs in rec.lumped:
         typ, pr = _lumped_type(props)
-        if kind == "series":
+        sheet = props.get("_sheet")
+        if kind == "series" and sheet and sheet[0] > 1e-3 and sheet[1] > 1e-3:
+            # the part in the middle of its sheet, each half of the sheet a line to the part
+            ln, wd, d, (cx, cy) = sheet
+            a, b_ = rec.n_nodes + 1, rec.n_nodes + 2
+            rec.n_nodes += 2
+            back, fwd = (-d[0], -d[1]), (d[0], d[1])
+            q = ln / 4
+            out.append(Element("MLIN", name("MS"), {"W": wd, "L": ln / 2}, [ns[0], a], [back, fwd],
+                               (cx - d[0] * q, cy - d[1] * q), objs))
+            out.append(Element(typ, name_, pr, [a, b_], [None, None], (cx, cy), objs))
+            out.append(Element("MLIN", name("MS"), {"W": wd, "L": ln / 2}, [b_, ns[1]], [back, fwd],
+                               (cx + d[0] * q, cy + d[1] * q), objs))
+        elif kind == "series":
             out.append(Element(typ, name_, pr, ns, [None, None], (0, 0), objs))
         else:
             out.append(Element(typ, name_, pr, [ns[0], 0], [None, None], (0, 0), objs))
@@ -1081,11 +1110,21 @@ def em_blocks(project: Project, design: Design, rec: Recognition, elems: list[El
         taken.add(name)
         # the line piece each port takes over, and its shortened line
         stubs = []
+        here = {q[0] for q in ports}
+        cut: dict[int, float] = {}               # coupled line -> the length both its strips give to the block
         for n, (px, py), away, w in ports:
-            line = next((e for e in elems if e.type in ("MLIN", "MLOC", "MLSC") and n in e.nodes
+            line = next((e for e in elems if e.type in ("MLIN", "MLOC", "MLSC", "MCLIN") and n in e.nodes
                          and isinstance(e.props.get("L"), float)), None)
             ls = 0.0
-            if line is not None:
+            if line is not None and line.type == "MCLIN":
+                # both strips end in this block at the same end: both give the same piece, the line is shortened once
+                k = line.nodes.index(n)
+                if line.nodes[(k + 2) % 4] in here:
+                    if id(line) not in cut:
+                        cut[id(line)] = min(STUB_H * h, 0.25 * line.props["L"])
+                        line.props["L"] -= cut[id(line)]
+                    ls = cut[id(line)]
+            elif line is not None:
                 ls = min(STUB_H * h, 0.25 * line.props["L"])
                 line.props["L"] -= ls
             stubs.append((n, (px, py), away, w, ls, line))
