@@ -506,12 +506,19 @@ bias point takes the block at 0 Hz from it; the RF analysis takes the solved dat
 
 A schematic is drawn for the circuit, not for the board: bias parts, feedback loops and parallel branches drawn
 side by side would land on each other in 3D. **Board Layout** (Simulation › 3D Layout) shows the board of the
-schematic in 2D, seen from the top, and lets the parts be placed:
+schematic in 2D, seen from the top, and lets the parts be placed. The Editor group of the ribbon (Schematic and
+Simulation pages) switches between **Schematic** and **Board Layout**; the board's tools are grouped as Edit,
+Position, Board, Draw and Route:
 
 * the first time, every part is placed automatically as the schematic is drawn (also **Auto Place**): lines
   attach at the pad edge that faces them, a transistor turns so that the pad of the line's terminal faces it;
 * drag a part, **R** turns the selected parts by 90 degrees; a pin dropped near a pin of the same net snaps onto
   it;
+* with one part selected, **Position** shows its X, Y (of the part's origin, mm) and rotation; a typed value
+  places it exactly, without grid or snapping. The mouse position is shown at the right of the status line;
+* **Lock** (**L**, also on right-click) fixes the selected parts: they cannot be dragged or turned, Auto Place
+  keeps them where they are, and a padlock marks them. Lock again to unlock. Auto Place asks before it replaces
+  the placement;
 * where parts lie on each other, the smaller one is on top (a port on an antenna block stays clickable); click
   again at the same place to select the part below, which can then be dragged;
 * connections the copper does not make are drawn as dashed lines (ratsnest), copper of different nets on each

@@ -39,6 +39,25 @@ def test_board_routes_again_and_matches_phase(server, tmp_path):  # noqa: F811
                                   routes=[1])
 
 
+def test_board_lock_keeps_a_part_in_place(server, tmp_path):  # noqa: F811
+    """#566: a locked part is reported, not moved by place (unless unlocked with it) and kept by auto_place."""
+    path = tmp_path / "vna.hzn"
+    shutil.copy(EXAMPLE, path)
+    b = call(server, "board", project=str(path), design="TestSet", action="place",
+             parts=[{"part": "DIV", "x_mm": -12.5, "y_mm": 3.0, "locked": True}])
+    div = next(p for p in b["parts"] if p["part"] == "DIV")
+    assert div["locked"] and (div["x_mm"], div["y_mm"]) == (-12.5, 3.0)
+    assert "locked" in error(server, "board", project=str(path), design="TestSet", action="place",
+                             parts=[{"part": "DIV", "x_mm": 0}])
+    b = call(server, "board", project=str(path), design="TestSet", action="auto_place")
+    div = next(p for p in b["parts"] if p["part"] == "DIV")
+    assert div["locked"] and (div["x_mm"], div["y_mm"]) == (-12.5, 3.0)
+    b = call(server, "board", project=str(path), design="TestSet", action="place",
+             parts=[{"part": "DIV", "x_mm": 0, "locked": False}])
+    div = next(p for p in b["parts"] if p["part"] == "DIV")
+    assert "locked" not in div and div["x_mm"] == 0
+
+
 def test_board_needs_a_circuit_and_cloud_a_window(server, tmp_path):  # noqa: F811
     path = tmp_path / "vna.hzn"
     shutil.copy(EXAMPLE, path)

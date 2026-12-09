@@ -952,6 +952,7 @@ class MainWindow(QMainWindow):
 
         # ---- Schematic
         pg = rb.page("Schematic")
+        self._editor_switch(pg)
         g = pg.group("Edit")
         g.large("Select", "sel_object", lambda: ed.set_mode("select"), tip="Select and move parts (Esc)")
         g.large("Wire", "polyline", lambda: (ed.set_mode("wire"), ed.view.setFocus()),
@@ -1062,11 +1063,8 @@ class MainWindow(QMainWindow):
                     "analysis of milliseconds, so thousands of designs take seconds. Then Create 3D Layout")
         g = pg.group("Analyze")
         g.large("Analyze", "analyze", self.analyze_all)
+        self._editor_switch(pg)
         g = pg.group("3D Layout")
-        g.large("Board Layout", "design", lambda: self.show_board(not self._board_page),
-                tip="The board of this schematic in 2D: the parts on their footprints, drag them and turn them "
-                    "(R), see the open connections (ratsnest), draw tracks. Create 3D Layout then builds the "
-                    "board as it is placed here")
         g.large("Create 3D Layout", "design", self.circuit_to_layout,
                 tip="A new 3D design with the physical layout of the schematic: substrate, traces, vias, lumped "
                     "parts and ports, every dimension a design variable. 3D design blocks are built in with their "
@@ -1233,6 +1231,7 @@ class MainWindow(QMainWindow):
         if self.main_stack.currentWidget() is not page:
             self.main_stack.setCurrentWidget(page)
         self.tabs.setTabText(0, ("Board" if board else "Schematic") if circ else "3D Modeler")
+        self._sync_editor_switch(board)
         if self._ribbon_circuit_action.isVisible() != circ:
             self._ribbon_circuit_action.setVisible(circ)
             self._ribbon_3d_action.setVisible(not circ)
@@ -1245,6 +1244,26 @@ class MainWindow(QMainWindow):
                 self.board_editor.rebuild()
             else:
                 self.circuit.rebuild()
+
+    def _editor_switch(self, pg) -> None:
+        """Circuit ribbon: the group that switches tab 0 between the schematic and its board (both checkable,
+        the one shown is checked)."""
+        if not hasattr(self, "_editor_buttons"):
+            self._editor_buttons = []
+        g = pg.group("Editor")
+        sch = g.large("Schematic", "resistor", lambda: self.show_board(False), tip="Show the schematic of this circuit")
+        brd = g.large("Board Layout", "chip", lambda: self.show_board(True),
+                      tip="The board of this schematic in 2D: the parts on their footprints, drag them and turn them "
+                          "(R), lock them (L), type their position, see the open connections (ratsnest), draw "
+                          "tracks. Create 3D Layout then builds the board as it is placed here")
+        for b in (sch, brd):
+            b.setCheckable(True)
+        self._editor_buttons.append((sch, brd))
+
+    def _sync_editor_switch(self, board: bool) -> None:
+        for sch, brd in getattr(self, "_editor_buttons", []):
+            sch.setChecked(not board)
+            brd.setChecked(board)
 
     def show_board(self, on: bool) -> None:
         """Circuit > Simulation > Board Layout: switch tab 0 between the schematic and its board."""
