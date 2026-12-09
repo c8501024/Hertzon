@@ -730,6 +730,8 @@ class SchematicView(QGraphicsView):
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setMouseTracking(True)
         self.scale(1.5, 1.5)
+        self._pan_from = None               # middle drag or Space + left drag pans the view (#728)
+        self._space = False
 
     def drawBackground(self, p: QPainter, rect: QRectF) -> None:
         p.fillRect(rect, QColor("#fbfbfc"))
@@ -779,13 +781,52 @@ class SchematicView(QGraphicsView):
             super().dropEvent(e)
 
     def mousePressEvent(self, e) -> None:
+        if e.button() == Qt.MiddleButton or (e.button() == Qt.LeftButton and self._space):
+            self._pan_from = e.position()
+            self.viewport().setCursor(Qt.ClosedHandCursor)
+            e.accept()
+            return
         if self.editor.handle_press(self.mapToScene(e.position().toPoint()), e.button()):
             return
         super().mousePressEvent(e)
 
     def mouseMoveEvent(self, e) -> None:
+        if self._pan_from is not None:
+            self.pan_by(e.position().x() - self._pan_from.x(), e.position().y() - self._pan_from.y())
+            self._pan_from = e.position()
+            e.accept()
+            return
         self.editor.handle_move(self.mapToScene(e.position().toPoint()))
         super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e) -> None:
+        if self._pan_from is not None and e.button() in (Qt.MiddleButton, Qt.LeftButton):
+            self._pan_from = None
+            self.viewport().setCursor(Qt.OpenHandCursor if self._space else self._mode_cursor())
+            e.accept()
+            return
+        super().mouseReleaseEvent(e)
+
+    def _mode_cursor(self):
+        return Qt.ArrowCursor if self.editor.mode == "select" else Qt.CrossCursor
+
+    def pan_by(self, dx: float, dy: float) -> None:
+        """Move the drawing with the mouse: dx, dy in screen pixels."""
+        h, v = self.horizontalScrollBar(), self.verticalScrollBar()
+        h.setValue(h.value() - int(round(dx)))
+        v.setValue(v.value() - int(round(dy)))
+
+    def keyReleaseEvent(self, e) -> None:
+        if e.key() == Qt.Key_Space and not e.isAutoRepeat():
+            self._space = False
+            if self._pan_from is None:
+                self.viewport().setCursor(self._mode_cursor())
+            return
+        super().keyReleaseEvent(e)
+
+    def focusOutEvent(self, e) -> None:
+        self._space = False                 # a Space released in another window does not keep the pan mode
+        super().focusOutEvent(e)
 
     def mouseDoubleClickEvent(self, e) -> None:
         if self.editor.mode == "wire":
@@ -809,6 +850,10 @@ class SchematicView(QGraphicsView):
             self.editor.set_mode("place", "GND")
         elif k == Qt.Key_F:
             self.editor.fit_all()
+        elif k == Qt.Key_Space:
+            if not e.isAutoRepeat():
+                self._space = True
+                self.viewport().setCursor(Qt.OpenHandCursor)
         else:
             super().keyPressEvent(e)
 
@@ -952,7 +997,7 @@ class CircuitEditor(QWidget):
         self.hint.setText({
             "select": "Drag parts from the library or a 3D design from the Project Manager into the schematic. "
                       "Double-click a part to edit it; R rotates, M mirrors, Del deletes, Ctrl+C / Ctrl+V copy "
-                      "and paste, W draws wires, F fits.",
+                      "and paste, W draws wires; the wheel zooms, a middle drag or Space + drag pans, F fits.",
             "wire": "Wire: click the corners; a click on a pin or a wire ends it, as do a double-click and a "
                     "right-click. Esc cancels.",
             "place": f"{CK.TYPES[ctype].label if ctype else ''}: click to place, R rotates, M mirrors, "

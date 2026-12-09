@@ -1064,6 +1064,9 @@ class MainWindow(QMainWindow):
         g.large("Optimization", "variables", self.add_optimization,
                 tip="Optimize design variables on goals (e.g. a filter mask): every evaluation is a circuit "
                     "analysis of milliseconds, so thousands of designs take seconds. Then Create 3D Layout")
+        g.large("Tuning", "variables", lambda: self.derivative_tuning(),
+                tip="Tune variables and part values with sliders: the circuit is solved again on every move and "
+                    "the reports follow live (#728)")
         g = pg.group("Analyze")
         g.large("Analyze", "analyze", self.analyze_all)
         self._editor_switch(pg)
@@ -4851,6 +4854,9 @@ class MainWindow(QMainWindow):
         """Optimization > Derivative Tuning: a dock with sliders for design variables; the reports on the
         tuned solution draw the tuned curves live."""
         from .tuning import TuningPanel, tuning_state
+        if self._is_circuit():
+            self.circuit_tuning(setup, sweep)
+            return
         if not self.doc.project.path:
             QMessageBox.information(self, "Derivative Tuning", "Save and analyze the project first.")
             return
@@ -4864,6 +4870,33 @@ class MainWindow(QMainWindow):
                     tuning_state(self.doc).set_model(None, "")
                 elif visible and tuning_state(self.doc).model is None:
                     panel.load()
+            dock.visibilityChanged.connect(shown)
+        else:
+            dock.widget().select(setup, sweep)
+        dock.show()
+        dock.raise_()
+
+    def circuit_tuning(self, setup: str | None = None, sweep: str | None = None) -> None:
+        """Tuning of a circuit design: sliders for variables and part values; every move solves the circuit
+        again and the reports on the tuned solution draw the tuned curves (#728)."""
+        from .circuit_tuning import CircuitTuningPanel
+        from .tuning import tuning_state
+        if not self.des.setups:
+            QMessageBox.information(self, "Circuit Tuning", "Add a setup with a frequency sweep first.")
+            return
+        if not self.doc.project.path or self.doc.dirty:
+            if not self.file_save():
+                return
+        dock = getattr(self, "_circuit_tuning_dock", None)
+        if dock is None:
+            panel = CircuitTuningPanel(self, setup, sweep)
+            dock = self._circuit_tuning_dock = self._dock("Circuit Tuning", panel, Qt.RightDockWidgetArea)
+
+            def shown(visible: bool) -> None:
+                if not visible and dock.isHidden():          # closed: the reports show the solved design
+                    tuning_state(self.doc).set_model(None, "")
+                elif visible and self._is_circuit():
+                    panel.select(None, None)
             dock.visibilityChanged.connect(shown)
         else:
             dock.widget().select(setup, sweep)
@@ -6442,6 +6475,13 @@ class MainWindow(QMainWindow):
             # set before the switch: its rebuild fits the view and clears the flag; set afterwards, the flag stayed on
             # and the first edit in the design fitted the view again (#696)
             self.view._first_fit = fit
+            new = next((d for d in self.doc.project.designs if d.name == name), None)
+            docks = [getattr(self, "_circuit_tuning_dock", None)]   # the circuit tuning belongs to its design
+            if getattr(new, "kind", "3d") == "circuit":
+                docks.append(getattr(self, "_tuning_dock", None))
+            for dock in docks:
+                if dock is not None and dock.isVisible():
+                    dock.hide()
             self.doc.set_design(name)
             if not fit:
                 self.view._first_fit = False    # the switch may pass an empty model, which asks for a fit

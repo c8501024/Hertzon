@@ -41,6 +41,11 @@ the GitHub release notes.
   Del work on the selected rows (pasting a taken name with another value gives it a free name, nothing is
   overwritten). A double click on the evaluated value edits the value. Value fields offer the names of the
   variables as you type.
+- **Circuit tuning** (#728). Simulation › Tuning in a circuit design docks a panel with sliders for design
+  variables and part values (any plain value with a unit); every move solves the circuit again (about 0.1 s for a
+  56-part hairpin filter at 91 frequencies), and the reports draw the tuned curves over the solved ones and can
+  plot against a tuned parameter, as with Derivative Tuning in 3D. Apply to Design writes the values and analyzes.
+- **Panning the schematic** with a middle drag or Space + drag (#728); the wheel zooms about the pointer, F fits.
 
 ### Changed
 - **Board layout tools in groups.** The circuit ribbon has an Editor group with Schematic and Board Layout (on the

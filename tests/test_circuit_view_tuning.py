@@ -1,0 +1,131 @@
+"""Circuit view (#728): the schematic pans with a middle drag or Space + drag, and circuits are tuned live with
+sliders for variables and part values (every move solves the circuit again)."""
+import os
+
+import numpy as np
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")   # an xcb QApplication breaks the focus of later tests
+from PySide6.QtWidgets import QApplication
+
+from hertzon.model.circuit import Component as C
+from hertzon.model.design import Design, Project, circuit_setup
+
+
+def _transformer(tmp_path):
+    """A quarter-wave line between a 50 ohm and a 100 ohm port: matched at 2 GHz for Z0 = sqrt(50 * 100)."""
+    p = Project()
+    d = Design(name="Match", kind="circuit")
+    d.variables = {"zt": "50ohm"}
+    d.components = [C("Port1", "PORT", 20, 40, 0, {"Z0": "50ohm"}),
+                    C("TL1", "TLIN", 60, 0, 0, {"Z0": "zt", "E": "90deg", "F": "2GHz"}),
+                    C("Port2", "PORT", 100, 40, 0, {"Z0": "100ohm"})]
+    st = circuit_setup()
+    st.sweeps[0].props.update(Start="1.9GHz", Stop="2.1GHz", Count="5")
+    d.setups.append(st)
+    p.designs.append(d)
+    path = tmp_path / "match.hzn"
+    p.save(path)
+    return path
+
+
+def test_tunable_parameters_and_the_tuned_response(tmp_path):
+    from hertzon.gui.circuit_tuning import CircuitTuning, tunable_parameters
+    p = Project.load(_transformer(tmp_path))
+    d = next(x for x in p.designs if x.name == "Match")
+    keys = [k for k, _, _ in tunable_parameters(d)]
+    assert "var:zt" in keys and "part:TL1:E" in keys and "part:Port2:Z0" in keys
+    assert "part:TL1:Z0" not in keys                             # an expression, tuned through its variable
+    m = CircuitTuning(p, d, "Setup1", "Sweep", ["var:zt", "part:TL1:E"])
+    assert m.variables == ["zt", "TL1.E"] and m.units == ["ohm", "deg"]
+    S0, _ = m.sparams([0.0, 0.0])
+    S1, _ = m.sparams([np.sqrt(5000) - 50, 0.0])
+    k = int(np.argmin(np.abs(m.freq - 2e9)))
+    assert abs(S1[k, 0, 0]) < 1e-3 < abs(S0[k, 0, 0])
+    assert d.variables["zt"] == "50ohm"                          # the design itself is untouched
+    Sx, _ = m.sweep_variable(k, 0, np.array([0.0, np.sqrt(5000) - 50]), [0.0, 0.0])
+    assert Sx.shape[0] == 2 and abs(Sx[1, 0, 0]) < 1e-3
+
+
+def test_the_tuning_panel_drives_the_reports_and_applies(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    from PySide6.QtCore import Qt
+    from hertzon.gui.main_window import MainWindow
+    from hertzon.gui.tuning import tuning_state
+    from hertzon.solver.results import ResultStore, results_dir
+    path = _transformer(tmp_path)
+    w = MainWindow()
+    monkeypatch.setattr(w, "maybe_save", lambda *a, **k: True)
+    try:
+        w.file_open(str(path))
+        w._open_design("Match")
+        w.show()
+        app.processEvents()
+        w.derivative_tuning()                                     # a circuit opens the circuit tuning
+        panel = w._circuit_tuning_dock.widget()
+        assert panel.solution() == "Setup1 : Sweep"
+        it = next(panel.params.item(i) for i in range(panel.params.count())
+                  if panel.params.item(i).data(Qt.UserRole) == "var:zt")
+        it.setCheckState(Qt.Checked)
+        app.processEvents()
+        assert panel.model is not None and len(panel.rows) == 1
+        ts = tuning_state(w.doc)
+        panel.rows[0]["spin"].setValue(np.sqrt(5000))
+        panel._publish()
+        assert ts.active("Setup1 : Sweep") and "zt = 70.7107ohm" in ts.label()
+        base = ResultStore(results_dir(str(path), "Match", "Setup1")).sparams("Sweep")
+        tuned = ts.data(base)
+        k = int(np.argmin(np.abs(tuned["freq"] - 2e9)))
+        assert abs(tuned["S"][k, 0, 0]) < 1e-3 < abs(base["S"][k, 0, 0])
+        # an open report draws the tuned curve over the solved one, and plots against the tuned variable
+        from hertzon.gui.reports import ReportWindow
+        from hertzon.model.design import Report
+        rw = ReportWindow(w.doc, Report("S11", "Rectangular", "Setup1 : Sweep", ["mag(S(1,1))"]))
+        rw.show()
+        app.processEvents()
+        lines = {ln.get_label(): ln for ln in rw.fig.axes[0].get_lines()}
+        tl = lines["mag(S(1,1))  (tuned: zt = 70.7107ohm)"]
+        assert np.min(tl.get_ydata()) < 1e-3 and lines["mag(S(1,1))"].get_linestyle() == "--"
+        assert [rw.xvar.itemText(i) for i in range(rw.xvar.count())] == ["Frequency", "zt"]
+        rw.xvar.setCurrentIndex(1)
+        x = next(ln for ln in rw.fig.axes[0].get_lines() if ln.get_label() == "mag(S(1,1))").get_xdata()
+        assert abs(x[0] - 25.0) < 1e-9 and abs(x[-1] - 75.0) < 1e-9
+        rw.xvar.setCurrentIndex(0)
+        rw.close()
+        panel.apply()
+        assert w.des.variables["zt"] == "70.7107ohm"
+        data = ResultStore(results_dir(str(path), "Match", "Setup1")).sparams("Sweep")
+        assert abs(data["S"][k, 0, 0]) < 1e-3                      # analyzed with the applied value
+        assert not ts.active("Setup1 : Sweep")                     # the sliders start again at the new value
+    finally:
+        w.close()
+
+
+def test_the_schematic_pans_with_the_middle_mouse_and_space_drag():
+    app = QApplication.instance() or QApplication([])
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent, QKeyEvent
+    from hertzon.gui.circuit_editor import SchematicView
+    from hertzon.gui.main_window import MainWindow
+    w = MainWindow()
+    try:
+        view: SchematicView = w.circuit.view
+        view.resize(400, 300)
+        view.show()
+        app.processEvents()
+
+        def drag(button, buttons):
+            h0, v0 = view.horizontalScrollBar().value(), view.verticalScrollBar().value()
+            vp = view.viewport()
+            for typ, pos, b, bs in ((QEvent.MouseButtonPress, QPointF(200, 150), button, buttons),
+                                    (QEvent.MouseMove, QPointF(150, 110), Qt.NoButton, buttons),
+                                    (QEvent.MouseButtonRelease, QPointF(150, 110), button, Qt.NoButton)):
+                ev = QMouseEvent(typ, pos, vp.mapToGlobal(pos.toPoint()), b, bs, Qt.NoModifier)
+                QApplication.sendEvent(vp, ev)
+            return view.horizontalScrollBar().value() - h0, view.verticalScrollBar().value() - v0
+        assert drag(Qt.MiddleButton, Qt.MiddleButton) == (50, 40)   # the drawing moves with the mouse
+        QApplication.sendEvent(view, QKeyEvent(QEvent.KeyPress, Qt.Key_Space, Qt.NoModifier))
+        assert drag(Qt.LeftButton, Qt.LeftButton) == (50, 40)
+        QApplication.sendEvent(view, QKeyEvent(QEvent.KeyRelease, Qt.Key_Space, Qt.NoModifier))
+        assert not view._space
+    finally:
+        w.close()
