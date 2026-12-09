@@ -60,6 +60,8 @@ def autostart(on: bool, args: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from ..net import use_os_certificates
+    use_os_certificates()      # HTTPS with the certificates of the OS (cloud APIs, bench submission)
     ap = argparse.ArgumentParser(prog="hertzon-serve", description="Hertzon remote service")
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="run the service")

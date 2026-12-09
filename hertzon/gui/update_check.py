@@ -139,6 +139,8 @@ def download(url: str, dest: Path, digest: str = "", progress=None, cancelled=la
     publishes for the file (`digest` "sha256:..."); returns None when cancelled, raises on errors."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
+    from ..net import use_os_certificates
+    use_os_certificates()
     req = urllib.request.Request(url, headers={"User-Agent": "Hertzon update"})
     h = hashlib.sha256()
     with urllib.request.urlopen(req, timeout=timeout) as resp, open(part, "wb") as f:
@@ -389,6 +391,8 @@ def still_there(path: Path, size: int, wait_s: float = 1.5) -> bool:
 
 
 def fetch_releases(timeout: float = TIMEOUT) -> list[dict]:
+    from ..net import use_os_certificates
+    use_os_certificates()
     req = urllib.request.Request(RELEASES_API, headers={"Accept": "application/vnd.github+json",
                                                         "User-Agent": "Hertzon update check"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
