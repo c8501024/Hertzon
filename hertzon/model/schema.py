@@ -283,7 +283,13 @@ EXCITATIONS: dict[str, list[Prop]] = {
                       help="Series inductance removed from the port (e.g. 0.4nH)"),
                     P("PortCapacitance", "expr", "0pF", label="Shunt capacitance", tab="Post Processing",
                       visible_if=("PortParasitics", "Manual"),
-                      help="Shunt capacitance across the port removed from the port (e.g. 0.05pF)")],
+                      help="Shunt capacitance across the port removed from the port (e.g. 0.05pF)"),
+                    P("DeembedDistance", "length", "0mm", label="De-embed distance", tab="Post Processing",
+                      visible_if=("PortParasitics", "Port simulation"),
+                      help="Moves the reference plane this far along the line the port feeds, with the line's "
+                           "impedance and propagation constant from the port simulation (like the de-embedding "
+                           "of a wave port): positive removes that length of line from the S-parameters, "
+                           "negative adds it. 0: the plane stays at the port")],
     "Floquet Port": [P("PortNumber", "int", "1"), P("NumberOfModes", "int", "2", help="1 = TE00, 2 = TE00 and TM00, more = also the grating modes (TE and TM per order)"),
                      P("Permittivity", "expr", "1", label="Medium permittivity")],
     "Incident Plane Wave": [P("VectorInput", "choice", "Cartesian", label="Vector input format",

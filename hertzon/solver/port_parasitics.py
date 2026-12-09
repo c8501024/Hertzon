@@ -289,7 +289,8 @@ def fit(freq, S1, S2, l1: float, l2: float, z0=(50.0, 50.0)) -> dict:
     sol = least_squares(res, np.array(x0, float), x_scale="jac")
     L, C, Z, g = unpack(sol.x)
     return {"port_l": float(L), "port_c": float(C), "rms": float(np.sqrt(np.mean(sol.fun ** 2))),
-            "zo": [float(z.real) for z in Z], "eeff": [float(e) for e in (sol.x[4::4])], "freq": f.tolist()}
+            "zo": [float(z.real) for z in Z], "eeff": [float(e) for e in (sol.x[4::4])], "freq": f.tolist(),
+            "zo_im": [float(z.imag) for z in Z], "eeff_im": [float(e) for e in (sol.x[5::4])]}
 
 
 def signature(p: Project, center, normal, updir, size: float) -> str:

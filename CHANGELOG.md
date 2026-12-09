@@ -32,6 +32,10 @@ the GitHub release notes.
   The mesh and the solution of the design are unchanged; the port simulations are cached with the results.
   Microstrip on 3.175 mm RO4003C: L = 0.41 nH, C = 0.064 pF, and the phase of S21 of a 40 mm line agrees with
   wave ports within 1.1° up to 4 GHz (without de-embedding up to 15.6° off).
+- **De-embed distance for lumped ports** (Post Processing tab, with *Port simulation*): moves the reference plane
+  along the line the port feeds, with the line's impedance and propagation constant from the port simulation, like
+  the de-embedding of a wave port. Microstrip on 1.524 mm RO4003C: a 40 mm line with 10 mm removed at both ends
+  matches a 20 mm line within 0.6° in the phase of S21 up to 6 GHz.
 - **Section** also cuts sheets: the cut of a sheet with the plane is a line.
 - **Variables as a table editor** (#727). A variable can be renamed (double-click its name or F2, in Design
   Properties, Project Variables and the Properties panel of a design), and every expression that uses it follows:
