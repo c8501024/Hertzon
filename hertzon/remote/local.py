@@ -71,25 +71,42 @@ def share_addresses() -> list[str]:
     return [f"{n}:{DEFAULT_PORT}" for n in [socket.gethostname()] + addresses()]
 
 
+# Windows: CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW, with python.exe. Neither pythonw.exe nor
+# DETACHED_PROCESS: in the uv environment of the installer, .venv\Scripts\pythonw.exe is a console redirector
+# (the same file as python.exe) that starts the base python.exe, and a console program started without any
+# console gets a new, visible one, which ends the service when it is closed (#734). CREATE_NO_WINDOW gives it a
+# console without a window instead, and the service still keeps running when Hertzon is closed.
+NO_WINDOW = 0x00000200 | 0x08000000
+
+
+def console_python(exe: str | Path | None = None) -> Path:
+    """The interpreter of this environment with a console: python.exe, also when Hertzon runs on pythonw.exe."""
+    exe = Path(exe or sys.executable)
+    if exe.name.lower() == "pythonw.exe" and exe.with_name("python.exe").exists():
+        exe = exe.with_name("python.exe")
+    return exe
+
+
+def service_command(exe: str | Path | None = None, windows: bool = os.name == "nt") -> tuple[list[str], dict]:
+    """Command line and Popen options that start the service in the background, without a window."""
+    kw: dict = {"creationflags": NO_WINDOW} if windows else {"start_new_session": True}
+    return [str(console_python(exe) if windows else Path(exe or sys.executable)),
+            "-m", "hertzon.remote", "serve"], kw
+
+
 def start(wait: float = 10.0) -> dict | None:
     """Start the service as a background process that keeps running when Hertzon is closed; returns its
     info once it answers (None if it did not come up within WAIT seconds; see service.log)."""
     workdir = default_workdir()
     workdir.mkdir(parents=True, exist_ok=True)
     token()                                             # created before the service starts
-    exe = Path(sys.executable)
-    if os.name == "nt" and exe.name.lower() == "python.exe" and exe.with_name("pythonw.exe").exists():
-        exe = exe.with_name("pythonw.exe")              # no console window
+    cmd, kw = service_command()
     env = dict(os.environ)
     env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
     log = open(workdir / "service.log", "ab")           # noqa: SIM115 (handed to the child process)
-    kw = dict(stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, cwd=str(ROOT), env=env)
-    if os.name == "nt":
-        kw["creationflags"] = 0x00000008 | 0x00000200 | 0x08000000   # DETACHED, NEW_PROCESS_GROUP, NO_WINDOW
-    else:
-        kw["start_new_session"] = True
+    kw.update(stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, cwd=str(ROOT), env=env)
     try:
-        subprocess.Popen([str(exe), "-m", "hertzon.remote", "serve"], **kw)
+        subprocess.Popen(cmd, **kw)
     finally:
         log.close()
     end = time.monotonic() + wait

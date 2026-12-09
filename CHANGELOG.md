@@ -75,6 +75,12 @@ the GitHub release notes.
   assistants and Calibrate to 3D. Clicks and keys are not taken meanwhile, as before.
 
 ### Fixed
+- **Remote service without a console window on Windows.** Start Service (Tools > Options > Remote) opened a
+  terminal window since the installer sets up its own Python with uv, and closing it ended the service while the
+  page still showed Stop Service. The service now starts without any window, also at login (the start entry is
+  now a small script in the Startup folder; an entry of an older version is replaced when the service starts
+  next), and the Remote page notices within a few seconds when the service stops. A Hertzon window that the AI
+  link starts no longer opens a terminal next to it either (#734).
 - **Submitting a bench result failed on some Windows computers** with "CERTIFICATE_VERIFY_FAILED: unable to get
   local issuer certificate". Python checked the site against its own copy of the root certificates, and Windows adds
   most of them only when a program asks the system, so a fresh or just updated Windows (or a network that inspects
