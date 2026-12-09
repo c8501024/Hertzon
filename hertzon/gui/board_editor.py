@@ -98,11 +98,13 @@ class FlowLayout(QLayout):
         return self.minimumSize()
 
     def minimumSize(self) -> QSize:
+        # narrow on purpose: the board shares the central area with the 3D modeler and must let the docks be
+        # widened; a group wider than the area is cut at its right edge rather than widening the window
         size = QSize()
         for it in self._items:
             size = size.expandedTo(it.minimumSize())
         m = self.contentsMargins()
-        return size + QSize(m.left() + m.right(), m.top() + m.bottom())
+        return QSize(min(size.width(), 120) + m.left() + m.right(), size.height() + m.top() + m.bottom())
 
     def _lay(self, rect, apply: bool) -> int:
         m = self.contentsMargins()
