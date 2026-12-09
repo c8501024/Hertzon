@@ -18,6 +18,17 @@ def link_dir() -> Path:
     return d
 
 
+def bound_pid() -> int:
+    """Process id of the one Hertzon window this server works with (0: any window).
+
+    The AI Chat of a window starts its agent with HERTZON_LINK_PID set, so that agent sees and changes only that
+    window, also when other Hertzon windows have the live link on."""
+    try:
+        return int(os.environ.get("HERTZON_LINK_PID") or 0)
+    except ValueError:
+        return 0
+
+
 def same_path(a: str | None, b: str | None) -> bool:
     if not a or not b:
         return False
@@ -103,11 +114,14 @@ def windows(timeout: float = 2.0) -> list[tuple[GuiLink, dict]]:
     if not d.is_dir():
         return []
     links = []
+    only = bound_pid()
     for f in sorted(d.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
         try:
             info = json.loads(f.read_text(encoding="utf-8"))
             link = GuiLink(info, f)
         except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if only and link.pid != only:
             continue
         if pid_alive(link.pid) is False:
             try:

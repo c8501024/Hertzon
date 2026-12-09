@@ -6,6 +6,12 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **AI Chat inside Hertzon (experimental, off by default).** Tools > AI Assistants > "Show the AI chat in Hertzon"
+  adds a dock on the right (View > AI Chat) that runs the Claude Code you installed and signed in to, with
+  Hertzon's MCP tools bound to this window and the skills of the Hertzon plugin. Answers and tool calls stream in,
+  a coloured dot shows whether the agent works, waits for an analysis, has finished or stopped; "Hertzon tools
+  only" (default) leaves it no shell and no file writing. Hertzon never handles your credentials
+  ([MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental)).
 - **Board layout: align, extend, insert a bend, properties.** In the board view of a circuit, Arrange > Align lines
   the selected parts up on an edge or centre, or spaces them evenly (Distribute; three parts: the middle one is
   centred between the others); locked parts stay and are the reference the others align to. Extend Line makes the
