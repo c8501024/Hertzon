@@ -122,7 +122,7 @@ def inside(t, pts: np.ndarray) -> np.ndarray:
     return out
 
 
-def _solids(project, design: Design, tess: dict, skip: set[str]) -> tuple[list, list]:
+def _solids(project, design: Design, tess: dict) -> tuple[list, list]:
     """(conductors, other solids) of the model as tessellations: a conductor (PEC or a metal the solver treats
     by its surface, or a solid with Perfect E on all faces) closes the side of a port."""
     from .materials import is_conductor
@@ -130,7 +130,7 @@ def _solids(project, design: Design, tess: dict, skip: set[str]) -> tuple[list, 
     cond, other = [], []
     for o in design.live_objects():
         t = tess.get(o.name)
-        if not o.model or o.name in skip or t is None or t.dim != 3:
+        if not o.model or t is None or t.dim != 3:      # a port on a face of a solid keeps that solid
             continue
         try:
             metal = is_conductor(project.material(o.material))
@@ -147,7 +147,7 @@ def _auto_open(design: Design) -> bool:
 def side_closed(project, design: Design, tess: dict, pf: PortFace, side: int,
                 solids: tuple[list, list] | None = None) -> bool:
     """True when every point a hair behind the port face on this side is metal or outside the solved region."""
-    cond, other = solids or _solids(project, design, tess, pf.objects)
+    cond, other = solids or _solids(project, design, tess)
     eps = 1e-4 * float(np.linalg.norm(pf.hi - pf.lo)) or 1e-9
     q = pf.samples + side * eps * pf.normal
     metal = np.zeros(len(q), bool)
@@ -171,10 +171,9 @@ def interior_wave_ports(project, design: Design, tess: dict) -> list[str]:
         pf = port_face(tess, e)
         if pf is None:
             continue
-        if solids is None or solids[2] != pf.objects:
-            solids = (*_solids(project, design, tess, pf.objects), pf.objects)
-        s = solids[:2]
-        if not side_closed(project, design, tess, pf, 1, s) and not side_closed(project, design, tess, pf, -1, s):
+        solids = solids or _solids(project, design, tess)
+        if not side_closed(project, design, tess, pf, 1, solids) and \
+                not side_closed(project, design, tess, pf, -1, solids):
             out.append(e.name)
     return out
 
@@ -214,7 +213,7 @@ def _model_center(design: Design, tess: dict, skip: set[str]) -> np.ndarray | No
 
 def default_side(project, design: Design, tess: dict, pf: PortFace, axis: int) -> int:
     """The side away from the model: the one with no solid right behind the port, else away from the centre."""
-    cond, other = _solids(project, design, tess, pf.objects)
+    cond, other = _solids(project, design, tess)
     eps = 1e-4 * float(np.linalg.norm(pf.hi - pf.lo)) or 1e-9
     n = np.zeros(3)
     n[axis] = 1.0
@@ -307,7 +306,7 @@ def backed_by(project, design: Design, tess: dict, a) -> list[str]:
     out = []
     for o in design.live_objects():
         t = tess.get(o.name)
-        if not o.model or t is None or t.dim != 3 or o.name in pf.objects:
+        if not o.model or t is None or t.dim != 3:
             continue
         try:
             if not is_conductor(project.material(o.material)):
