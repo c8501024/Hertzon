@@ -1166,6 +1166,9 @@ class SnapModeDialog(QDialog):
         self.view.snap_tolerance = self.tol.value()
 
 
+SHARE_POLL_MS = 3000          # how often Options > Remote asks whether the local service still runs
+
+
 class OptionsDialog(QDialog):
     """Tools > Options: HPC and analysis, modeler and general settings (stored per user)."""
     from PySide6.QtCore import Signal as _Signal
@@ -1344,6 +1347,14 @@ class OptionsDialog(QDialog):
         g.addRow(note)
         f.addRow(share)
         self._share_status()
+        # the service may also stop outside this page (a crash, or the console window that the start of
+        # Hertzon 0.4.17 and older opened was closed, #734): the state and the button follow it
+        from PySide6.QtCore import QTimer
+        self._share_gen, self._share_polling = 0, False   # start/stop count, a check is under way
+        self._share_timer = QTimer(self)
+        self._share_timer.setInterval(SHARE_POLL_MS)
+        self._share_timer.timeout.connect(self._share_poll)
+        self._share_timer.start()
         self._remote_mode_changed()
         tabs.addTab(rem, "Remote")
         tabs.addTab(self._cloud_tab(s), "Cloud")
@@ -1476,6 +1487,29 @@ class OptionsDialog(QDialog):
             return
         self._share_show(info)
 
+    def _share_poll(self) -> None:
+        """Ask the local service in the background whether it still runs (or runs again); only a change of
+        that redraws the page."""
+        from ..remote import local
+        if self._share_polling or not self.isVisible() or not self.share_btn.isEnabled():
+            return
+        self._share_polling = True
+        gen = self._share_gen
+
+        def done(info):
+            self._share_polling = False
+            if gen != self._share_gen or not self.share_btn.isEnabled():
+                return                                  # started or stopped meanwhile: that answer is old
+            if (info is not None) != bool(getattr(self, "_share_running", False)):
+                self._share_show(info)
+
+        def work():
+            try:
+                return local.status()
+            finally:
+                self._share_polling = False
+        self._background(work, done)
+
     def _share_show(self, info: dict | None, addrs: list[str] | None = None) -> None:
         from ..remote import local
         if addrs is not None:
@@ -1515,6 +1549,7 @@ class OptionsDialog(QDialog):
         from . import busy
         from ..remote import local
         running = self._share_running
+        self._share_gen += 1
         info = busy.run(lambda: (local.stop(), local.status())[1] if running else local.start())
         if info is None and not running:
             self.share_state.setText("The service did not start; see service.log in "

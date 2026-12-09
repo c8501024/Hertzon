@@ -21,41 +21,85 @@ AUTOSTART_NAME = "Hertzon Remote Service"
 
 def _startup_file() -> Path:
     if os.name == "nt":
-        return (Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Microsoft" / "Windows" /
-                "Start Menu" / "Programs" / "Startup" / f"{AUTOSTART_NAME}.cmd")
+        return _startup_dir() / f"{AUTOSTART_NAME}.vbs"
     return Path.home() / ".config" / "systemd" / "user" / "hertzon-remote.service"
 
 
+def _startup_dir() -> Path:
+    return (Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Microsoft" / "Windows" /
+            "Start Menu" / "Programs" / "Startup")
+
+
+def _legacy_startup_file() -> Path:
+    """The start entry of Hertzon 0.4.17 and older: a .cmd that started pythonw.exe, which opens a console
+    window in the uv environment of the installer (#734)."""
+    return _startup_dir() / f"{AUTOSTART_NAME}.cmd"
+
+
 def autostart_enabled() -> bool:
-    return _startup_file().is_file()
+    return _startup_file().is_file() or (os.name == "nt" and _legacy_startup_file().is_file())
 
 
-def autostart(on: bool, args: list[str]) -> int:
+def windows_start_script(py: str | Path, root: str | Path, extra: str = "") -> str:
+    """A VBScript for the Startup folder that starts the service with a hidden console (window style 0):
+    a .cmd opens a console window itself, and pythonw.exe of the environment is a console program (#734)."""
+    def q(t) -> str:                                     # a VBScript string literal
+        return '"' + str(t).replace('"', '""') + '"'
+    cmd = f'"{py}" -m hertzon.remote serve' + (f" {extra}" if extra else "")
+    return ("Set sh = CreateObject(\"WScript.Shell\")\r\n"
+            f"sh.CurrentDirectory = {q(root)}\r\n"
+            f"sh.Run {q(cmd)}, 0, False\r\n")
+
+
+def _legacy_args(text: str) -> str:
+    """The extra serve options of a legacy .cmd start entry."""
+    import re
+    m = re.search(r"-m hertzon\.remote serve ?(.*)$", text, re.MULTILINE)
+    return m.group(1).strip() if m else ""
+
+
+def upgrade_autostart() -> bool:
+    """Replace the start entry of an older Hertzon by the one without window; True when it did."""
+    old = _legacy_startup_file()
+    if os.name != "nt" or not old.is_file():
+        return False
+    try:
+        args = _legacy_args(old.read_text(encoding="utf-8", errors="replace"))
+        autostart(True, args.split() if args else [], quiet=True)
+    except OSError:
+        return False
+    return True
+
+
+def autostart(on: bool, args: list[str], quiet: bool = False) -> int:
     f = _startup_file()
+    if os.name == "nt":
+        _legacy_startup_file().unlink(missing_ok=True)
     if not on:
         f.unlink(missing_ok=True)
-        print(f"Removed {f}")
-        if os.name != "nt":
+        if not quiet:
+            print(f"Removed {f}")
+        if os.name != "nt" and not quiet:
             print("Also run: systemctl --user disable --now hertzon-remote")
         return 0
     f.parent.mkdir(parents=True, exist_ok=True)
     py = sys.executable
     extra = " ".join(args)
+    root = Path(__file__).resolve().parents[2]
     if os.name == "nt":
-        pyw = Path(py).with_name("pythonw.exe")
-        py = str(pyw) if pyw.exists() else py           # no console window
-        root = Path(__file__).resolve().parents[2]
-        f.write_text(f'@echo off\r\ncd /d "{root}"\r\nstart "" "{py}" -m hertzon.remote serve {extra}\r\n',
-                     encoding="utf-8")
-        print(f"The service now starts in the background at login ({f}).")
+        from .local import console_python
+        # UTF-16 with BOM: Windows Script Host reads it as Unicode (user names with umlauts)
+        f.write_text(windows_start_script(console_python(py), root, extra), encoding="utf-16")
+        if not quiet:
+            print(f"The service now starts in the background at login ({f}).")
     else:
-        root = Path(__file__).resolve().parents[2]
         f.write_text("[Unit]\nDescription=Hertzon remote service\nAfter=network-online.target\n\n"
                      f"[Service]\nWorkingDirectory={root}\nExecStart={py} -m hertzon.remote serve {extra}\n"
                      "Restart=on-failure\n\n[Install]\nWantedBy=default.target\n", encoding="utf-8")
-        print(f"Wrote {f}. Enable it once with:\n  systemctl --user daemon-reload\n"
-              "  systemctl --user enable --now hertzon-remote\n"
-              "  sudo loginctl enable-linger $USER     # keeps it running without a login")
+        if not quiet:
+            print(f"Wrote {f}. Enable it once with:\n  systemctl --user daemon-reload\n"
+                  "  systemctl --user enable --now hertzon-remote\n"
+                  "  sudo loginctl enable-linger $USER     # keeps it running without a login")
     return 0
 
 
@@ -82,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
         ns = ap.parse_args(argv[:2])
         return autostart(ns.state == "on", rest)
     ns = ap.parse_args(argv)
+    if ns.cmd == "serve":
+        upgrade_autostart()                           # an older start entry opened a window (#734)
     if ns.cmd == "token":
         print(load_token(ns.workdir or default_workdir()))
         return 0

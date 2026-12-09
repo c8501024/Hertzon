@@ -189,14 +189,16 @@ def _gui_for(path: str | None):
 def _launch_window(path: str | None):
     """Start a Hertzon window with the live link on (and the project open) and wait until it answers."""
     before = {link.pid for link, _ in live.windows()}
-    exe = Path(sys.executable)
-    pyw = exe.with_name("pythonw.exe")
-    cmd = [str(pyw if pyw.exists() else exe), "-m", "hertzon", "--ai-link"] + ([path] if path else [])
+    from ..remote.local import NO_WINDOW, console_python
+    # python.exe with a console without window: pythonw.exe of the installer's uv environment is a console
+    # redirector, and started without a console it opens a visible terminal window next to Hertzon (#734)
+    exe = console_python() if os.name == "nt" else Path(sys.executable)
+    cmd = [str(exe), "-m", "hertzon", "--ai-link"] + ([path] if path else [])
     env = dict(os.environ)
     env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
     kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=str(ROOT), env=env)
     if os.name == "nt":
-        kw["creationflags"] = 0x00000008 | 0x00000200          # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        kw["creationflags"] = NO_WINDOW                         # CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
     else:
         kw["start_new_session"] = True
     try:
