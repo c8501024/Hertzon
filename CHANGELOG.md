@@ -75,6 +75,12 @@ the GitHub release notes.
   assistants and Calibrate to 3D. Clicks and keys are not taken meanwhile, as before.
 
 ### Fixed
+- **Remote service without a console window on Windows.** Start Service (Tools > Options > Remote) opened a
+  terminal window since the installer sets up its own Python with uv, and closing it ended the service while the
+  page still showed Stop Service. The service now starts without any window, also at login (the start entry is
+  now a small script in the Startup folder; an entry of an older version is replaced when the service starts
+  next), and the Remote page notices within a few seconds when the service stops. A Hertzon window that the AI
+  link starts no longer opens a terminal next to it either (#734).
 - **Editing a body after another one was selected** (#729). A right click in the model view opened the menu of
   the old selection, so Properties and the other entries acted on that body; it now selects the body under the
   cursor first, as the model tree does. A double click on a body opens its properties (before, the second click
