@@ -239,3 +239,54 @@ def test_board_editor_position_fields_and_lock():
     doc.undo()
     ed.rebuild()
     assert not BD.load(doc.design).placements["MS2"].locked and not ed.items["MS2"].locked
+
+
+def test_board_editor_arrange_tools_change_schematic_and_board_in_one_undo_step():
+    """#566: Insert Bend and Extend Line change the schematic and the board together (one undo step each); the
+    selected part goes to the Properties panel and a double-click asks for its dialog; Align moves parts."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from hertzon.gui.board_editor import BoardEditor
+    from hertzon.gui.doc import Document
+    p, d = _amp()
+    doc = Document(p)
+    doc.set_design("Net")
+    ed = BoardEditor(doc)
+    ed.rebuild()
+    got = []
+    ed.componentsSelected.connect(got.append)
+    ed.items["MS1"].setSelected(True)
+    assert got[-1] == ["MS1"] and ed.extend_btn.isEnabled() and ed.props_btn.isEnabled()
+    asked = []
+    ed.editRequested.connect(asked.append)
+    ed.edit_selected()
+    assert asked == ["MS1"]
+    n0 = len(doc.design.components)
+    ed.insert_bend("MS1", 2.0, "Right", "Miter")
+    assert len(doc.design.components) == n0 + 2 and {"MB1", "MS4"} <= set(ed.items)
+    assert "turning right" in ed.status.text()
+    assert BD.load(doc.design).placements["MS4"].rot == 270
+    doc.undo()
+    ed.rebuild()
+    assert len(doc.design.components) == n0 and "MS4" not in ed.items
+    # a failing edit changes nothing and leaves no undo step
+    steps = len(doc.undo_stack)
+    ed.insert_bend("MS1", 0.05, "Left", "Miter")
+    assert len(doc.undo_stack) == steps and "line width" in ed.status.text()
+    # Extend Line on MS2 moved 1 mm off the pad
+    ed.scene.clearSelection()
+    ed.items["MS2"].setPos(ed.items["MS2"].pos() + __import__("PySide6.QtCore").QtCore.QPointF(100.0, 0.0))
+    ed.release()
+    ed.items["MS2"].setSelected(True)
+    ed.extend_selected()
+    assert next(c for c in doc.design.components if c.name == "MS2").props["L"] == "6mm"
+    assert BD.load(doc.design).placements["MS2"].x == pytest.approx(8.2)
+    # Align two parts on their bottom edge
+    ed.scene.clearSelection()
+    for n in ("MS1", "MS2"):
+        ed.items[n].setSelected(True)
+    ed.align_selected("Bottom")
+    pl = BD.load(doc.design).placements
+    assert pl["MS1"].y == pytest.approx(pl["MS2"].y)

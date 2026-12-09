@@ -135,6 +135,9 @@ class MainWindow(QMainWindow):
         self.board_editor = BoardEditor(self.doc)
         self.board_editor.schematicRequested.connect(lambda: self.show_board(False))
         self.board_editor.layoutRequested.connect(self.circuit_to_layout)
+        self.board_editor.componentsSelected.connect(
+            lambda names: self.props.show_component(names[0]) if len(names) == 1 else self.props.clear())
+        self.board_editor.editRequested.connect(self.circuit.edit_component)
         self._board_page = False
         self.main_stack.addWidget(self.board_editor)
         self.tabs.addTab(self.main_stack, "3D Modeler")

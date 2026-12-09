@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..model import board as BD
+from ..model import board_edit as BE
 from ..model import routing as RT
 from .theme import MUTED
 
@@ -351,7 +352,7 @@ class BoardView(QGraphicsView):
         if under and not under[0].isSelected():
             self.scene().clearSelection()
             under[0].setSelected(True)
-        self.editor.context_menu(e.globalPos())
+        self.editor.context_menu(e.globalPos(), p, under[0] if under else None)
 
     def mouseReleaseEvent(self, e) -> None:
         super().mouseReleaseEvent(e)
@@ -363,7 +364,12 @@ class BoardView(QGraphicsView):
     def mouseDoubleClickEvent(self, e) -> None:
         if self.editor.track_finish():
             return
-        if self.editor.edit_bend(self.mapToScene(e.position().toPoint())):
+        p = self.mapToScene(e.position().toPoint())
+        if self.editor.edit_bend(p):
+            return
+        under = self.editor.parts_at(p)
+        if under and e.button() == Qt.LeftButton and not under[0].bp.name.startswith("~"):
+            self.editor.editRequested.emit(under[0].bp.name)
             return
         super().mouseDoubleClickEvent(e)
 
@@ -384,6 +390,8 @@ class BoardEditor(QWidget):
     """The board of the active circuit design; changes go through the document (undo, dirty flag)."""
     layoutRequested = Signal()        # Create 3D Layout from the board
     schematicRequested = Signal()     # back to the schematic
+    componentsSelected = Signal(list)  # names of the selected parts (Properties panel)
+    editRequested = Signal(str)       # the properties dialog of a part (as a double-click in the schematic)
 
     def __init__(self, doc, parent=None):
         super().__init__(parent)
@@ -463,6 +471,22 @@ class BoardEditor(QWidget):
         btn("Rotate (R)", "Turn the selected parts by 90 degrees", self.rotate_selected)
         self.lock_btn = btn("Lock (L)", "Lock the selected parts where they are: they cannot be dragged or turned, "
                             "and Auto Place keeps them. Again to unlock", self.toggle_lock)
+        self.props_btn = btn("Properties", "Edit the values of the selected part as in the schematic (also a "
+                             "double-click on the part); the Properties panel shows them too", self.edit_selected)
+
+        group("Arrange")
+        self.align_btn = add(QPushButton("Align"))
+        self.align_btn.setToolTip("Line the selected parts up on an edge or centre, or space them evenly. Locked "
+                                  "parts stay where they are and are the reference the others align to")
+        am = QMenu(self.align_btn)
+        for i, mode in enumerate(BE.ALIGN_MODES):
+            if i in (3, 6):
+                am.addSeparator()
+            am.addAction(mode, lambda m=mode: self.align_selected(m))
+        self.align_btn.setMenu(am)
+        self.extend_btn = btn("Extend Line", "Make the selected microstrip line longer until its open end reaches "
+                              "the pin of its net straight ahead (the line's L in the schematic changes). Right-click "
+                              "a line to insert a bend", self.extend_selected)
 
         group("Position")
         add(QLabel("X"))
@@ -641,6 +665,64 @@ class BoardEditor(QWidget):
         nxt.setSelected(True)
         nxt.lift()
 
+    # ---- arrange: align, properties, extend, insert a bend ------------------------------------------------
+    def edit_selected(self) -> None:
+        sel = [it for it in self.selected_parts() if not it.bp.name.startswith("~")]
+        if len(sel) != 1:
+            self.status.setText("Properties: select one part")
+            return
+        self.editRequested.emit(sel[0].bp.name)
+
+    def align_selected(self, mode: str) -> None:
+        b = self._collect()
+        try:
+            moved = BE.align(self.parts, b, [it.bp.name for it in self.selected_parts()], mode)
+        except BE.EditError as e:
+            self.status.setText(f"Align: {e}")
+            return
+        names = [it.bp.name for it in self.selected_parts()]
+        if moved:
+            self._apply(b, [], "Align")
+            self._reselect(names)
+            self.status.setText(f"Align {mode}: {len(moved)} part(s) moved")
+
+    def _schematic_edit(self, what: str, fn) -> list[str] | None:
+        """A change of the schematic and the board together (one undo step); fn(board) does it and returns notes."""
+        names = [it.bp.name for it in self.selected_parts()]
+        self.doc.checkpoint()
+        b = self._collect()
+        try:
+            notes = fn(b)
+        except BE.EditError as e:
+            self.doc.discard_last()
+            self.rebuild()
+            self.status.setText(f"{what}: {e}")
+            return None
+        BD.store(self.des, b)
+        self.doc.commit("circuit", geometry=False)
+        self.rebuild()
+        self._reselect(names)
+        self.status.setText(f"{what}: " + " · ".join(notes[:3]))
+        return notes
+
+    def _reselect(self, names) -> None:
+        for n in names:
+            if n in self.items:
+                self.items[n].setSelected(True)
+
+    def extend_selected(self) -> None:
+        lines = [it for it in self.selected_parts() if it.bp.type == "MLIN"]
+        if len(lines) != 1:
+            self.status.setText("Extend Line: select one microstrip line")
+            return
+        name = lines[0].bp.name
+        self._schematic_edit("Extend Line",
+                             lambda b: BE.extend_line(self.doc.project, self.des, b, name)[1])
+
+    def insert_bend(self, name: str, at: float, turn: str, kind: str) -> None:
+        self._schematic_edit("Insert Bend",
+                             lambda b: BE.insert_bend(self.doc.project, self.des, b, name, at, turn, kind))
+
     def moved(self) -> None:
         self._dirty = True
         self.refresh()
@@ -701,6 +783,11 @@ class BoardEditor(QWidget):
             w.setStatusTip(tip)
         self.lock_btn.setText("Unlock (L)" if sel and all(it.locked for it in sel) else "Lock (L)")
         self.lock_btn.setEnabled(bool(sel))
+        self.props_btn.setEnabled(one is not None and not one.bp.name.startswith("~"))
+        self.align_btn.setEnabled(len(sel) >= 2)
+        self.extend_btn.setEnabled(one is not None and one.bp.type == "MLIN" and not one.locked)
+        if not self.loading:
+            self.componentsSelected.emit([it.bp.name for it in sel])
 
     def _position_edited(self) -> None:
         """X, Y or rotation typed in: the part goes exactly there (no grid, no snapping)."""
@@ -725,9 +812,30 @@ class BoardEditor(QWidget):
         x, y = to_board(p)
         self.cursor_label.setText(f"x {x:.2f}  y {y:.2f} mm")
 
-    def context_menu(self, pos) -> None:
+    def context_menu(self, pos, at: QPointF | None = None, part: PartItem | None = None) -> None:
         sel = self.selected_parts()
         m = QMenu(self)
+        if part is not None and part.bp.type == "MLIN" and not part.locked and at is not None:
+            pin0 = part.placement().world((0.0, 0.0))
+            d = BD.rot_pt((1.0, 0.0), part.placement().rot)
+            x, y = to_board(at)
+            s = round(((x - pin0[0]) * d[0] + (y - pin0[1]) * d[1]) / GRID_MM) * GRID_MM
+            ins = m.addMenu(f"Insert Bend at {s:.4g} mm")
+            for kind in ("Miter", "Corner"):
+                for turn in ("Left", "Right"):
+                    ins.addAction(f"{'Mitered bend' if kind == 'Miter' else 'Corner'}, turning {turn.lower()}",
+                                  lambda k=kind, t=turn, n=part.bp.name, s=s: self.insert_bend(n, s, t, k))
+            m.addAction("Extend Line", self.extend_selected)
+            m.addSeparator()
+        if len(sel) == 1 and not sel[0].bp.name.startswith("~"):
+            m.addAction("Properties...", self.edit_selected)
+        if len(sel) >= 2:
+            am = m.addMenu("Align")
+            for i, mode in enumerate(BE.ALIGN_MODES):
+                if i in (3, 6):
+                    am.addSeparator()
+                am.addAction(mode, lambda md=mode: self.align_selected(md)).setEnabled(
+                    len(sel) >= (3 if mode.startswith("Distribute") else 2))
         if sel:
             m.addAction("Rotate (R)", self.rotate_selected).setEnabled(not all(it.locked for it in sel))
             m.addAction("Unlock (L)" if all(it.locked for it in sel) else "Lock (L)", self.toggle_lock)

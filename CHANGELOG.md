@@ -6,6 +6,14 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Board layout: align, extend, insert a bend, properties.** In the board view of a circuit, Arrange > Align lines
+  the selected parts up on an edge or centre, or spaces them evenly (Distribute; three parts: the middle one is
+  centred between the others); locked parts stay and are the reference the others align to. Extend Line makes the
+  selected microstrip line longer until its open end reaches the pin of its net straight ahead (its L in the
+  schematic changes, nothing is added). Right-click a line > Insert Bend splits it at that point into two lines
+  with a mitered bend or a corner, turning left or right; the schematic gets the second line and the bend, wired
+  in. Properties (or a double-click on a part) opens the part's values as in the schematic, and the Properties
+  panel follows the selection (#566).
 - **Field plots inside volumes as iso surfaces.** A scalar field plot inside selected solids (Plot on
   "(selection: inside solids, volume plot)") now shows nested see-through iso surfaces of the field in the
   solid's tetrahedra by default: the weak values faint, the strong ones more opaque, so the strong field inside

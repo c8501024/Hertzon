@@ -523,6 +523,17 @@ Position, Board, Draw and Route:
   again at the same place to select the part below, which can then be dragged;
 * connections the copper does not make are drawn as dashed lines (ratsnest), copper of different nets on each
   other is outlined in red, the status line counts both;
+* **Align** (Arrange) lines the selected parts up: Left, Center, Right, Top, Middle, Bottom on the common edge or
+  centre, or Distribute Horizontally/Vertically for even spacing (with three parts the middle one is centred
+  between the outer two). Locked parts stay where they are, and if any are selected the others align to them;
+* **Extend Line** makes the selected microstrip line longer until an open end reaches the pin of its net that
+  lies straight ahead of it (the other part is already in line): the line's L in the schematic changes, nothing
+  is added. An L given as an expression becomes a value;
+* right-click a microstrip line > **Insert Bend** splits it where you clicked into two lines with a mitered bend
+  (MMBEND) or a plain corner (the automatic corner junction) between them, turning left or right; the first piece
+  keeps the name and its place, the schematic gets the second line and the bend, wired in;
+* **Properties** (or a double-click on a part) opens the part's values as in the schematic, and the Properties
+  panel shows the selected part;
 * **Track** draws copper the schematic does not have (DC routing): click the corners, double-click or right-click
   to end; Del removes a selected track.
 
