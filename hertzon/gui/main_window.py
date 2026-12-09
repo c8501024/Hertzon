@@ -166,6 +166,9 @@ class MainWindow(QMainWindow):
         self._toolbars()
         self._connect()
         self.resize(1500, 950)
+        self._ai_chat_dock = None
+        if self.settings.value("ai/chat_enabled", False, type=bool):
+            self._make_ai_chat()            # before the window state is restored, so the dock keeps its place
         self._restore_settings()
         self._update_title()
         self.doc.rebuild()
@@ -370,6 +373,10 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addAction("Clear Field Overlays", self.clear_overlays)
         m.addAction("Screenshot...", self.screenshot)
+        self.a_ai_chat = m.addAction("AI Chat (experimental)")
+        self.a_ai_chat.setCheckable(True)
+        self.a_ai_chat.setVisible(self.settings.value("ai/chat_enabled", False, type=bool))
+        self.a_ai_chat.triggered.connect(self.show_ai_chat)
 
         m = mb.addMenu("&Project")
         m.addAction("Insert Design", self.insert_design)
@@ -2499,6 +2506,34 @@ class MainWindow(QMainWindow):
         self.doc.commit("all")
         self.msgs.add("info", f"Script {Path(path).name} finished")
 
+    def _make_ai_chat(self):
+        """The AI Chat dock (Tools > AI Assistants switches it on; off by default). Docked right, can float."""
+        if self._ai_chat_dock is None:
+            from .ai_chat import ChatPanel
+            panel = ChatPanel(self)
+            d = self._dock("AI Chat", panel, Qt.RightDockWidgetArea)
+            d.setMinimumWidth(360)
+            d.hide()
+            d.visibilityChanged.connect(lambda on: (self.a_ai_chat.setChecked(on), on and panel.seen()))
+            self._ai_chat_dock = d
+        return self._ai_chat_dock
+
+    def show_ai_chat(self, on: bool = True) -> None:
+        d = self._make_ai_chat()
+        d.setVisible(bool(on))
+        if on:
+            d.raise_()
+            d.widget().input.setFocus()
+
+    def set_ai_chat_enabled(self, on: bool) -> None:
+        self.settings.setValue("ai/chat_enabled", bool(on))
+        self.a_ai_chat.setVisible(bool(on))
+        if on:
+            self.show_ai_chat(True)
+        elif self._ai_chat_dock is not None:
+            self._ai_chat_dock.widget().shutdown()
+            self._ai_chat_dock.hide()
+
     def ai_assistants(self) -> None:
         """Tools > AI Assistants: live link for the MCP server and registration with Claude Code, Codex, VS Code."""
         from .ai_link import AiAssistantsDialog
@@ -2582,6 +2617,8 @@ class MainWindow(QMainWindow):
             if getattr(self, "_ssh", None) is not None:
                 self._ssh[1].close()            # the SSH tunnel; the service there keeps running
             self._drop_autosave()
+            if self._ai_chat_dock is not None:
+                self._ai_chat_dock.widget().shutdown()
             self.ai_link.stop()
             ev.accept()
         else:

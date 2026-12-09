@@ -1,0 +1,222 @@
+"""View > AI Chat: off by default, the claude command line, the stream-json parser, the dock with a stand-in for
+Claude Code, and the MCP server bound to one window."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import textwrap
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from hertzon.gui import ai_chat  # noqa: E402
+from hertzon.mcp import live  # noqa: E402
+
+
+def test_chat_is_off_by_default(tmp_path):
+    from PySide6.QtCore import QSettings
+    s = QSettings(str(tmp_path / "s.ini"), QSettings.IniFormat)
+    assert ai_chat.chat_enabled(s) is False
+    s.setValue(ai_chat.SETTING, True)
+    assert ai_chat.chat_enabled(s) is True
+
+
+def test_claude_arguments_hertzon_only():
+    a = ai_chat.claude_args("/tmp/m.json", "hertzon", "sonnet", "abc", "be brief")
+    assert a[:1] == ["-p"]
+    assert a[a.index("--input-format") + 1] == "stream-json"
+    assert a[a.index("--output-format") + 1] == "stream-json"
+    assert "--strict-mcp-config" in a and a[a.index("--mcp-config") + 1] == "/tmp/m.json"
+    assert a[a.index("--allowedTools") + 1] == "mcp__hertzon"
+    tools = a[a.index("--tools") + 1].split(",")
+    assert "Bash" not in tools and "Write" not in tools and "Edit" not in tools and "Read" in tools
+    assert a[a.index("--setting-sources") + 1] == "user"
+    assert a[a.index("--model") + 1] == "sonnet"
+    assert a[a.index("--resume") + 1] == "abc"
+    assert a[a.index("--append-system-prompt") + 1] == "be brief"
+    assert a[a.index("--plugin-dir") + 1] == str(ai_chat.PLUGIN_DIR)      # the skills of this installation
+
+
+def test_claude_arguments_full_access_keeps_user_settings():
+    a = ai_chat.claude_args("/tmp/m.json", "full")
+    assert "--tools" not in a and "--setting-sources" not in a and "--resume" not in a and "--model" not in a
+
+
+def test_mcp_config_binds_this_window():
+    cfg = ai_chat.mcp_config(4242)
+    srv = cfg["mcpServers"]["hertzon"]
+    assert srv["args"] == ["-m", "hertzon.mcp"]
+    assert srv["env"]["HERTZON_LINK_PID"] == "4242"
+    assert list(cfg["mcpServers"]) == ["hertzon"]
+
+
+def test_stream_parser():
+    p = ai_chat.StreamParser()
+    ev = p.feed({"type": "system", "subtype": "init", "session_id": "s1"})
+    assert ev == [("session", "s1")]
+    ev = p.feed({"type": "stream_event", "session_id": "s1", "parent_tool_use_id": None,
+                 "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hal"}}})
+    assert ev == [("text_delta", "Hal")]
+    ev = p.feed({"type": "assistant", "session_id": "s1", "parent_tool_use_id": None, "message": {"content": [
+        {"type": "text", "text": "Hallo"},
+        {"type": "tool_use", "id": "t1", "name": "mcp__hertzon__run_simulation", "input": {"setup": "Setup1"}}]}})
+    assert ev == [("text", "Hallo"), ("tool_start", "t1", "run_simulation", "Setup1", None)]
+    # text of a subagent is not shown, its tool calls are
+    ev = p.feed({"type": "assistant", "session_id": "s1", "parent_tool_use_id": "a1", "message": {"content": [
+        {"type": "text", "text": "inner"}, {"type": "tool_use", "id": "t2", "name": "Read", "input": {}}]}})
+    assert ev == [("tool_start", "t2", "Read", "", "a1")]
+    ev = p.feed({"type": "user", "session_id": "s1", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "t1", "content": [{"type": "text", "text": "6 passes\nmore"}]}]}})
+    assert ev == [("tool_end", "t1", True, "6 passes")]
+    ev = p.feed({"type": "result", "subtype": "success", "is_error": False, "result": "ok", "session_id": "s1",
+                 "total_cost_usd": 0.01})
+    assert ev == [("result", True, "ok", 0.01)]
+    ev = p.feed({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": "s1"})
+    assert ev[0][:2] == ("result", False)
+
+
+def test_sign_in_hint():
+    assert ai_chat.sign_in_hint("Invalid API key · Please run /login")
+    assert ai_chat.sign_in_hint("all good") is None
+
+
+def test_bound_pid_filters_windows(tmp_path, monkeypatch):
+    monkeypatch.setenv("HERTZON_HOME", str(tmp_path))
+    d = live.link_dir()
+    d.mkdir(parents=True)
+    for pid in (os.getpid(), 999999):
+        (d / f"{pid}.json").write_text(json.dumps({"port": 1, "token": "x", "pid": pid}), encoding="utf-8")
+    seen = []
+    monkeypatch.setattr(live.GuiLink, "call", lambda self, cmd, timeout=0, **a: seen.append(self.pid) or {"ok": 1})
+    monkeypatch.setattr(live, "pid_alive", lambda pid: True)
+    monkeypatch.setenv("HERTZON_LINK_PID", "999999")
+    assert [k.pid for k, _ in live.windows()] == [999999]
+    monkeypatch.delenv("HERTZON_LINK_PID")
+    assert sorted(k.pid for k, _ in live.windows()) == sorted([os.getpid(), 999999])
+
+
+FAKE = textwrap.dedent('''
+    import json, sys
+    args = sys.argv[1:]
+    sid = args[args.index("--resume") + 1] if "--resume" in args else "sess-1"
+    print(json.dumps({"type": "system", "subtype": "init", "session_id": sid}), flush=True)
+    for line in sys.stdin:
+        msg = json.loads(line)
+        if msg.get("type") != "user":
+            continue
+        text = msg["message"]["content"][0]["text"]
+        out = [
+            {"type": "stream_event", "session_id": sid, "parent_tool_use_id": None,
+             "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Echo: "}}},
+            {"type": "assistant", "session_id": sid, "parent_tool_use_id": None, "message": {"content": [
+                {"type": "text", "text": "Echo: " + text},
+                {"type": "tool_use", "id": "t1", "name": "mcp__hertzon__get_context", "input": {}}]}},
+            {"type": "user", "session_id": sid, "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "1 window"}]}},
+            {"type": "result", "subtype": "success", "is_error": False, "result": "done", "session_id": sid},
+        ]
+        for o in out:
+            print(json.dumps(o), flush=True)
+''')
+
+
+class _Settings(dict):
+    def value(self, k, default=None, type=None):  # noqa: A002
+        return self.get(k, default)
+
+    def setValue(self, k, v):  # noqa: N802
+        self[k] = v
+
+
+class _Msgs:
+    def __init__(self):
+        self.lines = []
+
+    def add(self, kind, text):
+        self.lines.append((kind, text))
+
+
+class _Win:
+    def __init__(self, path):
+        self.settings = _Settings()
+        self.msgs = _Msgs()
+        self.ai_link = None
+        self.doc = type("D", (), {"project": type("P", (), {"path": path})(), "design_name": "D1"})()
+
+
+def test_chat_panel_with_stand_in(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QLabel
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
+    fake = tmp_path / "fake_claude.py"
+    fake.write_text(FAKE, encoding="utf-8")
+    (tmp_path / "p.hzn").write_text("{}", encoding="utf-8")
+    win = _Win(str(tmp_path / "p.hzn"))
+    panel = ai_chat.ChatPanel(win, program=sys.executable)
+    real = ai_chat.claude_args
+    monkeypatch.setattr(ai_chat, "claude_args", lambda *a, **k: [str(fake)] + real(*a, **k))
+    panel.input.setPlainText("Hallo Hertzon")
+    panel.send()
+    assert panel.status == "working"
+    assert panel.title == "Hallo Hertzon"
+    for _ in range(400):
+        app.processEvents()
+        if panel.status not in ("working", "solving"):
+            break
+        panel.runner.proc.waitForReadyRead(25)
+    assert panel.status in ("idle", "done"), panel.status
+    texts = [w.text() for w in panel.findChildren(QLabel)]
+    assert "Hallo Hertzon" in texts
+    assert any(t == "Echo: Hallo Hertzon" for t in texts)
+    assert any("get_context" in t and "1 window" in t for t in texts)
+    assert panel.runner.parser.session == "sess-1"
+    assert Path(panel.runner.cwd) == tmp_path                   # the agent works in the project folder
+    cfg = json.loads((tmp_path / "home" / "ai" / f"mcp-{os.getpid()}.json").read_text(encoding="utf-8"))
+    assert cfg["mcpServers"]["hertzon"]["env"]["HERTZON_LINK_PID"] == str(os.getpid())
+    # a stopped process is started again with --resume of the same session
+    panel.runner.shutdown()
+    app.processEvents()
+    assert not panel.runner.running
+    panel.input.setPlainText("noch einmal")
+    panel.send()
+    for _ in range(400):
+        app.processEvents()
+        if panel.status not in ("working", "solving"):
+            break
+        panel.runner.proc.waitForReadyRead(25)
+    assert any(w.text() == "Echo: noch einmal" for w in panel.findChildren(QLabel))
+    panel.new_chat()
+    app.processEvents()
+    assert panel.title == "New chat" and panel.runner is None
+
+
+def test_missing_claude_is_explained(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QLabel
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(ai_chat, "claude_cli", lambda: None)
+    panel = ai_chat.ChatPanel(_Win(None))
+    panel.input.setPlainText("hi")
+    panel.send()
+    app.processEvents()
+    assert panel.status == "error"
+    assert any("Claude Code was not found" in w.text() for w in panel.findChildren(QLabel))
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_main_window_menu_follows_setting(on, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui.main_window import MainWindow
+    w = MainWindow()
+    monkeypatch.setattr(w, "maybe_save", lambda *a, **k: True)
+    try:
+        w.set_ai_chat_enabled(on)
+        app.processEvents()
+        assert w.a_ai_chat.isVisible() is on
+        assert (w._ai_chat_dock is not None and not w._ai_chat_dock.isHidden()) is on
+    finally:
+        w.set_ai_chat_enabled(False)
+        w.close()

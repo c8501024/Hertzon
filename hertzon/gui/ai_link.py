@@ -397,6 +397,12 @@ class AiAssistantsDialog(QDialog):
         self.py.setChecked(mcp_settings.python_allowed())
         self.py.toggled.connect(self._toggle_python)
         lay.addWidget(self.py)
+        self.chat = QCheckBox("Show the AI chat in Hertzon (experimental): a chat dock (View > AI Chat) that runs your "
+                              "installed Claude Code with the Hertzon tools of this window. You sign in to Claude Code "
+                              "yourself (run claude once in a terminal); Hertzon never sees your credentials.")
+        self.chat.setChecked(win.settings.value("ai/chat_enabled", False, type=bool))
+        self.chat.toggled.connect(win.set_ai_chat_enabled)
+        lay.addWidget(self.chat)
         box = QGroupBox("Register the Hertzon server")
         g = QGridLayout(box)
         self.status = {}

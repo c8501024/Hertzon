@@ -188,6 +188,10 @@ def _gui_for(path: str | None):
 
 def _launch_window(path: str | None):
     """Start a Hertzon window with the live link on (and the project open) and wait until it answers."""
+    if live.bound_pid():
+        raise ToolError("This chat works only in its own Hertzon window, which has unsaved changes or is busy. "
+                        "Ask the user to save or close the project there (or to open the other project), then try "
+                        "again.")
     before = {link.pid for link, _ in live.windows()}
     from ..remote.local import NO_WINDOW, console_python
     # python.exe with a console without window: pythonw.exe of the installer's uv environment is a console
