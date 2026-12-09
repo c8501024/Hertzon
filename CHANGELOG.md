@@ -21,6 +21,11 @@ the GitHub release notes.
   Microstrip on 3.175 mm RO4003C: L = 0.41 nH, C = 0.064 pF, and the phase of S21 of a 40 mm line agrees with
   wave ports within 1.1° up to 4 GHz (without de-embedding up to 15.6° off).
 - **Section** also cuts sheets: the cut of a sheet with the plane is a line.
+- **Circuit tuning** (#728). Simulation › Tuning in a circuit design docks a panel with sliders for design
+  variables and part values (any plain value with a unit); every move solves the circuit again (about 0.1 s for a
+  56-part hairpin filter at 91 frequencies), and the reports draw the tuned curves over the solved ones and can
+  plot against a tuned parameter, as with Derivative Tuning in 3D. Apply to Design writes the values and analyzes.
+- **Panning the schematic** with a middle drag or Space + drag (#728); the wheel zooms about the pointer, F fits.
 
 ### Changed
 - **Circuit from 3D matches the 3D design more closely.** Parallel lines up to 10 substrate heights apart (before:

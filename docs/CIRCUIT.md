@@ -27,6 +27,7 @@ and [a circuit from a 3D design, calibrated and kept in step](TUTORIAL.md#16-a-c
 * [3D designs as blocks](#3d-designs-as-blocks)
 * [Analyze and results](#analyze-and-results)
 * [Nonlinear devices](#nonlinear-devices)
+* [Tuning](#tuning)
 * [Optimization](#optimization)
 * [3D layout](#3d-layout)
 * [AI assistants](#ai-assistants)
@@ -64,6 +65,8 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | Del | delete the selected parts and wires (also when the focus is in another panel) |
 | Ctrl+C / Ctrl+V | copy and paste the selected parts with their values and the wires between them |
 | F | fit the schematic into the view |
+| Wheel | zoom about the mouse pointer |
+| Middle drag / Space + drag | pan the schematic |
 | Esc | end wire drawing or placing, back to Select |
 
 * **Wires follow their parts.** Drag a part and its wires stay attached; an elbow is added where a wire would
@@ -304,6 +307,19 @@ against onsemi's measured S-parameters).
 The gain is highest near 1 GHz (17 dB), as usual for a single bipolar stage; put a band-pass filter in front
 where strong signals below the band are expected. The noise figure is not computed (Hertzon has no noise
 analysis yet); onsemi gives 1.1 dB at 2 GHz for the transistor.
+
+## Tuning
+
+**Simulation › Tuning** (also **Optimization › Derivative Tuning...** or the right-click menu of a setup or
+sweep) docks a panel with sliders. Check the design variables and part values to tune (any value that is a plain
+number with a unit, such as `C` = `1.2pF` of a capacitor or `zt` = `50ohm`); each gets a slider over the value
+plus and minus the *Range* (50 % at the start) and a spin box for an exact value. A circuit is solved in
+milliseconds, so every slider move solves it again with the slider values (about 0.1 s for the 56 parts of a
+fifth-order hairpin filter at 91 frequencies). The open reports on the tuned solution draw the tuned curves
+(solid) over the solved ones (dashed), and a report can plot a quantity against a tuned parameter (X axis).
+The design is not changed while you tune: **Apply to Design** writes the slider values into the variables and
+parts and analyzes again; **Reset All** goes back. A value written as an expression is tuned through its
+variables.
 
 ## Optimization
 
