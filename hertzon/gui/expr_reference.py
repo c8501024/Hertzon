@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLineEdit, QLa
                                QTreeWidgetItem, QHeaderView, QStyledItemDelegate)
 
 from ..model.expr import CONSTANT_INFO, FUNCTION_INFO, UNIT_GROUPS, Evaluator
+from .word_complete import CompletingDelegate
 
 
 def _unit_text(factor: float, group: str) -> str:
@@ -29,12 +30,13 @@ def insert_into(text: str, sel_start: int, sel_len: int, snippet: str) -> tuple[
     return text[:sel_start] + ins + text[sel_start + sel_len:], cursor
 
 
-class CursorDelegate(QStyledItemDelegate):
+class CursorDelegate(CompletingDelegate):
     """Item delegate that remembers where the cursor was when a value cell stopped being edited,
-    so that a constant picked in another window lands where the user was typing."""
+    so that a constant picked in another window lands where the user was typing. words(index): names that
+    complete as you type (#727)."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, parent=None, words=None):
+        super().__init__(words or (lambda _index: []), parent)
         self.last: tuple[int, int, int] | None = None     # (row, selection start, selection length)
         self.editor: QLineEdit | None = None
 

@@ -33,6 +33,14 @@ the GitHub release notes.
   Microstrip on 3.175 mm RO4003C: L = 0.41 nH, C = 0.064 pF, and the phase of S21 of a 40 mm line agrees with
   wave ports within 1.1° up to 4 GHz (without de-embedding up to 15.6° off).
 - **Section** also cuts sheets: the cut of a sheet with the plane is a line.
+- **Variables as a table editor** (#727). A variable can be renamed (double-click its name or F2, in Design
+  Properties, Project Variables and the Properties panel of a design), and every expression that uses it follows:
+  geometry, boundaries, ports, setups, sweeps, reports, field expressions, stackup, optimization and parametric
+  setups; only whole words, never names of objects or choices. A click on a column header sorts (again: the
+  other way), the right-click menu offers Add, Rename, Copy, Paste, Duplicate and Delete, and Ctrl+C / Ctrl+V /
+  Del work on the selected rows (pasting a taken name with another value gives it a free name, nothing is
+  overwritten). A double click on the evaluated value edits the value. Value fields offer the names of the
+  variables as you type.
 
 ### Changed
 - **Board layout tools in groups.** The circuit ribbon has an Editor group with Schematic and Board Layout (on the

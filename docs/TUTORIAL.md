@@ -106,6 +106,11 @@ lines follow. **Constants & Functions...** in the same dialog lists what a value
 (`pi`, `c0`, `e0`, `u0`), the functions (`sin`, `sqrt`, `if`, ...), the units and the other variables, with
 a search field. Double-click an entry (or **Insert**) to put it at the cursor of the selected value; a
 function goes around selected text.
+The variable table works like a spreadsheet: double-click a name (or F2) to rename the variable, and
+every expression that uses it follows; a click on a column header sorts; the right-click menu and
+Ctrl+C / Ctrl+V / Del copy, paste, duplicate and delete variables (also between designs). The design
+variables in the Properties panel of a design offer the same. While you type a value, the names of the
+variables that start with the typed letters are offered.
 
 **Solving.** **Simulation > Validation Check** lists problems before you start. **Simulation > Analyze All**
 (F5) solves every enabled setup. Each adaptive pass appears in the Progress window, and **Results >
