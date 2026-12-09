@@ -6,12 +6,24 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Board layout: align, extend, insert a bend, properties.** In the board view of a circuit, Arrange > Align lines
+  the selected parts up on an edge or centre, or spaces them evenly (Distribute; three parts: the middle one is
+  centred between the others); locked parts stay and are the reference the others align to. Extend Line makes the
+  selected microstrip line longer until its open end reaches the pin of its net straight ahead (its L in the
+  schematic changes, nothing is added). Right-click a line > Insert Bend splits it at that point into two lines
+  with a mitered bend or a corner, turning left or right; the schematic gets the second line and the bend, wired
+  in. Properties (or a double-click on a part) opens the part's values as in the schematic, and the Properties
+  panel follows the selection (#566).
 - **Field plots inside volumes as iso surfaces.** A scalar field plot inside selected solids (Plot on
   "(selection: inside solids, volume plot)") now shows nested see-through iso surfaces of the field in the
   solid's tetrahedra by default: the weak values faint, the strong ones more opaque, so the strong field inside
   shows through. Modify Attributes > Plots chooses the style (Iso Surfaces or the dot Cloud as before) and the
   number of iso surfaces; the iso values follow the colour scale (limits, log, dB), the phase slider and the
   phase animation. Vectors keep their arrows. Also in the MCP tool `set_field_plot` (`volume_type`, `iso_surfaces`).
+- **Board layout: position, lock and a clear switch.** In the board view of a circuit (Board Layout), the
+  Position fields show the X, Y and rotation of the selected part, and a typed value places it exactly (no grid,
+  no snapping). Lock (L, also on right-click) fixes the selected parts: they cannot be dragged or turned and Auto
+  Place keeps them; a padlock marks them. The mouse position on the board is shown next to the status line.
 - **De-embedding of lumped ports** (Post Processing tab of a Lumped Port, *De-embed port parasitics*): removes the
   shunt capacitance across the port sheet and the series inductance of the current along its height from the
   S-parameters, so the reference plane moves from the sheet to the conductors, useful on thick substrates (#717).
@@ -21,6 +33,14 @@ the GitHub release notes.
   Microstrip on 3.175 mm RO4003C: L = 0.41 nH, C = 0.064 pF, and the phase of S21 of a 40 mm line agrees with
   wave ports within 1.1° up to 4 GHz (without de-embedding up to 15.6° off).
 - **Section** also cuts sheets: the cut of a sheet with the plane is a line.
+- **Variables as a table editor** (#727). A variable can be renamed (double-click its name or F2, in Design
+  Properties, Project Variables and the Properties panel of a design), and every expression that uses it follows:
+  geometry, boundaries, ports, setups, sweeps, reports, field expressions, stackup, optimization and parametric
+  setups; only whole words, never names of objects or choices. A click on a column header sorts (again: the
+  other way), the right-click menu offers Add, Rename, Copy, Paste, Duplicate and Delete, and Ctrl+C / Ctrl+V /
+  Del work on the selected rows (pasting a taken name with another value gives it a free name, nothing is
+  overwritten). A double click on the evaluated value edits the value. Value fields offer the names of the
+  variables as you type.
 - **Circuit tuning** (#728). Simulation › Tuning in a circuit design docks a panel with sliders for design
   variables and part values (any plain value with a unit); every move solves the circuit again (about 0.1 s for a
   56-part hairpin filter at 91 frequencies), and the reports draw the tuned curves over the solved ones and can
@@ -28,6 +48,11 @@ the GitHub release notes.
 - **Panning the schematic** with a middle drag or Space + drag (#728); the wheel zooms about the pointer, F fits.
 
 ### Changed
+- **Board layout tools in groups.** The circuit ribbon has an Editor group with Schematic and Board Layout (on the
+  Schematic and Simulation pages; the one shown is highlighted), in place of the Schematic button in the board's
+  tool row. The tool row of the board is grouped (Edit, Position, Board, Draw, Route) and wraps onto a second line
+  when the window is narrow instead of hiding tools. Auto Place asks before it replaces the placement. Create 3D
+  Layout is in the ribbon (Simulation > 3D Layout) (#566).
 - **Circuit from 3D matches the 3D design more closely.** Parallel lines up to 10 substrate heights apart (before:
   2) are taken as coupled lines in Create Circuit: at 4 heights the even mode of a pair is still 2.7 % slower than
   a single line (2D field solution), which put the phase of a Wilkinson divider several degrees off. The sheet of a
@@ -50,6 +75,11 @@ the GitHub release notes.
   assistants and Calibrate to 3D. Clicks and keys are not taken meanwhile, as before.
 
 ### Fixed
+- **Editing a body after another one was selected** (#729). A right click in the model view opened the menu of
+  the old selection, so Properties and the other entries acted on that body; it now selects the body under the
+  cursor first, as the model tree does. A double click on a body opens its properties (before, the second click
+  stepped to the body behind it). A command picked in the model tree makes its object the selection, so the
+  view, the tree and the Properties panel stay on it while it is edited.
 - **Line impedance of wave ports.** The impedance of a TEM wave port depended on the coarse triangles of the port
   face: near the edges of a strip the field is singular, and the adaptive refinement watches the S-parameters,
   which hardly see Zo. A 100 ohm microstrip came out at 88 ohm, narrow lines up to 25 % low, and the impedance of

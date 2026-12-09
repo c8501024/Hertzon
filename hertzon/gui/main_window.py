@@ -135,6 +135,9 @@ class MainWindow(QMainWindow):
         self.board_editor = BoardEditor(self.doc)
         self.board_editor.schematicRequested.connect(lambda: self.show_board(False))
         self.board_editor.layoutRequested.connect(self.circuit_to_layout)
+        self.board_editor.componentsSelected.connect(
+            lambda names: self.props.show_component(names[0]) if len(names) == 1 else self.props.clear())
+        self.board_editor.editRequested.connect(self.circuit.edit_component)
         self._board_page = False
         self.main_stack.addWidget(self.board_editor)
         self.tabs.addTab(self.main_stack, "3D Modeler")
@@ -952,6 +955,7 @@ class MainWindow(QMainWindow):
 
         # ---- Schematic
         pg = rb.page("Schematic")
+        self._editor_switch(pg)
         g = pg.group("Edit")
         g.large("Select", "sel_object", lambda: ed.set_mode("select"), tip="Select and move parts (Esc)")
         g.large("Wire", "polyline", lambda: (ed.set_mode("wire"), ed.view.setFocus()),
@@ -1065,11 +1069,8 @@ class MainWindow(QMainWindow):
                     "the reports follow live (#728)")
         g = pg.group("Analyze")
         g.large("Analyze", "analyze", self.analyze_all)
+        self._editor_switch(pg)
         g = pg.group("3D Layout")
-        g.large("Board Layout", "design", lambda: self.show_board(not self._board_page),
-                tip="The board of this schematic in 2D: the parts on their footprints, drag them and turn them "
-                    "(R), see the open connections (ratsnest), draw tracks. Create 3D Layout then builds the "
-                    "board as it is placed here")
         g.large("Create 3D Layout", "design", self.circuit_to_layout,
                 tip="A new 3D design with the physical layout of the schematic: substrate, traces, vias, lumped "
                     "parts and ports, every dimension a design variable. 3D design blocks are built in with their "
@@ -1158,6 +1159,7 @@ class MainWindow(QMainWindow):
         d.selectionChanged.connect(self._on_selection)
         self.view.picked.connect(self._view_picked)
         self.view.contextMenuRequested.connect(self._view_context)
+        self.view.doubleClicked.connect(self._view_double)
         self.view.drawFinished.connect(self._draw_finished)
         self.view.drawPhaseChanged.connect(lambda t: self.hint.setText(t or "Ready"))
         self.view.drawPhaseChanged.connect(lambda _t: self.a_enter.setEnabled(
@@ -1236,6 +1238,7 @@ class MainWindow(QMainWindow):
         if self.main_stack.currentWidget() is not page:
             self.main_stack.setCurrentWidget(page)
         self.tabs.setTabText(0, ("Board" if board else "Schematic") if circ else "3D Modeler")
+        self._sync_editor_switch(board)
         if self._ribbon_circuit_action.isVisible() != circ:
             self._ribbon_circuit_action.setVisible(circ)
             self._ribbon_3d_action.setVisible(not circ)
@@ -1248,6 +1251,26 @@ class MainWindow(QMainWindow):
                 self.board_editor.rebuild()
             else:
                 self.circuit.rebuild()
+
+    def _editor_switch(self, pg) -> None:
+        """Circuit ribbon: the group that switches tab 0 between the schematic and its board (both checkable,
+        the one shown is checked)."""
+        if not hasattr(self, "_editor_buttons"):
+            self._editor_buttons = []
+        g = pg.group("Editor")
+        sch = g.large("Schematic", "resistor", lambda: self.show_board(False), tip="Show the schematic of this circuit")
+        brd = g.large("Board Layout", "chip", lambda: self.show_board(True),
+                      tip="The board of this schematic in 2D: the parts on their footprints, drag them and turn them "
+                          "(R), lock them (L), type their position, see the open connections (ratsnest), draw "
+                          "tracks. Create 3D Layout then builds the board as it is placed here")
+        for b in (sch, brd):
+            b.setCheckable(True)
+        self._editor_buttons.append((sch, brd))
+
+    def _sync_editor_switch(self, board: bool) -> None:
+        for sch, brd in getattr(self, "_editor_buttons", []):
+            sch.setChecked(not board)
+            brd.setChecked(board)
 
     def show_board(self, on: bool) -> None:
         """Circuit > Simulation > Board Layout: switch tab 0 between the schematic and its board."""
@@ -1769,6 +1792,11 @@ class MainWindow(QMainWindow):
         if not picks and not add:
             self.props.clear()              # nothing selected: Properties is empty
         self.doc.select(picks, add)
+
+    def _view_double(self, picks: list) -> None:
+        """A double click on a body in the model view opens its properties, like a double click in the model tree."""
+        if self.doc.selection_mode == "object" and len(picks) == 1 and self.des.has_obj(picks[0].obj):
+            self.edit_object_dialog(picks[0].obj)
 
     def _enter(self) -> None:
         if QApplication.focusWidget() in (self.cx, self.cy, self.cz):
@@ -7506,11 +7534,18 @@ class MainWindow(QMainWindow):
     def edit_variables(self, project_level: bool) -> None:
         dlg = VariablesDialog(self.doc, self, project_level)
 
-        def apply(vars_: dict) -> None:
+        def apply(vars_: dict, renames=()) -> None:
             cur = self.doc.project.variables if project_level else self.des.variables
-            if cur == vars_:
+            if cur == vars_ and not renames:
                 return
             self.doc.checkpoint()
+            from ..model.varrename import rename_expressions
+            n = 0
+            for old, new in renames:      # renamed variables: every expression that uses them follows (#727)
+                n += rename_expressions(self.doc.project, self.des, old, new, project_level)
+            if renames:
+                self.msgs.add("info", "Renamed " + ", ".join(f"{o} to {w}" for o, w in renames)
+                              + (f" in {n} expression{'s' if n != 1 else ''}" if n else ""))
             if project_level:
                 self.doc.project.variables = dict(vars_)
             else:
@@ -7518,7 +7553,7 @@ class MainWindow(QMainWindow):
             self.doc.commit("variables")
         dlg.on_apply = apply
         if dlg.exec() == QDialog.Accepted:
-            apply(dlg.vars)
+            dlg.apply()
 
     # ==========================================================================================
     # context menus

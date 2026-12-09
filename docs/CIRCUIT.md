@@ -522,16 +522,34 @@ bias point takes the block at 0 Hz from it; the RF analysis takes the solved dat
 
 A schematic is drawn for the circuit, not for the board: bias parts, feedback loops and parallel branches drawn
 side by side would land on each other in 3D. **Board Layout** (Simulation › 3D Layout) shows the board of the
-schematic in 2D, seen from the top, and lets the parts be placed:
+schematic in 2D, seen from the top, and lets the parts be placed. The Editor group of the ribbon (Schematic and
+Simulation pages) switches between **Schematic** and **Board Layout**; the board's tools are grouped as Edit,
+Position, Board, Draw and Route:
 
 * the first time, every part is placed automatically as the schematic is drawn (also **Auto Place**): lines
   attach at the pad edge that faces them, a transistor turns so that the pad of the line's terminal faces it;
 * drag a part, **R** turns the selected parts by 90 degrees; a pin dropped near a pin of the same net snaps onto
   it;
+* with one part selected, **Position** shows its X, Y (of the part's origin, mm) and rotation; a typed value
+  places it exactly, without grid or snapping. The mouse position is shown at the right of the status line;
+* **Lock** (**L**, also on right-click) fixes the selected parts: they cannot be dragged or turned, Auto Place
+  keeps them where they are, and a padlock marks them. Lock again to unlock. Auto Place asks before it replaces
+  the placement;
 * where parts lie on each other, the smaller one is on top (a port on an antenna block stays clickable); click
   again at the same place to select the part below, which can then be dragged;
 * connections the copper does not make are drawn as dashed lines (ratsnest), copper of different nets on each
   other is outlined in red, the status line counts both;
+* **Align** (Arrange) lines the selected parts up: Left, Center, Right, Top, Middle, Bottom on the common edge or
+  centre, or Distribute Horizontally/Vertically for even spacing (with three parts the middle one is centred
+  between the outer two). Locked parts stay where they are, and if any are selected the others align to them;
+* **Extend Line** makes the selected microstrip line longer until an open end reaches the pin of its net that
+  lies straight ahead of it (the other part is already in line): the line's L in the schematic changes, nothing
+  is added. An L given as an expression becomes a value;
+* right-click a microstrip line > **Insert Bend** splits it where you clicked into two lines with a mitered bend
+  (MMBEND) or a plain corner (the automatic corner junction) between them, turning left or right; the first piece
+  keeps the name and its place, the schematic gets the second line and the bend, wired in;
+* **Properties** (or a double-click on a part) opens the part's values as in the schematic, and the Properties
+  panel shows the selected part;
 * **Track** draws copper the schematic does not have (DC routing): click the corners, double-click or right-click
   to end; Del removes a selected track.
 

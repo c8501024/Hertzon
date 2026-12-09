@@ -1224,7 +1224,8 @@ def _board_summary(proj, circ, board, f0: float | None = None) -> dict:
         pl = board.placements.get(name, BD.Placement())
         x0, y0, x1, y1 = bp.outline()
         out_parts.append({"part": name, "type": bp.type, "x_mm": _r(pl.x), "y_mm": _r(pl.y), "rot": pl.rot,
-                          "size_mm": [_r(x1 - x0), _r(y1 - y0)], **({"design": bp.design} if bp.design else {})})
+                          "size_mm": [_r(x1 - x0), _r(y1 - y0)], **({"design": bp.design} if bp.design else {}),
+                          **({"locked": True} if pl.locked else {})})
     routes = []
     for i, r in enumerate(board.routes):
         row = {"route": i + 1, "from": f"{r.a[0]}:{r.a[1] + 1}", "to": f"{r.b[0]}:{r.b[1] + 1}",
@@ -1258,6 +1259,8 @@ def t_board(args):
         board, warnings = BD.auto_place(proj, circ)
         if saved is not None:
             board.routes = []
+            board.placements.update({n: pl for n, pl in saved.placements.items()       # locked parts stay
+                                     if pl.locked and n in board.placements})
     else:
         board, warnings = BD.complete(proj, circ, saved)
     warnings = list(warnings)
@@ -1271,8 +1274,14 @@ def t_board(args):
             rot = float(p.get("rot", pl.rot))
             if rot % 90:
                 raise ToolError("rot is a multiple of 90 degrees")
-            board.placements[name] = BD.Placement(float(p.get("x_mm", pl.x)), float(p.get("y_mm", pl.y)), rot % 360)
-        moved = {p.get("part") for p in args.get("parts") or []}
+            locked = bool(p.get("locked", pl.locked))
+            moves = any(k in p for k in ("x_mm", "y_mm", "rot"))
+            if pl.locked and locked and moves:
+                raise ToolError(f"'{name}' is locked on the board; pass locked: false with the new position to "
+                                "move it")
+            board.placements[name] = BD.Placement(float(p.get("x_mm", pl.x)), float(p.get("y_mm", pl.y)), rot % 360,
+                                                  locked)
+        moved = {p.get("part") for p in args.get("parts") or [] if any(k in p for k in ("x_mm", "y_mm", "rot"))}
         n0 = len(board.routes)
         board.routes = [r for r in board.routes if r.a[0] not in moved and r.b[0] not in moved]
         if len(board.routes) < n0:
@@ -1527,7 +1536,9 @@ TOOLS = [
                   "name": {"type": "string", "description": "name of a new layout or circuit"}}), t_circuit_layout),
     Tool("board", "Circuit board (the 2D board editor of a circuit): 'get' shows parts with position, routes "
          "with length, width, impedance and insertion phase at f0, and the connections not yet routed; "
-         "'auto_place' places all parts anew; 'place' moves/rotates parts [{part, x_mm, y_mm, rot}]; 'connect' "
+         "'auto_place' places all parts anew (locked parts stay); 'place' moves/rotates parts [{part, x_mm, y_mm, "
+         "rot, locked}] (locked: fixed, not moved by auto_place; a locked part moves only with locked false); "
+         "'connect' "
          "routes the missing connections (only: parts) with microstrip of impedance z0 (width from the substrate), "
          "tapers and Arc or Miter bends; 'match_phase' gives routes [numbers] the same insertion phase at f0_ghz "
          "with meanders, offsets_deg {route: degrees} for a set phase difference; 'remove_routes'; 'bend' sets "
@@ -1536,7 +1547,8 @@ TOOLS = [
          _schema({"action": {"type": "string", "enum": ["get", "auto_place", "place", "connect", "match_phase",
                                                          "remove_routes", "bend"]},
                   "parts": {"type": "array", "items": {"type": "object", "properties": {
-                      "part": {"type": "string"}, "x_mm": NUM, "y_mm": NUM, "rot": NUM}, "required": ["part"]}},
+                      "part": {"type": "string"}, "x_mm": NUM, "y_mm": NUM, "rot": NUM, "locked": {"type": "boolean"}},
+                      "required": ["part"]}},
                   "only": {"type": "array", "items": {"type": "string"}},
                   "z0": NUM, "style": {"type": "string", "enum": ["Arc", "Miter"]}, "f0_ghz": NUM,
                   "routes": {"type": "array", "items": {"type": "integer"}},

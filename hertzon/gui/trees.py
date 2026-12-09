@@ -407,6 +407,11 @@ class ModelTree(QTreeWidget):
         if objs:
             self.objectSelected.emit(objs, False)
         elif cmds:
+            # the object of the command becomes the selection, so the view, the tree and the Properties panel
+            # stay on it while the command is edited instead of going back to the object selected before (#729)
+            owners = list(dict.fromkeys(c[1] for c in cmds))
+            if set(owners) != set(self.doc.selected_objects()):
+                self.objectSelected.emit(owners, False)
             self.commandSelected.emit(cmds[0][1], cmds[0][2])
 
     def _dbl(self, it, col) -> None:
@@ -524,9 +529,15 @@ class ModelTree(QTreeWidget):
 
     def sync_selection(self) -> None:
         names = set(self.doc.selected_objects())
+        # a command picked in the tree stays highlighted while its object is the selection
+        keep = [it for it in self.selectedItems()
+                if it.data(0, ROLE) and it.data(0, ROLE)[0] == "command" and it.data(0, ROLE)[1] in names]
+        held = {it.data(0, ROLE)[1] for it in keep}
         self._syncing = True
         self.blockSignals(True)
         self.clearSelection()
+        for it in keep:
+            it.setSelected(True)
 
         whole = {g for g, m in G.groups(self.doc.design).items() if names.issuperset(m)}
 
@@ -536,7 +547,7 @@ class ModelTree(QTreeWidget):
                 it.setSelected(True)
                 it.parent().setExpanded(True)
                 return                      # a whole group shows as its group item
-            if d and d[0] == "object" and d[1] in names and self.doc.selection_mode == "object":
+            if d and d[0] == "object" and d[1] in names and d[1] not in held and self.doc.selection_mode == "object":
                 it.setSelected(True)
                 p = it.parent()
                 while p is not None:
