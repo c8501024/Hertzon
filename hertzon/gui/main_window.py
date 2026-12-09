@@ -7466,11 +7466,18 @@ class MainWindow(QMainWindow):
     def edit_variables(self, project_level: bool) -> None:
         dlg = VariablesDialog(self.doc, self, project_level)
 
-        def apply(vars_: dict) -> None:
+        def apply(vars_: dict, renames=()) -> None:
             cur = self.doc.project.variables if project_level else self.des.variables
-            if cur == vars_:
+            if cur == vars_ and not renames:
                 return
             self.doc.checkpoint()
+            from ..model.varrename import rename_expressions
+            n = 0
+            for old, new in renames:      # renamed variables: every expression that uses them follows (#727)
+                n += rename_expressions(self.doc.project, self.des, old, new, project_level)
+            if renames:
+                self.msgs.add("info", "Renamed " + ", ".join(f"{o} to {w}" for o, w in renames)
+                              + (f" in {n} expression{'s' if n != 1 else ''}" if n else ""))
             if project_level:
                 self.doc.project.variables = dict(vars_)
             else:
@@ -7478,7 +7485,7 @@ class MainWindow(QMainWindow):
             self.doc.commit("variables")
         dlg.on_apply = apply
         if dlg.exec() == QDialog.Accepted:
-            apply(dlg.vars)
+            dlg.apply()
 
     # ==========================================================================================
     # context menus

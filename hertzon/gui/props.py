@@ -130,6 +130,7 @@ class PropertyGrid(QWidget):
     """Edits a ``dict[str, str]`` according to a list of :class:`Prop`."""
 
     changed = Signal(str, str)        # name, new value
+    renamed = Signal(str, str)        # old name, new name (renamable grids: the name cells can be edited)
 
     def __init__(self, parent=None, show_evaluated: bool = True):
         super().__init__(parent)
@@ -143,6 +144,15 @@ class PropertyGrid(QWidget):
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
         self.table.setEditTriggers(QAbstractItemView.AllEditTriggers)
         self.table.itemChanged.connect(self._item_changed)
+        # value fields complete the names of the variables as you type (#727)
+        from .word_complete import CompletingDelegate
+        self._delegate = CompletingDelegate(self._words, self.table)
+        self.table.setItemDelegateForColumn(1, self._delegate)
+        self.table.cellDoubleClicked.connect(self._double_clicked)
+        self.table.horizontalHeader().sectionClicked.connect(self._sort_by)
+        self.renamable = False            # the names are those of variables: they can be renamed in place
+        self.sortable = False             # a click on a column header sorts the rows (again: the other way)
+        self.sort: tuple[int, bool] | None = None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(self.table)
@@ -182,10 +192,12 @@ class PropertyGrid(QWidget):
         self._retired = old              # keep the Python wrappers alive until deleteLater runs
         t.clearContents()
         visible = [p for p in self.props if is_visible(p, self.values)]
+        if self.sortable and self.sort is not None:
+            visible.sort(key=self._sort_key(self.sort[0]), reverse=not self.sort[1])
         t.setRowCount(len(visible))
         for r, p in enumerate(visible):
             name = QTableWidgetItem(p.title)
-            name.setFlags(Qt.ItemIsEnabled)
+            name.setFlags(Qt.ItemIsEnabled | Qt.ItemIsEditable if self.renamable else Qt.ItemIsEnabled)
             from ..model.help import help_for
             tip = help_for(p, getattr(self, "group", "")) or p.name
             name.setToolTip(f"<b>{p.title}</b><br>{tip}")
@@ -248,7 +260,59 @@ class PropertyGrid(QWidget):
             btn.setStyleSheet(f"background:{c.name()};")
             self._set(name, c.name())
 
+    _EXPR_TYPES = ("length", "point", "vector", "points", "freq", "angle", "int", "expr", "float", "impedance")
+
+    def _words(self, index) -> list[str]:
+        """Names that complete in the value field at index: the variables, for a field that takes an expression."""
+        it = self.table.item(index.row(), 1)
+        p = next((p for p in self.props if it is not None and p.name == it.data(Qt.UserRole)), None)
+        if p is None or self.ev is None or p.type not in self._EXPR_TYPES:
+            return []
+        return [k for k in self.ev.variables if k != p.name or not self.renamable]
+
+    def _double_clicked(self, row: int, col: int) -> None:
+        """A double click on the name or the evaluated value of a row opens the editor of its value (#727)."""
+        if col == 1 or (col == 0 and self.renamable):
+            return
+        it = self.table.item(row, 1)
+        if it is not None and it.flags() & Qt.ItemIsEditable:
+            self.table.setCurrentItem(it)
+            self.table.editItem(it)
+
+    def _sort_key(self, col: int):
+        if col == 0:
+            return lambda p: p.title.lower()
+        if col == 1:
+            return lambda p: str(self.values.get(p.name, p.default)).lower()
+
+        def evaluated(p):
+            txt, ok = evaluate_display(p, self.values.get(p.name, p.default), self.ev)
+            try:
+                return (0, float(txt.split()[0]), "") if ok else (2, 0.0, txt)
+            except (ValueError, IndexError):
+                return (1, 0.0, txt.lower())
+        return evaluated
+
+    def _sort_by(self, col: int) -> None:
+        if not self.sortable:
+            return
+        asc = not (self.sort is not None and self.sort[0] == col and self.sort[1])
+        self.sort = (col, asc)
+        h = self.table.horizontalHeader()
+        h.setSortIndicatorShown(True)
+        h.setSortIndicator(col, Qt.AscendingOrder if asc else Qt.DescendingOrder)
+        self.rebuild()
+
     def _item_changed(self, item: QTableWidgetItem) -> None:
+        if not self._loading and item.column() == 0 and self.renamable:
+            old = item.data(Qt.UserRole)
+            new = item.text().strip()
+            self._loading = True
+            item.setText(old)             # the owner renames and shows the grid again
+            self._loading = False
+            if old and new and new != old:
+                self.renamed.emit(old, new)
+            return
         if self._loading or item.column() != 1:
             return
         name = item.data(Qt.UserRole)

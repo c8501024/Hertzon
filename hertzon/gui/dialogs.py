@@ -423,21 +423,40 @@ class ObjectPropertiesDialog(QDialog):
 
 
 class VariablesDialog(QDialog):
-    """Design properties: local variables (and project variables prefixed with $)."""
+    """Design properties: the design variables, or the project variables. A table editor (#727): names and values
+    are edited in place (a renamed variable is renamed in every expression that uses it on Apply / OK), a click on
+    a column header sorts, the context menu and Ctrl+C / Ctrl+V / Del / F2 copy, paste, duplicate, delete and
+    rename, and value fields complete variable names as you type."""
 
     def __init__(self, doc, parent=None, project_level: bool = False):
         super().__init__(parent)
         self.doc = doc
         self.project_level = project_level
         self.vars = dict(doc.project.variables if project_level else doc.design.variables)
+        self.renames: list[tuple[str, str]] = []      # applied to the expressions of the model on Apply / OK
+        self.sort: tuple[int, bool] | None = None     # (column, ascending); None: the order of the variables
         self.setWindowTitle("Project Variables" if project_level else f"Design Properties: {doc.design.name}")
         lay = QVBoxLayout(self)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Name", "Value", "Evaluated Value"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table.horizontalHeader().sectionClicked.connect(self._sort_by)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.table.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed
+                                   | QAbstractItemView.AnyKeyPressed)
         self.table.itemChanged.connect(self._changed)
-        self.delegate = CursorDelegate(self.table)
+        self.table.cellDoubleClicked.connect(self._double_clicked)
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._menu)
+        self.delegate = CursorDelegate(self.table, words=lambda _i: list(self._visible_vars()))
         self.table.setItemDelegateForColumn(1, self.delegate)
+        from PySide6.QtGui import QKeySequence, QShortcut
+        for key, fn in ((QKeySequence.Copy, self.copy), (QKeySequence.Paste, self.paste),
+                        (QKeySequence.Delete, self._remove), (QKeySequence("F2"), self.rename_current)):
+            sc = QShortcut(key, self.table)
+            sc.setContext(Qt.WidgetShortcut)
+            sc.activated.connect(fn)
         lay.addWidget(self.table)
         row = QHBoxLayout()
         add = QPushButton("Add...")
@@ -458,12 +477,18 @@ class VariablesDialog(QDialog):
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         # Apply updates the model with the current values and keeps the dialog open
-        bb.button(QDialogButtonBox.Apply).clicked.connect(lambda: self.on_apply and self.on_apply(dict(self.vars)))
+        bb.button(QDialogButtonBox.Apply).clicked.connect(self.apply)
         lay.addWidget(bb)
         self.on_apply = None
         self._loading = False
         self._fill()
         self.resize(560, 380)
+
+    def apply(self) -> None:
+        """Hand the table and the renames to on_apply(vars, renames); the renames are done after that."""
+        if self.on_apply:
+            self.on_apply(dict(self.vars), list(self.renames))
+        self.renames = []
 
     def _ev(self):
         from ..model.expr import Evaluator
@@ -474,36 +499,174 @@ class VariablesDialog(QDialog):
             v = dict(self.vars)
         return Evaluator(v, self.doc.design.units)
 
+    def _owned(self, k: str) -> bool:
+        """Owned by the PCB stackup, which overwrites it: edit it there."""
+        return (k.startswith("stk_") and not self.project_level
+                and getattr(self.doc.design, "stackup", None) is not None)
+
+    def _order(self) -> list[str]:
+        names = list(self.vars)
+        if self.sort is None:
+            return names
+        col, asc = self.sort
+        ev = self._ev()
+        if col == 0:
+            key = str.lower
+        elif col == 1:
+            def key(k):
+                return self.vars[k].lower()
+        else:
+            def key(k):
+                try:
+                    return (0, ev.value(k), "")
+                except Exception:  # noqa: BLE001
+                    return (1, 0.0, self.vars[k].lower())
+        return sorted(names, key=key, reverse=not asc)
+
     def _fill(self) -> None:
         self._loading = True
+        cur = self.table.currentItem()
+        cur_name = self.table.item(cur.row(), 0).data(Qt.UserRole) if cur is not None and self.table.item(cur.row(), 0) else None
+        cur_col = cur.column() if cur is not None else 1
         self.table.setRowCount(len(self.vars))
         ev = self._ev()
-        for r, (k, v) in enumerate(self.vars.items()):
+        for r, k in enumerate(self._order()):
+            v = self.vars[k]
             a = QTableWidgetItem(k)
-            a.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-            self.table.setItem(r, 0, a)
+            a.setData(Qt.UserRole, k)
             b = QTableWidgetItem(v)
-            if k.startswith("stk_") and not self.project_level and self.doc.design.stackup is not None:
-                # owned by the PCB stackup, which overwrites it: edit it there
+            if self._owned(k):
+                a.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
                 b.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
                 b.setForeground(QBrush(QColor("#808080")))
                 b.setToolTip("Set by Modeler > PCB Stackup; change the layer there")
+            else:
+                a.setToolTip("Double-click or F2 to rename: every expression that uses it follows")
+            self.table.setItem(r, 0, a)
             self.table.setItem(r, 1, b)
             try:
                 c = QTableWidgetItem(ev.display(k))
             except Exception as e:  # noqa: BLE001
                 c = QTableWidgetItem(str(e))
                 c.setForeground(QBrush(QColor("#c0392b")))
-            c.setFlags(Qt.ItemIsEnabled)
+            c.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             self.table.setItem(r, 2, c)
+            if k == cur_name:
+                self.table.setCurrentCell(r, cur_col)
         self._loading = False
 
+    def _row_of(self, name: str) -> int:
+        return next((r for r in range(self.table.rowCount()) if self.table.item(r, 0).data(Qt.UserRole) == name), -1)
+
     def _changed(self, item) -> None:
-        if self._loading or item.column() != 1:
+        if self._loading:
             return
-        k = self.table.item(item.row(), 0).text()
-        self.vars[k] = item.text()
+        k = self.table.item(item.row(), 0).data(Qt.UserRole)
+        if item.column() == 1:
+            self.vars[k] = item.text()
+            self._fill()
+        elif item.column() == 0:
+            self.rename(k, item.text())
+
+    def rename(self, old: str, new: str) -> bool:
+        """Rename in the table (the values that use it follow at once, the model's expressions on Apply / OK)."""
+        from ..model.varrename import rename_in_vars
+        new = new.strip()
+        err = None
+        if not new or new == old:
+            err = ""
+        elif not new.isidentifier():
+            err = f"'{new}' is not a valid variable name (letters, digits and _, not starting with a digit)."
+        elif new in self.vars:
+            err = f"A variable '{new}' exists already."
+        elif self._owned(old) or self._owned(new):
+            err = "The stk_ variables belong to the PCB stackup."
+        if err is not None:
+            self._fill()
+            if err:
+                QMessageBox.warning(self, "Rename Variable", err)
+            return False
+        self.vars = rename_in_vars(self.vars, old, new)
+        self.renames.append((old, new))
         self._fill()
+        return True
+
+    def rename_current(self) -> None:
+        r = self.table.currentRow()
+        if r >= 0 and self.table.item(r, 0).flags() & Qt.ItemIsEditable:
+            self.table.setCurrentCell(r, 0)
+            self.table.editItem(self.table.item(r, 0))
+
+    def _double_clicked(self, row: int, col: int) -> None:
+        """A double click on the evaluated value opens the editor of the value."""
+        if col == 2 and self.table.item(row, 1).flags() & Qt.ItemIsEditable:
+            self.table.setCurrentCell(row, 1)
+            self.table.editItem(self.table.item(row, 1))
+
+    def _sort_by(self, col: int) -> None:
+        asc = not (self.sort is not None and self.sort[0] == col and self.sort[1])
+        self.sort = (col, asc)
+        h = self.table.horizontalHeader()
+        h.setSortIndicatorShown(True)
+        h.setSortIndicator(col, Qt.AscendingOrder if asc else Qt.DescendingOrder)
+        self._fill()
+
+    def selected(self) -> list[str]:
+        rows = sorted({i.row() for i in self.table.selectedIndexes()})
+        if not rows and self.table.currentRow() >= 0:
+            rows = [self.table.currentRow()]
+        return [self.table.item(r, 0).data(Qt.UserRole) for r in rows]
+
+    def _menu(self, pos) -> None:
+        from PySide6.QtWidgets import QMenu
+        from . import var_ops
+        r = self.table.rowAt(pos.y())
+        if r >= 0 and r not in {i.row() for i in self.table.selectedIndexes()}:
+            self.table.selectRow(r)
+        names = self.selected() if r >= 0 else []
+        m = QMenu(self)
+        m.addAction("Add...", self._add)
+        m.addSeparator()
+        a = m.addAction("Rename", self.rename_current)
+        a.setEnabled(len(names) == 1 and not self._owned(names[0]))
+        m.addAction("Copy", self.copy).setEnabled(bool(names))
+        m.addAction("Paste", self.paste).setEnabled(bool(var_ops.from_text(QApplication.clipboard().text())))
+        m.addAction("Duplicate", self.duplicate).setEnabled(bool(names))
+        m.addAction("Delete", self._remove).setEnabled(bool(names))
+        m.exec(self.table.viewport().mapToGlobal(pos))
+
+    def copy(self) -> None:
+        from . import var_ops
+        names = self.selected()
+        if names:
+            QApplication.clipboard().setText(var_ops.to_text((k, self.vars[k]) for k in names))
+
+    def paste(self) -> None:
+        """Variables on the clipboard are added (a name taken with another value gets a free name); plain text
+        goes into the value of the current row."""
+        from . import var_ops
+        text = QApplication.clipboard().text()
+        items = var_ops.from_text(text)
+        if items:
+            added = var_ops.merge(self.vars, items)
+            self._fill()
+            for k, _ in added[-1:]:
+                self.table.setCurrentCell(self._row_of(k), 0)
+            return
+        r = self.table.currentRow()
+        if text.strip() and "\n" not in text.strip() and r >= 0 and self.table.item(r, 1).flags() & Qt.ItemIsEditable:
+            self.vars[self.table.item(r, 0).data(Qt.UserRole)] = text.strip()
+            self._fill()
+
+    def duplicate(self) -> None:
+        from . import var_ops
+        last = None
+        for k in self.selected():
+            last = var_ops.unique(k, self.vars)
+            self.vars[last] = self.vars[k]
+        self._fill()
+        if last:
+            self.table.setCurrentCell(self._row_of(last), 0)
 
     def _visible_vars(self) -> dict[str, str]:
         v = {} if self.project_level else dict(self.doc.project.variables)
@@ -531,13 +694,14 @@ class VariablesDialog(QDialog):
                 self.ref_dlg.set_status(f"No value selected: '{snippet}' was copied to the clipboard. "
                                         "Select a value in the table to insert directly.")
             return
-        k = self.table.item(r, 0).text()
+        k = self.table.item(r, 0).data(Qt.UserRole)
         text = self.vars.get(k, "")
         last = self.delegate.last
         start, length = (last[1], last[2]) if last is not None and last[0] == r else (len(text), 0)
         new, cursor = insert_into(text, start, length, snippet)
         self.vars[k] = new
         self._fill()
+        r = self._row_of(k)
         self.delegate.last = (r, cursor, 0)
         if self.ref_dlg is not None:
             self.ref_dlg.set_status(f"Inserted '{snippet}' into {k}.")
@@ -550,10 +714,11 @@ class VariablesDialog(QDialog):
             self.delegate.editor.setCursorPosition(cursor)
 
     def _add(self) -> None:
+        from . import var_ops
         dlg = QDialog(self)
         dlg.setWindowTitle("Add Property")
         f = QFormLayout(dlg)
-        n = QLineEdit("$var1" if self.project_level else "var1")
+        n = QLineEdit(var_ops.unique("var1", self.vars))
         v = QLineEdit("1mm")
         f.addRow("Name", n)
         f.addRow("Value", v)
@@ -562,19 +727,33 @@ class VariablesDialog(QDialog):
         bb.rejected.connect(dlg.reject)
         f.addRow(bb)
         if dlg.exec() == QDialog.Accepted and n.text().strip():
-            name = n.text().strip().lstrip("$") if not self.project_level else n.text().strip().lstrip("$")
+            name = n.text().strip().lstrip("$")
             if not name.isidentifier():
                 QMessageBox.warning(self, "Invalid name", "Variable names must be identifiers.")
+                return
+            if name in self.vars:
+                QMessageBox.warning(self, "Add Property", f"A variable '{name}' exists already.")
                 return
             self.vars[name] = v.text()
             self._fill()
 
     def _remove(self) -> None:
-        r = self.table.currentRow()
-        if r >= 0:
-            k = self.table.item(r, 0).text()
+        names = [k for k in self.selected() if not self._owned(k)]
+        if not names:
+            return
+        used = [k for k in names if any(k in _words(v) for n, v in self.vars.items() if n not in names)]
+        if used and QMessageBox.question(
+                self, "Remove", f"Other variables use {', '.join(used)}; their values will be invalid. "
+                                "Remove anyway?") != QMessageBox.Yes:
+            return
+        for k in names:
             self.vars.pop(k, None)
-            self._fill()
+        self._fill()
+
+
+def _words(text: str) -> set[str]:
+    import re as _re
+    return set(_re.findall(r"(?<![\w$.])[A-Za-z_]\w*", str(text)))
 
 
 class MaterialEditDialog(QDialog):
