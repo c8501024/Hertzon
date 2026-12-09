@@ -122,6 +122,11 @@ the GitHub release notes.
   renormalization to a reference impedance follow. Waveguide (TE/TM), multimode and terminal ports and ports with
   more than two conductors are unchanged.
 
+### Removed
+- **The MCP tool `run_python` is gone, with its "Allow Python scripts" checkbox.** No Hertzon tool runs code an
+  assistant writes any more, also not in the AI Chat; many edits at once go through `apply_history` and
+  `duplicate`, which Hertzon checks before applying them.
+
 ## 0.4.17 (2026-12-07)
 
 ### Added

@@ -100,18 +100,13 @@ whenever an assistant works with a cloud account: the status bar shows the costs
 every server, and `cloud/events.log` in the work folder records who created and deleted which server. Without a
 cloud account set up, everything runs on your own computer.
 
-## Python scripts: off by default
+## No tool runs code
 
 Many edits at once go through `apply_history`: a list of tool steps (objects, operations, copies, assignments)
-that Hertzon checks and applies in one call, all or nothing. `duplicate` makes arrays and mirrored copies. Neither
-runs code.
-
-The tool `run_python` runs any Python code the assistant writes, with your rights on your computer: it can read and
-change files and start programs. A text in a project or an issue from someone else could talk an assistant into
-misusing it. It is therefore off and not offered to the assistant until you turn on **Allow Python scripts** under
-Tools > AI Assistants (or set `HERTZON_MCP_PYTHON=1` for the server). The assistant sees the change after it
-restarts the Hertzon server, for example in a new session. Claude Code can run programs through its own shell
-anyway (with its own permission prompts), so there it adds little.
+that Hertzon checks and applies in one call, all or nothing. `duplicate` makes arrays and mirrored copies. No
+Hertzon tool runs code the assistant writes, so a text in a project or an issue from someone else cannot talk an
+assistant into running programs through Hertzon. (Earlier versions had an opt-in `run_python` tool; it was
+removed.)
 
 ## Methods as tools: why this matters
 

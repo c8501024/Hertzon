@@ -602,7 +602,7 @@ The assistant works step by step with the same building blocks you used above, a
 | Connectors | `list_edge_connectors` (SMA, 2.92 mm, 2.4 mm library), `attach_edge_connector` (a connector with its launch footprint at a lumped port at the board edge), `set_connector_mode` (Ideal, Transition, 3D; flatten, remove, optimize_launch, apply_footprint), `get_connectors` |
 | Files and boards | `export` (Touchstone, STEP, Gerber, EMerge script), `import_pcb` (Gerber, Excellon, job files), `set_stackup`, `manage_design` (copy, delete), `list_examples`, `open_example` |
 | Where analyses run | `cloud` (this computer, the remote computer or a cloud server per window, also a server of its own per window so that several parts solve in parallel; server types with price per hour) |
-| Scripting | `run_python` with the Hertzon model API, off by default because it runs any Python code; turn it on under Tools > AI Assistants (Allow Python scripts) |
+| Many edits at once | `apply_history` (a list of tool steps, checked and applied in one call, all or nothing) and `duplicate` (arrays, rotated and mirrored copies); no tool runs code |
 | Feedback | `report_issue` (the text of an issue for the Hertzon developers and a link to the prefilled "New issue" page; nothing is sent until the user posts it) |
 
 ### 5.4 The Claude plugin (optional)
