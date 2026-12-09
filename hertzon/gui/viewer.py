@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import time
 import types
 from dataclasses import dataclass, field
 
@@ -661,6 +662,7 @@ class ScaleBar:
 class ModelerView(QWidget):
     picked = Signal(object, bool)               # list[Pick], add
     contextMenuRequested = Signal(QPoint)
+    doubleClicked = Signal(object)              # list[Pick] under the cursor: edit it (#729)
     drawFinished = Signal(str, list)            # kind, points (np arrays in metres)
     cursorMoved = Signal(object)                # np.ndarray | None (snapped working point)
     drawPhaseChanged = Signal(str)
@@ -1271,6 +1273,17 @@ class ModelerView(QWidget):
             return                              # Rotate / Pan mode: the left mouse does not select
         add = bool(self.plotter.iren.interactor.GetControlKey())
         if not moved:
+            last, now = getattr(self, "_last_click", None), time.monotonic()
+            if last is not None and not add and now - last[0] <= QApplication.doubleClickInterval() / 1000 \
+                    and abs(pos[0] - last[1][0]) + abs(pos[1] - last[1][1]) <= 3:
+                # a double click edits what the first click selected; it does not step to the body behind (#729)
+                self._last_click = None
+                picks = self.pick(pos, cycle=False)
+                self.picked.emit(picks, False)
+                if picks:
+                    self.doubleClicked.emit(picks)
+                return
+            self._last_click = (now, pos)
             self.picked.emit(self.pick(pos), add)
         elif band is not None:
             picks = self.box_picks(band[0], pos)
@@ -1299,6 +1312,13 @@ class ModelerView(QWidget):
             if self.draw is not None:
                 self.cancel_draw()
                 return
+            if not self.nav_mode:
+                # the menu acts on what is under the cursor: a body there that is not selected yet is selected
+                # first, as in the model tree, so Properties and the other entries do not edit the last one (#729)
+                picks = self.pick(pos, cycle=False)
+                have = {(p.obj, p.index) for p in self.doc.selection}
+                if picks and not all((p.obj, p.index) in have for p in picks):
+                    self.picked.emit(picks, False)
             h = self.plotter.interactor.height()
             ratio = self.plotter.interactor.devicePixelRatioF()
             self.contextMenuRequested.emit(QPoint(int(pos[0] / ratio), int(h - pos[1] / ratio)))
@@ -1628,7 +1648,9 @@ class ModelerView(QWidget):
             return [Pick(name, int(self.point_picker.GetPointId()))]
         return []
 
-    def pick(self, pos) -> list[Pick]:
+    def pick(self, pos, cycle: bool = True) -> list[Pick]:
+        """What lies under the screen position pos. A click again on the same spot steps to the next item behind;
+        cycle=False keeps the item picked there last (a right click or the second click of a double click)."""
         mode = self.doc.selection_mode
         ren = self.plotter.renderer
         hv = self._hover
@@ -1655,10 +1677,10 @@ class ModelerView(QWidget):
             last = getattr(self, "_last_hits", None)
             k = 0
             if last and abs(last[0][0] - pos[0]) + abs(last[0][1] - pos[1]) <= 3 and last[1] == key:
-                k = (last[2] + 1) % len(hits)
+                k = (last[2] + 1) % len(hits) if cycle else last[2]
             self._last_hits = (pos, key, k)
             _, name, cid = hits[k]
-            if k > 0:
+            if k > 0 and cycle:
                 self.doc.message.emit("info", f"Picked {name} ({k + 1}/{len(hits)} under cursor; "
                                               "click again to select the next one behind)")
             if mode == "object":

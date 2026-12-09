@@ -62,6 +62,11 @@ the GitHub release notes.
   assistants and Calibrate to 3D. Clicks and keys are not taken meanwhile, as before.
 
 ### Fixed
+- **Editing a body after another one was selected** (#729). A right click in the model view opened the menu of
+  the old selection, so Properties and the other entries acted on that body; it now selects the body under the
+  cursor first, as the model tree does. A double click on a body opens its properties (before, the second click
+  stepped to the body behind it). A command picked in the model tree makes its object the selection, so the
+  view, the tree and the Properties panel stay on it while it is edited.
 - **Line impedance of wave ports.** The impedance of a TEM wave port depended on the coarse triangles of the port
   face: near the edges of a strip the field is singular, and the adaptive refinement watches the S-parameters,
   which hardly see Zo. A 100 ohm microstrip came out at 88 ohm, narrow lines up to 25 % low, and the impedance of
