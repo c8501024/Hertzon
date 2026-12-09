@@ -659,6 +659,8 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
+    from .net import use_os_certificates
+    use_os_certificates()      # HTTPS with the certificates of the OS (cloud APIs, bench submission)
     try:
         args = parser().parse_args(argv)
     except SystemExit as e:

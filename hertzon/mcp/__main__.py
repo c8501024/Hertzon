@@ -9,6 +9,8 @@ import sys
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    from ..net import use_os_certificates
+    use_os_certificates()      # HTTPS with the certificates of the OS (cloud APIs, bench submission)
     if argv and argv[0] in ("--install", "--uninstall", "--config", "-h", "--help"):
         from . import clients
         if argv[0] in ("-h", "--help"):

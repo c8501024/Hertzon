@@ -81,6 +81,11 @@ the GitHub release notes.
   now a small script in the Startup folder; an entry of an older version is replaced when the service starts
   next), and the Remote page notices within a few seconds when the service stops. A Hertzon window that the AI
   link starts no longer opens a terminal next to it either (#734).
+- **Submitting a bench result failed on some Windows computers** with "CERTIFICATE_VERIFY_FAILED: unable to get
+  local issuer certificate". Python checked the site against its own copy of the root certificates, and Windows adds
+  most of them only when a program asks the system, so a fresh or just updated Windows (or a network that inspects
+  HTTPS with its own root) lacked the one the site needs. Hertzon now checks HTTPS with the certificate store of the
+  operating system (truststore), as a browser does: bench submission, update check and cloud APIs.
 - **Editing a body after another one was selected** (#729). A right click in the model view opened the menu of
   the old selection, so Properties and the other entries acted on that body; it now selects the body under the
   cursor first, as the model tree does. A double click on a body opens its properties (before, the second click
