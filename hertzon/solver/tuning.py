@@ -48,6 +48,7 @@ from . import morph as MO
 def set_nodes(mesh, X: np.ndarray) -> None:
     """Move the mesh nodes to X (3, N) and update the quantities EMerge derives from them."""
     mesh.nodes[...] = X
+    mesh._hzn_morph = hash(np.ascontiguousarray(mesh.nodes).tobytes())   # port_static: the geometry changed
     n, t, tr, e = mesh.nodes, mesh.tets, mesh.tris, mesh.edges
     mesh.centers = (n[:, t[0]] + n[:, t[1]] + n[:, t[2]] + n[:, t[3]]) / 4
     mesh.tri_centers = (n[:, tr[0]] + n[:, tr[1]] + n[:, tr[2]]) / 3
@@ -1516,7 +1517,7 @@ class TuningModel:
                              for b in np.asarray(beta).T]).T
         ports = self.meta.get("ports") or []
         beta = beta if any(q.get("deembed") for q in ports) else None
-        return deembed_renormalize(S, z0, ports, beta)
+        return deembed_renormalize(S, z0, ports, beta, freq=self.freq_out)
 
     def sweep_variable(self, k: int, i: int, values, dp) -> tuple[np.ndarray, np.ndarray]:
         """(S per value, reference impedance per row) at frequency index k with variable i set to the
@@ -1532,7 +1533,7 @@ class TuningModel:
                 d[i] = v
                 beta, z0 = self.port_constants(d)
                 S1, z1 = deembed_renormalize(evaluate_freq(self.fms[k], d, self.caps)[None], z0, ports,
-                                             beta[[k]] if deembed else None)
+                                             beta[[k]] if deembed else None, freq=self.freq[[k]])
                 Ss.append(S1[0])
                 zs.append(z1)
             return np.array(Ss), zs[0]
@@ -1542,7 +1543,7 @@ class TuningModel:
             rows.append(evaluate_freq(self.fms[k], d, self.caps))
         S = np.array(rows)
         beta = self.beta[[k] * len(S)] if deembed else None
-        return deembed_renormalize(S, self.z0, ports, beta)
+        return deembed_renormalize(S, self.z0, ports, beta, freq=self.freq[[k] * len(S)])
 
     def nominal(self) -> tuple[np.ndarray, np.ndarray]:
         if self._nominal is None:
@@ -1556,7 +1557,7 @@ class TuningModel:
         ports = self.meta.get("ports") or []
         beta, z0 = self.port_constants(dp)
         beta = beta[[k]] if any(q.get("deembed") for q in ports) else None
-        return deembed_renormalize(S, z0, ports, beta)[0][0]
+        return deembed_renormalize(S, z0, ports, beta, freq=self.freq[[k]])[0][0]
 
     def surface_fields(self, k: int, port: int, dp, Y=None) -> tuple[np.ndarray, np.ndarray]:
         """(E, H) (3 x points) on the far field surface at model frequency k for port index `port` excited

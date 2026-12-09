@@ -268,7 +268,22 @@ EXCITATIONS: dict[str, list[Prop]] = {
                     P("IntegrationLine", "points", "", help="Start;End of the voltage line, from one conductor to the other. Set "
                      "automatically between the two conductors touching the sheet (empty = auto); right click the "
                      "port to draw it in the 3D view or to place it automatically again. Given in the coordinates of the sheet as "
-                     "created: the line moves, rotates and mirrors with its object")],
+                     "created: the line moves, rotates and mirrors with its object"),
+                    P("PortParasitics", "choice", "None", label="De-embed port parasitics",
+                      choices=("None", "Port simulation", "Manual"), tab="Post Processing",
+                      help="Removes the parasitics of the port sheet from the S-parameters, so the reference plane "
+                           "moves from the sheet to the conductors: a shunt capacitance across the port and a "
+                           "series inductance of the current along its height. Port simulation: Hertzon solves "
+                           "two short pieces of the line the port feeds (the model's cross-section just behind "
+                           "the port) with the port at both ends and fits L and C (a port at the end of a line, "
+                           "e.g. at the board edge); Manual: the values below. The mesh and the solution of the "
+                           "design are unchanged"),
+                    P("PortInductance", "expr", "0nH", label="Series inductance", tab="Post Processing",
+                      visible_if=("PortParasitics", "Manual"),
+                      help="Series inductance removed from the port (e.g. 0.4nH)"),
+                    P("PortCapacitance", "expr", "0pF", label="Shunt capacitance", tab="Post Processing",
+                      visible_if=("PortParasitics", "Manual"),
+                      help="Shunt capacitance across the port removed from the port (e.g. 0.05pF)")],
     "Floquet Port": [P("PortNumber", "int", "1"), P("NumberOfModes", "int", "2", help="1 = TE00, 2 = TE00 and TM00, more = also the grating modes (TE and TM per order)"),
                      P("Permittivity", "expr", "1", label="Medium permittivity")],
     "Incident Plane Wave": [P("VectorInput", "choice", "Cartesian", label="Vector input format",

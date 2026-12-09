@@ -16,6 +16,15 @@ the GitHub release notes.
   Position fields show the X, Y and rotation of the selected part, and a typed value places it exactly (no grid,
   no snapping). Lock (L, also on right-click) fixes the selected parts: they cannot be dragged or turned and Auto
   Place keeps them; a padlock marks them. The mouse position on the board is shown next to the status line.
+- **De-embedding of lumped ports** (Post Processing tab of a Lumped Port, *De-embed port parasitics*): removes the
+  shunt capacitance across the port sheet and the series inductance of the current along its height from the
+  S-parameters, so the reference plane moves from the sheet to the conductors, useful on thick substrates (#717).
+  *Port simulation* solves two short pieces of the line the port feeds (the model's cross-section just behind the
+  port, with the port at both ends) and fits L and C, like a line-line calibration; *Manual* takes given values.
+  The mesh and the solution of the design are unchanged; the port simulations are cached with the results.
+  Microstrip on 3.175 mm RO4003C: L = 0.41 nH, C = 0.064 pF, and the phase of S21 of a 40 mm line agrees with
+  wave ports within 1.1° up to 4 GHz (without de-embedding up to 15.6° off).
+- **Section** also cuts sheets: the cut of a sheet with the plane is a line.
 
 ### Changed
 - **Board layout tools in groups.** The circuit ribbon has an Editor group with Schematic and Board Layout (on the
@@ -43,6 +52,19 @@ the GitHub release notes.
   only the system cursor). The same goes for the overlap and sheet checks, opening and importing, the Gerber
   export analysis, Remote and Cloud checks in Tools > Options, the benchmark submission, registering AI
   assistants and Calibrate to 3D. Clicks and keys are not taken meanwhile, as before.
+
+### Fixed
+- **Line impedance of wave ports.** The impedance of a TEM wave port depended on the coarse triangles of the port
+  face: near the edges of a strip the field is singular, and the adaptive refinement watches the S-parameters,
+  which hardly see Zo. A 100 ohm microstrip came out at 88 ohm, narrow lines up to 25 % low, and the impedance of
+  a width sweep jumped with the mesh (#723). A port with one TEM mode between two conductors now takes its
+  impedance from a 2D field solution of its cross-section (adaptive, about a second per port and run; curved
+  conductors follow their curve). Over frequency it follows the port mode's own impedance (Zpv, Zpi or Zvi as set)
+  relative to the same mode near DC, so it stays right where a line disperses (1.524 mm substrate at 21 GHz:
+  0.9 % from a fine reference, before 3.6 %). The message log shows both values. The 3D mesh, the propagation
+  constant and the S-parameters normalized to the port are unchanged; the port impedance, its reports and the
+  renormalization to a reference impedance follow. Waveguide (TE/TM), multimode and terminal ports and ports with
+  more than two conductors are unchanged.
 
 ## 0.4.17 (2026-12-07)
 
