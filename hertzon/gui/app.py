@@ -291,6 +291,8 @@ def _mac_app_name(name: str = "Hertzon") -> bool:
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv if argv is None else argv
     _keep = _crash_log()  # noqa: F841
+    from ..net import use_os_certificates
+    use_os_certificates()     # HTTPS (bench submission, update check) with the certificates of the OS
     from pathlib import Path
     from PySide6.QtGui import QIcon
     if sys.platform == "win32":   # own taskbar icon instead of the Python one

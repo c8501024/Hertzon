@@ -32,6 +32,7 @@ dependencies = [
     "shapely>=2.0",               # BSD-3-Clause, 2D polygons of the PCB (Gerber) import
     "hfsynpy>=0.1.3",             # GPL-2.0+, microstrip synthesis of the filter and antenna design tools
     "keyring>=24",                # MIT, API tokens and keys of Tools > Options in the key store of the OS
+    "truststore>=0.9",            # MIT, HTTPS checked against the certificate store of the OS (hertzon/net.py)
 ]
 
 [project.optional-dependencies]
