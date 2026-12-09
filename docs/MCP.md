@@ -60,6 +60,31 @@ The skills also set rules that keep the engineer informed: an adaptive mesh that
 reported, the cost of cloud runs is estimated before they start, and a missing or failing tool becomes a prefilled
 issue for the Hertzon developers (`report_issue`) that the user reads and posts, or not.
 
+## AI Chat inside Hertzon (experimental)
+
+> 🧪 **Experimental, off by default.** Switch it on under Tools > AI Assistants > **Show the AI chat in Hertzon**;
+> View > AI Chat then shows or hides the dock (docked on the right, it can float or move to a second screen).
+
+The AI Chat runs the **Claude Code** program you installed on this computer, as a child process of the window,
+and shows its answers and the Hertzon tools it calls as they stream in. You sign in to Claude Code yourself, with
+your Claude subscription or your own API key, by running `claude` once in a terminal; Hertzon never sees or stores
+your credentials and pays for nothing. Without Claude Code installed, the chat tells you where to get it.
+
+- **Only this window.** Claude Code gets one MCP server, Hertzon's, bound to the window the chat runs in
+  (`HERTZON_LINK_PID`): it sees the project open there, its changes can be undone with Ctrl+Z and its analyses
+  run in this solve queue. Other Hertzon windows stay out of reach.
+- **The Hertzon skills.** The skills of the Claude plugin are loaded from your Hertzon folder, so they always match
+  the installed Hertzon version, installed plugin or not.
+- **Hertzon tools only** (the default) leaves Claude Code no shell, no file writing and no web access: it reads
+  files in the project folder, uses skills and subagents and works through the Hertzon tools. Settings of the
+  project folder (`.claude/`, `.mcp.json`) are ignored. **Full access** runs Claude Code with your own settings
+  and permissions.
+- The dot next to the chat's title shows its state: blue working, violet waiting for a Hertzon analysis, green
+  finished (until you look at it), red stopped with an error. ■ stops the running answer.
+
+The chat starts in the project's folder. One chat per window for now; chats kept with the project, several agents
+and approvals in the chat follow later.
+
 ## Large projects and computing resources: keep an eye on them
 
 With these tools an assistant can, in principle, set up and run large projects on its own and use the computing
