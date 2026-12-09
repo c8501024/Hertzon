@@ -6,6 +6,15 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **PEC backing for wave ports.** A wave port needs the field on one side only: on an outer face of the model or
+  with metal behind it. With Auto Open the air goes all around the model, so a port sheet at the end of a line had
+  air on both sides; the port mode was then not the mode of the line and the S-parameters did not converge
+  (#723). Such a port is now found when it is assigned: its dialog opens on the new PEC Backing tab, which
+  proposes a PEC box behind the port with a suggested thickness (a tenth of the port, an expression in design
+  units), shows it in the 3D view on the side away from the model and puts it on the other side with Flip Side;
+  the box takes the expressions of the port rectangle, so it follows its variables. Right-click a wave port >
+  PEC Backing... adds it later. Switching to Auto Open warns about every wave port that needs one, and the
+  Validation Check and the solver start stop with an error that names the port and the fix.
 - **Board layout: align, extend, insert a bend, properties.** In the board view of a circuit, Arrange > Align lines
   the selected parts up on an edge or centre, or spaces them evenly (Distribute; three parts: the middle one is
   centred between the others); locked parts stay and are the reference the others align to. Extend Line makes the

@@ -208,6 +208,13 @@ with a 2D eigenmode solve and feeds the 3D problem with it.
 > Instead of a face of the box you can also draw a rectangle exactly on the end face (**Draw >
 > Rectangle**, Axis `Y`) and assign the port to that sheet. The example file does this.
 
+> A wave port needs the field on one side only: on an outer face of the model, as here, or with metal
+> behind it. With **Auto Open** the air goes all around the model, so a port sheet at the end of a line has
+> air on both sides. The port dialog then opens on its **PEC Backing** tab: a PEC box behind the port, with
+> a suggested thickness, shown in red in the 3D view on the side away from the model (**Flip Side** puts it
+> on the other side). Later, right-click the port > **PEC Backing...**. The Validation Check and the solver
+> stop with an error on a wave port with no backing in the middle of the air.
+
 ### 1.4 Solution setup and sweep
 
 1. **Simulation > Analysis Setup > Add Solution Setup...**:

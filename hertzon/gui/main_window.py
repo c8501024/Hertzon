@@ -4180,6 +4180,25 @@ class MainWindow(QMainWindow):
             self.doc.checkpoint()
             self.des.settings.update(dlg.result())
             self.doc.commit("settings", geometry=False)
+            self._check_port_backing()
+
+    def _check_port_backing(self) -> None:
+        """Wave ports left with the solved region on both sides (e.g. after switching Auto Open on): an error
+        right away, with the way to fix it (#723)."""
+        from ..model.portcap import interior_message, interior_wave_ports
+        try:
+            bad = interior_wave_ports(self.doc.project, self.des, self.doc.tess)
+        except Exception:  # noqa: BLE001
+            return
+        if not bad:
+            return
+        for name in bad:
+            self.msgs.add("error", interior_message(name, self.des))
+        QMessageBox.warning(self, "Wave port needs a PEC backing",
+                            interior_message(bad[0], self.des)
+                            + ("" if len(bad) == 1 else f"\n\nThe same holds for: {', '.join(bad[1:])}.")
+                            + "\n\nRight-click the port in the project tree > PEC Backing... adds the box, with a "
+                              "preview of its side.")
 
     def differential_pairs(self) -> None:
         """Simulation > Differential Pairs: pairs of terminals for the Diff/Comm report quantities."""
@@ -4262,13 +4281,27 @@ class MainWindow(QMainWindow):
             line = self._auto_integration_line(faces, objs)
             if line:
                 a.props["IntegrationLine"] = self._line_on_object(a, line)
-        if not edit_assignment(self, self.doc, family, a):
+        backing: list = []
+        if not edit_assignment(self, self.doc, family, a, backing=backing):
             return
         self.doc.checkpoint()
         lists[family].append(a)
-        self.doc.commit({"boundary": "boundaries", "excitation": "excitations", "mesh": "mesh"}[family], geometry=False)
+        if backing:
+            self._add_backing(backing)
+        else:
+            self.doc.commit({"boundary": "boundaries", "excitation": "excitations", "mesh": "mesh"}[family],
+                            geometry=False)
         self.view.show_assignments([a])
         self.msgs.add("info", f"Assigned {kind} '{a.name}'")
+
+    def _add_backing(self, plans: list) -> None:
+        """PEC boxes behind wave ports (PEC Backing tab of the port), part of the change that is being committed."""
+        from ..model.portcap import add_backing
+        for plan in plans:
+            o = add_backing(self.des, plan)
+            self.msgs.add("info", f"PEC backing '{o.name}' behind port '{plan.port}' ({plan.side_label}, "
+                                  f"{plan.thickness})")
+        self.doc.commit("all")
 
     def _face_triangles(self, obj: str, face: int = -1):
         """points and triangles of one face (face < 0: the whole object) of the display tessellation."""
@@ -6423,9 +6456,13 @@ class MainWindow(QMainWindow):
             a = self.des.assignment(data[1])
             fam = {"boundary": "boundary", "excitation": "excitation", "meshop": "mesh"}[kind]
             snapshot = self.doc.project.to_dict()
-            if edit_assignment(self, self.doc, fam, a, tab=tab):
+            backing: list = []
+            if edit_assignment(self, self.doc, fam, a, tab=tab, backing=backing):
                 self.doc.undo_stack.append(snapshot)
-                self.doc.commit("boundaries", geometry=False)
+                if backing:
+                    self._add_backing(backing)
+                else:
+                    self.doc.commit("boundaries", geometry=False)
         elif kind == "setup" and not self._is_circuit():      # a circuit setup is only its sweeps
             snapshot = self.doc.project.to_dict()
             if edit_setup(self, self.doc, self.des.setup(data[1])):
@@ -6590,6 +6627,7 @@ class MainWindow(QMainWindow):
                 self._connector_port_menu(m, data[1])
             if a.kind == "Wave Port":
                 m.addSeparator()
+                m.addAction("PEC Backing...", lambda: self._project_activated(data, tab="PEC Backing"))
                 n = max(1, int(float(a.props.get("NumberOfModes", "1") or 1)))
                 from ..model.objframe import mode_line_key
                 for k in range(1, n + 1):

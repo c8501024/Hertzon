@@ -371,6 +371,7 @@ class Bridge:
         os.environ["RAYON_NUM_THREADS"] = str(threads)
         info(f"Using {threads} core(s)")
         self.probe()
+        self.check_port_backing()
         self.build_model()
         try:
             from ..model.validate import broken_body_notes
@@ -632,6 +633,19 @@ class Bridge:
         self.scatter_bbox = K._bbox(dts) if dts else self.probe_bbox
         gmsh.model.remove()
         gmsh.model.setCurrent(sim_model)
+
+    def check_port_backing(self) -> None:
+        """A wave port with the solved region on both sides (no metal behind it, e.g. a port sheet in the air
+        that Auto Open adds all around the model) solves a wrong port mode and never converges (#723)."""
+        from ..model.portcap import interior_message, interior_wave_ports
+        if os.environ.get("HERTZON_MESH_ONLY") == "1" or self.setup.props.get("PortsOnly") == "True":
+            return          # the mesh and the 2D port modes are still worth a look
+        try:
+            bad = interior_wave_ports(self.project, self.design, self.tess)
+        except Exception:  # noqa: BLE001 - the geometry test must never stop a valid run
+            return
+        if bad:
+            raise RuntimeError(interior_message(bad[0], self.design))
 
     def free_space(self, name: str) -> bool:
         """Material indistinguishable from the air background (vacuum, air)."""
