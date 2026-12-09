@@ -164,9 +164,127 @@ class ModesTab(QWidget):
             self.refresh()
 
 
-def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "") -> bool:
+class BackingTab(QWidget):
+    """PEC Backing tab of a wave port: a PEC box behind the port, with a suggested thickness, a preview in the
+    3D view and a button that puts it on the other side. A wave port needs metal behind it unless it lies on
+    an outer face of the model; with Auto Open the air is all around the model, so a port sheet there has air
+    on both sides (#723)."""
+
+    TITLE = "PEC Backing"
+    PREVIEW = "PEC backing preview"
+
+    def __init__(self, dlg: "NamedPropsDialog", doc, a: Assignment, view=None):
+        super().__init__(dlg)
+        from ..model import portcap as PC
+        self.PC, self.doc, self.a, self.view = PC, doc, a, view
+        self.side = 0
+        self.plan = None
+        des, tess = doc.design, doc.tess
+        self.backed = PC.backed_by(doc.project, des, tess, a)
+        pf = PC.port_face(tess, a)
+        self.interior = False
+        if pf is not None and not self.backed:
+            self.interior = not (PC.side_closed(doc.project, des, tess, pf, 1)
+                                 or PC.side_closed(doc.project, des, tess, pf, -1))
+        lay = QVBoxLayout(self)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        lay.addWidget(self.status)
+        self.check = QCheckBox("Add a PEC box behind the port")
+        lay.addWidget(self.check)
+        form = QFormLayout()
+        self.thick = QLineEdit()
+        self.thick.setToolTip("Thickness of the box normal to the port, an expression in design units "
+                              "(e.g. 1mm or a variable)")
+        form.addRow("Thickness:", self.thick)
+        row = QHBoxLayout()
+        self.side_label = QLabel()
+        self.flip = QPushButton("Flip Side")
+        self.flip.setToolTip("Put the box on the other side of the port")
+        row.addWidget(self.side_label, 1)
+        row.addWidget(self.flip)
+        form.addRow("Side:", row)
+        lay.addLayout(form)
+        self.error = QLabel()
+        self.error.setWordWrap(True)
+        self.error.setStyleSheet("color:#c0392b")
+        lay.addWidget(self.error)
+        lay.addStretch(1)
+        if self.backed:
+            self.status.setText(f"The port is backed by {', '.join(repr(n) for n in self.backed)}.")
+        elif self.interior:
+            where = ("Auto Open adds air on all sides of the model, so this port has air on both sides"
+                     if PC._auto_open(des) else "This port has the solved region on both sides")
+            self.status.setText(f"<span style='color:#b35c00'>{where}. A wave port needs metal behind it, "
+                                "otherwise the port mode is wrong and the S-parameters do not converge. Add a "
+                                "PEC box on the side away from the line (shown in red in the 3D view).</span>")
+        else:
+            self.status.setText("The port lies on an outer face of the solved region: no backing needed.")
+        try:
+            self.plan = PC.backing_plan(doc.project, des, tess, a)
+            self.thick.setText(self.plan.thickness)
+        except Exception as e:  # noqa: BLE001
+            self.error.setText(str(e))
+        self.check.setChecked(self.interior and self.plan is not None)
+        self.check.setEnabled(self.plan is not None and not self.backed)
+        self.check.toggled.connect(self._refresh)
+        self.thick.editingFinished.connect(self._refresh)
+        self.flip.clicked.connect(self._flip)
+        self._refresh()
+
+    def _flip(self) -> None:
+        if self.plan is not None:
+            self.side = -self.plan.side
+        self._refresh()
+
+    def _refresh(self, *_) -> None:
+        on = self.check.isChecked()
+        self.thick.setEnabled(on)
+        self.flip.setEnabled(on)
+        try:
+            self.plan = self.PC.backing_plan(self.doc.project, self.doc.design, self.doc.tess, self.a,
+                                             self.thick.text(), self.side)
+            self.error.setText("")
+        except Exception as e:  # noqa: BLE001
+            if self.check.isEnabled():
+                self.error.setText(str(e))
+            self.plan = None
+        if self.plan is not None:
+            away = self.plan.side == self.plan.default_side
+            self.side_label.setText(f"{self.plan.side_label} ({'away from' if away else 'towards'} the model)")
+        self.preview()
+
+    def preview(self) -> None:
+        if self.view is None:
+            return
+        try:
+            if self.check.isChecked() and self.plan is not None:
+                import pyvista as pv
+                lo, hi = self.plan.lo, self.plan.hi
+                box = pv.Box(bounds=(lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))
+                self.view.set_overlay(self.PREVIEW, [(box, {"color": "#d62728", "opacity": 0.5,
+                                                            "show_edges": True, "edge_color": "#7f1010"})])
+            else:
+                self.view.remove_overlay(self.PREVIEW)
+        except Exception:  # noqa: BLE001 - the preview is only a help
+            pass
+
+    def close_preview(self) -> None:
+        if self.view is not None:
+            try:
+                self.view.remove_overlay(self.PREVIEW)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def result(self):
+        """The backing to create, or None."""
+        return self.plan if self.check.isChecked() and self.check.isEnabled() else None
+
+
+def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", backing: list | None = None) -> bool:
     """Properties dialog of a boundary, excitation or mesh operation; tab: the tab it opens on (the Modes
-    tab when it opens again after New Line...)."""
+    tab when it opens again after New Line...). A wave port's PEC Backing tab appends the box to create to
+    ``backing`` (the caller adds it with portcap.add_backing)."""
     props = {"boundary": schema.BOUNDARIES, "excitation": schema.EXCITATIONS, "mesh": schema.MESH_OPS}[family][a.kind]
     sel = ", ".join([f"{f.obj}{'' if f.face < 0 else f' face {f.face}'}" for f in a.faces] + a.objects)
     info = f"<b>{a.kind}</b> on: {sel or '(nothing)'}"
@@ -182,6 +300,16 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "") -> b
         modes = ModesTab(dlg, a, terminal=doc.design.settings.get("SolutionType") == "Terminal")
         dlg.add_tab(modes, "Modes")
         dlg.grid.changed.connect(lambda name, _v: name == "NumberOfModes" and modes.refresh())
+    back = None
+    if family == "excitation" and a.kind == "Wave Port" and backing is not None and getattr(doc, "tess", None):
+        try:
+            back = BackingTab(dlg, doc, a, getattr(parent, "view", None))
+        except Exception:  # noqa: BLE001 - the port dialog opens without it
+            back = None
+        if back is not None:
+            dlg.add_tab(back, BackingTab.TITLE)
+            if not tab and back.interior:
+                tab = BackingTab.TITLE          # the port needs it: shown first
     if tab:
         for i in range(dlg.grid.count()):
             if dlg.grid.tabText(i) == tab:
@@ -200,9 +328,12 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "") -> b
             except Exception:  # noqa: BLE001
                 pass
         dlg.grid.changed.connect(preview)
+    ok = False
     try:
         ok = dlg.exec() == QDialog.Accepted
     finally:
+        if back is not None:
+            back.close_preview()
         if view is not None and family == "excitation" and not ok:
             try:
                 view.show_assignments([a])          # cancelled: back to the stored excitation
@@ -216,6 +347,9 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "") -> b
         return False
     a.name = new_name
     a.props = dlg.values
+    if back is not None and back.result() is not None:
+        back.plan.port = a.name
+        backing.append(back.plan)
     if view is not None and family == "excitation":
         try:
             view.show_assignments([a])

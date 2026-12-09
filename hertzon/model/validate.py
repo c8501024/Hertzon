@@ -345,6 +345,14 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             add("Boundaries and Excitations", "error", "No excitations defined")
         if sorted(nums) != list(range(1, len(nums) + 1)):
             add("Boundaries and Excitations", "error", f"Port numbers must be 1..N without gaps, found {sorted(nums)}")
+    if tess:
+        from .portcap import interior_message, interior_wave_ports
+        try:
+            interior = interior_wave_ports(project, design, tess)
+        except Exception:  # noqa: BLE001 - a geometry test must never stop the check
+            interior = []
+        for name in interior:
+            add("Boundaries and Excitations", "error", interior_message(name, design))
     open_bc = design.settings.get("AutoOpen", "Off") != "Off" or any(
         b.kind in ("Radiation", "PML") for b in design.boundaries)
     if not open_bc:

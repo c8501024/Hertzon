@@ -1107,7 +1107,49 @@ def t_assign(args):
         out["port_number"] = props["PortNumber"]
     if cat == "boundary" and kind in schema.UNSUPPORTED_BOUNDARIES:
         out["warning"] = schema.UNSUPPORTED_BOUNDARIES[kind]
+    if kind == "Wave Port":
+        note = _backing_note(ctx, a)
+        if note:
+            out["warning"] = note
     return out
+
+
+def _backing_note(ctx: Ctx, a: Assignment) -> str:
+    """Hint when a new wave port has the solved region on both sides (e.g. a sheet in the Auto Open air)."""
+    from ..model import portcap as PC
+    try:
+        tess, _ = tessellate(ctx.proj, ctx.des)
+        if a.name not in PC.interior_wave_ports(ctx.proj, ctx.des, tess):
+            return ""
+        plan = PC.backing_plan(ctx.proj, ctx.des, tess, a)
+    except Exception:  # noqa: BLE001 - only a hint
+        return ""
+    return (PC.interior_message(a.name, ctx.des) + f" add_port_backing(port='{a.name}') adds a PEC box of "
+            f"{plan.thickness} on the {plan.side_label} side (away from the model).")
+
+
+def t_add_port_backing(args):
+    """PEC box behind a wave port (the PEC Backing tab of the port dialog)."""
+    from ..model import portcap as PC
+    ctx = load(args)
+    d = ctx.des
+    try:
+        a = d.assignment(args["port"])
+    except KeyError:
+        raise ToolError(f"No port named '{args['port']}'") from None
+    if a.kind != "Wave Port":
+        raise ToolError(f"'{a.name}' is a {a.kind}, not a Wave Port")
+    tess, _ = tessellate(ctx.proj, d)
+    try:
+        plan = PC.backing_plan(ctx.proj, d, tess, a, args.get("thickness") or None)
+        if args.get("flip"):
+            plan = PC.backing_plan(ctx.proj, d, tess, a, plan.thickness, -plan.side)
+    except Exception as e:  # noqa: BLE001
+        raise ToolError(str(e)) from None
+    o = PC.add_backing(d, plan, args.get("name") or None)
+    commit(ctx, f"PEC backing {o.name}")
+    return {"name": o.name, "port": a.name, "side": plan.side_label,
+            "away_from_model": plan.side == plan.default_side, "thickness": plan.thickness, "props": plan.props}
 
 
 def t_modify_assignment(args):
@@ -2796,7 +2838,8 @@ def t_duplicate(args):
 
 # the tools apply_history runs: they change the model only (no solve, no window, no files besides the project)
 HISTORY_TOOLS = ("add_object", "modify_object", "add_operation", "duplicate", "delete", "set_design",
-                 "set_coordinate_system", "add_material", "set_equation", "assign", "modify_assignment")
+                 "set_coordinate_system", "add_material", "set_equation", "assign", "modify_assignment",
+                 "add_port_backing")
 
 
 def _step_names(a: dict) -> set[str]:
@@ -2972,6 +3015,13 @@ TOOLS = [
                   "name": {"type": "string"}, "objects": {"type": "array", "items": {"type": "string"}},
                   "faces": FACES, "edges": {"type": "array", "items": {"type": "object"}},
                   "props": OBJ, "replace": {"type": "boolean"}}, ["category", "kind"]), t_assign),
+    Tool("add_port_backing", "PEC box behind a wave port. A wave port needs the field on one side only: on an "
+         "outer face of the model or with metal behind it; with Auto Open the air is all around the model, so a "
+         "port sheet there needs this (the validation and the solver stop otherwise). The box covers the port, "
+         "lies on the side away from the model (flip=true: the other side) and takes the expressions of the port "
+         "rectangle; thickness: an expression (default a tenth of the port).",
+         _schema({"port": {"type": "string"}, "thickness": {"type": "string"}, "flip": {"type": "boolean"},
+                  "name": {"type": "string"}}, ["port"]), t_add_port_backing),
     Tool("modify_assignment", "Change properties, selection, name or enabled state of a boundary, "
          "excitation or mesh operation.",
          _schema({"name": {"type": "string"}, "props": OBJ, "objects": {"type": "array", "items": {"type": "string"}},
