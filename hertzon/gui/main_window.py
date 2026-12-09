@@ -1155,6 +1155,7 @@ class MainWindow(QMainWindow):
         d.selectionChanged.connect(self._on_selection)
         self.view.picked.connect(self._view_picked)
         self.view.contextMenuRequested.connect(self._view_context)
+        self.view.doubleClicked.connect(self._view_double)
         self.view.drawFinished.connect(self._draw_finished)
         self.view.drawPhaseChanged.connect(lambda t: self.hint.setText(t or "Ready"))
         self.view.drawPhaseChanged.connect(lambda _t: self.a_enter.setEnabled(
@@ -1766,6 +1767,11 @@ class MainWindow(QMainWindow):
         if not picks and not add:
             self.props.clear()              # nothing selected: Properties is empty
         self.doc.select(picks, add)
+
+    def _view_double(self, picks: list) -> None:
+        """A double click on a body in the model view opens its properties, like a double click in the model tree."""
+        if self.doc.selection_mode == "object" and len(picks) == 1 and self.des.has_obj(picks[0].obj):
+            self.edit_object_dialog(picks[0].obj)
 
     def _enter(self) -> None:
         if QApplication.focusWidget() in (self.cx, self.cy, self.cz):
