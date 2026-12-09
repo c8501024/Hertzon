@@ -1,9 +1,11 @@
-"""PCB import: a set of Gerber, Excellon and job files becomes copper, vias, holes and substrate of a design.
+"""PCB import: a set of Gerber, Excellon and job files, or an ODB++ job, becomes copper, vias, holes and substrate
+of a design.
 
 Steps (each can be checked and changed in the import dialog before anything is made):
 
 1. :func:`load` reads every file (folders and zip archives are opened) and finds what it is: from its X2
-   attributes, the job file, and the usual file names of KiCad, Altium/Protel and Eagle, in this order.
+   attributes, the job file, and the usual file names of KiCad, Altium/Protel and Eagle, in this order. An ODB++
+   job (archive or folder) is read by :mod:`odb` into the same files and a job file of its stackup.
 2. :func:`plan` matches the copper files to the copper layers of the stackup (job file, the design's
    stackup, or a usual stack for the number of copper layers) and finds the board shape and its extent.
 3. :func:`build` makes the design: the stackup with its ``stk_`` variables and coordinate systems, the
@@ -125,6 +127,13 @@ def _job_functions(job: dict) -> dict[str, list[str]]:
 
 def load(paths, segments: int = G.DEFAULT_SEGMENTS) -> tuple[list[SourceFile], dict | None, str]:
     """Read and classify the files. Returns the files, the job file data (or None) and its name."""
+    from . import odb
+    paths = [Path(p) for p in paths]
+    jobs = [p for p in paths if odb.is_odb(p)]
+    if jobs:
+        if len(jobs) > 1 or len(paths) > 1:
+            raise ValueError("An ODB++ job is imported on its own: add only the one archive or folder.")
+        return odb.load(jobs[0], segments)
     files: list[SourceFile] = []
     job, job_name = None, ""
     for name, text in _texts(paths):
@@ -275,7 +284,7 @@ def plan(files: list[SourceFile], job: dict | None = None, job_name: str = "", s
     if job:
         st, issues = S.read_gbrjob(job)
         st.source = f"job file {job_name}" if job_name else st.source
-        notes += [i.text for i in issues]
+        notes += [str(t) for t in job.get("HertzonNotes", [])] + [i.text for i in issues]
     elif stackup is not None and len(stackup.copper()) == n:
         st = S.Stackup.from_dict(stackup.to_dict())
         notes.append("Stackup of the design used (no job file).")

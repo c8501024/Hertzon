@@ -48,6 +48,7 @@ class Image:
     unit: str = "MM"
     comments: list[str] = field(default_factory=list)
     line_width: float = 0.0     # the most used width of drawn lines (m)
+    filled_outline: bool = False    # a profile that is the board area itself (ODB++), not lines around it
 
     @property
     def function(self) -> list[str]:
@@ -701,6 +702,8 @@ def outline_polygons(img: Image, segments: int = DEFAULT_SEGMENTS) -> list[Polyg
     is the centre of the drawn line. The areas the lines enclose are nested even-odd (board, cut-out,
     island in a cut-out, ...). A profile drawn as filled regions (no enclosed areas) is the board itself."""
     strokes = img.polygons()
+    if img.filled_outline:
+        return polygons_of(_clean(shapely.union_all(strokes))) if strokes else []
     holes = [Polygon(r) for p in strokes for r in p.interiors]
     if not holes:
         return polygons_of(_clean(shapely.union_all(strokes))) if strokes else []

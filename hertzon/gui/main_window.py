@@ -318,7 +318,7 @@ class MainWindow(QMainWindow):
         m.addAction("New Window", self.new_window)
         m.addSeparator()
         m.addAction(self.a_import)
-        m.addAction("Import PCB (Gerber, Excellon)...", self.import_pcb)
+        m.addAction("Import PCB (Gerber, Excellon, ODB++)...", self.import_pcb)
         ex = m.addMenu("Export")
         ex.addAction("Geometry (STEP)...", self.export_step)
         ex.addAction("Touchstone...", self.export_touchstone)
@@ -412,7 +412,7 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&Modeler")
         m.addAction("Import...", self.import_geometry)
         m.addAction("PCB Stackup...", self.edit_stackup)
-        m.addAction("Import PCB (Gerber, Excellon)...", self.import_pcb)
+        m.addAction("Import PCB (Gerber, Excellon, ODB++)...", self.import_pcb)
         b = m.addMenu("Boolean")
         for a in (self.a_unite, self.a_subtract, self.a_intersect):
             b.addAction(a)
@@ -2904,7 +2904,7 @@ class MainWindow(QMainWindow):
         self.doc.commit("stackup")
 
     def import_pcb(self, paths=None) -> None:
-        """File > Import PCB: copper, vias, holes and substrate from Gerber, Excellon and job files."""
+        """File > Import PCB: copper, vias, holes and substrate from Gerber, Excellon and job files, or ODB++."""
         from .pcb_import_dialog import PcbImportDialog
         dlg = PcbImportDialog(self, self.doc, paths)
         if dlg.exec() != QDialog.Accepted:

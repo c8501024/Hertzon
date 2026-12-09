@@ -248,8 +248,8 @@ TOOLS = [
                   "plane": {"type": "string", "enum": ["XY", "YZ", "ZX"]},
                   "base": {"type": "string", "description": "file name base of the Gerber files"}},
                  ["kind", "path"]), t_export, True),
-    Tool("import_pcb", "Import a PCB from Gerber, Excellon and job files (files, folders or zip archives): the "
-         "stackup (from the job file, the design's stackup or a usual stack), the substrate in the board shape, "
+    Tool("import_pcb", "Import a PCB from Gerber, Excellon and job files (files, folders or zip archives), or from "
+         "one ODB++ job (.tgz/.tar/.zip archive or its folder): the stackup (from the job file or the ODB++ layers, the design's stackup or a usual stack), the substrate in the board shape, "
          "copper on its layers, plated vias and holes. crop_mm [x0, y0, x1, y1] from the board's lower left "
          "imports only a part. arc_segments: straight segments per full circle for arcs, round pads and outlines "
          "(default 48; fewer make a lighter model).",

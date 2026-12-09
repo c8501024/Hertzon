@@ -1,4 +1,4 @@
-"""File > Import > PCB (Gerber, Excellon): the board files become copper, vias, holes and substrate.
+"""File > Import > PCB (Gerber, Excellon, ODB++): the board files become copper, vias, holes and substrate.
 
 Left the files with what each one is (changeable), right the top view of the selected file with the
 board outline, the holes and the area to import (Shift + drag draws it). Below the stackup, the options
@@ -23,7 +23,8 @@ from .stackup_dialog import LayerView
 COLS = ["File", "Content", "Found by", "Notes"]
 KINDS_FIXED = [B.PROFILE, B.DRILL, B.MASK, B.LEGEND, B.PASTE, B.OTHER]
 FILE_FILTER = "PCB files (*.gbr *.ger *.gtl *.gbl *.g? *.g?? *.gko *.gm1 *.gml *.drl *.xln *.exc *.txt *.zip *.gbrjob " \
-              "*.cmp *.sol *.ly* *.dim *.nc);;All files (*)"
+              "*.cmp *.sol *.ly* *.dim *.nc *.tgz *.tar *.tar.gz);;"\
+              "ODB++ (*.tgz *.tar *.tar.gz *.zip);;All files (*)"
 
 
 class PreviewView(LayerView):
@@ -88,7 +89,7 @@ class PcbImportDialog(QDialog):
         self.stackup_edited = False
         self.new_materials = []
         self._filling = False
-        self.setWindowTitle("Import PCB (Gerber, Excellon)")
+        self.setWindowTitle("Import PCB (Gerber, Excellon, ODB++)")
         self.resize(1250, 820)
         lay = QVBoxLayout(self)
 
@@ -98,7 +99,8 @@ class PcbImportDialog(QDialog):
             b = QPushButton(text)
             b.clicked.connect(fn)
             bar.addWidget(b)
-        bar.addWidget(QLabel("Gerber (X2 or older), Excellon drill files, a .gbrjob job file, or a zip of them."))
+        bar.addWidget(QLabel("Gerber (X2 or older), Excellon drill files, a .gbrjob job file, or a zip of them; or one "
+                             "ODB++ job (.tgz, .zip or its folder)."))
         bar.addStretch(1)
         lay.addLayout(bar)
 

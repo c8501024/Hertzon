@@ -593,7 +593,7 @@ The assistant works step by step with the same building blocks you used above, a
 | Design Wizard | `list_structures` (every structure with the fields of its specification, what it builds and how it is optimized) and `create_structure` (Tools > Design Wizard, also the rectangular patch, the hairpin filter and the hairpin diplexer): complete designs with setup, sweep and optimization |
 | Circuits | `create_circuit`, `get_circuit`, `edit_circuit` (parts, wires, 3D design and Touchstone blocks), `run_simulation` / `get_results` / `render_image` on the schematic, `circuit_layout` (3D layout, update, back to the schematic), `import_3d_designs`, `board` (placement, Connect, Match Phase) |
 | Connectors | `list_edge_connectors` (SMA, 2.92 mm, 2.4 mm library), `attach_edge_connector` (a connector with its launch footprint at a lumped port at the board edge), `set_connector_mode` (Ideal, Transition, 3D; flatten, remove, optimize_launch, apply_footprint), `get_connectors` |
-| Files and boards | `export` (Touchstone, STEP, Gerber, EMerge script), `import_pcb` (Gerber, Excellon, job files), `set_stackup`, `manage_design` (copy, delete), `list_examples`, `open_example` |
+| Files and boards | `export` (Touchstone, STEP, Gerber, EMerge script), `import_pcb` (Gerber, Excellon, job files, ODB++), `set_stackup`, `manage_design` (copy, delete), `list_examples`, `open_example` |
 | Where analyses run | `cloud` (this computer, the remote computer or a cloud server per window, also a server of its own per window so that several parts solve in parallel; server types with price per hour) |
 | Scripting | `run_python` with the Hertzon model API, off by default because it runs any Python code; turn it on under Tools > AI Assistants (Allow Python scripts) |
 | Feedback | `report_issue` (the text of an issue for the Hertzon developers and a link to the prefilled "New issue" page; nothing is sent until the user posts it) |
@@ -1082,7 +1082,7 @@ Eagle work the same way. The reference of the import is [PCB_IMPORT.md](PCB_IMPO
 
 1. Write the files of `examples/GerberTestBoard.hzn` as in section 6 into a folder.
 2. **File > New**, **3D FEM**, units **mm**, **Create**.
-3. **File > Import PCB (Gerber, Excellon)...** (also **Import PCB** on the ribbon). Press **Add folder...** and
+3. **File > Import PCB (Gerber, Excellon, ODB++)...** (also **Import PCB** on the ribbon). Press **Add folder...** and
    choose the folder. A zip archive or single files work too.
 4. The table says what each file is and how it was found (*Found by*: X2 attribute, job file, file name). Here
    the two copper layers and the outline come from their X2 attributes, the two drill files are Excellon, and

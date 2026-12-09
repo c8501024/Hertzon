@@ -6,6 +6,11 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **ODB++ import.** File > Import PCB also reads an ODB++ job (.tgz, .tar or .zip archive, or its folder): the
+  copper layers in their order, pads, lines, arcs and surfaces with negative features, standard and user symbols,
+  negative plane layers, the board profile with cut-outs, plated and non-plated holes and slots with their layer
+  span, and the stackup where the job states it. Everything after reading is the same as for Gerber files: the
+  dialog, the stackup editor, the import area and the build (Discussion #640).
 - **Board layout: align, extend, insert a bend, properties.** In the board view of a circuit, Arrange > Align lines
   the selected parts up on an edge or centre, or spaces them evenly (Distribute; three parts: the middle one is
   centred between the others); locked parts stay and are the reference the others align to. Extend Line makes the
