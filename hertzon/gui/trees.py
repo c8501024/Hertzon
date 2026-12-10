@@ -95,6 +95,7 @@ class ProjectTree(QTreeWidget):
         self.setDragDropMode(QAbstractItemView.DragOnly)
         self._expanded: set[str] = {"project", "design", "Boundaries", "Excitations", "Connectors", "Analysis", "Equations",
                                     "Results", "Mesh", "Radiation", "Field Overlays"}
+        self.ai_chats = None                 # AI Chat on: () -> [(id, title, status)] of the project's chats
         doc.changed.connect(lambda *_: self.rebuild())
         self.rebuild()
 
@@ -289,7 +290,24 @@ class ProjectTree(QTreeWidget):
         defs = self._item(root, "Definitions", ("group", "Definitions"))
         self._item(defs, f"Materials ({len(proj.materials)} project)", ("materials",))
         self._item(defs, f"Project Variables ({len(proj.variables)})", ("projvars",))
+        if self.ai_chats is not None:
+            self._ai_children(root)
         self.blockSignals(False)
+
+    def _ai_children(self, root) -> None:
+        """AI > Claude > the chats (Project.hzai), each with the colour of its status as in the chat dock."""
+        from .ai_chat import STATUS, dot_icon
+        chats = self.ai_chats()
+        ai = self._item(root, "AI", ("group", "AI"))
+        ag = self._item(ai, f"Claude ({len(chats)})", ("ai_agent", "claude"))
+        ag.setToolTip(0, "Chats of this project with Claude; double click shows the AI Chat")
+        for cid, title, st in reversed(chats):
+            it = self._item(ag, title, ("ai_chat", cid), dot_icon(STATUS[st][0]), bold=st == "done")
+            it.setToolTip(0, f"{title}\n{STATUS[st][1]}")
+        if "AI" not in self._expanded:
+            self._expanded.update({"AI", "ai_agent"})
+            ai.setExpanded(True)
+            ag.setExpanded(True)
 
     def _circuit_children(self, dn, des) -> None:
         it = self._item(dn, "Schematic", ("schematic",))

@@ -82,8 +82,16 @@ your credentials and pays for nothing. Without Claude Code installed, the chat t
 - The dot next to the chat's title shows its state: blue working, violet waiting for a Hertzon analysis, green
   finished (until you look at it), red stopped with an error. ■ stops the running answer.
 
-The chat starts in the project's folder. One chat per window for now; chats kept with the project, several agents
-and approvals in the chat follow later.
+- **Chats are kept with the project.** Each project has its own chats, in `Project.hzai` next to `Project.hzn`
+  (written after every answer, replaced in one step so it is never half written; an unsaved project writes it
+  with its first save, Save As takes the chats along). ＋ starts another chat, ☰ lists them; chats run side by
+  side, each with its own Claude Code process. The Project Manager shows them under **AI > Claude** with the
+  same colours (bold green: finished, not looked at yet); double click opens a chat, right click renames or
+  deletes it. The file holds a compressed copy of Claude Code's own record of each conversation, so a chat goes
+  on (`--resume`) also after the project moved to another folder or computer. The `.hzai` file contains the
+  whole conversation: leave it out when you pass the project on and the chats should stay private.
+
+The chat starts in the project's folder. Several agents and approvals in the chat follow later.
 
 ## Large projects and computing resources: keep an eye on them
 
