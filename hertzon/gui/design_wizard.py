@@ -8,7 +8,7 @@ the multi-fidelity optimization. Structures with their own designer (patch, hair
 from __future__ import annotations
 
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QCheckBox,
@@ -231,6 +231,37 @@ def goal_text(goals: list[dict]) -> str:
     return "<br>".join(lines)
 
 
+def _variables(syn) -> str:
+    """'4 design variables (2 fixed)': the optimized ones, and the ones the table shows for information."""
+    n = sum(1 for v in syn.variables if v.include)
+    fixed = len(syn.variables) - n
+    return f"{n} design variable{'s' * (n != 1)}" + (f" ({fixed} fixed)" if fixed else "")
+
+
+def _ports(d) -> str:
+    """The ports of a 3D design by kind: '2 lumped ports, 1 Floquet port'."""
+    kinds: dict[str, int] = {}
+    for e in d.excitations:
+        if e.kind.endswith("Port"):
+            kinds[e.kind] = kinds.get(e.kind, 0) + 1
+    if not kinds:
+        return "no port"
+    return ", ".join(f"{n} {k.replace(' Port', '').replace('Lumped', 'lumped').replace('Wave', 'wave')} "
+                     f"port{'s' * (n != 1)}" for k, n in kinds.items())
+
+
+def _vscroll(w: QWidget, name: str = "") -> QScrollArea:
+    """w in a frameless area that scrolls vertically and never horizontally (w wraps to the width)."""
+    sa = QScrollArea()
+    sa.setWidget(w)
+    sa.setWidgetResizable(True)
+    sa.setFrameShape(QFrame.NoFrame)
+    sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    if name:
+        sa.setStyleSheet(f"QScrollArea {{ background: transparent; }} QWidget#{name} {{ background: transparent; }}")
+    return sa
+
+
 def _section(text: str) -> QLabel:
     t = QLabel(text.upper())
     t.setStyleSheet(f"color: {MUTED}; font-weight: 600; letter-spacing: 1px;")
@@ -276,7 +307,7 @@ class DesignWizard(QDialog):
         first = start or (settings.value(SETTINGS + "last", "branchline") if settings is not None else "branchline")
         self.select(next((s for s in ST.CATALOG if s.key == first), ST.CATALOG[0]))
         self._show(0)
-        self.resize(1180, 720)
+        self._fit_screen()
 
     # ---- step 1 -------------------------------------------------------------------------------------------
     def _page_choose(self) -> QWidget:
@@ -514,6 +545,8 @@ class DesignWizard(QDialog):
         self.range.setRange(2, 60)
         self.range.setValue(20)
         self.range.setSuffix(" %")
+        self.range.setToolTip("Range of the variables without limits of their own (the table shows the ranges "
+                              "that apply)")
         self.range.valueChanged.connect(self.timer.start)
         self.name = QLineEdit()
         f.addRow(self.mf)
@@ -521,10 +554,16 @@ class DesignWizard(QDialog):
         f.addRow("Design name", self.name)
         left.addWidget(g)
         left.addStretch(1)
+        left.setContentsMargins(0, 0, 4, 0)
         lw = QWidget()
+        lw.setObjectName("WizLeft")
         lw.setLayout(left)
         lw.setFixedWidth(360)
-        body.addWidget(lw)
+        # the specification of a structure with many fields (a phased array element has 13) scrolls instead of
+        # making the dialog taller than the screen
+        ls = self.left_scroll = _vscroll(lw, "WizLeft")
+        ls.setFixedWidth(360 + ls.verticalScrollBar().sizeHint().width() + 4)
+        body.addWidget(ls)
 
         mid = QVBoxLayout()
         from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
@@ -532,26 +571,35 @@ class DesignWizard(QDialog):
         self.fig = Figure(figsize=(4.6, 2.6), tight_layout=True)
         self.ax = self.fig.add_subplot(111)
         self.canvas = FigureCanvasQTAgg(self.fig)
-        self.canvas.setMinimumHeight(240)
-        mid.addWidget(self.canvas, 1)
+        self.canvas.setMinimumHeight(150)
+        mid.addWidget(self.canvas, 3)
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["Variable", "Meaning", "Start", "Min", "Max"])
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-        mid.addWidget(self.table, 1)
+        # read only: no selected cell that looks like a highlighted (limiting) value
+        self.table.setSelectionMode(QTableWidget.NoSelection)
+        self.table.setFocusPolicy(Qt.NoFocus)
+        self.table.setMinimumHeight(110)
+        mid.addWidget(self.table, 2)
         self.note = QLabel()
         self.note.setWordWrap(True)
         self.note.setStyleSheet(f"color: {MUTED};")
         self.note.setTextFormat(Qt.RichText)
-        mid.addWidget(self.note)
+        self.note.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        # the description scrolls after a few lines: the buttons below stay on the screen
+        ns = self.note_scroll = _vscroll(self.note)
+        ns.setMaximumHeight(self.note.fontMetrics().lineSpacing() * 6 + 6)
+        mid.addWidget(ns)
         body.addLayout(mid, 1)
 
         right = QFrame()
         right.setObjectName("WizCreates")
         right.setStyleSheet(f"QFrame#WizCreates {{ background: #ffffff; border: 1px solid {LINE}; "
                             "border-radius: 6px; }")
-        right.setFixedWidth(270)
+        right.setMinimumWidth(220)
+        right.setMaximumWidth(270)
         rl = QVBoxLayout(right)
         rl.setContentsMargins(12, 12, 12, 12)
         rl.addWidget(_section("Will be created"))
@@ -567,11 +615,7 @@ class DesignWizard(QDialog):
         self.goals.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         # a feed network with many outputs (an amplitude taper: one band per output) scrolls instead of
         # stretching the dialog
-        goals = QScrollArea()
-        goals.setWidget(self.goals)
-        goals.setWidgetResizable(True)
-        goals.setFrameShape(QFrame.NoFrame)
-        goals.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        goals = _vscroll(self.goals)
         goals.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: #ffffff; }")
         rl.addWidget(goals, 1)
         body.addWidget(right)
@@ -634,11 +678,26 @@ class DesignWizard(QDialog):
                 w.setToolTip(fld.help)
             self.fields[fld.key] = w
             self.spec_form.addRow(fld.label, w)
+        self._only = [(fld.key, fld.only) for fld in s.fields if fld.only]
+        self._show_rows()
         self.spec_box.setTitle(f"Specification: {s.title}")
         self.sub_box.setVisible(s.view != "side")   # wire antennas have no substrate
-        self.mf.setEnabled(s.kind != "3d")          # no circuit: nothing to fit
+        # no circuit: nothing to fit, so the box shows off (and gets the user's choice back for the next structure)
+        if s.kind == "3d":
+            if self.mf.isEnabled():
+                self._mf_choice = self.mf.isChecked()
+            self.mf.setChecked(False)
+        elif not self.mf.isEnabled():
+            self.mf.setChecked(getattr(self, "_mf_choice", True))
+        self.mf.setEnabled(s.kind != "3d")
         self.setWindowTitle(f"Design Wizard: {s.title}")
         self.refresh()
+
+    def _show_rows(self) -> None:
+        """Hide the entries that do not matter for the current choices (the stripline layers with probe feed)."""
+        for key, (other, value) in self._only:
+            w = self.fields.get(other)
+            self.spec_form.setRowVisible(self.fields[key], w is None or int(w.value()) == int(value))
 
     def values(self) -> dict:
         return {k: w.value() for k, w in self.fields.items()}
@@ -658,6 +717,8 @@ class DesignWizard(QDialog):
     def refresh(self) -> None:
         if self.sel is None or self.stack.currentIndex() != 1 and not hasattr(self, "fields"):
             return
+        if getattr(self, "_only", None):
+            self._show_rows()
         m = self.mats.get(self.mat.currentText())
         self.mat_info.setText(f"εr = {m.permittivity}, tan δ = {m.loss_tangent}" if m else "")
         try:
@@ -715,16 +776,16 @@ class DesignWizard(QDialog):
         if circ is None:
             self.creates.setText(
                 f"<p><b style='color:{GOLD}'>■</b> <b>{d3.name}</b><br><span style='color:{MUTED}'>3D design, "
-                f"{len(syn.variables)} design variables, lumped port</span></p>"
+                f"{_variables(syn)}, {_ports(d3)}</span></p>"
                 f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>"
                 + ("on the adaptive solution at the frequency" if op.solution.endswith("LastAdaptive") else
                    "on the sweep of the band") + f" ({op.props.get('Optimizer', '')})</span></p>")
         else:
             self.creates.setText(
                 f"<p><b style='color:#1d4f91'>■</b> <b>{circ.name}</b><br><span style='color:{MUTED}'>circuit, "
-                f"{len(syn.variables)} design variables</span></p>"
+                f"{_variables(syn)}</span></p>"
                 f"<p><b style='color:{GOLD}'>■</b> <b>{d3.name}</b><br><span style='color:{MUTED}'>3D design, "
-                f"same variables, lumped ports</span></p>"
+                f"same variables, {_ports(d3)}</span></p>"
                 f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>"
                 + ("circuit coarse, 3D fine (space mapping)" if mf else "on the circuit only") + "</span></p>")
         self.goals.setText(goal_text(op.goals))
@@ -787,6 +848,20 @@ class DesignWizard(QDialog):
         self.accept()
 
     # ---- helpers ------------------------------------------------------------------------------------------
+    def _fit_screen(self) -> None:
+        """Open at 1180 × 720 or smaller on a small screen (a laptop, 150 % scaling), always with the buttons on it.
+
+        Both pages scroll where they are taller than the room, so the dialog fits the available area of the screen
+        (without the taskbar) minus room for the title bar."""
+        screen = (self.parent().screen() if self.parent() is not None else None) or QGuiApplication.primaryScreen()
+        if screen is None:      # pragma: no cover
+            self.resize(1180, 720)
+            return
+        a = screen.availableGeometry()
+        w, h = min(1180, a.width() - 16), min(720, a.height() - 48)
+        self.setMaximumSize(a.width(), a.height() - 32)
+        self.resize(w, h)
+
     def _show(self, i: int) -> None:
         self.stack.setCurrentIndex(i)
         names = ("Structure", "Specification")

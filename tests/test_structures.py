@@ -590,6 +590,34 @@ def test_wizard_dialog_creates_a_structure(monkeypatch):
     assert dlg.goals.text().count("<br>") == 2          # the wizard shows the short form
 
 
+
+def test_wizard_dialog_fits_a_small_screen():
+    """The phased array element (many fields) on a low screen: the dialog is no taller than the screen, the
+    specification scrolls and the buttons stay inside the dialog."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui.design_wizard import DesignWizard
+    dlg = DesignWizard(None, Project("t"), None, start="arraycell")
+    dlg._next()
+    dlg.show()
+    app.processEvents()
+    a = app.primaryScreen().availableGeometry()
+    assert dlg.height() <= a.height() and dlg.minimumSizeHint().height() < 520
+    dlg.resize(dlg.width(), 520)          # 1280 × 680 (1920 × 1080 at 150 %) less the title bar and some
+    app.processEvents()
+    assert dlg.height() == 520 and dlg.left_scroll.verticalScrollBar().maximum() > 0    # the fields scroll
+    bottom = dlg.go_btn.mapTo(dlg, dlg.go_btn.rect().bottomLeft()).y()
+    assert dlg.go_btn.isVisible() and bottom <= dlg.height()
+    # what will be created: the optimized variables and every port; the stripline layers only with that feed
+    assert "4 design variables (2 fixed)" in dlg.creates.text() and "2 lumped ports, 1 Floquet port" in dlg.creates.text()
+    assert not dlg.spec_form.isRowVisible(dlg.fields["h1"])
+    dlg.fields["feed"].setCurrentIndex(1)
+    dlg.refresh()
+    assert dlg.spec_form.isRowVisible(dlg.fields["h1"]) and dlg.spec_form.isRowVisible(dlg.fields["h2"])
+    dlg.close()
+
+
 def test_main_window_inserts_the_wizard_designs(monkeypatch):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication, QDialog
