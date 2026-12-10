@@ -48,7 +48,6 @@ from . import morph as MO
 def set_nodes(mesh, X: np.ndarray) -> None:
     """Move the mesh nodes to X (3, N) and update the quantities EMerge derives from them."""
     mesh.nodes[...] = X
-    mesh._hzn_morph = hash(np.ascontiguousarray(mesh.nodes).tobytes())   # port_static: the geometry changed
     n, t, tr, e = mesh.nodes, mesh.tets, mesh.tris, mesh.edges
     mesh.centers = (n[:, t[0]] + n[:, t[1]] + n[:, t[2]] + n[:, t[3]]) / 4
     mesh.tri_centers = (n[:, tr[0]] + n[:, tr[1]] + n[:, tr[2]]) / 3
