@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..model import phased_array as PA
+from . import busy
 
 
 def _num(v: float, lo: float, hi: float, dec: int = 3, suffix: str = "", step: float | None = None) -> QDoubleSpinBox:
@@ -216,7 +217,8 @@ class PhasedArrayDialog(QDialog):
             w.valueChanged.connect(self._timer.start)
         for w in (self.lattice, self.outline, self.taper):
             w.currentIndexChanged.connect(self._timer.start)
-        self.resize(1250, 820)
+        from .theme import fit_screen
+        fit_screen(self, 1250, 820)
         self._xy = None
         self._beam = None
         self.new_designs = []                   # designs the dialog made (finite array check), added on close
@@ -253,8 +255,8 @@ class PhasedArrayDialog(QDialog):
         from ..solver.parametric import parametric_dir
         des_name, ps = data
         try:
-            el = PA.scan_data(parametric_dir(self.project_path, des_name, ps), self.f.value(),
-                              self.pol.currentIndex())
+            el = busy.run(lambda: PA.scan_data(parametric_dir(self.project_path, des_name, ps), self.f.value(),
+                                               self.pol.currentIndex()))
         except Exception as ex:  # noqa: BLE001
             QMessageBox.warning(self, "Phased Array Calculator", str(ex))
             return
@@ -277,6 +279,7 @@ class PhasedArrayDialog(QDialog):
         self.refresh()
 
     # ---- results
+    @busy.preview()
     def refresh(self) -> None:
         s = self.spec()
         self.height.setEnabled(s.outline == 2)
@@ -307,6 +310,7 @@ class PhasedArrayDialog(QDialog):
             f"highest side lobe {b.sidelobe_db:.1f} dB; grating lobes: {gl}")
         self._draw()
 
+    @busy.preview(lambda self: "draw " + self.tabs.tabText(self.tabs.currentIndex()))
     def _draw(self) -> None:
         name = self.tabs.tabText(self.tabs.currentIndex())
         fig, canvas = self.figs[name]
@@ -386,8 +390,9 @@ class PhasedArrayDialog(QDialog):
                                     "is made of (Element > Unit cell).")
             return
         try:
-            el = PA.panel_element_from_design(des, self.project)
-            files = PA.panel_gerbers(self.spec(), el, des.name, self._xy)
+            with busy.blocking():
+                el = PA.panel_element_from_design(des, self.project)
+                files = PA.panel_gerbers(self.spec(), el, des.name, self._xy)
         except Exception as ex:  # noqa: BLE001
             QMessageBox.warning(self, "Phased Array Calculator", str(ex))
             return

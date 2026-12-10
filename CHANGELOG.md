@@ -118,6 +118,12 @@ the GitHub release notes.
   assistants and Calibrate to 3D. Clicks and keys are not taken meanwhile, as before.
 
 ### Fixed
+- **Busy symbol in the design tools.** Opening the Design Wizard, the Phased Array Calculator, the hairpin filter,
+  diplexer and patch designers, choosing a structure in the wizard, and slow previews (a Butler matrix, a large
+  panel) left the window frozen for a moment without a sign. The pulsing Hertzon symbol now shows meanwhile, as
+  for the field plots; a quick preview stays quiet. Loading the scan results of a unit cell and the panel Gerber
+  export show it as well. The Phased Array Calculator also opens no larger than the screen (its results and the
+  Close button were cut off on 1920 × 1080 at 150 %).
 - **Design Wizard on small screens.** Step 2 of the wizard could be taller than the screen (a phased array
   element on 1920 × 1080 at 125 or 150 % scaling, or a 1366 × 768 laptop): the specification, the description and
   the buttons were cut off. The dialog now opens no larger than the available screen area, the specification
