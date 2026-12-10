@@ -69,7 +69,9 @@ def test_line_of_mode_two(tmp_path):
     pytest.importorskip("emerge")
     from hertzon.solver import bridge as B
     l1 = "-1mm,{y},0.2mm;-1mm,{y},-5mm"
-    l2 = "1mm,{y},0.2mm;1mm,{y},-5mm"
+    # mode 2 along a line of its own: from the other wire only down to the dielectric (the pair is symmetric, so
+    # the full line from the other wire gives the same |V| as l1 once the port face is converged)
+    l2 = "1mm,{y},0.2mm;1mm,{y},0"
 
     def solve(name, lines):
         import emerge as em
