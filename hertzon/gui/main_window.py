@@ -4235,7 +4235,7 @@ class MainWindow(QMainWindow):
                             interior_message(bad[0], self.des)
                             + ("" if len(bad) == 1 else f"\n\nThe same holds for: {', '.join(bad[1:])}.")
                             + "\n\nRight-click the port in the project tree > PEC Backing... adds the box, with a "
-                              "preview of its side.")
+                              "preview of its side, or ends the air at the port plane (closed model).")
 
     def differential_pairs(self) -> None:
         """Simulation > Differential Pairs: pairs of terminals for the Diff/Comm report quantities."""
@@ -4332,9 +4332,13 @@ class MainWindow(QMainWindow):
         self.msgs.add("info", f"Assigned {kind} '{a.name}'")
 
     def _add_backing(self, plans: list) -> None:
-        """PEC boxes behind wave ports (PEC Backing tab of the port), part of the change that is being committed."""
-        from ..model.portcap import add_backing
+        """PEC boxes behind wave ports, or the air region ended at the port plane (PEC Backing tab of the port),
+        part of the change that is being committed."""
+        from ..model.portcap import Closing, add_backing, close_at_port
         for plan in plans:
+            if isinstance(plan, Closing):
+                self.msgs.add("info", close_at_port(self.doc.project, self.des, plan))
+                continue
             o = add_backing(self.des, plan)
             self.msgs.add("info", f"PEC backing '{o.name}' behind port '{plan.port}' ({plan.side_label}, "
                                   f"{plan.thickness})")

@@ -166,9 +166,9 @@ class ModesTab(QWidget):
 
 class BackingTab(QWidget):
     """PEC Backing tab of a wave port: a PEC box behind the port, with a suggested thickness, a preview in the
-    3D view and a button that puts it on the other side. A wave port needs metal behind it unless it lies on
-    an outer face of the model; with Auto Open the air is all around the model, so a port sheet there has air
-    on both sides (#723)."""
+    3D view and a button that puts it on the other side, or instead the end of the air region at the port plane
+    (closed model). A wave port needs metal behind it unless it lies on an outer face of the model; with Auto
+    Open the air is all around the model, so a port sheet there has air on both sides (#723)."""
 
     TITLE = "PEC Backing"
     PREVIEW = "PEC backing preview"
@@ -205,6 +205,14 @@ class BackingTab(QWidget):
         row.addWidget(self.flip)
         form.addRow("Side:", row)
         lay.addLayout(form)
+        self.close = QCheckBox("End the air at the port plane instead (closed model)")
+        self.close.setToolTip("The air region gets no padding on this side and its open boundary leaves that "
+                              "face, so the port lies on an outer face of the model. With Auto Open an explicit "
+                              "region with the same padding and open boundary takes its place.")
+        lay.addWidget(self.close)
+        self.close_info = QLabel()
+        self.close_info.setWordWrap(True)
+        lay.addWidget(self.close_info)
         self.error = QLabel()
         self.error.setWordWrap(True)
         self.error.setStyleSheet("color:#c0392b")
@@ -217,7 +225,8 @@ class BackingTab(QWidget):
                      if PC._auto_open(des) else "This port has the solved region on both sides")
             self.status.setText(f"<span style='color:#b35c00'>{where}. A wave port needs metal behind it, "
                                 "otherwise the port mode is wrong and the S-parameters do not converge. Add a "
-                                "PEC box on the side away from the line (shown in red in the 3D view).</span>")
+                                "PEC box on the side away from the line (shown in red in the 3D view), or end "
+                                "the air at the port plane.</span>")
         else:
             self.status.setText("The port lies on an outer face of the solved region: no backing needed.")
         try:
@@ -225,9 +234,29 @@ class BackingTab(QWidget):
             self.thick.setText(self.plan.thickness)
         except Exception as e:  # noqa: BLE001
             self.error.setText(str(e))
+        self.closing = None
+        close_why = ""
+        if self.interior:
+            try:
+                self.closing = PC.closing_plan(doc.project, des, tess, a)
+            except Exception as e:  # noqa: BLE001
+                close_why = str(e)
+        if self.closing is not None:
+            c = self.closing
+            self.close_info.setText(
+                f"The air ends at the port plane ({c.key})." + (
+                    f" Auto Open becomes the region object of the same size (padding {c.padding} on the other "
+                    f"sides, fixed from now on) with a {c.boundary} boundary." if c.region is None else
+                    f" Region '{c.region}' gets no padding on {c.key}; its open boundary leaves that face."))
+        else:
+            self.close_info.setText(close_why)
+        self.close.setEnabled(self.closing is not None)
         self.check.setChecked(self.interior and self.plan is not None)
         self.check.setEnabled(self.plan is not None and not self.backed)
+        self.check.toggled.connect(lambda on: on and self.close.setChecked(False))
+        self.close.toggled.connect(lambda on: on and self.check.setChecked(False))
         self.check.toggled.connect(self._refresh)
+        self.close.toggled.connect(self._refresh)
         self.thick.editingFinished.connect(self._refresh)
         self.flip.clicked.connect(self._flip)
         self._refresh()
@@ -277,14 +306,16 @@ class BackingTab(QWidget):
                 pass
 
     def result(self):
-        """The backing to create, or None."""
+        """The backing to create (portcap.Backing), the closing of the air region (portcap.Closing), or None."""
+        if self.close.isChecked() and self.close.isEnabled():
+            return self.closing
         return self.plan if self.check.isChecked() and self.check.isEnabled() else None
 
 
 def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", backing: list | None = None) -> bool:
     """Properties dialog of a boundary, excitation or mesh operation; tab: the tab it opens on (the Modes
-    tab when it opens again after New Line...). A wave port's PEC Backing tab appends the box to create to
-    ``backing`` (the caller adds it with portcap.add_backing)."""
+    tab when it opens again after New Line...). A wave port's PEC Backing tab appends the box to create or the
+    closing of the air region to ``backing`` (the caller applies it with MainWindow._add_backing)."""
     props = {"boundary": schema.BOUNDARIES, "excitation": schema.EXCITATIONS, "mesh": schema.MESH_OPS}[family][a.kind]
     sel = ", ".join([f"{f.obj}{'' if f.face < 0 else f' face {f.face}'}" for f in a.faces] + a.objects)
     info = f"<b>{a.kind}</b> on: {sel or '(nothing)'}"
@@ -348,8 +379,9 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", back
     a.name = new_name
     a.props = dlg.values
     if back is not None and back.result() is not None:
-        back.plan.port = a.name
-        backing.append(back.plan)
+        plan = back.result()
+        plan.port = a.name
+        backing.append(plan)
     if view is not None and family == "excitation":
         try:
             view.show_assignments([a])

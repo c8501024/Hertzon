@@ -212,7 +212,9 @@ with a 2D eigenmode solve and feeds the 3D problem with it.
 > behind it. With **Auto Open** the air goes all around the model, so a port sheet at the end of a line has
 > air on both sides. The port dialog then opens on its **PEC Backing** tab: a PEC box behind the port, with
 > a suggested thickness, shown in red in the 3D view on the side away from the model (**Flip Side** puts it
-> on the other side). Later, right-click the port > **PEC Backing...**. The Validation Check and the solver
+> on the other side). Instead, **End the air at the port plane (closed model)** takes the padding of the air
+> region off that side, so the port lies on an outer face again; with Auto Open a region of the same size
+> takes its place. Later, right-click the port > **PEC Backing...**. The Validation Check and the solver
 > stop with an error on a wave port with no backing in the middle of the air.
 
 ### 1.4 Solution setup and sweep
