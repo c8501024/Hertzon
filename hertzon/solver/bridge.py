@@ -1857,7 +1857,7 @@ class Bridge:
         # Wave ports: Zo of TEM modes converged on a refined 2D copy of the port face (EMerge hertzon branch,
         # settings.mw_port_zo_refine); the 3D mesh and the port-normalized S-parameters stay the same
         if hasattr(self.m.settings, "mw_port_zo_refine"):
-            self.m.settings.mw_port_zo_refine = True
+            self.m.settings.mw_port_zo_refine = self.setup.props.get("ConvergePortZo", "True") == "True"
             try:
                 tol = float(self.setup.props.get("PortZoTolerance", "0.3"))
             except (TypeError, ValueError):
