@@ -5215,17 +5215,26 @@ class MainWindow(QMainWindow):
             env = memory_check(self, setup.strip(), n, sol.strip() != "LastAdaptive", optimization=True)
             if env is None:
                 return
+        import time
+        started = time.time()
         self.solver.submit(Job(self.doc.project.path, self.des.name, "", optimization=name, env=env))
         self.project_tree.rebuild()
-        self.optimization_results(name)
+        self.optimization_results(name, since=started,
+                                  variables=[v["name"] for v in op.variables if v.get("include", True)])
 
-    def optimization_results(self, name: str) -> None:
+    def optimization_results(self, name: str, since: float | None = None, variables: list[str] | None = None) -> None:
+        """The results window; since (a run just started): files of the previous run are not shown (#752)."""
         from .optimetrics import OptimizationResults
         from .solve import optimization_dir
         if not self.doc.project.path:
             QMessageBox.information(self, "Optimization", "Save the project and analyze the optimization first.")
             return
-        dlg = OptimizationResults(self, name, optimization_dir(self.doc.project.path, self.des.name, name))
+        if since is not None:            # a new run: one window, not the old one next to it
+            for old in self.findChildren(OptimizationResults):
+                if old.name == name:
+                    old.close()
+        dlg = OptimizationResults(self, name, optimization_dir(self.doc.project.path, self.des.name, name),
+                                  since=since, variables=variables)
         dlg.setModal(False)
         dlg.setAttribute(Qt.WA_DeleteOnClose)
         dlg.show()
@@ -5294,10 +5303,13 @@ class MainWindow(QMainWindow):
         if not self.doc.project.path or self.doc.dirty:
             if not self.file_save():
                 return False
+        import time
+        started = time.time()
         self.solver.submit(Job(self.doc.project.path, self.des.name, "", parametric=name))
         self.project_tree.rebuild()
         if show:
-            self.parametric_results(name)
+            swept = list(dict.fromkeys(sw.get("variable", "") for sw in ps.sweeps if sw.get("variable")))
+            self.parametric_results(name, since=started, variables=swept)
         return True
 
     def analyze_all_parametrics(self) -> None:
@@ -5305,13 +5317,19 @@ class MainWindow(QMainWindow):
             if not self.analyze_parametric(ps.name, show=False):
                 return
 
-    def parametric_results(self, name: str) -> None:
+    def parametric_results(self, name: str, since: float | None = None, variables: list[str] | None = None) -> None:
+        """The results window; since (a run just started): the table of the previous run is not shown (#752)."""
         from .optimetrics import ParametricResults
         from ..solver.parametric import parametric_dir
         if not self.doc.project.path:
             QMessageBox.information(self, "Parametric", "Save the project and analyze the parametric setup first.")
             return
-        dlg = ParametricResults(self, name, parametric_dir(self.doc.project.path, self.des.name, name))
+        if since is not None:            # a new run: one window, not the old one next to it
+            for old in self.findChildren(ParametricResults):
+                if old.name == name:
+                    old.close()
+        dlg = ParametricResults(self, name, parametric_dir(self.doc.project.path, self.des.name, name),
+                                since=since, variables=variables)
         dlg.setModal(False)
         dlg.setAttribute(Qt.WA_DeleteOnClose)
         dlg.show()
@@ -6159,6 +6177,13 @@ class MainWindow(QMainWindow):
             self.doc.select([])
             self.show_overlays([name])
 
+    def _focus_field_plot(self, name: str) -> None:
+        """A field plot clicked in the project tree: shown in front of the others, in the 3D Modeler tab
+        (also from a report or the Equations tab, #758)."""
+        self.doc.select([])
+        self.show_overlays([name])
+        self.tabs.setCurrentIndex(0)
+
     def show_overlays(self, sel: list[str] | None) -> None:
         """All field plots on screen: the ones in sel drawn full, the others half transparent; sel None
         (the Field Overlays folder): all full. Plots not drawn yet are drawn now."""
@@ -6512,8 +6537,7 @@ class MainWindow(QMainWindow):
                 return
             self.doc.select([Pick(n) for n in pa.body + pa.footprint if self.des.has_obj(n)])
         elif kind == "fieldplot":
-            self.doc.select([])
-            self.show_overlays([data[1]])
+            self._focus_field_plot(data[1])
         elif data == ("group", "Field Overlays"):
             self.show_overlays(None)
 
@@ -6554,7 +6578,7 @@ class MainWindow(QMainWindow):
         elif kind == "report":
             self.open_report(data[1])
         elif kind == "fieldplot":
-            self.modify_field_plot(data[1])
+            self._focus_field_plot(data[1])        # Modify... is in the context menu (#758)
         elif kind == "equation":
             self.fields_calculator(data[1])
         elif kind == "eqfunc":

@@ -3,6 +3,21 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- **Project tree: clicking the selected item again** shows it again. Clicking the design after a body was shown
+  in the Properties panel kept the body, because the design item was still selected and nothing changed (#751).
+- **Results window of a new parametric or optimization run** no longer shows the results of the previous run
+  until the new run writes its own. It opens empty, names the swept variables, and replaces a results window of
+  the same setup that is still open (#752).
+
+### Changed
+- **Double-click on a field plot** in the project tree shows it in the 3D Modeler tab, in front of the other
+  field plots, also from a report or the Equations tab. Modify... is in its context menu (#758).
+- **Parametric setup shows the nominal value** of each variable: in the Sweep Definitions table (column Nominal)
+  and in Add/Edit Sweep, to choose the sweep range (#759).
+
 ## 0.4.18 (2026-12-10)
 
 ### Added
