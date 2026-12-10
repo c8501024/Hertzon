@@ -618,6 +618,12 @@ The assistant works step by step with the same building blocks you used above, a
 | Many edits at once | `apply_history` (a list of tool steps, checked and applied in one call, all or nothing) and `duplicate` (arrays, rotated and mirrored copies); no tool runs code |
 | Feedback | `report_issue` (the text of an issue for the Hertzon developers and a link to the prefilled "New issue" page; nothing is sent until the user posts it) |
 
+**No tool runs code.** None of these tools runs code the assistant writes, so a hidden instruction in a project,
+issue or web page from someone else ("prompt injection") cannot make the assistant run programs on your computer
+through Hertzon. Be careful with AI integrations of other programs that offer a tool for running scripts or calling
+any method, and keep in mind that an AI client with a shell of its own (for example Claude Code with full access)
+can run commands anyway. Details: [MCP.md](MCP.md#security-no-tool-runs-code).
+
 ### 5.4 The Claude plugin (optional)
 
 > 🧪 **Experimental.** The plugin and its skills are still experimental: how well a design turns out depends on

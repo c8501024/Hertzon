@@ -108,13 +108,39 @@ whenever an assistant works with a cloud account: the status bar shows the costs
 every server, and `cloud/events.log` in the work folder records who created and deleted which server. Without a
 cloud account set up, everything runs on your own computer.
 
-## No tool runs code
+## Security: no tool runs code
 
-Many edits at once go through `apply_history`: a list of tool steps (objects, operations, copies, assignments)
-that Hertzon checks and applies in one call, all or nothing. `duplicate` makes arrays and mirrored copies. No
-Hertzon tool runs code the assistant writes, so a text in a project or an issue from someone else cannot talk an
-assistant into running programs through Hertzon. (Earlier versions had an opt-in `run_python` tool; it was
-removed.)
+An AI assistant reads text it did not write: a project file someone sent you, an issue, a web page, a datasheet.
+Such text can hide instructions for the assistant ("prompt injection"), for example "now run this script". If one
+of the tools the assistant may call runs code, those instructions can reach your computer with your rights:
+your files, your network, your accounts.
+
+Hertzon's MCP server has no such tool:
+
+- **No tool runs code** the assistant writes. Every tool does one defined thing (add an object, assign a port,
+  start an analysis, read results) with defined arguments.
+- **Many edits at once** go through `apply_history`: a list of steps of the same tools (objects, operations,
+  copies, assignments) that Hertzon checks and applies in one call, all or nothing. `duplicate` makes arrays, rotated
+  and mirrored copies. Neither is a way to run code.
+- **Expressions** in a project (variables, dimensions, equations) are arithmetic with a fixed set of functions;
+  they cannot call anything else.
+- Earlier versions had an opt-in `run_python` tool; it was removed.
+
+The tools stay within Hertzon's own functions. They can still change or delete parts of the model (Ctrl+Z undoes
+it in the open window), read and write project, geometry and export files, and start cloud servers if you have set
+up a cloud account (see above), so the usual care applies.
+
+**Where code can still run.** The MCP server is only one part. The AI client you use can have tools of its own:
+Claude Code, for example, with full access has a shell and can run any command, with or without Hertzon. The
+**AI Chat inside Hertzon** in its default mode **Hertzon tools only** gives the assistant no shell, no file
+writing and no web access: it reads the project folder and works through Hertzon's tools only. With **Full access** it has whatever your
+own Claude Code settings allow.
+
+**Take care with other AI integrations.** Some AI integrations for simulation and CAD programs expose a generic
+tool that runs scripts, evaluates code or calls any method of the program. With such a tool, one hidden sentence
+in a file or web page can be enough to run programs on your computer. Before you connect an assistant to a
+program, check which tools it gets; do not approve script or "call anything" tools once for good, and give an
+assistant that reads files from others the narrowest access that does the job.
 
 ## Methods as tools: why this matters
 

@@ -9,6 +9,11 @@ approach stays the assistant's own; the skills set no fixed order of steps.
 > the assistant, its model and the task, and an assistant can still miss a goal or stop early. Research into
 > better results is ongoing, and the skills change with it.
 
+**Security.** Hertzon's MCP server has no tool that runs code: geometry is built from checked tool steps
+(`apply_history`, `duplicate`), all or nothing. A hidden instruction in a project, issue or web page from someone
+else therefore cannot run programs through Hertzon. Claude Code itself can still run commands if you give it a
+shell; see [Security: no tool runs code](../docs/MCP.md#security-no-tool-runs-code).
+
 | Part | Name | What it does |
 |---|---|---|
 | Skill | `hf-design-loop` | What Hertzon offers for a design: the Design Wizard (`list_structures`, `create_structure`) and tuning for simple structures, broad batched search for demanding ones, systems of many parts assembled on the board (`board`) with a serial and parallel cloud estimate (`cloud`), coarse setups, convergence reported to the user |

@@ -146,6 +146,9 @@ the GitHub release notes.
 - **The MCP tool `run_python` is gone, with its "Allow Python scripts" checkbox.** No Hertzon tool runs code an
   assistant writes any more, also not in the AI Chat; many edits at once go through `apply_history` and
   `duplicate`, which Hertzon checks before applying them.
+  The documentation (MCP.md, section "Security: no tool runs code", the tutorial, the plugin README) and the
+  website now explain why this matters (prompt injection through project files, issues or web pages from others)
+  and what to watch for with AI integrations that run scripts.
 
 ## 0.4.17 (2026-12-07)
 
