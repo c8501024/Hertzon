@@ -295,6 +295,7 @@ def t_list_structures(args):
             else:
                 row["fields"] = [{"key": f.key, "label": f.label, "default": f.default, "unit": f.unit,
                                   "min": f.lo, "max": f.hi} | ({"choices": list(f.choices)} if f.choices else {})
+                                 | ({"only_if": {f.only[0]: f.only[1]}} if f.only else {})
                                  for f in st.fields]
                 row["substrate_default"] = ST.Substrate.material
         if st.needs:

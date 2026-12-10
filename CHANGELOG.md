@@ -115,6 +115,13 @@ the GitHub release notes.
   assistants and Calibrate to 3D. Clicks and keys are not taken meanwhile, as before.
 
 ### Fixed
+- **Design Wizard on small screens.** Step 2 of the wizard could be taller than the screen (a phased array
+  element on 1920 × 1080 at 125 or 150 % scaling, or a 1366 × 768 laptop): the specification, the description and
+  the buttons were cut off. The dialog now opens no larger than the available screen area, the specification
+  column and the description scroll, and the buttons always stay visible. The phased array element hides the
+  stripline layer entries while the feed is Probes, "Will be created" counts the optimized variables and names
+  every port (2 lumped ports, 1 Floquet port), multi-fidelity shows off for structures without a circuit, and the
+  read-only variable table no longer marks a selected cell.
 - **Remote service without a console window on Windows.** Start Service (Tools > Options > Remote) opened a
   terminal window since the installer sets up its own Python with uv, and closing it ended the service while the
   page still showed Stop Service. The service now starts without any window, also at login (the start entry is
