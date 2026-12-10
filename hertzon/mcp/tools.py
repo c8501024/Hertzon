@@ -3063,7 +3063,10 @@ TOOLS = [
                   "faces": FACES, "enabled": {"type": "boolean"}, "new_name": {"type": "string"}}, ["name"]),
          t_modify_assignment),
     Tool("set_setup", "Create or change an analysis setup (Frequency, MaximumPasses, MaximumDeltaS, "
-         "MaximumRefinement, BasisOrder ...) and its sweeps.",
+         "MaximumRefinement, BasisOrder ...) and its sweeps. ConvergePortZo ('True'/'False', default 'True') converges "
+         "the Zo of TEM wave ports on a refined 2D port mesh (S normalized to the port mode is unchanged; 'False' saves "
+         "a few seconds on the first run of a port, e.g. in quick screening loops), PortZoTolerance sets its accuracy "
+         "in % (default 0.3, 0.05 to 5).",
          _schema({"name": {"type": "string"}, "props": OBJ, "eigen": {"type": "boolean"},
                   "sweeps": {"type": "array", "items": {"type": "object", "properties": {
                       "name": {"type": "string"}, "props": OBJ}}}}), t_set_setup),
