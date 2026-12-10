@@ -390,11 +390,11 @@ class AiAssistantsDialog(QDialog):
         self._quiet = False
         self.live.toggled.connect(self._toggle_live)
         lay.addWidget(self.live)
-        self.chat = QCheckBox("Show the AI chat in Hertzon (experimental): a chat dock (View > AI Chat) that runs your "
+        self.chat = QCheckBox("Show the AI chat in Hertzon (highly experimental): a chat dock (View > AI Chat) that runs your "
                               "installed Claude Code with the Hertzon tools of this window. You sign in to Claude Code "
                               "yourself (run claude once in a terminal); Hertzon never sees your credentials.")
         self.chat.setChecked(win.settings.value("ai/chat_enabled", False, type=bool))
-        self.chat.toggled.connect(win.set_ai_chat_enabled)
+        self.chat.toggled.connect(self._toggle_chat)
         lay.addWidget(self.chat)
         box = QGroupBox("Register the Hertzon server")
         g = QGridLayout(box)
@@ -427,6 +427,15 @@ class AiAssistantsDialog(QDialog):
         row.addWidget(bb)
         lay.addLayout(row)
         QTimer.singleShot(50, self._refresh)
+
+    def _toggle_chat(self, on: bool) -> None:
+        from .ai_chat import confirm_enable
+        if on and not confirm_enable(self):
+            self.chat.blockSignals(True)
+            self.chat.setChecked(False)
+            self.chat.blockSignals(False)
+            return
+        self.win.set_ai_chat_enabled(on)
 
     def _toggle_live(self, on: bool) -> None:
         self.win.settings.setValue("ai/live_link", on)

@@ -22,7 +22,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox,
-                               QPlainTextEdit, QScrollArea, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout,
+                               QPlainTextEdit, QScrollArea, QSizePolicy, QSpacerItem, QStackedWidget, QToolButton, QVBoxLayout,
                                QWidget)
 
 from . import theme
@@ -45,6 +45,28 @@ MODELS = [("", "Default model"), ("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku
 
 def chat_enabled(settings) -> bool:
     return settings.value(SETTING, False, type=bool)
+
+
+WARNING = ("The AI chat is highly experimental. It has hardly been tried with a real Claude Code yet: it may behave "
+           "unexpectedly, stop in the middle of a task or change your project in ways you did not intend (Ctrl+Z "
+           "undoes changes to the model). Analyses it starts run on this computer or your cloud account, and the "
+           "conversation uses your Claude plan or API credits.\n\nDo you still want to try it?")
+
+
+def confirm_enable(parent) -> bool:
+    """Switching the chat on asks once more: it is highly experimental."""
+    head, rest = WARNING.split(". ", 1)
+    box = QMessageBox(QMessageBox.Warning, "AI Chat (highly experimental)", f"<b>{head}.</b>", QMessageBox.NoButton,
+                      parent)
+    box.setInformativeText(rest)
+    grid = box.layout()             # a message box sizes itself to its text: a spacer keeps it readable
+    grid.addItem(QSpacerItem(460, 0, QSizePolicy.Minimum, QSizePolicy.Expanding), grid.rowCount(), 0, 1,
+                 grid.columnCount())
+    yes = box.addButton("Try it", QMessageBox.AcceptRole)
+    no = box.addButton("Cancel", QMessageBox.RejectRole)
+    box.setDefaultButton(no)
+    box.exec()
+    return box.clickedButton() is yes
 
 
 def claude_cli() -> str | None:
