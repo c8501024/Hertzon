@@ -2197,6 +2197,8 @@ class MainWindow(QMainWindow):
         self.doc.rebuild()
         self.doc.changed.emit("all")
         self._update_title()
+        if self._ai_chat_dock is not None:          # the chats of the new project (Project.hzai next to it)
+            self._ai_chat_dock.widget().load_project()
 
     def file_new(self) -> None:
         """File > New: the start page asks what to simulate (3D FEM or Circuit, solution type)."""
@@ -2342,6 +2344,7 @@ class MainWindow(QMainWindow):
         if not self.doc.project.path:
             return self.file_save_as()
         self._save_project(self.doc.project.path)
+        self._ai_chats_saved()
         self.doc.dirty = False
         self._drop_autosave()
         self._update_title()
@@ -2516,7 +2519,28 @@ class MainWindow(QMainWindow):
             d.hide()
             d.visibilityChanged.connect(lambda on: (self.a_ai_chat.setChecked(on), on and panel.seen()))
             self._ai_chat_dock = d
+            # Project Manager: AI > Claude > the chats of the project, with their status colours
+            self.project_tree.ai_chats = panel.chat_list
+            panel.chatsChanged.connect(self.project_tree.rebuild)
+            self.project_tree.rebuild()
         return self._ai_chat_dock
+
+    def _ai_chats_saved(self) -> None:
+        if self._ai_chat_dock is not None:
+            self._ai_chat_dock.widget().project_saved()
+
+    def _ai_chat_action(self, what: str, cid: str | None = None) -> None:
+        """AI entries of the Project Manager: open, rename, delete a chat, start a new one."""
+        self.show_ai_chat(True)
+        panel = self._ai_chat_dock.widget()
+        if what == "open" and cid:
+            panel.open_chat(cid)
+        elif what == "new":
+            panel.new_chat()
+        elif what == "rename" and cid:
+            panel.rename_chat(cid)
+        elif what == "delete" and cid:
+            panel.delete_chat(cid)
 
     def show_ai_chat(self, on: bool = True) -> None:
         d = self._make_ai_chat()
@@ -2533,6 +2557,9 @@ class MainWindow(QMainWindow):
         elif self._ai_chat_dock is not None:
             self._ai_chat_dock.widget().shutdown()
             self._ai_chat_dock.hide()
+        if self._ai_chat_dock is not None:          # the AI node of the Project Manager only while the chat is on
+            self.project_tree.ai_chats = self._ai_chat_dock.widget().chat_list if on else None
+            self.project_tree.rebuild()
 
     def ai_assistants(self) -> None:
         """Tools > AI Assistants: live link for the MCP server and registration with Claude Code, Codex, VS Code."""
@@ -2575,6 +2602,7 @@ class MainWindow(QMainWindow):
             path += ".hzn"
         self.doc.project.name = Path(path).stem
         self._save_project(path)
+        self._ai_chats_saved()
         file_folders.remember_project(path, self.settings, saved=True)
         self.doc.dirty = False
         self._add_recent(path)
@@ -6493,6 +6521,9 @@ class MainWindow(QMainWindow):
         if not data:
             return
         kind = data[0]
+        if kind in ("ai_chat", "ai_agent") or data == ("group", "AI"):
+            self._ai_chat_action("open", data[1] if kind == "ai_chat" else None)
+            return
         if kind in ("boundary", "excitation", "meshop"):
             a = self.des.assignment(data[1])
             fam = {"boundary": "boundary", "excitation": "excitation", "meshop": "mesh"}[kind]
@@ -6569,6 +6600,17 @@ class MainWindow(QMainWindow):
         if not data:
             return
         kind = data[0]
+        if kind in ("ai_chat", "ai_agent") or data == ("group", "AI"):
+            if kind == "ai_chat":
+                cid = data[1]
+                m.addAction("Open", lambda: self._ai_chat_action("open", cid))
+                m.addAction("Rename...", lambda: self._ai_chat_action("rename", cid))
+                m.addAction("Delete", lambda: self._ai_chat_action("delete", cid))
+            else:
+                m.addAction("Show AI Chat", lambda: self._ai_chat_action("open"))
+                m.addAction("New Chat", lambda: self._ai_chat_action("new"))
+            m.exec(pos)
+            return
         if kind == "project":
             m.addAction("Insert Design", self.insert_design)
             m.addAction("Save", self.file_save)

@@ -9,14 +9,21 @@ no file writing: only reading in the project folder, skills, subagents and the H
 """
 from __future__ import annotations
 
+import base64
+import gzip
 import json
 import os
+import re
 import time
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QScrollArea, QSizePolicy,
-                               QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox,
+                               QPlainTextEdit, QScrollArea, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout,
+                               QWidget)
 
 from . import theme
 
@@ -259,6 +266,102 @@ class ClaudeRunner(QObject):
         self.stopped.emit(err if was_open else "")
 
 
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the chats of a project: <project>.hzai next to the .hzn
+# ---------------------------------------------------------------------------------------------------------------
+FILE_FORMAT = "hertzon-ai-chats"
+_SAFE_ID = re.compile(r"[A-Za-z0-9_-]{6,80}")
+
+
+def chat_file(project_path) -> Path | None:
+    """The chat file of a project: Antenna.hzn -> Antenna.hzai (None for an unsaved project)."""
+    return Path(project_path).with_suffix(".hzai") if project_path else None
+
+
+def save_chats(path: Path, chats: list[dict]) -> None:
+    """Write the chat file atomically (a temporary file next to it, then replaced), so a crash never leaves half
+    a file."""
+    data = {"format": FILE_FORMAT, "version": 1, "agents": {}}
+    for c in chats:
+        data["agents"].setdefault(c.get("agent", "claude"), {"chats": []})["chats"].append(c)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def load_chats(path: Path | None) -> list[dict]:
+    """The chats in a chat file, oldest first; a missing or damaged file gives none."""
+    if path is None or not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict) or data.get("format") != FILE_FORMAT:
+        return []
+    out = []
+    for agent, a in (data.get("agents") or {}).items():
+        for c in (a or {}).get("chats") or []:
+            if isinstance(c, dict) and isinstance(c.get("id"), str) and _SAFE_ID.fullmatch(c["id"]):
+                c["agent"] = agent
+                if c.get("session") and not _SAFE_ID.fullmatch(str(c["session"])):
+                    c["session"] = None
+                out.append(c)
+    return sorted(out, key=lambda c: c.get("created", ""))
+
+
+# Claude Code keeps the conversation of a session in <config>/projects/<folder>/<session>.jsonl. The chat file
+# holds a compressed copy, so a chat goes on after the project moved to another folder or computer.
+def claude_config_dir() -> Path:
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or (Path.home() / ".claude"))
+
+
+def transcript_path(cwd: str, session: str) -> Path:
+    return claude_config_dir() / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(cwd)) / f"{session}.jsonl"
+
+
+def find_transcript(cwd: str, session: str) -> Path | None:
+    if not session or not _SAFE_ID.fullmatch(session):
+        return None
+    p = transcript_path(cwd, session)
+    if p.is_file():
+        return p
+    return next(iter(sorted((claude_config_dir() / "projects").glob(f"*/{session}.jsonl"))), None)
+
+
+def pack(data: bytes) -> str:
+    return base64.b64encode(gzip.compress(data, 6)).decode("ascii")
+
+
+def unpack(text: str) -> bytes:
+    return gzip.decompress(base64.b64decode(text))
+
+
+def restore_transcript(cwd: str, session: str, packed: str) -> bool:
+    """Put the conversation where Claude Code looks for it before --resume; True if it is there."""
+    if not session or not _SAFE_ID.fullmatch(session):
+        return False
+    target = transcript_path(cwd, session)
+    if target.is_file():
+        return True
+    src = find_transcript(cwd, session)
+    try:
+        data = src.read_bytes() if src is not None else (unpack(packed) if packed else None)
+    except (OSError, ValueError, EOFError):
+        data = None
+    if not data:
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    return True
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # the dock: chat in the Hertzon look (navy, gold, flat)
 # ---------------------------------------------------------------------------------------------------------------
@@ -267,6 +370,18 @@ def _dot(color: str, d: int = 9) -> QLabel:
     lab.setFixedSize(d + 6, d + 6)
     lab.setStyleSheet(f"background:{color}; border-radius:{d // 2}px; margin:3px;")
     return lab
+
+
+def dot_icon(color: str, d: int = 10) -> QIcon:
+    pm = QPixmap(d + 4, d + 4)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setBrush(QColor(color))
+    p.setPen(Qt.NoPen)
+    p.drawEllipse(2, 2, d, d)
+    p.end()
+    return QIcon(pm)
 
 
 def _label(text: str = "", css: str = "", fmt=Qt.PlainText) -> QLabel:
@@ -320,10 +435,10 @@ class _ToolGroup(QFrame):
         n = len(self.rows)
         self.head.setText(f"{'▾' if self.head.isChecked() else '▸'} {n} action{'s' if n != 1 else ''}")
 
-    def add(self, tid: str, label: str, summary: str, sub: bool) -> None:
+    def add(self, tid: str, label: str, summary: str, sub: bool, ok=None) -> None:
         row = _label("", "font-size:12px", Qt.RichText)
         self.layout().addWidget(row)
-        self.rows[tid] = [row, label, summary, sub, None]
+        self.rows[tid] = [row, label, summary, sub, ok]
         self.order.append(tid)
         row.setVisible(self.head.isChecked())
         self._paint(tid)
@@ -342,7 +457,8 @@ class _ToolGroup(QFrame):
         row, label, summary, sub, ok = self.rows[tid]
         mark = {None: f"<span style='color:{STATUS['working'][0]}'>●</span>",
                 True: f"<span style='color:{STATUS['done'][0]}'>✓</span>",
-                False: f"<span style='color:{STATUS['error'][0]}'>✗</span>"}[ok]
+                False: f"<span style='color:{STATUS['error'][0]}'>✗</span>",
+                "stopped": f"<span style='color:{STATUS['idle'][0]}'>–</span>"}[ok]
         esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
         row.setText(f"{'&nbsp;&nbsp;&nbsp;↳ ' if sub else ''}{mark}&nbsp; <span style='font-family:monospace;"
                     f"color:{theme.INK}'>{esc(label)}</span>&nbsp;&nbsp;<span style='color:{theme.MUTED}'>"
@@ -352,26 +468,314 @@ class _ToolGroup(QFrame):
         return {r[1] for r in self.rows.values() if r[4] is None}
 
 
+class ChatView(QScrollArea):
+    """The messages of one chat."""
+
+    def __init__(self):
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.NoFrame)
+        body = QWidget()
+        body.setObjectName("body")
+        body.setStyleSheet("QWidget#body{background:white}")
+        self.msgs = QVBoxLayout(body)
+        self.msgs.setContentsMargins(14, 14, 14, 14)
+        self.msgs.setSpacing(12)
+        self.msgs.addStretch(1)                  # the newest message sits at the bottom, as in a chat
+        self.setWidget(body)
+        self.verticalScrollBar().rangeChanged.connect(lambda _a, b: self.verticalScrollBar().setValue(b))
+        self._text_label: QLabel | None = None
+        self._text = ""
+        self._group: _ToolGroup | None = None
+        self.tool_group: dict[str, _ToolGroup] = {}
+        self._render = QTimer(self)
+        self._render.setSingleShot(True)
+        self._render.setInterval(60)
+        self._render.timeout.connect(self._paint_text)
+
+    def _add(self, w, align=None) -> None:
+        if align is not None:
+            row = QHBoxLayout()
+            row.addStretch(1)
+            row.addWidget(w)
+            self.msgs.addLayout(row)
+        else:
+            self.msgs.addWidget(w)
+
+    def user(self, text: str) -> None:
+        self.close_text()
+        self._group = None
+        lab = _label(text, f"background:{theme.GOLD_BG};color:{theme.INK};border-radius:10px;padding:8px 11px;"
+                           "font-size:13px")
+        lab.setMaximumWidth(340)
+        longest = max((lab.fontMetrics().horizontalAdvance(t) for t in text.splitlines() or [""]), default=0)
+        lab.setMinimumWidth(min(340, longest + 30))      # short messages one line, long ones wrap at 340
+        self._add(lab, align=Qt.AlignRight)
+
+    def note(self, text: str, color: str | None = None) -> None:
+        self.close_text()
+        self._group = None
+        self._add(_label(text, f"color:{color or theme.MUTED};font-size:12px"))
+
+    def close_text(self) -> None:
+        if self._text_label is not None:
+            self._paint_text()
+        self._text_label, self._text = None, ""
+
+    def _paint_text(self) -> None:
+        if self._text_label is not None:
+            self._text_label.setText(self._text)
+
+    def _open_text(self) -> None:
+        if self._text_label is None:
+            self._group = None
+            self._text_label = _label("", f"color:{theme.INK};font-size:13px", Qt.MarkdownText)
+            self._add(self._text_label)
+
+    def text_delta(self, t: str) -> None:
+        self._open_text()
+        self._text += t
+        if not self._render.isActive():
+            self._render.start()
+
+    def text(self, t: str) -> None:
+        self._open_text()
+        self._text = t
+        self.close_text()
+
+    def tool_start(self, tid: str, label: str, summary: str, parent, ok=None) -> None:
+        self.close_text()
+        grp = self.tool_group.get(parent) if parent else None
+        if grp is None:
+            if self._group is None:
+                self._group = _ToolGroup()
+                self._add(self._group)
+            grp = self._group
+        grp.add(tid, ("Subagent" if label == "Agent" else label), summary, parent is not None, ok)
+        self.tool_group[tid] = grp
+
+    def tool_end(self, tid: str, ok: bool, summary: str) -> None:
+        grp = self.tool_group.get(tid)
+        if grp is not None:
+            grp.end(tid, ok, summary)
+
+    def end_turn(self) -> None:
+        self.close_text()
+        self._group = None
+
+    def pending(self) -> set[str]:
+        out: set[str] = set()
+        for g in set(self.tool_group.values()):
+            out |= g.pending_names()
+        return out
+
+    def replay(self, log: list[dict]) -> None:
+        """Show a chat read from the chat file."""
+        for it in log:
+            t = it.get("t")
+            if t == "user":
+                self.user(it.get("text", ""))
+            elif t == "text":
+                self.text(it.get("text", ""))
+            elif t == "note":
+                self.note(it.get("text", ""), it.get("color"))
+            elif t == "tools":
+                self.close_text()
+                self._group = None
+                for c in it.get("calls") or []:
+                    ok = c.get("ok")
+                    self.tool_start(c.get("id", ""), c.get("label", ""), c.get("summary", ""), c.get("parent"),
+                                    "stopped" if ok is None else bool(ok))
+                self._group = None
+        self.end_turn()
+
+
+class Chat(QObject):
+    """One chat with an agent: what was said (the log, saved in the chat file), its view and its process."""
+    changed = Signal(object)          # status or title changed
+    finished = Signal(object)         # an answer is complete (save the chat file)
+
+    def __init__(self, panel: "ChatPanel", data: dict | None = None):
+        super().__init__(panel)
+        self.panel = panel
+        d = data or {}
+        self.id = d.get("id") or uuid.uuid4().hex
+        self.agent = d.get("agent", "claude")
+        self.title = d.get("title") or "New chat"
+        self.created = d.get("created") or _now()
+        self.updated = d.get("updated") or self.created
+        self.access = d.get("access") or panel.access.currentData()
+        self.model = d.get("model") if "model" in d else panel.model.currentData()
+        self.session = d.get("session") or None
+        self.transcript = d.get("transcript") or ""
+        self.log: list[dict] = list(d.get("log") or [])
+        st = d.get("status", "idle")
+        self.status = st if st in ("idle", "done", "error") else "idle"     # no process runs after loading
+        self.cost = float(d.get("cost_usd") or 0.0)
+        self.runner: ClaudeRunner | None = None
+        self.view = ChatView()
+        self._calls: dict[str, dict] = {}
+        self._tools: dict | None = None
+        if self.log:
+            self.view.replay(self.log)
+            for it in self.log:
+                for c in it.get("calls") or [] if it.get("t") == "tools" else []:
+                    if c.get("ok") is None:
+                        c["ok"] = False
+
+    @property
+    def busy(self) -> bool:
+        return self.runner is not None and self.runner.turn_open
+
+    def to_dict(self) -> dict:
+        return {"id": self.id, "agent": self.agent, "title": self.title, "created": self.created,
+                "updated": self.updated, "status": self.status if self.status in ("idle", "done", "error")
+                else "idle", "access": self.access, "model": self.model, "session": self.session,
+                "cost_usd": round(self.cost, 4), "log": self.log, "transcript": self.transcript}
+
+    def set_status(self, st: str) -> None:
+        if st != self.status:
+            self.status = st
+            self.changed.emit(self)
+
+    def rename(self, title: str) -> None:
+        self.title = title
+        self.changed.emit(self)
+
+    # ---- what happens ---------------------------------------------------------------------------------------
+    def note(self, text: str, color: str | None = None) -> None:
+        self._tools = None
+        self.log.append({"t": "note", "text": text, **({"color": color} if color else {})})
+        self.view.note(text, color)
+
+    def send(self, text: str, runner_factory) -> bool:
+        if self.busy:
+            return False
+        if self.runner is None:
+            self.runner = runner_factory(self)
+            if self.runner is None:
+                return False
+        if not self.log:
+            self.title = _short(text, 40)
+        self._tools = None
+        self.log.append({"t": "user", "text": text})
+        self.view.user(text)
+        self.set_status("working")
+        self.changed.emit(self)
+        if not self.runner.send(text):
+            self.set_status("error")
+            return False
+        return True
+
+    def on_event(self, ev: tuple) -> None:
+        kind = ev[0]
+        v = self.view
+        if kind == "session":
+            self.session = ev[1]
+        elif kind == "text_delta":
+            v.text_delta(ev[1])
+        elif kind == "text":
+            self._tools = None
+            self.log.append({"t": "text", "text": ev[1]})
+            v.text(ev[1])
+        elif kind == "tool_start":
+            _, tid, label, summary, parent = ev
+            call = {"id": tid, "label": label, "summary": summary, "ok": None}
+            if parent:
+                call["parent"] = parent
+            grp = self._calls.get(parent, {}).get("_group") if parent else None
+            if grp is None:
+                if self._tools is None:
+                    self._tools = {"t": "tools", "calls": []}
+                    self.log.append(self._tools)
+                grp = self._tools
+            grp["calls"].append(call)
+            self._calls[tid] = dict(call=call, _group=grp)
+            v.tool_start(tid, label, summary, parent)
+            self._running()
+        elif kind == "tool_end":
+            c = self._calls.get(ev[1])
+            if c is not None:
+                c["call"]["ok"] = bool(ev[2])
+                if ev[3]:
+                    c["call"]["summary"] = ev[3]
+            v.tool_end(ev[1], ev[2], ev[3])
+            self._running()
+        elif kind == "result":
+            _, ok, text, cost = ev
+            v.end_turn()
+            self._tools = None
+            if isinstance(cost, (int, float)):
+                self.cost = float(cost)
+            self.updated = _now()
+            if not ok:
+                self.note(sign_in_hint(text) or f"Claude stopped: {text}", STATUS["error"][0])
+                self.set_status("error")
+            else:
+                self.set_status("idle" if self.panel.watching(self) else "done")
+            self._keep_transcript()
+            self.finished.emit(self)
+        elif kind == "error":
+            self.note(ev[1], STATUS["error"][0])
+            self.set_status("error")
+
+    def _running(self) -> None:
+        self.set_status("solving" if self.view.pending() & SOLVE_TOOLS else "working")
+
+    def stopped(self, err: str) -> None:
+        for c in self._calls.values():
+            if c["call"]["ok"] is None:
+                c["call"]["ok"] = False
+        if err:
+            self.note(sign_in_hint(err) or f"Claude Code ended: {_short(err, 300)}", STATUS["error"][0])
+            self.set_status("error")
+            self.finished.emit(self)
+        elif self.status in ("working", "solving"):
+            self.note("Stopped.")
+            self.set_status("idle")
+            self.finished.emit(self)
+
+    def _keep_transcript(self) -> None:
+        cwd = self.runner.cwd if self.runner is not None else self.panel.project_dir()
+        p = find_transcript(cwd, self.session or "")
+        if p is not None:
+            try:
+                self.transcript = pack(p.read_bytes())
+            except OSError:
+                pass
+
+    def shutdown(self) -> None:
+        if self.runner is not None:
+            self.runner.shutdown()
+
+
 class ChatPanel(QWidget):
-    """The AI Chat dock: one chat with Claude Code for the project of this window."""
-    statusChanged = Signal(str)
+    """The AI Chat dock: the chats of the project of this window, each with its own Claude Code process."""
+    chatsChanged = Signal()              # a chat was added, removed, renamed or changed its status
+    statusChanged = Signal(str)          # status of the chat shown
 
     def __init__(self, win, program: str | None = None):
         super().__init__()
         self.win = win
         self.program = program
-        self.runner: ClaudeRunner | None = None
-        self.status = "idle"
-        self.title = "New chat"
-        self._text_label: QLabel | None = None
-        self._text = ""
-        self._group: _ToolGroup | None = None
-        self._tool_group: dict[str, _ToolGroup] = {}
-        self._render = QTimer(self)
-        self._render.setSingleShot(True)
-        self._render.setInterval(60)
-        self._render.timeout.connect(self._paint_text)
+        self.chats: list[Chat] = []
+        self.current: Chat | None = None
+        self._file: Path | None = None
         self._build()
+        self.load_project()
+
+    # the chat shown (older code and the tests speak of the panel's status, title and runner)
+    @property
+    def status(self) -> str:
+        return self.current.status if self.current else "idle"
+
+    @property
+    def title(self) -> str:
+        return self.current.title if self.current else "New chat"
+
+    @property
+    def runner(self) -> ClaudeRunner | None:
+        return self.current.runner if self.current else None
 
     # ---- layout ---------------------------------------------------------------------------------------------
     def _build(self) -> None:
@@ -389,34 +793,33 @@ class ChatPanel(QWidget):
         h.addWidget(self.dot)
         tv = QVBoxLayout()
         tv.setSpacing(0)
-        self.head_title = _label(self.title, f"color:{theme.INK};font-size:13px;font-weight:600")
+        self.head_title = _label("New chat", f"color:{theme.INK};font-size:13px;font-weight:600")
         self.head_sub = _label("Claude · ready", f"color:{theme.MUTED}")
         tv.addWidget(self.head_title)
         tv.addWidget(self.head_sub)
         h.addLayout(tv, 1)
+        btn_css = (f"QToolButton{{border:none;color:{theme.MUTED};font-size:15px;padding:2px 6px}}"
+                   f"QToolButton:hover{{background:{theme.LINE};border-radius:4px}}"
+                   "QToolButton::menu-indicator{image:none;width:0px}")
+        self.list_btn = QToolButton()
+        self.list_btn.setText("☰")
+        self.list_btn.setToolTip("Chats of this project")
+        self.list_btn.setStyleSheet(btn_css)
+        self.list_btn.setPopupMode(QToolButton.InstantPopup)
+        self.list_menu = QMenu(self.list_btn)
+        self.list_menu.aboutToShow.connect(self._fill_list)
+        self.list_btn.setMenu(self.list_menu)
+        h.addWidget(self.list_btn)
         new = QToolButton()
         new.setText("＋")
         new.setToolTip("New chat")
-        new.setStyleSheet(f"QToolButton{{border:none;color:{theme.MUTED};font-size:15px;padding:2px 6px}}"
-                          f"QToolButton:hover{{background:{theme.LINE};border-radius:4px}}")
+        new.setStyleSheet(btn_css)
         new.clicked.connect(self.new_chat)
         h.addWidget(new)
         v.addWidget(head)
 
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.NoFrame)
-        body = QWidget()
-        body.setObjectName("body")
-        body.setStyleSheet("QWidget#body{background:white}")
-        self.msgs = QVBoxLayout(body)
-        self.msgs.setContentsMargins(14, 14, 14, 14)
-        self.msgs.setSpacing(12)
-        self.msgs.addStretch(1)                  # the newest message sits at the bottom, as in a chat
-        self.scroll.setWidget(body)
-        self.scroll.verticalScrollBar().rangeChanged.connect(
-            lambda _a, b: self.scroll.verticalScrollBar().setValue(b))
-        v.addWidget(self.scroll, 1)
+        self.stack = QStackedWidget()
+        v.addWidget(self.stack, 1)
 
         foot = QWidget()
         f = QVBoxLayout(foot)
@@ -444,7 +847,7 @@ class ChatPanel(QWidget):
         self.access.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.access.setToolTip("Hertzon tools only: Claude works only through the Hertzon tools and may read files "
                                "in the project folder (no shell, no file writing).\nFull access: Claude Code "
-                               "with your own settings and permissions.\nChanges the next chat.")
+                               "with your own settings and permissions.\nChanges the next new chat.")
         r.addWidget(self.access)
         r.addStretch(1)
         self.model = QComboBox()
@@ -453,6 +856,7 @@ class ChatPanel(QWidget):
         self.model.setStyleSheet(combo_css)
         self.model.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.model.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        self.model.setToolTip("Model of the next new chat")
         r.addWidget(self.model)
         self.go = QToolButton()
         self.go.setFixedSize(30, 30)
@@ -464,9 +868,17 @@ class ChatPanel(QWidget):
         s = self.win.settings
         self.access.setCurrentIndex(max(0, self.access.findData(s.value("ai/chat_access", "hertzon"))))
         self.model.setCurrentIndex(max(0, self.model.findData(s.value("ai/chat_model", ""))))
-        self.access.currentIndexChanged.connect(lambda: s.setValue("ai/chat_access", self.access.currentData()))
-        self.model.currentIndexChanged.connect(lambda: s.setValue("ai/chat_model", self.model.currentData()))
+        self.access.currentIndexChanged.connect(self._combo_changed)
+        self.model.currentIndexChanged.connect(self._combo_changed)
         self._busy_button(False)
+
+    def _combo_changed(self) -> None:
+        s = self.win.settings
+        s.setValue("ai/chat_access", self.access.currentData())
+        s.setValue("ai/chat_model", self.model.currentData())
+        c = self.current
+        if c is not None and not c.log:          # an empty chat takes the new choice
+            c.access, c.model = self.access.currentData(), self.model.currentData()
 
     def _busy_button(self, busy: bool) -> None:
         self.go.setText("■" if busy else "↑")
@@ -475,127 +887,190 @@ class ChatPanel(QWidget):
                               f"font-size:{13 if busy else 16}px;font-weight:700}}")
 
     def _go_clicked(self) -> None:
-        if self.runner is not None and self.runner.turn_open:
-            self.runner.interrupt()
+        c = self.current
+        if c is not None and c.busy:
+            c.runner.interrupt()
         else:
             self.send()
 
+    def _fill_list(self) -> None:
+        m = self.list_menu
+        m.clear()
+        for c in reversed(self.chats):
+            a = m.addAction(dot_icon(STATUS[c.status][0]), c.title, lambda c=c: self.open_chat(c.id))
+            a.setCheckable(True)
+            a.setChecked(c is self.current)
+        if not self.chats:
+            m.addAction("(no chats yet)").setEnabled(False)
+        m.addSeparator()
+        m.addAction("New chat", self.new_chat)
+        if self.current is not None and self.current in self.chats:
+            m.addAction("Rename this chat...", lambda: self.rename_chat(self.current.id))
+            m.addAction("Delete this chat", lambda: self.delete_chat(self.current.id))
+
     # ---- status ---------------------------------------------------------------------------------------------
-    def set_status(self, st: str, note: str | None = None) -> None:
-        self.status = st
+    def _show_head(self) -> None:
+        c = self.current
+        st = c.status if c else "idle"
         color, text = STATUS[st]
         self.dot.setStyleSheet(f"background:{color}; border-radius:4px; margin:3px;")
-        self.head_sub.setText(f"Claude · {note or text}")
+        self.head_title.setText(c.title if c else "New chat")
+        model = dict(MODELS).get(c.model if c else "", "") if c and c.model else ""
+        self.head_sub.setText(f"Claude{' ' + model if model else ''} · {text}")
         self._busy_button(st in ("working", "solving"))
-        self.statusChanged.emit(st)
+
+    def set_status(self, st: str, note: str | None = None) -> None:
+        if self.current is not None:
+            self.current.set_status(st)
+
+    def watching(self, chat: Chat) -> bool:
+        """The user sees this chat now (a chat finished there is not 'new')."""
+        return chat is self.current and self.isVisible() and self.window().isActiveWindow()
 
     def seen(self) -> None:
         """The user looked at the chat: a finished chat goes back to ready."""
-        if self.status == "done":
-            self.set_status("idle")
-
-    # ---- messages -------------------------------------------------------------------------------------------
-    def _add(self, w, align=None) -> None:
-        if align is not None:
-            row = QHBoxLayout()
-            row.addStretch(1)
-            row.addWidget(w)
-            self.msgs.addLayout(row)
-        else:
-            self.msgs.addWidget(w)
-
-    def _user_bubble(self, text: str) -> None:
-        lab = _label(text, f"background:{theme.GOLD_BG};color:{theme.INK};border-radius:10px;padding:8px 11px;"
-                           "font-size:13px")
-        lab.setMaximumWidth(340)
-        longest = max((lab.fontMetrics().horizontalAdvance(t) for t in text.splitlines() or [""]), default=0)
-        lab.setMinimumWidth(min(340, longest + 30))      # short messages one line, long ones wrap at 340
-        self._add(lab, align=Qt.AlignRight)
+        if self.current is not None and self.current.status == "done":
+            self.current.set_status("idle")
 
     def note(self, text: str, color: str | None = None) -> None:
-        self._close_text()
-        self._group = None
-        self._add(_label(text, f"color:{color or theme.MUTED};font-size:12px"))
+        if self.current is not None:
+            self.current.note(text, color)
 
-    def _close_text(self) -> None:
-        if self._text_label is not None:
-            self._paint_text()
-        self._text_label, self._text = None, ""
+    def _chat_changed(self, chat: Chat) -> None:
+        if chat is self.current:
+            self._show_head()
+            self.statusChanged.emit(chat.status)
+        self.chatsChanged.emit()
 
-    def _paint_text(self) -> None:
-        if self._text_label is not None:
-            self._text_label.setText(self._text)
+    def _chat_finished(self, chat: Chat) -> None:
+        if chat.status == "done":
+            self.win.msgs.add("info", f"AI Chat: Claude finished \"{chat.title}\"")
+        self.save()
 
-    def _on_event(self, ev: tuple) -> None:
-        kind = ev[0]
-        if kind == "text_delta":
-            if self._text_label is None:
-                self._group = None
-                self._text_label = _label("", f"color:{theme.INK};font-size:13px", Qt.MarkdownText)
-                self._add(self._text_label)
-            self._text += ev[1]
-            if not self._render.isActive():
-                self._render.start()
-        elif kind == "text":
-            if self._text_label is None:
-                self._group = None
-                self._text_label = _label("", f"color:{theme.INK};font-size:13px", Qt.MarkdownText)
-                self._add(self._text_label)
-            self._text = ev[1]
-            self._close_text()
-        elif kind == "tool_start":
-            _, tid, label, summary, parent = ev
-            self._close_text()
-            grp = self._tool_group.get(parent) if parent else None
-            if grp is None:
-                if self._group is None:
-                    self._group = _ToolGroup()
-                    self._add(self._group)
-                grp = self._group
-            grp.add(tid, ("Subagent" if label == "Agent" else label), summary, parent is not None)
-            self._tool_group[tid] = grp
-            self._update_running()
-        elif kind == "tool_end":
-            grp = self._tool_group.get(ev[1])
-            if grp is not None:
-                grp.end(ev[1], ev[2], ev[3])
-            self._update_running()
-        elif kind == "result":
-            _, ok, text, cost = ev
-            self._close_text()
-            self._group = None
+    # ---- chats ----------------------------------------------------------------------------------------------
+    def _adopt(self, chat: Chat) -> Chat:
+        chat.changed.connect(self._chat_changed)
+        chat.finished.connect(self._chat_finished)
+        self.stack.addWidget(chat.view)
+        return chat
+
+    def _show(self, chat: Chat) -> None:
+        self.current = chat
+        self.stack.setCurrentWidget(chat.view)
+        self._show_head()
+        if chat.status == "done" and self.isVisible():
+            chat.set_status("idle")
+        self.statusChanged.emit(chat.status)
+        self.chatsChanged.emit()
+
+    def chat_list(self) -> list[tuple[str, str, str]]:
+        """(id, title, status) of the saved chats of this project, oldest first (the Project Manager)."""
+        return [(c.id, c.title, c.status) for c in self.chats]
+
+    def chat(self, cid: str) -> Chat | None:
+        return next((c for c in self.chats if c.id == cid), None)
+
+    def open_chat(self, cid: str) -> None:
+        c = self.chat(cid)
+        if c is not None:
+            self._show(c)
+
+    def new_chat(self) -> None:
+        """An empty chat; it joins the project's chats with its first message. Other chats keep running."""
+        if self.current is not None and not self.current.log:
+            self.input.setFocus()
+            return
+        self._show(self._adopt(Chat(self)))
+        self.input.setFocus()
+
+    def rename_chat(self, cid: str, title: str | None = None) -> None:
+        c = self.chat(cid)
+        if c is None:
+            return
+        if title is None:
+            title, ok = QInputDialog.getText(self, "Rename Chat", "Name:", text=c.title)
             if not ok:
-                self.note(sign_in_hint(text) or f"Claude stopped: {text}", STATUS["error"][0])
-                self.set_status("error")
+                return
+        if title.strip():
+            c.rename(title.strip())
+            self.save()
+
+    def delete_chat(self, cid: str, ask: bool = True) -> None:
+        c = self.chat(cid)
+        if c is None:
+            return
+        if ask and QMessageBox.question(self, "Delete Chat", f"Delete the chat \"{c.title}\"?") != QMessageBox.Yes:
+            return
+        c.shutdown()
+        self.chats.remove(c)
+        self.stack.removeWidget(c.view)
+        c.view.deleteLater()
+        c.deleteLater()
+        if c is self.current:
+            self.current = None
+            if self.chats:
+                self._show(self.chats[-1])
             else:
-                vis = self.isVisible() and self.window().isActiveWindow()
-                self.set_status("idle" if vis else "done")
-                if not vis:
-                    self.win.msgs.add("info", f"AI Chat: Claude finished \"{self.title}\"")
-        elif kind == "error":
-            self.note(ev[1], STATUS["error"][0])
-            self.set_status("error")
+                self.new_chat()
+        self.save()
+        self.chatsChanged.emit()
 
-    def _update_running(self) -> None:
-        pending = set()
-        for g in set(self._tool_group.values()):
-            pending |= g.pending_names()
-        self.set_status("solving" if pending & SOLVE_TOOLS else "working")
+    def _clear(self) -> None:
+        for c in self.chats + ([self.current] if self.current and self.current not in self.chats else []):
+            c.shutdown()
+            self.stack.removeWidget(c.view)
+            c.view.deleteLater()
+            c.deleteLater()
+        self.chats, self.current = [], None
 
-    def _stopped(self, err: str) -> None:
-        if err:
-            self.note(sign_in_hint(err) or f"Claude Code ended: {_short(err, 300)}", STATUS["error"][0])
-            self.set_status("error")
-        elif self.status in ("working", "solving"):
-            self.note("Stopped.")
-            self.set_status("idle")
+    # ---- the chat file next to the project ------------------------------------------------------------------
+    def _project_path(self) -> str | None:
+        return getattr(getattr(self.win.doc, "project", None), "path", None)
+
+    def load_project(self) -> None:
+        """The project of the window changed (open, new, close): show its chats; running chats of the previous
+        project end."""
+        self._clear()
+        self._file = chat_file(self._project_path())
+        for d in load_chats(self._file):
+            self.chats.append(self._adopt(Chat(self, d)))
+        if self.chats:
+            self._show(max(self.chats, key=lambda c: c.updated))
+        else:
+            self._show(self._adopt(Chat(self)))
+        self.chatsChanged.emit()
+
+    def project_saved(self) -> None:
+        """The project was saved, maybe under a new name: the chats go to the chat file next to it."""
+        f = chat_file(self._project_path())
+        if f is not None and f != self._file:
+            self._file = f
+            self.save()
+
+    def save(self) -> None:
+        """Write the chats with at least one message (after each answer, rename, delete)."""
+        for c in ([self.current] if self.current is not None else []):
+            if c.log and c not in self.chats:
+                self.chats.append(c)
+        if self._file is None:
+            self._file = chat_file(self._project_path())
+        if self._file is None or not self._file.parent.is_dir():
+            return                            # an unsaved project: written with its first save
+        if not self.chats and not self._file.exists():
+            return
+        try:
+            save_chats(self._file, [c.to_dict() for c in self.chats])
+        except OSError as e:
+            self.win.msgs.add("warning", f"AI Chat: cannot save {self._file.name}: {e}")
 
     # ---- sending --------------------------------------------------------------------------------------------
-    def _project_dir(self) -> str:
-        p = getattr(getattr(self.win.doc, "project", None), "path", None)
+    def project_dir(self) -> str:
+        p = self._project_path()
         if p and Path(p).parent.is_dir():
             return str(Path(p).parent)
         return str(Path.home())
+
+    _project_dir = project_dir
 
     def _system_prompt(self) -> str:
         proj = getattr(self.win.doc, "project", None)
@@ -606,66 +1081,50 @@ class ChatPanel(QWidget):
                 "appears in the window and can be undone with Ctrl+Z, analyses run in its solve queue. "
                 f"Project file: {path}; active design: {design}. Answer in the language the user writes in.")
 
-    def _make_runner(self) -> ClaudeRunner | None:
+    def _make_runner(self, chat: Chat) -> ClaudeRunner | None:
         program = self.program or claude_cli()
         if not program:
-            self.note(f"Claude Code was not found. Install it ({SETUP_URL}), run claude once in a terminal and "
+            chat.note(f"Claude Code was not found. Install it ({SETUP_URL}), run claude once in a terminal and "
                       "sign in there, then send the message again.", STATUS["error"][0])
-            self.set_status("error")
+            chat.set_status("error")
             return None
         d = Path(os.environ.get("HERTZON_HOME") or (Path.home() / ".hertzon")) / "ai"
         d.mkdir(parents=True, exist_ok=True)
         cfg = d / f"mcp-{os.getpid()}.json"
         cfg.write_text(json.dumps(mcp_config(os.getpid()), indent=1), encoding="utf-8")
-        r = ClaudeRunner(self, program, self._project_dir())
-        access, model, system = self.access.currentData(), self.model.currentData(), self._system_prompt()
-        r.args_for = lambda session: claude_args(str(cfg), access, model, session, system)
-        r.event.connect(self._on_event)
-        r.stopped.connect(self._stopped)
+        cwd = self.project_dir()
+        r = ClaudeRunner(chat, program, cwd)
+        r.parser.session = chat.session
+        system = self._system_prompt()
+
+        def args_for(session):
+            # a chat from the chat file: its conversation may have to be put back where Claude Code looks
+            if session and not restore_transcript(cwd, session, chat.transcript):
+                chat.note("The earlier conversation of this chat is not available here; Claude starts it anew.")
+                session = None
+                r.parser.session = None
+            return claude_args(str(cfg), chat.access, chat.model, session, system)
+        r.args_for = args_for
+        r.event.connect(chat.on_event)
+        r.stopped.connect(chat.stopped)
         return r
 
     def send(self) -> None:
         text = self.input.toPlainText().strip()
-        if not text or (self.runner is not None and self.runner.turn_open):
+        c = self.current
+        if not text or c is None or c.busy:
             return
         link = getattr(self.win, "ai_link", None)
         if link is not None and not link.running and not link.start(auto_register=False):
-            self.note("The link to this window could not be started (see the Message Manager).", STATUS["error"][0])
+            c.note("The link to this window could not be started (see the Message Manager).", STATUS["error"][0])
             return
-        if self.runner is None:
-            self.runner = self._make_runner()
-            if self.runner is None:
-                return
-            self.title = _short(text, 40)
-            self.head_title.setText(self.title)
         self.input.clear()
-        self._close_text()
-        self._group = None
-        self._user_bubble(text)
-        self.set_status("working")
-        if not self.runner.send(text):
-            self.set_status("error")
-
-    def new_chat(self) -> None:
-        self.shutdown()
-        self.runner = None
-        self._close_text()
-        self._group = None
-        self._tool_group.clear()
-        while self.msgs.count() > 1:
-            it = self.msgs.takeAt(1)
-            if it.widget() is not None:
-                it.widget().deleteLater()
-            elif it.layout() is not None:
-                lay = it.layout()
-                while lay.count():
-                    w = lay.takeAt(0).widget()
-                    if w is not None:
-                        w.deleteLater()
-        self.title = "New chat"
-        self.head_title.setText(self.title)
-        self.set_status("idle")
+        if c not in self.chats:
+            self.chats.append(c)
+        c.send(text, self._make_runner)
+        self._show_head()
+        self.chatsChanged.emit()
 
     def shutdown(self) -> None:
-        if self.runner is not None:
-            self.runner.shutdown()
+        for c in self.chats + ([self.current] if self.current and self.current not in self.chats else []):
+            c.shutdown()

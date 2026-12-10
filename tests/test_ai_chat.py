@@ -154,6 +154,10 @@ def test_chat_panel_with_stand_in(tmp_path, monkeypatch):
     fake = tmp_path / "fake_claude.py"
     fake.write_text(FAKE, encoding="utf-8")
     (tmp_path / "p.hzn").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    tp = ai_chat.transcript_path(str(tmp_path), "sess-1")     # what Claude Code keeps of the session
+    tp.parent.mkdir(parents=True)
+    tp.write_text("{}\n", encoding="utf-8")
     win = _Win(str(tmp_path / "p.hzn"))
     panel = ai_chat.ChatPanel(win, program=sys.executable)
     real = ai_chat.claude_args
@@ -188,9 +192,115 @@ def test_chat_panel_with_stand_in(tmp_path, monkeypatch):
             break
         panel.runner.proc.waitForReadyRead(25)
     assert any(w.text() == "Echo: noch einmal" for w in panel.findChildren(QLabel))
+    # the chat is in Project.hzai next to the project, with the session to go on with
+    data = json.loads((tmp_path / "p.hzai").read_text(encoding="utf-8"))
+    assert data["format"] == ai_chat.FILE_FORMAT
+    (saved,) = data["agents"]["claude"]["chats"]
+    assert saved["title"] == "Hallo Hertzon" and saved["session"] == "sess-1"
+    assert [i["t"] for i in saved["log"]] == ["user", "text", "tools", "user", "text", "tools"]
+    assert saved["log"][2]["calls"][0] == {"id": "t1", "label": "get_context", "summary": "1 window", "ok": True}
+    first = panel.current
     panel.new_chat()
     app.processEvents()
     assert panel.title == "New chat" and panel.runner is None
+    assert first.runner is not None                             # the other chat keeps its process
+    assert [c[1] for c in panel.chat_list()] == ["Hallo Hertzon"]   # an empty chat is not saved
+    panel.shutdown()
+
+
+def _wait(app, panel):
+    for _ in range(400):
+        app.processEvents()
+        if panel.status not in ("working", "solving"):
+            return
+        if panel.runner is not None and panel.runner.proc is not None:
+            panel.runner.proc.waitForReadyRead(25)
+
+
+def test_chats_are_saved_with_the_project_and_go_on(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QLabel
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    fake = tmp_path / "fake_claude.py"
+    fake.write_text(FAKE, encoding="utf-8")
+    proj = tmp_path / "a" / "Antenna.hzn"
+    proj.parent.mkdir()
+    proj.write_text("{}", encoding="utf-8")
+    seen_args = []
+    real = ai_chat.claude_args
+    monkeypatch.setattr(ai_chat, "claude_args", lambda *a, **k: seen_args.append(a) or [str(fake)] + real(*a, **k))
+    # Claude Code's own copy of the conversation
+    tp = ai_chat.transcript_path(str(proj.parent), "sess-1")
+    tp.parent.mkdir(parents=True)
+    tp.write_text('{"type":"user"}\n', encoding="utf-8")
+    win = _Win(str(proj))
+    panel = ai_chat.ChatPanel(win, program=sys.executable)
+    statuses = []
+    panel.statusChanged.connect(statuses.append)
+    for text in ("erster Chat", None, "zweiter Chat"):
+        if text is None:
+            panel.new_chat()
+            continue
+        panel.input.setPlainText(text)
+        panel.send()
+        _wait(app, panel)
+    assert "working" in statuses and statuses[-1] in ("idle", "done")
+    assert [c[1] for c in panel.chat_list()] == ["erster Chat", "zweiter Chat"]
+    panel.rename_chat(panel.chat_list()[0][0], "Patch tunen")
+    panel.shutdown()
+    hzai = proj.with_suffix(".hzai")
+    chats = ai_chat.load_chats(hzai)
+    assert [c["title"] for c in chats] == ["Patch tunen", "zweiter Chat"]
+    assert ai_chat.unpack(chats[0]["transcript"]) == b'{"type":"user"}\n'
+    assert not list(hzai.parent.glob("*.tmp"))                 # written atomically
+
+    # the project moves to another computer: the chats are shown, the conversation goes on with --resume
+    tp.unlink()
+    moved = tmp_path / "b" / "Antenna.hzn"
+    moved.parent.mkdir()
+    proj.rename(moved)
+    hzai.rename(moved.with_suffix(".hzai"))
+    win2 = _Win(str(moved))
+    p2 = ai_chat.ChatPanel(win2, program=sys.executable)
+    assert [c[1] for c in p2.chat_list()] == ["Patch tunen", "zweiter Chat"]
+    p2.open_chat(p2.chat_list()[0][0])
+    texts = [w.text() for w in p2.current.view.findChildren(QLabel)]
+    assert "erster Chat" in texts and "Echo: erster Chat" in texts
+    seen_args.clear()
+    p2.input.setPlainText("weiter")
+    p2.send()
+    _wait(app, p2)
+    assert seen_args and seen_args[0][3] == "sess-1"           # --resume of the saved session
+    assert ai_chat.transcript_path(str(moved.parent), "sess-1").read_bytes() == b'{"type":"user"}\n'
+    assert any(w.text() == "Echo: weiter" for w in p2.current.view.findChildren(QLabel))
+    p2.delete_chat(p2.chat_list()[1][0], ask=False)
+    p2.shutdown()
+    assert [c["title"] for c in ai_chat.load_chats(moved.with_suffix(".hzai"))] == ["Patch tunen"]
+
+
+def test_unsaved_project_writes_chats_with_its_first_save(tmp_path):
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    win = _Win(None)
+    panel = ai_chat.ChatPanel(win, program="/nonexistent")
+    panel.current.log.append({"t": "user", "text": "hi"})
+    panel.chats.append(panel.current)
+    panel.save()                                                # nowhere to write yet
+    win.doc.project.path = str(tmp_path / "New.hzn")
+    panel.project_saved()
+    assert [c["title"] for c in ai_chat.load_chats(tmp_path / "New.hzai")] == ["New chat"]
+
+
+def test_chat_file_rejects_unsafe_ids(tmp_path):
+    f = tmp_path / "x.hzai"
+    f.write_text(json.dumps({"format": ai_chat.FILE_FORMAT, "agents": {"claude": {"chats": [
+        {"id": "../../evil", "title": "x"}, {"id": "abcdef12", "session": "../../../etc/passwd"}]}}}),
+        encoding="utf-8")
+    chats = ai_chat.load_chats(f)
+    assert [c["id"] for c in chats] == ["abcdef12"] and chats[0]["session"] is None
+    assert ai_chat.load_chats(tmp_path / "missing.hzai") == []
+    assert ai_chat.chat_file("/p/Antenna.hzn") == Path("/p/Antenna.hzai") and ai_chat.chat_file(None) is None
 
 
 def test_missing_claude_is_explained(tmp_path, monkeypatch):
@@ -217,6 +327,9 @@ def test_main_window_menu_follows_setting(on, monkeypatch):
         app.processEvents()
         assert w.a_ai_chat.isVisible() is on
         assert (w._ai_chat_dock is not None and not w._ai_chat_dock.isHidden()) is on
+        top = w.project_tree.topLevelItem(0)
+        names = [top.child(i).text(0) for i in range(top.childCount())]
+        assert ("AI" in names) is on                              # the AI node only while the chat is on
     finally:
         w.set_ai_chat_enabled(False)
         w.close()

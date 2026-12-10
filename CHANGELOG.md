@@ -41,7 +41,10 @@ the GitHub release notes.
   Hertzon's MCP tools bound to this window and the skills of the Hertzon plugin. Answers and tool calls stream in,
   a coloured dot shows whether the agent works, waits for an analysis, has finished or stopped; "Hertzon tools
   only" (default) leaves it no shell and no file writing. Hertzon never handles your credentials
-  ([MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental)).
+  ([MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental)). Each project keeps its chats in `Project.hzai`
+  next to the `.hzn` (saved after every answer, with a copy of the conversation so a chat goes on after the
+  project moved); several chats run side by side and appear in the Project Manager under AI > Claude with their
+  status colours.
 - **Board layout: align, extend, insert a bend, properties.** In the board view of a circuit, Arrange > Align lines
   the selected parts up on an edge or centre, or spaces them evenly (Distribute; three parts: the middle one is
   centred between the others); locked parts stay and are the reference the others align to. Extend Line makes the
