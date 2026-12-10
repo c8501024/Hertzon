@@ -450,11 +450,6 @@ class AiAssistantsDialog(QDialog):
 
     def _toggle_live(self, on: bool) -> None:
         self.win.settings.setValue("ai/live_link", on)
-        if self.win.settings.value("ai/chat_enabled", None) is None:     # the chat follows the link until
-            self.win.apply_ai_chat(on)                                       # the user decides
-            self.chat.blockSignals(True)
-            self.chat.setChecked(on)
-            self.chat.blockSignals(False)
         if on:
             self.win.ai_link.start(auto_register=not self._quiet)
             QTimer.singleShot(300, self._refresh)

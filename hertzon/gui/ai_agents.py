@@ -29,6 +29,11 @@ class Agent:
     sign_in: str = ""              # how the user signs in, shown when the agent says it is not signed in
     hint: str = ""                 # one line in Tools > AI Assistants
 
+    @property
+    def short(self) -> str:
+        """The name without the sign-in: "Gemini CLI (API key)" -> "Gemini CLI" (chat header, input)."""
+        return self.title.split(" (")[0]
+
 
 AGENTS: dict[str, Agent] = {a.key: a for a in (
     Agent("claude", "Claude", ("claude",), kind="claude", setup_url="https://code.claude.com/docs/en/setup",

@@ -1,6 +1,6 @@
 """View > AI Chat (experimental): a chat with an AI agent docked in the Hertzon window.
 
-Off by default; Tools > AI Assistants switches it on. The chat starts the Claude Code command line program that
+Off by default; the AI Chat button (Desktop ribbon), View > AI Chat or Tools > AI Assistants switch it on. The chat starts the Claude Code command line program that
 the user installed and signed in to (subscription or own API key, always through Claude Code's own sign-in; Hertzon
 never sees or stores credentials) as a child process and talks to it in its stream-json format. Claude Code reaches
 Hertzon only through Hertzon's MCP server, which is bound to this window (HERTZON_LINK_PID), and loads the Hertzon
@@ -44,17 +44,14 @@ MODELS = [("", "Default model"), ("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku
 
 
 def chat_enabled(settings) -> bool:
-    """On when the user switched it on; until the user decides, it follows the MCP live link (Tools > AI
-    Assistants > Let AI assistants work in this window)."""
-    if settings.value(SETTING, None) is None:
-        return settings.value("ai/live_link", False, type=bool)
     return settings.value(SETTING, False, type=bool)
 
 
-WARNING = ("The AI chat is highly experimental. It has hardly been tried with a real Claude Code yet: it may behave "
+WARNING = ("The AI chat is highly experimental. It has hardly been tried with real agents yet: it may behave "
            "unexpectedly, stop in the middle of a task or change your project in ways you did not intend (Ctrl+Z "
            "undoes changes to the model). Analyses it starts run on this computer or your cloud account, and the "
-           "conversation uses your Claude plan or API credits.\n\nDo you still want to try it?")
+           "conversation uses the plan or API credits of the agent you chat with (Claude, Gemini, Codex ...).\n\n"
+           "Do you still want to try it?")
 
 
 def confirm_enable(parent) -> bool:
@@ -74,8 +71,7 @@ def confirm_enable(parent) -> bool:
 
 
 def warned(settings, parent) -> bool:
-    """The warning once per user: when the chat was switched on by hand, or at the first message when it came on
-    with the live link."""
+    """The warning once per user: when the chat is switched on, or at the first message if it is already on."""
     if settings.value("ai/chat_warned", False, type=bool):
         return True
     if confirm_enable(parent):
@@ -839,11 +835,17 @@ class Chat(QObject):
         from .ai_agents import agent
         return agent(self.agent).title
 
+    @property
+    def agent_short(self) -> str:
+        from .ai_agents import agent
+        return agent(self.agent).short
+
     def _permission(self, rid, title: str, options: list[dict], tool: dict) -> None:
         """An ACP agent asks before a tool call. "Hertzon tools only": the Hertzon tools and reading are allowed,
         everything else (shell, writing files, web) is refused without asking; full access asks the user."""
-        from .ai_agents import is_hertzon_tool
+        from .ai_agents import _label as tool_title, is_hertzon_tool
         runner = self.runner
+        title = tool_title({"title": title})
 
         def opt(kinds):
             return next((o.get("optionId") for k in kinds for o in options if o.get("kind") == k), None)
@@ -1036,10 +1038,19 @@ class ChatPanel(QWidget):
         self.access.setCurrentIndex(max(0, self.access.findData(s.value("ai/chat_access", "hertzon"))))
         self.model.setCurrentIndex(max(0, self.model.findData(s.value("ai/chat_model", ""))))
         self.fill_agents()
+        for b in (self.agent_box, self.access, self.model):
+            b.view().setMinimumWidth(b.view().sizeHintForColumn(0) + 16)
+            self._hug(b)
+            b.currentIndexChanged.connect(lambda _=0, b=b: self._hug(b))
         self.access.currentIndexChanged.connect(self._combo_changed)
         self.model.currentIndexChanged.connect(self._combo_changed)
         self.agent_box.currentIndexChanged.connect(self._combo_changed)
         self._busy_button(False)
+
+    @staticmethod
+    def _hug(box: QComboBox) -> None:
+        """A flat combo as wide as its current text (the list shows the full names)."""
+        box.setFixedWidth(box.fontMetrics().horizontalAdvance(box.currentText()) + 22)
 
     def fill_agents(self) -> None:
         """The agents installed on this computer (Claude always, so a missing Claude Code is explained)."""
@@ -1052,6 +1063,7 @@ class ChatPanel(QWidget):
             self.agent_box.addItem(ai_agents.agent(k).title + "  ▾", k)
         self.agent_box.setCurrentIndex(max(0, self.agent_box.findData(cur)))
         self.agent_box.blockSignals(False)
+        self._hug(self.agent_box)
 
     def agent_key(self) -> str:
         return self.agent_box.currentData() or "claude"
@@ -1135,7 +1147,7 @@ class ChatPanel(QWidget):
         self.head_title.setText(c.title if c else "New chat")
         claude = c is None or c.agent == "claude"
         model = dict(MODELS).get(c.model, "") if c and c.model and claude else ""
-        who = "Claude" if c is None else c.agent_title
+        who = "Claude" if c is None else c.agent_short
         self.head_sub.setText(f"{who}{' ' + model if model else ''} · {text}")
         self._busy_button(st in ("working", "solving", "waiting"))
         empty = c is None or not c.log
@@ -1146,6 +1158,7 @@ class ChatPanel(QWidget):
                 self.agent_box.blockSignals(True)
                 self.agent_box.setCurrentIndex(i)
                 self.agent_box.blockSignals(False)
+                self._hug(self.agent_box)
         self.model.setVisible(claude)             # the other agents use the model set in their own program
         self.input.setPlaceholderText(f"Ask {who} about this project …")
 

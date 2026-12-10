@@ -172,8 +172,6 @@ class MainWindow(QMainWindow):
         if chat_on:
             self._make_ai_chat()            # before the window state is restored, so the dock keeps its place
         self._restore_settings()
-        if chat_on and not self.settings.value("ai/chat_shown", False, type=bool):
-            self.show_ai_chat(True)         # on for the first time (with the live link): show it once
         self._update_title()
         self.doc.rebuild()
         self.msgs.add("info", f"Hertzon {__version__} - Electromagnetic AI Design Suite")
@@ -379,9 +377,8 @@ class MainWindow(QMainWindow):
         m.addAction("Screenshot...", self.screenshot)
         self.a_ai_chat = m.addAction("AI Chat (experimental)")
         self.a_ai_chat.setCheckable(True)
-        from .ai_chat import chat_enabled
-        self.a_ai_chat.setVisible(chat_enabled(self.settings))
-        self.a_ai_chat.triggered.connect(self.show_ai_chat)
+        self.a_ai_chat.setToolTip("Show or hide the AI Chat; the first time it asks whether to switch it on")
+        self.a_ai_chat.triggered.connect(self.toggle_ai_chat)
 
         m = mb.addMenu("&Project")
         m.addAction("Insert Design", self.insert_design)
@@ -940,6 +937,9 @@ class MainWindow(QMainWindow):
         g.large("Design Wizard", "wizard", self.design_wizard,
                 tip="Couplers, dividers, matching networks, filters and antennas from a specification: circuit, 3D "
                     "design and a multi-fidelity optimization")
+        g.large("AI Chat", "ai_chat", self.toggle_ai_chat,
+                tip="Chat with an AI agent about this project (experimental). Off until you switch it on here; the "
+                    "first click asks once")
         g.large("Help", "help", self.show_help, menu=[("Property Help (F1)", self.show_help),
                                                       ("Feature Overview", self.show_feature_matrix)])
 
@@ -2550,8 +2550,7 @@ class MainWindow(QMainWindow):
     def show_ai_chat(self, on: bool = True) -> None:
         d = self._make_ai_chat()
         d.setVisible(bool(on))
-        if on:
-            self.settings.setValue("ai/chat_shown", True)
+        self.a_ai_chat.setChecked(bool(on))
         if on:
             d.raise_()
             d.widget().input.setFocus()
@@ -2561,8 +2560,20 @@ class MainWindow(QMainWindow):
         self.settings.setValue("ai/chat_enabled", bool(on))
         self.apply_ai_chat(on)
 
+    def toggle_ai_chat(self, *_):
+        """View > AI Chat and the AI Chat button: off by default; the first click asks (highly experimental) and
+        switches it on, later clicks show or hide the dock."""
+        from .ai_chat import chat_enabled, warned
+        if not chat_enabled(self.settings):
+            if warned(self.settings, self):
+                self.set_ai_chat_enabled(True)
+            else:
+                self.a_ai_chat.setChecked(False)
+            return
+        d = self._make_ai_chat()
+        self.show_ai_chat(d.isHidden())
+
     def apply_ai_chat(self, on: bool) -> None:
-        self.a_ai_chat.setVisible(bool(on))
         if on:
             self.show_ai_chat(True)
         elif self._ai_chat_dock is not None:

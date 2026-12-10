@@ -14,9 +14,8 @@ the GitHub release notes.
   it asks in the chat before each tool ([MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental)).
 
 ### Changed
-- **The AI Chat is on when AI assistants may work in the window** (Tools > AI Assistants > Let AI assistants work in
-  this window) and can be switched off there; the warning that it is highly experimental comes once, with the
-  first message.
+- **AI Chat button on the Desktop page of the ribbon.** The chat stays off by default; the button (or View > AI
+  Chat) switches it on with one click after asking once whether you want to try it, and then shows or hides it.
 
 ## 0.4.18 (2026-12-10)
 

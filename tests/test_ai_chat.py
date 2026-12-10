@@ -325,7 +325,7 @@ def test_main_window_menu_follows_setting(on, monkeypatch):
     try:
         w.set_ai_chat_enabled(on)
         app.processEvents()
-        assert w.a_ai_chat.isVisible() is on
+        assert w.a_ai_chat.isVisible() and w.a_ai_chat.isChecked() is on   # always in the View menu
         assert (w._ai_chat_dock is not None and not w._ai_chat_dock.isHidden()) is on
         top = w.project_tree.topLevelItem(0)
         names = [top.child(i).text(0) for i in range(top.childCount())]
@@ -354,10 +354,10 @@ def test_switching_on_asks_first(answer, monkeypatch):
         dlg.chat.setChecked(True)
         app.processEvents()
         assert asked == [1]
-        assert dlg.chat.isChecked() is answer and w.a_ai_chat.isVisible() is answer
+        assert dlg.chat.isChecked() is answer and w.a_ai_chat.isChecked() is answer
         assert w.settings.value(ai_chat.SETTING, False, type=bool) is answer
         dlg.chat.setChecked(False)                                  # switching off does not ask
-        assert asked == [1] and not w.a_ai_chat.isVisible()
+        assert asked == [1] and not w.a_ai_chat.isChecked()
         assert "highly experimental" in ai_chat.WARNING and "still want to try" in ai_chat.WARNING
         dlg.close()
     finally:
@@ -476,14 +476,49 @@ def test_acp_agent_chat(tmp_path, monkeypatch):
     panel.shutdown()
 
 
-def test_chat_follows_live_link_until_user_decides(tmp_path):
+def test_chat_off_by_default_even_with_live_link(tmp_path):
     from PySide6.QtCore import QSettings
     s = QSettings(str(tmp_path / "s.ini"), QSettings.IniFormat)
     assert ai_chat.chat_enabled(s) is False
     s.setValue("ai/live_link", True)
-    assert ai_chat.chat_enabled(s) is True                 # on by default with MCP
-    s.setValue(ai_chat.SETTING, False)
-    assert ai_chat.chat_enabled(s) is False                # the user switched it off
+    assert ai_chat.chat_enabled(s) is False                # MCP alone does not switch it on
+    s.setValue(ai_chat.SETTING, True)
+    assert ai_chat.chat_enabled(s) is True
+
+
+@pytest.mark.parametrize("answer", [False, True])
+def test_ai_chat_button_asks_once_then_toggles(answer, monkeypatch):
+    """The AI Chat button (Desktop ribbon) and View > AI Chat: off by default, the first click asks."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui.main_window import MainWindow
+    w = MainWindow()
+    monkeypatch.setattr(w, "maybe_save", lambda *a, **k: True)
+    asked = []
+    monkeypatch.setattr(ai_chat, "confirm_enable", lambda parent: asked.append(1) or answer)
+    warned = w.settings.value("ai/chat_warned")
+    w.settings.remove("ai/chat_warned")
+    try:
+        w.set_ai_chat_enabled(False)
+        assert w.a_ai_chat.isVisible() and not w.a_ai_chat.isChecked()
+        w.toggle_ai_chat()
+        app.processEvents()
+        assert asked == [1]
+        assert w.settings.value(ai_chat.SETTING, False, type=bool) is answer
+        assert w.a_ai_chat.isChecked() is answer
+        if answer:
+            w.toggle_ai_chat()                                       # later clicks only hide and show
+            app.processEvents()
+            assert w._ai_chat_dock.isHidden() and asked == [1]
+            w.toggle_ai_chat()
+            app.processEvents()
+            assert not w._ai_chat_dock.isHidden() and asked == [1]
+    finally:
+        w.set_ai_chat_enabled(False)
+        w.settings.remove("ai/chat_warned")
+        if warned is not None:
+            w.settings.setValue("ai/chat_warned", warned)
+        w.close()
 
 
 def test_warning_once_at_first_message(monkeypatch):
