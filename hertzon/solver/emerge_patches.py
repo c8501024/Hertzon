@@ -49,13 +49,6 @@ def apply() -> None:
         apply_curved_conductors()
     if not native("port_spread"):
         apply_port_straight_faces()
-    if not native("port_static"):
-        try:
-            from . import port_static
-            port_static.apply()
-        except Exception as ex:  # noqa: BLE001
-            from loguru import logger
-            logger.warning(f"Port impedance from the cross-section not available ({ex})")
     if not native("curved_ports"):
         try:
             from . import curved_ports
