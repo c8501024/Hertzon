@@ -3,6 +3,21 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Added
+- **AI Chat with more agents.** Besides Claude Code, the chat works with the agents of the Agent Client Protocol
+  installed on this computer: Gemini CLI, Antigravity and Codex (through codex-acp). The agent is chosen for each
+  new chat (at the bottom of the chat or the arrow next to ＋), the Project Manager lists the chats under AI per
+  agent, and ☰ > Continue with hands a chat over to another agent with the whole chat or a short version. In
+  "Hertzon tools only" an agent may use the Hertzon tools and read, everything else is refused; with full access
+  it asks in the chat before each tool ([MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental)).
+
+### Changed
+- **The AI Chat is on when AI assistants may work in the window** (Tools > AI Assistants > Let AI assistants work in
+  this window) and can be switched off there; the warning that it is highly experimental comes once, with the
+  first message.
+
 ## 0.4.18 (2026-12-10)
 
 ### Added

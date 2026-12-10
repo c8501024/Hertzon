@@ -295,19 +295,19 @@ class ProjectTree(QTreeWidget):
         self.blockSignals(False)
 
     def _ai_children(self, root) -> None:
-        """AI > Claude > the chats (Project.hzai), each with the colour of its status as in the chat dock."""
+        """AI > one entry per agent (Claude, Gemini CLI, ...) > its chats (Project.hzai), each with the colour of
+        its status as in the chat dock."""
         from .ai_chat import STATUS, dot_icon
-        chats = self.ai_chats()
         ai = self._item(root, "AI", ("group", "AI"))
-        ag = self._item(ai, f"Claude ({len(chats)})", ("ai_agent", "claude"))
-        ag.setToolTip(0, "Chats of this project with Claude; double click shows the AI Chat")
-        for cid, title, st in reversed(chats):
-            it = self._item(ag, title, ("ai_chat", cid), dot_icon(STATUS[st][0]), bold=st == "done")
-            it.setToolTip(0, f"{title}\n{STATUS[st][1]}")
         if "AI" not in self._expanded:
             self._expanded.update({"AI", "ai_agent"})
             ai.setExpanded(True)
-            ag.setExpanded(True)
+        for key, title, chats in self.ai_chats():
+            ag = self._item(ai, f"{title} ({len(chats)})", ("ai_agent", key))
+            ag.setToolTip(0, f"Chats of this project with {title}; double click shows the AI Chat")
+            for cid, ctitle, st in reversed(chats):
+                it = self._item(ag, ctitle, ("ai_chat", cid), dot_icon(STATUS[st][0]), bold=st == "done")
+                it.setToolTip(0, f"{ctitle}\n{STATUS[st][1]}")
 
     def _circuit_children(self, dn, des) -> None:
         it = self._item(dn, "Schematic", ("schematic",))

@@ -167,9 +167,13 @@ class MainWindow(QMainWindow):
         self._connect()
         self.resize(1500, 950)
         self._ai_chat_dock = None
-        if self.settings.value("ai/chat_enabled", False, type=bool):
+        from .ai_chat import chat_enabled
+        chat_on = chat_enabled(self.settings)
+        if chat_on:
             self._make_ai_chat()            # before the window state is restored, so the dock keeps its place
         self._restore_settings()
+        if chat_on and not self.settings.value("ai/chat_shown", False, type=bool):
+            self.show_ai_chat(True)         # on for the first time (with the live link): show it once
         self._update_title()
         self.doc.rebuild()
         self.msgs.add("info", f"Hertzon {__version__} - Electromagnetic AI Design Suite")
@@ -375,7 +379,8 @@ class MainWindow(QMainWindow):
         m.addAction("Screenshot...", self.screenshot)
         self.a_ai_chat = m.addAction("AI Chat (experimental)")
         self.a_ai_chat.setCheckable(True)
-        self.a_ai_chat.setVisible(self.settings.value("ai/chat_enabled", False, type=bool))
+        from .ai_chat import chat_enabled
+        self.a_ai_chat.setVisible(chat_enabled(self.settings))
         self.a_ai_chat.triggered.connect(self.show_ai_chat)
 
         m = mb.addMenu("&Project")
@@ -2520,7 +2525,7 @@ class MainWindow(QMainWindow):
             d.visibilityChanged.connect(lambda on: (self.a_ai_chat.setChecked(on), on and panel.seen()))
             self._ai_chat_dock = d
             # Project Manager: AI > Claude > the chats of the project, with their status colours
-            self.project_tree.ai_chats = panel.chat_list
+            self.project_tree.ai_chats = panel.tree_data
             panel.chatsChanged.connect(self.project_tree.rebuild)
             self.project_tree.rebuild()
         return self._ai_chat_dock
@@ -2536,7 +2541,7 @@ class MainWindow(QMainWindow):
         if what == "open" and cid:
             panel.open_chat(cid)
         elif what == "new":
-            panel.new_chat()
+            panel.new_chat(cid)
         elif what == "rename" and cid:
             panel.rename_chat(cid)
         elif what == "delete" and cid:
@@ -2546,11 +2551,17 @@ class MainWindow(QMainWindow):
         d = self._make_ai_chat()
         d.setVisible(bool(on))
         if on:
+            self.settings.setValue("ai/chat_shown", True)
+        if on:
             d.raise_()
             d.widget().input.setFocus()
 
     def set_ai_chat_enabled(self, on: bool) -> None:
+        """Tools > AI Assistants > Show the AI chat: the user's choice, kept from now on."""
         self.settings.setValue("ai/chat_enabled", bool(on))
+        self.apply_ai_chat(on)
+
+    def apply_ai_chat(self, on: bool) -> None:
         self.a_ai_chat.setVisible(bool(on))
         if on:
             self.show_ai_chat(True)
@@ -2558,7 +2569,7 @@ class MainWindow(QMainWindow):
             self._ai_chat_dock.widget().shutdown()
             self._ai_chat_dock.hide()
         if self._ai_chat_dock is not None:          # the AI node of the Project Manager only while the chat is on
-            self.project_tree.ai_chats = self._ai_chat_dock.widget().chat_list if on else None
+            self.project_tree.ai_chats = self._ai_chat_dock.widget().tree_data if on else None
             self.project_tree.rebuild()
 
     def ai_assistants(self) -> None:
@@ -6608,7 +6619,8 @@ class MainWindow(QMainWindow):
                 m.addAction("Delete", lambda: self._ai_chat_action("delete", cid))
             else:
                 m.addAction("Show AI Chat", lambda: self._ai_chat_action("open"))
-                m.addAction("New Chat", lambda: self._ai_chat_action("new"))
+                agent = data[1] if kind == "ai_agent" else None
+                m.addAction("New Chat", lambda: self._ai_chat_action("new", agent))
             m.exec(pos)
             return
         if kind == "project":

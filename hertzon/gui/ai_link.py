@@ -13,7 +13,7 @@ import secrets
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtNetwork import QHostAddress, QTcpServer
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox, QPushButton, QGridLayout,
@@ -393,9 +393,20 @@ class AiAssistantsDialog(QDialog):
         self.chat = QCheckBox("Show the AI chat in Hertzon (highly experimental): a chat dock (View > AI Chat) that runs your "
                               "installed Claude Code with the Hertzon tools of this window. You sign in to Claude Code "
                               "yourself (run claude once in a terminal); Hertzon never sees your credentials.")
-        self.chat.setChecked(win.settings.value("ai/chat_enabled", False, type=bool))
+        from .ai_chat import chat_enabled
+        self.chat.setChecked(chat_enabled(win.settings))
         self.chat.toggled.connect(self._toggle_chat)
         lay.addWidget(self.chat)
+        from . import ai_agents
+        found = set(ai_agents.installed())
+        rows = "".join(f"<br>{'✓' if k in found else '–'} {a.hint}"
+                       + ("" if k in found else f" (<a href='{a.setup_url}'>install</a>)")
+                       for k, a in ai_agents.AGENTS.items())
+        self.agents = QLabel("Agents for the chat (chosen for each new chat, only installed ones are offered):" + rows)
+        self.agents.setTextFormat(Qt.RichText)
+        self.agents.setOpenExternalLinks(True)
+        self.agents.setContentsMargins(22, 0, 0, 0)
+        lay.addWidget(self.agents)
         box = QGroupBox("Register the Hertzon server")
         g = QGridLayout(box)
         self.status = {}
@@ -429,8 +440,8 @@ class AiAssistantsDialog(QDialog):
         QTimer.singleShot(50, self._refresh)
 
     def _toggle_chat(self, on: bool) -> None:
-        from .ai_chat import confirm_enable
-        if on and not confirm_enable(self):
+        from .ai_chat import warned
+        if on and not warned(self.win.settings, self):
             self.chat.blockSignals(True)
             self.chat.setChecked(False)
             self.chat.blockSignals(False)
@@ -439,6 +450,11 @@ class AiAssistantsDialog(QDialog):
 
     def _toggle_live(self, on: bool) -> None:
         self.win.settings.setValue("ai/live_link", on)
+        if self.win.settings.value("ai/chat_enabled", None) is None:     # the chat follows the link until
+            self.win.apply_ai_chat(on)                                       # the user decides
+            self.chat.blockSignals(True)
+            self.chat.setChecked(on)
+            self.chat.blockSignals(False)
         if on:
             self.win.ai_link.start(auto_register=not self._quiet)
             QTimer.singleShot(300, self._refresh)

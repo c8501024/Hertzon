@@ -35,15 +35,19 @@ SETUP_URL = "https://code.claude.com/docs/en/setup"
 # status of a chat, with the colour of its dot
 STATUS = {"idle": ("#a5abb6", "ready"), "working": ("#2f6db5", "working"),
           "solving": ("#7d4cb3", "waiting for a Hertzon analysis"), "done": ("#2e9e5b", "finished"),
-          "error": ("#c4473a", "stopped with an error")}
+          "error": ("#c4473a", "stopped with an error"), "waiting": ("#d9822b", "waiting for you")}
 SOLVE_TOOLS = {"run_simulation", "get_status", "compute_tuning"}
 # "Hertzon tools only": Claude Code's built-in tools that stay; everything else (shell, file writing, web) is off
 READ_TOOLS = ["Read", "Glob", "Grep", "Skill", "Agent", "TodoWrite", "ToolSearch"]
-ACCESS = [("hertzon", "Hertzon tools only"), ("full", "Full access (your Claude Code settings)")]
+ACCESS = [("hertzon", "Hertzon tools only"), ("full", "Full access")]
 MODELS = [("", "Default model"), ("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku", "Haiku")]
 
 
 def chat_enabled(settings) -> bool:
+    """On when the user switched it on; until the user decides, it follows the MCP live link (Tools > AI
+    Assistants > Let AI assistants work in this window)."""
+    if settings.value(SETTING, None) is None:
+        return settings.value("ai/live_link", False, type=bool)
     return settings.value(SETTING, False, type=bool)
 
 
@@ -67,6 +71,17 @@ def confirm_enable(parent) -> bool:
     box.setDefaultButton(no)
     box.exec()
     return box.clickedButton() is yes
+
+
+def warned(settings, parent) -> bool:
+    """The warning once per user: when the chat was switched on by hand, or at the first message when it came on
+    with the live link."""
+    if settings.value("ai/chat_warned", False, type=bool):
+        return True
+    if confirm_enable(parent):
+        settings.setValue("ai/chat_warned", True)
+        return True
+    return False
 
 
 def claude_cli() -> str | None:
@@ -380,6 +395,40 @@ def restore_transcript(cwd: str, session: str, packed: str) -> bool:
     return True
 
 
+def handover(log: list[dict], title: str, agent_title: str, full: bool) -> str:
+    """The earlier chat for another agent ("Continue with"): the whole chat (shortened from the start when it is
+    long) or a short version (the user's messages, the actions and the last answer)."""
+    head = (f"[Hertzon] This chat continues the chat \"{title}\" with {agent_title} about this project. "
+            + ("Here it is" if full else "Here is a short version of it") + "; go on from there.\n\n")
+    lines: list[str] = []
+    if full:
+        for it in log:
+            t = it.get("t")
+            if t == "user":
+                lines.append(f"User: {it.get('text', '')}")
+            elif t == "text":
+                lines.append(f"{agent_title}: {it.get('text', '')}")
+            elif t == "tools":
+                lines.append("Actions: " + ", ".join(f"{c.get('label', '')} ({c.get('summary', '')})"
+                                                    for c in it.get("calls") or []))
+        body = "\n\n".join(lines)
+        limit = 40000
+        if len(body) > limit:
+            body = "[... the beginning is left out ...]\n" + body[-limit:]
+    else:
+        users = [_short(it.get("text", ""), 300) for it in log if it.get("t") == "user"]
+        acts = []
+        for it in log:
+            for c in (it.get("calls") or []) if it.get("t") == "tools" else []:
+                if c.get("label") and c["label"] not in acts:
+                    acts.append(c["label"])
+        last = next((it.get("text", "") for it in reversed(log) if it.get("t") == "text"), "")
+        body = ("The user asked:\n" + "\n".join(f"- {u}" for u in users)
+                + (f"\n\nActions used: {', '.join(acts)}" if acts else "")
+                + (f"\n\nLast answer of {agent_title}:\n{last[-2000:]}" if last else ""))
+    return head + body
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -585,6 +634,44 @@ class ChatView(QScrollArea):
         self.close_text()
         self._group = None
 
+    def permission(self, title: str, options: list[dict], answer) -> None:
+        """The agent asks before it uses a tool: a card with its choices (orange, as the dot of a waiting chat)."""
+        self.close_text()
+        self._group = None
+        card = QFrame()
+        card.setObjectName("perm")
+        card.setStyleSheet(f"QFrame#perm{{background:white;border:1px solid {STATUS['waiting'][0]};"
+                           "border-left:4px solid " + STATUS["waiting"][0] + ";border-radius:8px}"
+                           "QLabel{background:transparent}")
+        v = QVBoxLayout(card)
+        v.setContentsMargins(10, 8, 10, 8)
+        v.addWidget(_label(f"The agent wants to use: {title}", f"color:{theme.INK};font-size:12px;font-weight:600"))
+        row = QHBoxLayout()
+        buttons = []
+
+        def pick(oid, name):
+            for b in buttons:
+                b.setEnabled(False)
+            done.setText(f"→ {name}")
+            done.show()
+            answer(oid, name)
+        for o in options or [{"optionId": None, "name": "Cancel", "kind": "reject_once"}]:
+            b = QToolButton()
+            b.setText(o.get("name") or o.get("optionId") or "?")
+            allow = str(o.get("kind", "")).startswith("allow")
+            b.setStyleSheet(f"QToolButton{{border:1px solid {theme.LINE};border-radius:4px;padding:3px 10px;"
+                            f"background:{theme.NAVY if allow else 'white'};color:{'white' if allow else theme.INK}}}"
+                            "QToolButton:disabled{background:#eef0f3;color:#9aa0aa}")
+            b.clicked.connect(lambda _=False, o=o: pick(o.get("optionId"), o.get("name") or ""))
+            buttons.append(b)
+            row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
+        done = _label("", f"color:{theme.MUTED};font-size:12px")
+        done.hide()
+        v.addWidget(done)
+        self._add(card)
+
     def pending(self) -> set[str]:
         out: set[str] = set()
         for g in set(self.tool_group.values()):
@@ -622,7 +709,7 @@ class Chat(QObject):
         self.panel = panel
         d = data or {}
         self.id = d.get("id") or uuid.uuid4().hex
-        self.agent = d.get("agent", "claude")
+        self.agent = d.get("agent") or panel.agent_key()
         self.title = d.get("title") or "New chat"
         self.created = d.get("created") or _now()
         self.updated = d.get("updated") or self.created
@@ -634,7 +721,8 @@ class Chat(QObject):
         st = d.get("status", "idle")
         self.status = st if st in ("idle", "done", "error") else "idle"     # no process runs after loading
         self.cost = float(d.get("cost_usd") or 0.0)
-        self.runner: ClaudeRunner | None = None
+        self.handover = d.get("handover") or ""      # the earlier chat of another agent, sent with the 1st message
+        self.runner = None                 # ClaudeRunner or ai_agents.AcpRunner
         self.view = ChatView()
         self._calls: dict[str, dict] = {}
         self._tools: dict | None = None
@@ -653,7 +741,8 @@ class Chat(QObject):
         return {"id": self.id, "agent": self.agent, "title": self.title, "created": self.created,
                 "updated": self.updated, "status": self.status if self.status in ("idle", "done", "error")
                 else "idle", "access": self.access, "model": self.model, "session": self.session,
-                "cost_usd": round(self.cost, 4), "log": self.log, "transcript": self.transcript}
+                "cost_usd": round(self.cost, 4), "log": self.log, "transcript": self.transcript,
+                **({"handover": self.handover} if self.handover else {})}
 
     def set_status(self, st: str) -> None:
         if st != self.status:
@@ -684,6 +773,8 @@ class Chat(QObject):
         self.view.user(text)
         self.set_status("working")
         self.changed.emit(self)
+        if self.handover:
+            text, self.handover = self.handover + "\n\n---\n\n" + text, ""
         if not self.runner.send(text):
             self.set_status("error")
             return False
@@ -740,6 +831,42 @@ class Chat(QObject):
         elif kind == "error":
             self.note(ev[1], STATUS["error"][0])
             self.set_status("error")
+        elif kind == "permission":
+            self._permission(*ev[1:])
+
+    @property
+    def agent_title(self) -> str:
+        from .ai_agents import agent
+        return agent(self.agent).title
+
+    def _permission(self, rid, title: str, options: list[dict], tool: dict) -> None:
+        """An ACP agent asks before a tool call. "Hertzon tools only": the Hertzon tools and reading are allowed,
+        everything else (shell, writing files, web) is refused without asking; full access asks the user."""
+        from .ai_agents import is_hertzon_tool
+        runner = self.runner
+
+        def opt(kinds):
+            return next((o.get("optionId") for k in kinds for o in options if o.get("kind") == k), None)
+        if self.access == "hertzon":
+            if is_hertzon_tool(tool) or tool.get("kind") in ("read", "search", "think"):
+                runner.answer_permission(rid, opt(("allow_once", "allow_always")))
+            else:
+                runner.answer_permission(rid, opt(("reject_once", "reject_always")))
+                self.note(f"Refused {title}: this chat may use only the Hertzon tools (switch a new chat to full "
+                          "access to allow more).", STATUS["waiting"][0])
+            return
+        before = self.status
+        self.set_status("waiting")
+        if not self.panel.watching(self):
+            self.panel.win.msgs.add("info", f"AI Chat: {self.agent_title} asks for permission in \"{self.title}\"")
+
+        def answer(oid, name):
+            self.log.append({"t": "note", "text": f"{title}: {name}"})
+            if runner is self.runner and runner.running:
+                runner.answer_permission(rid, oid)
+            self.set_status(before if before in ("working", "solving") else "working")
+        self._tools = None
+        self.view.permission(title, options, answer)
 
     def _running(self) -> None:
         self.set_status("solving" if self.view.pending() & SOLVE_TOOLS else "working")
@@ -749,7 +876,7 @@ class Chat(QObject):
             if c["call"]["ok"] is None:
                 c["call"]["ok"] = False
         if err:
-            self.note(sign_in_hint(err) or f"Claude Code ended: {_short(err, 300)}", STATUS["error"][0])
+            self.note(sign_in_hint(err) or f"{self.agent_title} ended: {_short(err, 300)}", STATUS["error"][0])
             self.set_status("error")
             self.finished.emit(self)
         elif self.status in ("working", "solving"):
@@ -758,6 +885,8 @@ class Chat(QObject):
             self.finished.emit(self)
 
     def _keep_transcript(self) -> None:
+        if self.agent != "claude":            # ACP agents keep their sessions themselves (session/load)
+            return
         cwd = self.runner.cwd if self.runner is not None else self.panel.project_dir()
         p = find_transcript(cwd, self.session or "")
         if p is not None:
@@ -780,6 +909,7 @@ class ChatPanel(QWidget):
         super().__init__()
         self.win = win
         self.program = program
+        self.programs: dict = {}             # agent key -> program (tests: a stand-in)
         self.chats: list[Chat] = []
         self.current: Chat | None = None
         self._file: Path | None = None
@@ -834,9 +964,14 @@ class ChatPanel(QWidget):
         h.addWidget(self.list_btn)
         new = QToolButton()
         new.setText("＋")
-        new.setToolTip("New chat")
-        new.setStyleSheet(btn_css)
-        new.clicked.connect(self.new_chat)
+        new.setToolTip("New chat (the arrow: choose the agent)")
+        new.setStyleSheet(btn_css.replace("QToolButton::menu-indicator{image:none;width:0px}", "")
+                          + "QToolButton::menu-button{border:none;width:12px}")
+        new.setPopupMode(QToolButton.MenuButtonPopup)
+        self.new_menu = QMenu(new)
+        self.new_menu.aboutToShow.connect(self._fill_new)
+        new.setMenu(self.new_menu)
+        new.clicked.connect(lambda: self.new_chat())
         h.addWidget(new)
         v.addWidget(head)
 
@@ -861,15 +996,23 @@ class ChatPanel(QWidget):
         r = QHBoxLayout()
         combo_css = (f"QComboBox{{border:1px solid {theme.LINE};border-radius:4px;padding:2px 8px;"
                      f"color:{theme.MUTED};background:white}} QComboBox::drop-down{{border:none;width:0px}}")
+        self.agent_box = QComboBox()
+        self.agent_box.setStyleSheet(combo_css)
+        self.agent_box.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+        self.agent_box.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        self.agent_box.setToolTip("The agent of a new chat (only agents installed on this computer are listed; "
+                                  "Tools > AI Assistants shows which ones Hertzon knows)")
+        r.addWidget(self.agent_box)
         self.access = QComboBox()
         for key, text in ACCESS:
             self.access.addItem(text + "  ▾", key)
         self.access.setStyleSheet(combo_css)
         self.access.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.access.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        self.access.setToolTip("Hertzon tools only: Claude works only through the Hertzon tools and may read files "
-                               "in the project folder (no shell, no file writing).\nFull access: Claude Code "
-                               "with your own settings and permissions.\nChanges the next new chat.")
+        self.access.setToolTip("Hertzon tools only: the agent works only through the Hertzon tools and may read "
+                               "files in the project folder (no shell, no file writing, no web).\nFull access: "
+                               "Claude Code with your own settings and permissions; the other agents ask you in the "
+                               "chat before each tool they use.\nChanges the next new chat.")
         r.addWidget(self.access)
         r.addStretch(1)
         self.model = QComboBox()
@@ -890,17 +1033,36 @@ class ChatPanel(QWidget):
         s = self.win.settings
         self.access.setCurrentIndex(max(0, self.access.findData(s.value("ai/chat_access", "hertzon"))))
         self.model.setCurrentIndex(max(0, self.model.findData(s.value("ai/chat_model", ""))))
+        self.fill_agents()
         self.access.currentIndexChanged.connect(self._combo_changed)
         self.model.currentIndexChanged.connect(self._combo_changed)
+        self.agent_box.currentIndexChanged.connect(self._combo_changed)
         self._busy_button(False)
+
+    def fill_agents(self) -> None:
+        """The agents installed on this computer (Claude always, so a missing Claude Code is explained)."""
+        from . import ai_agents
+        keys = ["claude"] + [k for k in ai_agents.installed() if k != "claude"]
+        cur = self.agent_box.currentData() or self.win.settings.value("ai/chat_agent", "claude")
+        self.agent_box.blockSignals(True)
+        self.agent_box.clear()
+        for k in keys:
+            self.agent_box.addItem(ai_agents.agent(k).title + "  ▾", k)
+        self.agent_box.setCurrentIndex(max(0, self.agent_box.findData(cur)))
+        self.agent_box.blockSignals(False)
+
+    def agent_key(self) -> str:
+        return self.agent_box.currentData() or "claude"
 
     def _combo_changed(self) -> None:
         s = self.win.settings
         s.setValue("ai/chat_access", self.access.currentData())
         s.setValue("ai/chat_model", self.model.currentData())
+        s.setValue("ai/chat_agent", self.agent_key())
         c = self.current
         if c is not None and not c.log:          # an empty chat takes the new choice
-            c.access, c.model = self.access.currentData(), self.model.currentData()
+            c.access, c.model, c.agent = self.access.currentData(), self.model.currentData(), self.agent_key()
+            self._show_head()
 
     def _busy_button(self, busy: bool) -> None:
         self.go.setText("■" if busy else "↑")
@@ -915,6 +1077,27 @@ class ChatPanel(QWidget):
         else:
             self.send()
 
+    def _fill_new(self) -> None:
+        from .ai_agents import agent
+        m = self.new_menu
+        m.clear()
+        for i in range(self.agent_box.count()):
+            k = self.agent_box.itemData(i)
+            m.addAction(f"New chat with {agent(k).title}", lambda k=k: self.new_chat(k))
+
+    def continue_with(self, cid: str, agent_key: str, full: bool) -> None:
+        """A new chat with another agent that gets the earlier chat (whole or short) with its first message."""
+        src = self.chat(cid)
+        if src is None:
+            return
+        self.new_chat(agent_key)
+        c = self.current
+        c.handover = handover(src.log, src.title, src.agent_title, full)
+        c.note(f"Continues \"{src.title}\" ({src.agent_title}) with "
+               + ("the whole chat" if full else "a short version of it") + ", sent with your first message.")
+        c.log.clear()                 # the note is shown, the chat still counts as empty until the first message
+        self._show_head()
+
     def _fill_list(self) -> None:
         m = self.list_menu
         m.clear()
@@ -927,6 +1110,17 @@ class ChatPanel(QWidget):
         m.addSeparator()
         m.addAction("New chat", self.new_chat)
         if self.current is not None and self.current in self.chats:
+            from .ai_agents import agent
+            others = [self.agent_box.itemData(i) for i in range(self.agent_box.count())]
+            sub = m.addMenu("Continue with")
+            cid = self.current.id
+            for k in others:
+                if k == self.current.agent:
+                    continue
+                t = agent(k).title
+                sub.addAction(f"{t}, with the whole chat", lambda k=k: self.continue_with(cid, k, True))
+                sub.addAction(f"{t}, with a short version", lambda k=k: self.continue_with(cid, k, False))
+            sub.setEnabled(not sub.isEmpty())
             m.addAction("Rename this chat...", lambda: self.rename_chat(self.current.id))
             m.addAction("Delete this chat", lambda: self.delete_chat(self.current.id))
 
@@ -937,9 +1131,21 @@ class ChatPanel(QWidget):
         color, text = STATUS[st]
         self.dot.setStyleSheet(f"background:{color}; border-radius:4px; margin:3px;")
         self.head_title.setText(c.title if c else "New chat")
-        model = dict(MODELS).get(c.model if c else "", "") if c and c.model else ""
-        self.head_sub.setText(f"Claude{' ' + model if model else ''} · {text}")
-        self._busy_button(st in ("working", "solving"))
+        claude = c is None or c.agent == "claude"
+        model = dict(MODELS).get(c.model, "") if c and c.model and claude else ""
+        who = "Claude" if c is None else c.agent_title
+        self.head_sub.setText(f"{who}{' ' + model if model else ''} · {text}")
+        self._busy_button(st in ("working", "solving", "waiting"))
+        empty = c is None or not c.log
+        self.agent_box.setEnabled(empty)          # the agent of a chat is fixed with its first message
+        if c is not None:
+            i = self.agent_box.findData(c.agent)
+            if i >= 0 and i != self.agent_box.currentIndex():
+                self.agent_box.blockSignals(True)
+                self.agent_box.setCurrentIndex(i)
+                self.agent_box.blockSignals(False)
+        self.model.setVisible(claude)             # the other agents use the model set in their own program
+        self.input.setPlaceholderText(f"Ask {who} about this project …")
 
     def set_status(self, st: str, note: str | None = None) -> None:
         if self.current is not None:
@@ -989,6 +1195,14 @@ class ChatPanel(QWidget):
         """(id, title, status) of the saved chats of this project, oldest first (the Project Manager)."""
         return [(c.id, c.title, c.status) for c in self.chats]
 
+    def tree_data(self) -> list[tuple[str, str, list[tuple[str, str, str]]]]:
+        """The Project Manager's AI node: (agent key, title, its chats) for every installed agent and every agent
+        that has chats in this project."""
+        from .ai_agents import agent
+        keys = [self.agent_box.itemData(i) for i in range(self.agent_box.count())]
+        keys += [c.agent for c in self.chats if c.agent not in keys]
+        return [(k, agent(k).title, [(c.id, c.title, c.status) for c in self.chats if c.agent == k]) for k in keys]
+
     def chat(self, cid: str) -> Chat | None:
         return next((c for c in self.chats if c.id == cid), None)
 
@@ -997,9 +1211,13 @@ class ChatPanel(QWidget):
         if c is not None:
             self._show(c)
 
-    def new_chat(self) -> None:
-        """An empty chat; it joins the project's chats with its first message. Other chats keep running."""
+    def new_chat(self, agent: str | None = None) -> None:
+        """An empty chat (with this agent, else the one chosen below); it joins the project's chats with its first
+        message. Other chats keep running."""
+        if agent and self.agent_box.findData(agent) >= 0:
+            self.agent_box.setCurrentIndex(self.agent_box.findData(agent))
         if self.current is not None and not self.current.log:
+            self._combo_changed()
             self.input.setFocus()
             return
         self._show(self._adopt(Chat(self)))
@@ -1103,7 +1321,9 @@ class ChatPanel(QWidget):
                 "appears in the window and can be undone with Ctrl+Z, analyses run in its solve queue. "
                 f"Project file: {path}; active design: {design}. Answer in the language the user writes in.")
 
-    def _make_runner(self, chat: Chat) -> ClaudeRunner | None:
+    def _make_runner(self, chat: Chat):
+        if chat.agent != "claude":
+            return self._make_acp_runner(chat)
         program = self.program or claude_cli()
         if not program:
             chat.note(f"Claude Code was not found. Install it ({SETUP_URL}), run claude once in a terminal and "
@@ -1131,10 +1351,36 @@ class ChatPanel(QWidget):
         r.stopped.connect(chat.stopped)
         return r
 
+    def _make_acp_runner(self, chat: Chat):
+        from . import ai_agents
+        from .. import __version__
+        a = ai_agents.agent(chat.agent)
+        program = self.programs.get(chat.agent) or ai_agents.find_program(a)
+        if not program:
+            chat.note(f"{a.title} was not found. Install it ({a.setup_url}), {a.sign_in}, then send the message "
+                      "again.", STATUS["error"][0])
+            chat.set_status("error")
+            return None
+        program, args = (program, list(a.args)) if isinstance(program, str) else (program[0], list(program[1:]))
+        r = ai_agents.AcpRunner(chat, program, args, self.project_dir(),
+                                ai_agents.acp_mcp_servers(mcp_config(os.getpid())), __version__)
+        r.parser.session = chat.session
+        skills = PLUGIN_DIR / "skills"
+        r.context = ("[Hertzon] " + self._system_prompt() + (
+            f" Hertzon's design guides are in {skills} (one folder per skill with a SKILL.md); read the ones that "
+            "fit before you design." if skills.is_dir() else ""))
+        r.event.connect(chat.on_event)
+        r.stopped.connect(chat.stopped)
+        r.event.connect(lambda ev, r=r: ev[0] == "session" and r.session_lost and chat.note(
+            "The earlier conversation of this chat is not available in the agent any more; it starts anew."))
+        return r
+
     def send(self) -> None:
         text = self.input.toPlainText().strip()
         c = self.current
         if not text or c is None or c.busy:
+            return
+        if not warned(self.win.settings, self):
             return
         link = getattr(self.win, "ai_link", None)
         if link is not None and not link.running and not link.start(auto_register=False):
