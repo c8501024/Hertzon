@@ -1849,6 +1849,10 @@ class Bridge:
             info(f"Order of basis functions: {name}")
         except Exception as ex:  # noqa: BLE001
             warn(f"Basis order '{name}' not available ({ex}); using second order")
+        # Wave ports: Zo of TEM modes converged on a refined 2D copy of the port face (EMerge hertzon branch,
+        # settings.mw_port_zo_refine); the 3D mesh and the port-normalized S-parameters stay the same
+        if hasattr(self.m.settings, "mw_port_zo_refine"):
+            self.m.settings.mw_port_zo_refine = True
         try:      # EMerge's curved elements at curved surfaces (setting "CurvedElements", default on)
             from . import curvilinear
             curvilinear.CTX["enabled"] = self.setup.props.get("CurvedElements", "True") == "True"
