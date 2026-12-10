@@ -16,6 +16,11 @@ the GitHub release notes.
   setup options (tab Options, also through MCP `set_setup`): **Converge wave port Zo** (default on; off gives the
   earlier behaviour) and **Wave port Zo tolerance** (default 0.3 %). The converged port face is kept in the
   results and reused by later runs; the first run of a new port takes about 2 to 5 s longer.
+- **Zo of waveguide and dispersive port modes.** Wave ports on hollow waveguides showed the placeholder 50 ohm as
+  Zo; they now show the impedance of the mode (WR90 TE10 at 10 GHz: 274 ohm, from the wall current, or along an
+  Integration Line). Quasi-TEM modes of a line at high frequency get their Zo from the integration lines too. The
+  automatic voltage line of a two-conductor port starts in the middle of the conductor instead of at the closest
+  mesh node (often the edge of the trace). S-parameters normalized to the port mode are unchanged.
 - **PEC backing for wave ports.** A wave port needs the field on one side only: on an outer face of the model or
   with metal behind it. With Auto Open the air goes all around the model, so a port sheet at the end of a line had
   air on both sides; the port mode was then not the mode of the line and the S-parameters did not converge
