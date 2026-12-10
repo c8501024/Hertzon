@@ -556,7 +556,7 @@ wheels = [
 [[package]]
 name = "emerge"
 version = "3.0.6"
-source = { git = "https://github.com/FennisRobert/EMerge?rev=5d7e561943ee84fbb4841e80d1d4e841aeadfbcf#5d7e561943ee84fbb4841e80d1d4e841aeadfbcf" }
+source = { git = "https://github.com/FennisRobert/EMerge?rev=a7300dcb21ae09a92c285cf834c96c7cd22e6a02#a7300dcb21ae09a92c285cf834c96c7cd22e6a02" }
 resolution-markers = [
     "(python_full_version >= '3.13' and platform_machine != 'arm64' and sys_platform == 'darwin') or (python_full_version >= '3.13' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version >= '3.13' and platform_machine != 'AMD64' and sys_platform == 'win32')",
     "(python_full_version == '3.12.*' and platform_machine != 'arm64' and sys_platform == 'darwin') or (python_full_version == '3.12.*' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version == '3.12.*' and platform_machine != 'AMD64' and sys_platform == 'win32')",
@@ -584,8 +584,8 @@ dependencies = [
 
 [[package]]
 name = "emerge"
-version = "3.0.6.post202611281136"
-source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-macosx_11_0_arm64.whl" }
+version = "3.0.6.post202612101327"
+source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-macosx_11_0_arm64.whl" }
 resolution-markers = [
     "python_full_version >= '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin'",
     "python_full_version == '3.12.*' and platform_machine == 'arm64' and sys_platform == 'darwin'",
@@ -610,7 +610,7 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 wheels = [
-    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:44e712336da2160c36883544f60bd424feac38afffad6b98f73983f1a07a8272" },
+    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:2d01efc46a03a20ff7f86a7af3375f7c0d57fe01da3847dce051e23bec679ae8" },
 ]
 
 [package.metadata]
@@ -646,8 +646,8 @@ provides-extras = ["cad", "cudss", "cudss12", "dxf", "spyder", "umfpack"]
 
 [[package]]
 name = "emerge"
-version = "3.0.6.post202611281136"
-source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" }
+version = "3.0.6.post202612101327"
+source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" }
 resolution-markers = [
     "python_full_version >= '3.13' and platform_machine == 'x86_64' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and platform_machine == 'x86_64' and sys_platform == 'linux'",
@@ -672,7 +672,7 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 wheels = [
-    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:e7ef56e01ccfa392caa7672cf8e7224cb341996e05c5d4f3783ddddba74646ce" },
+    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:527b864b4f077680a2866cb607e9e86d405cab4716c949b0c6bbabd6087666ab" },
 ]
 
 [package.metadata]
@@ -708,8 +708,8 @@ provides-extras = ["cad", "cudss", "cudss12", "dxf", "spyder", "umfpack"]
 
 [[package]]
 name = "emerge"
-version = "3.0.6.post202611281136"
-source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-win_amd64.whl" }
+version = "3.0.6.post202612101327"
+source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-win_amd64.whl" }
 resolution-markers = [
     "python_full_version >= '3.13' and platform_machine == 'AMD64' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and platform_machine == 'AMD64' and sys_platform == 'win32'",
@@ -734,7 +734,7 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 wheels = [
-    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-win_amd64.whl", hash = "sha256:a88a41597afa8d09f48d22130a855e1239aaf7ed48eb10367730af31c7b31b1b" },
+    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-win_amd64.whl", hash = "sha256:5a516d5124ee35a49163baef2998176e9bb5211e3d8f747f1cb5a9102f867552" },
 ]
 
 [package.metadata]
@@ -1057,10 +1057,10 @@ name = "hertzon"
 version = "0.4.17"
 source = { editable = "." }
 dependencies = [
-    { name = "emerge", version = "3.0.6", source = { git = "https://github.com/FennisRobert/EMerge?rev=5d7e561943ee84fbb4841e80d1d4e841aeadfbcf#5d7e561943ee84fbb4841e80d1d4e841aeadfbcf" }, marker = "(platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_machine != 'AMD64' and sys_platform == 'win32')" },
-    { name = "emerge", version = "3.0.6.post202611281136", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-macosx_11_0_arm64.whl" }, marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
-    { name = "emerge", version = "3.0.6.post202611281136", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "emerge", version = "3.0.6.post202611281136", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-win_amd64.whl" }, marker = "platform_machine == 'AMD64' and sys_platform == 'win32'" },
+    { name = "emerge", version = "3.0.6", source = { git = "https://github.com/FennisRobert/EMerge?rev=a7300dcb21ae09a92c285cf834c96c7cd22e6a02#a7300dcb21ae09a92c285cf834c96c7cd22e6a02" }, marker = "(platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_machine != 'AMD64' and sys_platform == 'win32')" },
+    { name = "emerge", version = "3.0.6.post202612101327", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-macosx_11_0_arm64.whl" }, marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
+    { name = "emerge", version = "3.0.6.post202612101327", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "emerge", version = "3.0.6.post202612101327", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-win_amd64.whl" }, marker = "platform_machine == 'AMD64' and sys_platform == 'win32'" },
     { name = "fast-simplification" },
     { name = "gmsh" },
     { name = "hfsynpy" },
@@ -1092,10 +1092,10 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "emerge", marker = "(platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_machine != 'AMD64' and sys_platform == 'win32')", git = "https://github.com/FennisRobert/EMerge?rev=5d7e561943ee84fbb4841e80d1d4e841aeadfbcf" },
-    { name = "emerge", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-macosx_11_0_arm64.whl" },
-    { name = "emerge", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" },
-    { name = "emerge", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-win_amd64.whl" },
+    { name = "emerge", marker = "(platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_machine != 'AMD64' and sys_platform == 'win32')", git = "https://github.com/FennisRobert/EMerge?rev=a7300dcb21ae09a92c285cf834c96c7cd22e6a02" },
+    { name = "emerge", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-macosx_11_0_arm64.whl" },
+    { name = "emerge", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" },
+    { name = "emerge", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a7300dc/emerge-3.0.6.post202612101327-cp310-abi3-win_amd64.whl" },
     { name = "fast-simplification", specifier = ">=0.1" },
     { name = "gerbonara", marker = "extra == 'test'" },
     { name = "gmsh", specifier = ">=4.15" },
