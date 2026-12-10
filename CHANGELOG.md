@@ -3,7 +3,7 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.4.18 (2026-12-10)
 
 ### Added
 - **Converged wave port Zo.** The characteristic impedance of TEM wave ports was taken from the coarse port face
