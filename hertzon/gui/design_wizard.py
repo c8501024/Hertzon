@@ -8,7 +8,7 @@ the multi-fidelity optimization. Structures with their own designer (patch, hair
 from __future__ import annotations
 
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QCheckBox,
@@ -38,8 +38,9 @@ from PySide6.QtWidgets import (
 
 from ..model import structures as ST
 from ..model.materials import is_conductor
+from . import busy
 from .filter_tool import _float
-from .theme import GOLD, GOLD_BG, INK, LINE, MUTED
+from .theme import GOLD, GOLD_BG, INK, LINE, MUTED, fit_screen
 
 OFF = "#a8adb8"
 OK, OK_BG = "#2f7d4f", "#e3f2e8"
@@ -307,7 +308,7 @@ class DesignWizard(QDialog):
         first = start or (settings.value(SETTINGS + "last", "branchline") if settings is not None else "branchline")
         self.select(next((s for s in ST.CATALOG if s.key == first), ST.CATALOG[0]))
         self._show(0)
-        self._fit_screen()
+        fit_screen(self, 1180, 720)     # both pages scroll where they are taller than the room
 
     # ---- step 1 -------------------------------------------------------------------------------------------
     def _page_choose(self) -> QWidget:
@@ -490,8 +491,9 @@ class DesignWizard(QDialog):
             self.designer = s.designer
             self.accept()
             return
-        self._build_spec(s)
-        self._show(1)
+        with busy.blocking():         # the first preview of a structure loads its synthesis (scipy) and draws
+            self._build_spec(s)
+            self._show(1)
 
     # ---- step 2 -------------------------------------------------------------------------------------------
     def _page_spec(self) -> QWidget:
@@ -714,7 +716,10 @@ class DesignWizard(QDialog):
                                range_pct=self.range.value(), multi_fidelity=self.mf.isChecked(),
                                project=self.project)
 
+    @busy.preview(lambda self: self.sel.key if self.sel is not None else "")
     def refresh(self) -> None:
+        """The preview of the specification; the Hertzon symbol shows while a slow one (a Butler matrix, a large
+        array) is computed and drawn."""
         if self.sel is None or self.stack.currentIndex() != 1 and not hasattr(self, "fields"):
             return
         if getattr(self, "_only", None):
@@ -848,20 +853,6 @@ class DesignWizard(QDialog):
         self.accept()
 
     # ---- helpers ------------------------------------------------------------------------------------------
-    def _fit_screen(self) -> None:
-        """Open at 1180 × 720 or smaller on a small screen (a laptop, 150 % scaling), always with the buttons on it.
-
-        Both pages scroll where they are taller than the room, so the dialog fits the available area of the screen
-        (without the taskbar) minus room for the title bar."""
-        screen = (self.parent().screen() if self.parent() is not None else None) or QGuiApplication.primaryScreen()
-        if screen is None:      # pragma: no cover
-            self.resize(1180, 720)
-            return
-        a = screen.availableGeometry()
-        w, h = min(1180, a.width() - 16), min(720, a.height() - 48)
-        self.setMaximumSize(a.width(), a.height() - 32)
-        self.resize(w, h)
-
     def _show(self, i: int) -> None:
         self.stack.setCurrentIndex(i)
         names = ("Structure", "Specification")

@@ -98,6 +98,7 @@ def building() -> bool:
 
 _BADGE: PulseBadge | None = None     # one symbol for the whole process (only one wait runs at a time)
 _WAITING = 0                         # wait() loops running in the window's thread
+_BLOCKING = 0                        # blocking() sections running in the window's thread (nested)
 
 
 def waiting() -> bool:
@@ -142,7 +143,7 @@ def wait(th: threading.Thread, status=None, text: str = "", tick=None) -> bool:
         _WAITING -= 1
         if shown:
             app.processEvents()           # input that waited goes to the blocked windows: dropped
-            if not _WAITING:
+            if not _WAITING and not _BLOCKING:
                 _BADGE.stop()
             if status and text:
                 status("")
@@ -153,8 +154,8 @@ def run(fn, text: str = "", status=None):
     """``fn()`` in a worker thread while the window waits (wait): its result, or its error raised here. For work that
     does not touch Qt (files, network, numpy, gmsh). Without an application or called from a worker thread, fn runs
     in place. Asked for while another wait runs (a timer during it), it is refused: the work could collide."""
-    if QApplication.instance() is None or threading.current_thread() is not threading.main_thread():
-        return fn()
+    if QApplication.instance() is None or threading.current_thread() is not threading.main_thread() or _BLOCKING:
+        return fn()        # inside blocking() the symbol shows already and the thread is busy anyway
     if waiting():
         raise RuntimeError("Hertzon is still busy with another computation; try again when it is done")
     out: dict = {}
@@ -177,19 +178,63 @@ class blocking:  # noqa: N801 - used like a function: ``with busy.blocking(): ..
     pointer at once, drawn once (it cannot pulse while the thread is busy), instead of the system's wait cursor."""
 
     def __enter__(self):
+        global _BLOCKING
         self.shown = QApplication.instance() is not None and threading.current_thread() is threading.main_thread() \
             and not waiting()
         if self.shown:
-            b = _badge()
-            b.start()
-            b.repaint()
-            QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
+            _BLOCKING += 1
+            if _BLOCKING == 1:             # nested: the symbol shows already
+                b = _badge()
+                b.start()
+                b.repaint()
+                QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
         return self
 
     def __exit__(self, *_):
-        if self.shown and not waiting():
-            _BADGE.stop()
+        global _BLOCKING
+        if self.shown:
+            _BLOCKING -= 1
+            if not _BLOCKING and not waiting():
+                _BADGE.stop()
         return False
+
+
+class adaptive:  # noqa: N801 - used like a function: ``with busy.adaptive(self, "draw"): ...``
+    """For work in the window's thread that is quick for one input and slow for another (the preview of a design
+    tool while typing): the symbol shows (as ``blocking``) when the same work of the same owner took longer than
+    SHOW_AFTER the last time, so a quick preview stays quiet and a slow one does not look frozen."""
+
+    def __init__(self, owner, key: str = ""):
+        self.times = owner.__dict__.setdefault("_busy_times", {})
+        self.key = key
+        self.block: blocking | None = None
+
+    def __enter__(self):
+        if self.times.get(self.key, 0.0) > SHOW_AFTER:
+            self.block = blocking()
+            self.block.__enter__()
+        self.t0 = time.perf_counter()
+        return self
+
+    def __exit__(self, *exc):
+        self.times[self.key] = time.perf_counter() - self.t0
+        if self.block is not None:
+            self.block.__exit__(*exc)
+        return False
+
+
+def preview(key=None):
+    """Method decorator: the method runs inside ``adaptive(self, key)``; key is the method's name, or
+    ``key(self)`` (a key per tab or per structure, whose times differ)."""
+    import functools
+
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(self, *a, **kw):
+            with adaptive(self, key(self) if callable(key) else (key or fn.__name__)):
+                return fn(self, *a, **kw)
+        return wrapper
+    return deco
 
 
 class BusyRunner:

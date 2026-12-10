@@ -198,3 +198,41 @@ def test_blocking_shows_the_symbol_for_work_in_the_window_thread(app):
     with busy.blocking():
         assert busy._BADGE.isVisible()
     assert not busy._BADGE.isVisible()
+
+
+def test_a_preview_shows_the_symbol_once_it_was_slow(app):
+    # busy.adaptive: quiet while the same work was quick last time, the symbol (drawn at once) after a slow run
+    from hertzon.gui import busy
+
+    class Tool:
+        @busy.preview()
+        def refresh(self, wait):
+            seen.append(busy._BADGE is not None and busy._BADGE.isVisible())
+            time.sleep(wait)
+    seen = []
+    t = Tool()
+    t.refresh(busy.SHOW_AFTER + 0.1)        # first time: unknown, quiet
+    t.refresh(0.01)                         # last one slow: the symbol shows
+    t.refresh(0.01)                         # last one quick: quiet again
+    assert seen == [False, True, False] and not busy._BADGE.isVisible()
+    # nested: run() inside blocking() runs in place and leaves the symbol on until the outer section ends
+    with busy.blocking():
+        assert busy.run(lambda: threading.current_thread().name) == threading.main_thread().name
+        assert busy._BADGE.isVisible()
+    assert not busy._BADGE.isVisible()
+
+
+def test_the_design_tools_show_the_symbol_while_they_load(app, monkeypatch):
+    # opening the design wizard, its structures and the phased array calculator takes a moment (plotting library,
+    # synthesis): the Hertzon symbol shows meanwhile instead of a frozen window
+    from hertzon.gui import busy
+    from hertzon.gui.design_wizard import DesignWizard
+    from hertzon.model.design import Project
+    starts = []
+    monkeypatch.setattr(busy.PulseBadge, "start", lambda self: starts.append(1) or self.show())
+    dlg = DesignWizard(None, Project("t"), None, start="butler")
+    dlg._next()
+    assert starts == [1] and not busy._BADGE.isVisible()
+    dlg._busy_times["butler"] = 1.0                         # a slow Butler preview: the next one shows the symbol
+    dlg.refresh()
+    assert starts == [1, 1]

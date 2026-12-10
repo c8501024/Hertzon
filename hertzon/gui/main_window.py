@@ -7227,8 +7227,10 @@ class MainWindow(QMainWindow):
 
     def filter_hairpin(self) -> None:
         """Design Wizard > Hairpin bandpass: inserts the parametrized filter as a new design."""
+        from . import busy
         from .filter_tool import HairpinFilterDialog
-        dlg = HairpinFilterDialog(self, self.doc.project)
+        with busy.blocking():           # the dialog synthesizes and draws its first filter (about a second)
+            dlg = HairpinFilterDialog(self, self.doc.project)
         self._insert_generated(dlg, "hairpin filter")
         # Create and Optimize: the new design is the current one; its optimization goes into the solve queue
         if dlg.result() == QDialog.Accepted and dlg.design is not None and dlg.run_optimization:
@@ -7236,14 +7238,19 @@ class MainWindow(QMainWindow):
 
     def filter_diplexer(self) -> None:
         """Design Wizard > Hairpin diplexer / triplexer: two or three hairpin filters on a junction as a new design."""
+        from . import busy
         from .filter_tool import DiplexerDialog
-        self._insert_generated(DiplexerDialog(self, self.doc.project), "hairpin diplexer")
+        with busy.blocking():
+            dlg = DiplexerDialog(self, self.doc.project)
+        self._insert_generated(dlg, "hairpin diplexer")
 
     def design_wizard(self) -> None:
         """Tools > Design Wizard: a structure of the catalogue as a circuit, its 3D design and a multi-fidelity
         optimization (or the structure's own designer)."""
-        from .design_wizard import DesignWizard
-        dlg = DesignWizard(self, self.doc.project, self.settings)
+        from . import busy
+        with busy.blocking():           # loads the catalogue and the plotting library
+            from .design_wizard import DesignWizard
+            dlg = DesignWizard(self, self.doc.project, self.settings)
         if dlg.exec() != QDialog.Accepted:
             return
         if dlg.designer:
@@ -7268,8 +7275,10 @@ class MainWindow(QMainWindow):
 
     def phased_array(self) -> None:
         """Tools > Phased Array Calculator: a large panel from the scan sweep of a unit cell (or an ideal element)."""
-        from .phased_array_dialog import PhasedArrayDialog
-        dlg = PhasedArrayDialog(self, self.doc.project, str(self.doc.project.path or ""))
+        from . import busy
+        with busy.blocking():           # loads the plotting library and computes the first panel
+            from .phased_array_dialog import PhasedArrayDialog
+            dlg = PhasedArrayDialog(self, self.doc.project, str(self.doc.project.path or ""))
         dlg.exec()
         if dlg.new_designs:
             self.doc.checkpoint()
@@ -7280,8 +7289,10 @@ class MainWindow(QMainWindow):
 
     def antenna_patch(self) -> None:
         """Design Wizard > Rectangular patch: inserts the parametrized patch as a new design."""
+        from . import busy
         from .antenna_tool import PatchAntennaDialog
-        dlg = PatchAntennaDialog(self, self.doc.project)
+        with busy.blocking():
+            dlg = PatchAntennaDialog(self, self.doc.project)
         self._insert_generated(dlg, "patch antenna")
         # Create and Optimize: the new design is the current one; its optimization goes into the solve queue
         if dlg.result() == QDialog.Accepted and dlg.design is not None and dlg.run_optimization:
