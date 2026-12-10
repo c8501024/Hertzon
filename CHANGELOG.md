@@ -132,6 +132,11 @@ the GitHub release notes.
   stepped to the body behind it). A command picked in the model tree makes its object the selection, so the
   view, the tree and the Properties panel stay on it while it is edited.
 
+### Removed
+- **The MCP tool `run_python` is gone, with its "Allow Python scripts" checkbox.** No Hertzon tool runs code an
+  assistant writes any more, also not in the AI Chat; many edits at once go through `apply_history` and
+  `duplicate`, which Hertzon checks before applying them.
+
 ## 0.4.17 (2026-12-07)
 
 ### Added

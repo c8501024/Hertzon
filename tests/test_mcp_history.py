@@ -1,4 +1,4 @@
-"""MCP: many edits in one call (apply_history), copies (duplicate) and run_python off by default."""
+"""MCP: many edits in one call (apply_history), copies (duplicate), and no tool that runs code."""
 import json
 import sys
 from pathlib import Path
@@ -8,7 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from hertzon.mcp import settings, tools  # noqa: E402
+from hertzon.mcp import tools  # noqa: E402
 from hertzon.mcp.protocol import Server  # noqa: E402
 from hertzon.model.design import Project  # noqa: E402
 
@@ -17,7 +17,6 @@ from hertzon.model.design import Project  # noqa: E402
 def server(tmp_path, monkeypatch):
     monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))      # no live Hertzon window
     monkeypatch.setenv("HERTZON_MCP_MODE", "file")
-    monkeypatch.delenv("HERTZON_MCP_PYTHON", raising=False)
     tools.S.default_path = None
     tools.S.designs.clear()
     return Server("hertzon", "test", tools.INSTRUCTIONS, tools.TOOLS)
@@ -111,20 +110,12 @@ def test_duplicate_around_axis_and_mirror_keep_the_history(server, tmp_path):
     assert err and "vector" in text
 
 
-def test_run_python_is_off_until_the_user_allows_it(server, tmp_path, monkeypatch):
-    call(server, "create_project", path=str(tmp_path / "p.hzn"), units="mm")
+def test_no_tool_runs_python_code(server):
+    """run_python was removed: edits go through tools Hertzon checks (apply_history, duplicate)."""
     assert "run_python" not in _listed(server) and "apply_history" in _listed(server)
-    err, text = _call(server, "run_python", code="print(1)")
-    assert err and "turned off" in text and "apply_history" in text
-    settings.set_python_allowed(True)                       # Tools > AI Assistants
-    t = _listed(server)["run_python"]
-    assert t["annotations"] == {"destructiveHint": True}
-    assert call(server, "run_python", code="print(6*7)")["output"].strip() == "42"
-    monkeypatch.setenv("HERTZON_MCP_PYTHON", "0")           # the environment wins
-    assert "run_python" not in _listed(server)
-    settings.set_python_allowed(False)
-    monkeypatch.setenv("HERTZON_MCP_PYTHON", "1")
-    assert "run_python" in _listed(server)
+    r = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                       "params": {"name": "run_python", "arguments": {"code": "print(1)"}}})
+    assert "error" in r or r["result"]["isError"]
 
 
 def test_modeler_duplicate_uses_the_same_copies(monkeypatch):

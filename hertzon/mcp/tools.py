@@ -2774,53 +2774,6 @@ def t_show_result(args):
 
 
 # ------------------------------------------------------------------------------------------------
-# tools: scripted edit
-# ------------------------------------------------------------------------------------------------
-def _unknown_props(d) -> set[tuple[str, str, str]]:
-    """(object, command kind, property) of every property name a geometry command of design d does not have."""
-    out = set()
-    for o in d.objects:
-        for c in o.history:
-            plist = schema.GEOMETRY.get(c.kind)
-            if plist is None:
-                continue
-            names = {p.name for p in plist}
-            out |= {(o.name, c.kind, k) for k in c.props if k not in names and not k.startswith("_")}
-    return out
-
-
-def t_run_python(args):
-    import contextlib
-    import io
-    from . import settings
-    if not settings.python_allowed():
-        raise ToolError("run_python is turned off: it runs any Python code with the user's rights. Use "
-                        "apply_history (a list of tool steps in one call) and duplicate instead. The user can "
-                        "turn it on in Hertzon under Tools > AI Assistants (Allow Python scripts).")
-    ctx = load(args)
-    d = ctx.des
-    buf = io.StringIO()
-    env = {"project": ctx.proj, "design": d, "Command": Command, "FaceRef": FaceRef, "Assignment": Assignment,
-           "Setup": Setup, "Sweep": Sweep, "InfiniteSphere": InfiniteSphere, "schema": schema, "np": np,
-           "math": math, "add_object": d.add_object,
-           "operation": lambda obj, kind, **props: _append_operation(d, obj, kind, props)}
-    before = {o.name for o in d.objects}
-    unknown_before = _unknown_props(d)
-    with contextlib.redirect_stdout(buf):
-        exec(compile(args["code"], "<hertzon edit>", "exec"), env)  # noqa: S102
-    # a misspelt property name was kept as an extra entry and the object built with the default instead
-    # (e.g. Center for CenterPosition put a cylinder at the origin); nothing is written then
-    bad = sorted(_unknown_props(d) - unknown_before)
-    if bad:
-        raise ToolError("Nothing was changed: unknown property name(s) " + "; ".join(
-            f"{o} ({k}): '{p}', properties: {sorted(x.name for x in schema.GEOMETRY.get(k, []))}"
-            for o, k, p in bad))
-    commit(ctx, "script edit")
-    added = [o.name for o in d.objects if o.name not in before]
-    return {"output": buf.getvalue()[-20000:], "objects_added": added}
-
-
-# ------------------------------------------------------------------------------------------------
 # tools: duplicate, many steps in one call
 # ------------------------------------------------------------------------------------------------
 def t_duplicate(args):
@@ -3246,18 +3199,8 @@ TOOLS = [
                   "check": {"type": "boolean", "description": "build the new and changed objects before writing "
                                                               "(default true)"},
                   "timeout_s": TIMEOUT}, ["steps"]), t_apply_history),
-    Tool("run_python", "Edit the design with Python (only when the user turned on Python scripts in Hertzon; "
-         "prefer apply_history and duplicate). Names: project, design, add_object(kind, name=None, "
-         "material='vacuum', **props), operation(obj, kind, **props), Command, Assignment, FaceRef, Setup, Sweep, "
-         "schema, np, math. Changes are committed afterwards; print() output is returned.",
-         _schema({"code": {"type": "string"}}, ["code"]), t_run_python, destructive=True,
-         available=lambda: _python_allowed()),
 ]
 
-
-def _python_allowed() -> bool:
-    from . import settings
-    return settings.python_allowed()
 
 from .tools_io import TOOLS as _IO_TOOLS  # noqa: E402
 from .tools_more import TOOLS as _MORE_TOOLS  # noqa: E402
