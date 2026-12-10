@@ -15,6 +15,12 @@ the GitHub release notes.
   the box takes the expressions of the port rectangle, so it follows its variables. Right-click a wave port >
   PEC Backing... adds it later. Switching to Auto Open warns about every wave port that needs one, and the
   Validation Check and the solver start stop with an error that names the port and the fix.
+- **Closed model as the other fix for a wave port in the air.** The PEC Backing tab of a wave port also offers
+  "End the air at the port plane instead (closed model)": the air region gets no padding on that side and its
+  open boundary leaves that face, so the port lies on an outer face of the model. With Auto Open an explicit
+  region of the same size with the same open boundary takes its place (Auto Open off, the padding fixed from then
+  on); a second port takes the padding off that region on its side too. Offered when nothing of the model lies
+  beyond the port plane. MCP: new tool close_model_at_port, and the warning of assign names both ways.
 - **AI Chat inside Hertzon (experimental, off by default).** Tools > AI Assistants > "Show the AI chat in Hertzon"
   adds a dock on the right (View > AI Chat) that runs the Claude Code you installed and signed in to, with
   Hertzon's MCP tools bound to this window and the skills of the Hertzon plugin. Answers and tool calls stream in,

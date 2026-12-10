@@ -138,6 +138,12 @@ def test_backing_tab_proposes_previews_and_flips():
     assert tab.result().props["XSize"] == "2mm"
     tab.check.setChecked(False)
     assert tab.result() is None and shown[-1] == BackingTab.PREVIEW
+    # the closed model instead: the two options exclude each other
+    assert tab.close.isEnabled() and not tab.close.isChecked() and "(-X)" in tab.close_info.text()
+    tab.close.setChecked(True)
+    assert isinstance(tab.result(), PC.Closing) and tab.result().key == "-X" and not tab.check.isChecked()
+    tab.check.setChecked(True)
+    assert not tab.close.isChecked() and isinstance(tab.result(), PC.Backing)
     app.processEvents()
 
 
@@ -170,3 +176,47 @@ def test_mcp_assign_warns_and_adds_the_backing(tmp_path, monkeypatch):
     call("delete", names=[r["name"]])
     r = call("add_port_backing", port="P1")
     assert (r["name"], r["side"], r["thickness"]) == ("P1_Backing", "-X", "1mm")
+    assert "close_model_at_port(port='P3')" in call("assign", category="excitation", kind="Wave Port", name="P3",
+                                                    objects=["PortSheet2"], props={"PortNumber": "3"})["warning"]
+    r = call("close_model_at_port", port="P2")
+    assert r["side"] == "+X" and r["auto_open_replaced"] and r["region"].startswith("Region")
+
+
+def test_closing_the_auto_open_model_at_the_port_planes():
+    """The other way: the air ends at the port plane. Auto Open becomes an explicit region with no padding on
+    that side and its open boundary on the other faces; the second port only takes the padding off the region."""
+    p, d = _microstrip()
+    tess = _tess(p, d)
+    c1 = PC.closing_plan(p, d, tess, d.assignment("P1"))
+    assert (c1.key, c1.region, c1.boundary, c1.face) == ("-X", None, "Radiation", 0)
+    msg = PC.close_at_port(p, d, c1)
+    assert "no padding" not in msg and "Region" in msg
+    assert d.settings["AutoOpen"] == "Off"
+    reg = next(o for o in d.objects if o.history[0].kind == "CreateRegion")
+    props = reg.history[0].props
+    assert props["PaddingType"] == "Absolute Offset" and props["-X"] == "0"
+    assert props["+X"] == c1.padding and props["+Z"] == c1.padding
+    rad = next(b for b in d.boundaries if b.kind == "Radiation")
+    assert sorted(f.face for f in rad.faces) == [1, 2, 3, 4, 5] and {f.obj for f in rad.faces} == {reg.name}
+    tess = _tess(p, d)
+    assert PC.interior_wave_ports(p, d, tess) == ["P2"]
+    c2 = PC.closing_plan(p, d, tess, d.assignment("P2"))
+    assert (c2.key, c2.region) == ("+X", reg.name)
+    PC.close_at_port(p, d, c2)
+    assert props["+X"] == "0"
+    assert sorted(f.face for f in rad.faces) == [2, 3, 4, 5]
+    tess = _tess(p, d)
+    assert PC.interior_wave_ports(p, d, tess) == []
+    # the region box really ends at the port planes
+    bb = np.asarray(tess[reg.name].bbox) * 1e3
+    assert np.allclose([bb[0], bb[3]], [-15, 15])
+
+
+def test_no_closing_when_the_model_goes_on_behind_the_port():
+    p, d = _microstrip()
+    d.add_object("CreateBox", "Beyond", material="pec", Position="-Gx/2-5mm,-1mm,0", XSize="2mm", YSize="2mm",
+                 ZSize="1mm")
+    tess = _tess(p, d)
+    with pytest.raises(ValueError, match="beyond the plane"):
+        PC.closing_plan(p, d, tess, d.assignment("P1"))
+    assert PC.closing_plan(p, d, tess, d.assignment("P2")).key == "+X"

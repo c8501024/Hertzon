@@ -9,7 +9,9 @@ port mode is not the mode of the line and the S-parameters drift from pass to pa
 ``interior_wave_ports`` finds such ports from the display tessellation (point-in-solid tests a hair in front of
 and behind the port face), ``backing_plan`` proposes a PEC box behind the port (side away from the model, a
 thickness of a tenth of the port) and ``add_backing`` creates it. A PEC solid on the port is made a void by the
-solver, which backs the port as metal.
+solver, which backs the port as metal. The other way is a closed model: ``closing_plan`` / ``close_at_port`` end
+the air region at the port plane (no padding on that side, the open boundary off that face; Auto Open becomes an
+explicit region), possible when nothing of the model lies beyond the port plane.
 """
 from __future__ import annotations
 
@@ -183,8 +185,8 @@ def interior_message(name: str, design: Design) -> str:
              else "inside the solved region")
     return (f"Wave port '{name}' lies {where}, with the field on both sides of it. A wave port needs metal behind "
             "it or has to lie on an outer face of the model; otherwise the port mode is wrong and the "
-            "S-parameters do not converge. Add a PEC backing (port Properties, tab PEC Backing), or end the "
-            "air at the port plane (Auto Open Off and an air box with a radiation boundary).")
+            "S-parameters do not converge. Add a PEC backing or end the air at the port plane (closed model): "
+            "port Properties, tab PEC Backing.")
 
 
 # ------------------------------------------------------------------------------------------------------------
@@ -316,3 +318,123 @@ def backed_by(project, design: Design, tess: dict, a) -> list[str]:
         if inside(t, q).any():
             out.append(o.name)
     return out
+
+
+# ------------------------------------------------------------------------------------------------------------
+# closing the model at the port plane
+# ------------------------------------------------------------------------------------------------------------
+OPEN_KINDS = ("Radiation", "PML", "Layered Impedance", "Finite Conductivity", "Perfect H", "Impedance")
+
+
+@dataclass
+class Closing:
+    """The other way to close a wave port: the air region ends at the port plane, so the port lies on an outer
+    face of the model. ``region``: the region object that loses its padding on ``key`` (with Auto Open: None, an
+    explicit region with the padding of Auto Open replaces it)."""
+    port: str
+    key: str                          # "+X", "-Y", ...: the side of the model the port closes
+    region: str | None
+    padding: str                      # Auto Open: the padding of the new region on the other sides (design units)
+    boundary: str                     # Auto Open: the open boundary of the new region
+
+    @property
+    def face(self) -> int:
+        """Face index of the region box on that side (OCC box: -X, +X, -Y, +Y, -Z, +Z)."""
+        return 2 * AXES.index(self.key[1]) + (1 if self.key[0] == "+" else 0)
+
+
+def _model_bbox(design: Design, tess: dict) -> np.ndarray | None:
+    """Bounding box of the objects the region is padded around (the region objects themselves left out)."""
+    boxes = [np.asarray(tess[o.name].bbox, float) for o in design.live_objects()
+             if o.model and o.name in tess and o.history[0].kind != "CreateRegion"]
+    if not boxes:
+        return None
+    b = np.asarray(boxes)
+    return np.r_[b[:, :3].min(axis=0), b[:, 3:].max(axis=0)]
+
+
+def _auto_padding(project, design: Design) -> tuple[float, str]:
+    """Padding (m) and open boundary of the air box that Auto Open builds (as solver/bridge.build_auto_open)."""
+    ev = design.evaluator(project)
+    st = design.settings
+    if st.get("AutoOpen") == "Auto Open - Filter":
+        return ev.length(st.get("FilterAirMargin", "12mm") or "12mm"), "Radiation"
+    kind = "PML" if st.get("AutoOpenBoundary", "Auto") == "PML" else "Radiation"
+    pad = str(st.get("AutoOpenPadding", "") or "").strip()
+    if pad:
+        return ev.length(pad), kind
+    from ..solver.bridge import lowest_frequency
+    fs = []
+    for s in design.setups:
+        try:
+            fs.append(lowest_frequency(design, s, ev))
+        except Exception:  # noqa: BLE001
+            pass
+    lam = 299792458.0 / (min(fs) if fs else 1e9)
+    return (lam / 4 if kind == "PML" else lam / 3), kind
+
+
+def closing_plan(project, design: Design, tess: dict, a) -> Closing:
+    """Ending the air at the plane of wave port ``a``. Possible when the port is a flat face normal to X, Y or Z
+    on the outside of the model's bounding box: nothing of the model lies beyond the port plane."""
+    pf = port_face(tess, a)
+    if pf is None:
+        raise ValueError(f"Port '{a.name}' has no faces in the model")
+    axis = int(np.argmax(np.abs(pf.normal)))
+    if not pf.planar or abs(pf.normal[axis]) < 1 - 1e-6:
+        raise ValueError(f"Port '{a.name}' is not a flat face normal to X, Y or Z")
+    bb = _model_bbox(design, tess)
+    if bb is None:
+        raise ValueError("The model is empty")
+    c = float(pf.lo[axis] + pf.hi[axis]) / 2
+    tol = 1e-6 * float(np.max(bb[3:] - bb[:3]) or 1.0)
+    if abs(c - bb[3 + axis]) <= tol:
+        key = "+" + AXES[axis]
+    elif abs(c - bb[axis]) <= tol:
+        key = "-" + AXES[axis]
+    else:
+        raise ValueError(f"Parts of the model lie beyond the plane of port '{a.name}': the air cannot end there. "
+                         "Use the PEC backing, or move the port to the end of the model.")
+    regions = [o for o in design.live_objects() if o.model and o.history[0].kind == "CreateRegion"]
+    if regions:
+        return Closing(a.name, key, regions[0].name, "", "")
+    if not _auto_open(design):
+        raise ValueError("The model has no air region to end at the port plane")
+    margin, kind = _auto_padding(project, design)
+    pad = _fmt(margin / design.evaluator(project).unit_scale) + design.units
+    return Closing(a.name, key, None, pad, kind)
+
+
+def close_at_port(project, design: Design, plan: Closing) -> str:
+    """Ends the air region at the port plane: the region gets no padding on that side and its open boundary
+    leaves that face. With Auto Open an explicit region with the padding of Auto Open (fixed from now on) and
+    its open boundary on the other faces takes its place. Returns a message for the log."""
+    from .design import Assignment
+    from . import schema
+    if plan.region is not None:
+        r = design.obj(plan.region)
+        r.history[0].props[plan.key] = "0"
+        for b in design.boundaries:
+            if not b.enabled or b.kind not in OPEN_KINDS:
+                continue
+            listed = [f.face for f in b.faces if f.obj == r.name]
+            if r.name not in b.objects and not listed:
+                continue
+            keep = set(range(6)) if (r.name in b.objects or -1 in listed) else set(listed)
+            keep.discard(plan.face)
+            b.objects = [o for o in b.objects if o != r.name]
+            b.faces = [f for f in b.faces if f.obj != r.name] + [FaceRef(r.name, i) for i in sorted(keep)]
+        return f"Region '{r.name}': no padding on {plan.key}, so port '{plan.port}' lies on its outer face"
+    pr = {"PaddingType": "Absolute Offset"}
+    for ax in AXES:
+        for s in "+-":
+            pr[s + ax] = "0" if s + ax == plan.key else plan.padding
+    old = design.settings.get("AutoOpen", "Off")
+    reg = design.add_object("CreateRegion", name=design.unique_name("Region"), material="air", **pr)
+    bnd = Assignment(design.unique_name(plan.boundary), plan.boundary, schema.defaults(schema.BOUNDARIES[plan.boundary]),
+                     faces=[FaceRef(reg.name, i) for i in range(6) if i != plan.face])
+    design.boundaries.append(bnd)
+    design.settings["AutoOpen"] = "Off"
+    return (f"{old} replaced by the region '{reg.name}' (padding {plan.padding}, none on {plan.key}) with a "
+            f"{plan.boundary} boundary '{bnd.name}': port '{plan.port}' lies on its outer face")
+

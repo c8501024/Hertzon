@@ -1124,8 +1124,14 @@ def _backing_note(ctx: Ctx, a: Assignment) -> str:
         plan = PC.backing_plan(ctx.proj, ctx.des, tess, a)
     except Exception:  # noqa: BLE001 - only a hint
         return ""
-    return (PC.interior_message(a.name, ctx.des) + f" add_port_backing(port='{a.name}') adds a PEC box of "
+    note = (PC.interior_message(a.name, ctx.des) + f" add_port_backing(port='{a.name}') adds a PEC box of "
             f"{plan.thickness} on the {plan.side_label} side (away from the model).")
+    try:
+        c = PC.closing_plan(ctx.proj, ctx.des, tess, a)
+        note += f" close_model_at_port(port='{a.name}') ends the air at the port plane ({c.key}) instead."
+    except Exception:  # noqa: BLE001 - not possible here
+        pass
+    return note
 
 
 def t_add_port_backing(args):
@@ -1150,6 +1156,29 @@ def t_add_port_backing(args):
     commit(ctx, f"PEC backing {o.name}")
     return {"name": o.name, "port": a.name, "side": plan.side_label,
             "away_from_model": plan.side == plan.default_side, "thickness": plan.thickness, "props": plan.props}
+
+
+def t_close_model_at_port(args):
+    """The air region ends at the plane of a wave port (the closed-model option of the PEC Backing tab)."""
+    from ..model import portcap as PC
+    ctx = load(args)
+    d = ctx.des
+    try:
+        a = d.assignment(args["port"])
+    except KeyError:
+        raise ToolError(f"No port named '{args['port']}'") from None
+    if a.kind != "Wave Port":
+        raise ToolError(f"'{a.name}' is a {a.kind}, not a Wave Port")
+    tess, _ = tessellate(ctx.proj, d)
+    try:
+        plan = PC.closing_plan(ctx.proj, d, tess, a)
+    except Exception as e:  # noqa: BLE001
+        raise ToolError(str(e)) from None
+    msg = PC.close_at_port(ctx.proj, d, plan)
+    commit(ctx, f"Close model at {a.name}")
+    region = plan.region or next(o.name for o in reversed(d.objects) if o.history[0].kind == "CreateRegion")
+    return {"port": a.name, "side": plan.key, "region": region, "auto_open_replaced": plan.region is None,
+            "message": msg}
 
 
 def t_modify_assignment(args):
@@ -2839,7 +2868,7 @@ def t_duplicate(args):
 # the tools apply_history runs: they change the model only (no solve, no window, no files besides the project)
 HISTORY_TOOLS = ("add_object", "modify_object", "add_operation", "duplicate", "delete", "set_design",
                  "set_coordinate_system", "add_material", "set_equation", "assign", "modify_assignment",
-                 "add_port_backing")
+                 "add_port_backing", "close_model_at_port")
 
 
 def _step_names(a: dict) -> set[str]:
@@ -3022,6 +3051,12 @@ TOOLS = [
          "rectangle; thickness: an expression (default a tenth of the port).",
          _schema({"port": {"type": "string"}, "thickness": {"type": "string"}, "flip": {"type": "boolean"},
                   "name": {"type": "string"}}, ["port"]), t_add_port_backing),
+    Tool("close_model_at_port", "The other way to close a wave port in the air: the air region ends at the port "
+         "plane, so the port lies on an outer face of the model. An existing region loses its padding on that side "
+         "and its open boundary leaves that face; with Auto Open an explicit region with the padding and open "
+         "boundary of Auto Open replaces it (Auto Open off, padding fixed from then on). Only when nothing of the "
+         "model lies beyond the port plane.",
+         _schema({"port": {"type": "string"}}, ["port"]), t_close_model_at_port),
     Tool("modify_assignment", "Change properties, selection, name or enabled state of a boundary, "
          "excitation or mesh operation.",
          _schema({"name": {"type": "string"}, "props": OBJ, "objects": {"type": "array", "items": {"type": "string"}},
