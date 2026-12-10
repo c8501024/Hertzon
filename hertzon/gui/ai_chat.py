@@ -902,6 +902,20 @@ class Chat(QObject):
             self.runner.shutdown()
 
 
+class FlatCombo(QComboBox):
+    """A flat combo of the chat footer: the current text with a small arrow, the list without it."""
+    ARROW = "  ▾"
+
+    def paintEvent(self, _event) -> None:
+        from PySide6.QtWidgets import QStyle, QStyleOptionComboBox, QStylePainter
+        p = QStylePainter(self)
+        opt = QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        opt.currentText = opt.currentText + self.ARROW
+        p.drawComplexControl(QStyle.CC_ComboBox, opt)
+        p.drawControl(QStyle.CE_ComboBoxLabel, opt)
+
+
 class ChatPanel(QWidget):
     """The AI Chat dock: the chats of the project of this window, each with its own Claude Code process."""
     chatsChanged = Signal()              # a chat was added, removed, renamed or changed its status
@@ -998,7 +1012,7 @@ class ChatPanel(QWidget):
         r = QHBoxLayout()
         combo_css = (f"QComboBox{{border:1px solid {theme.LINE};border-radius:4px;padding:2px 8px;"
                      f"color:{theme.MUTED};background:white}} QComboBox::drop-down{{border:none;width:0px}}")
-        self.agent_box = QComboBox()
+        self.agent_box = FlatCombo()
         self.agent_box.setStyleSheet(combo_css)
         self.agent_box.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.agent_box.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
@@ -1007,9 +1021,9 @@ class ChatPanel(QWidget):
                                   "Antigravity both use Google's Gemini models: Gemini CLI with a Gemini API key, "
                                   "Antigravity with your Google account.")
         r.addWidget(self.agent_box)
-        self.access = QComboBox()
+        self.access = FlatCombo()
         for key, text in ACCESS:
-            self.access.addItem(text + "  ▾", key)
+            self.access.addItem(text, key)
         self.access.setStyleSheet(combo_css)
         self.access.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.access.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
@@ -1019,9 +1033,9 @@ class ChatPanel(QWidget):
                                "chat before each tool they use.\nChanges the next new chat.")
         r.addWidget(self.access)
         r.addStretch(1)
-        self.model = QComboBox()
+        self.model = FlatCombo()
         for key, text in MODELS:
-            self.model.addItem(text + "  ▾", key)
+            self.model.addItem(text, key)
         self.model.setStyleSheet(combo_css)
         self.model.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.model.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
@@ -1039,7 +1053,6 @@ class ChatPanel(QWidget):
         self.model.setCurrentIndex(max(0, self.model.findData(s.value("ai/chat_model", ""))))
         self.fill_agents()
         for b in (self.agent_box, self.access, self.model):
-            b.view().setMinimumWidth(b.view().sizeHintForColumn(0) + 16)
             self._hug(b)
             b.currentIndexChanged.connect(lambda _=0, b=b: self._hug(b))
         self.access.currentIndexChanged.connect(self._combo_changed)
@@ -1050,7 +1063,11 @@ class ChatPanel(QWidget):
     @staticmethod
     def _hug(box: QComboBox) -> None:
         """A flat combo as wide as its current text (the list shows the full names)."""
-        box.setFixedWidth(box.fontMetrics().horizontalAdvance(box.currentText()) + 22)
+        box.setFixedWidth(box.fontMetrics().horizontalAdvance(box.currentText() + FlatCombo.ARROW) + 22)
+        fm = box.view().fontMetrics()                                       # the list shows whole names
+        box.view().setTextElideMode(Qt.ElideNone)
+        box.view().setMinimumWidth(max((fm.horizontalAdvance(box.itemText(i)) for i in range(box.count())),
+                                       default=0) + 40)
 
     def fill_agents(self) -> None:
         """The agents installed on this computer (Claude always, so a missing Claude Code is explained)."""
@@ -1060,7 +1077,7 @@ class ChatPanel(QWidget):
         self.agent_box.blockSignals(True)
         self.agent_box.clear()
         for k in keys:
-            self.agent_box.addItem(ai_agents.agent(k).title + "  ▾", k)
+            self.agent_box.addItem(ai_agents.agent(k).title, k)
         self.agent_box.setCurrentIndex(max(0, self.agent_box.findData(cur)))
         self.agent_box.blockSignals(False)
         self._hug(self.agent_box)
