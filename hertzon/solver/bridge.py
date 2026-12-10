@@ -1458,6 +1458,11 @@ class Bridge:
                     if line is not None:
                         port.voltage_integration_line.append(line)
                     self.mode_lines(e, num, nmodes, zdef)
+                    if zdef == "PV":     # the converged port impedance of these modes along their own lines
+                        port.zo_mode_lines = {k: ab for (n_, k), ab in MODE_LINES.items() if n_ == int(num)}
+                else:
+                    # the converged voltages of the modes along the terminal lines (terminals.Terminals._blocks)
+                    port.zo_terminal_lines = [(np.asarray(a, float), np.asarray(b, float)) for a, b in tp["lines"]]
             elif e.kind == "Lumped Port":
                 w, h, d = self.port_geometry(e, tags)
                 zl = lumped_impedance(ev, p)
@@ -1860,6 +1865,17 @@ class Bridge:
             self.m.settings.mw_port_zo_tol = min(max(tol, 0.05), 5.0) / 100
             if hasattr(self.m.settings, "mw_port_zo_cache_dir"):     # converged port faces kept over runs
                 self.m.settings.mw_port_zo_cache_dir = str(Path(self.out) / "port_zo")
+            if hasattr(self.m.settings, "mw_port_zo_band"):
+                # the whole band of the setup: the groups of a parallel sweep interpolate between the same points
+                try:
+                    fs = [float(v) for v in adaptive_frequencies(self.setup, self.ev)]
+                    for sw in self.setup.sweeps:
+                        if sw.props.get("Enabled", "True") == "True":
+                            fs += [float(v) for v in sweep_frequencies(sw.props, self.ev)]
+                    fs = [f for f in fs if f > 0]
+                    self.m.settings.mw_port_zo_band = (min(fs), max(fs)) if fs else None
+                except Exception:  # noqa: BLE001
+                    self.m.settings.mw_port_zo_band = None
         try:      # EMerge's curved elements at curved surfaces (setting "CurvedElements", default on)
             from . import curvilinear
             curvilinear.CTX["enabled"] = self.setup.props.get("CurvedElements", "True") == "True"
@@ -4986,8 +5002,8 @@ def _mode_z0(port, mode_nr: int, md):
     """Line impedance of port mode mode_nr: along its own Integration Line (MODE_LINES, Zpv = |V|^2 / 2P of the
     mode normalized to 1 W) when it has one, else the one of EMerge."""
     line = MODE_LINES.get((int(port.port_number), int(mode_nr)))
-    if line is None or getattr(port, "impedance_definition", "PV") != "PV":
-        return md.Z0
+    if line is None or getattr(port, "impedance_definition", "PV") != "PV" or hasattr(md, "Z0_mesh"):
+        return md.Z0          # also when the solver converged it on the refined port face along this line
     from emerge._emerge.coord import Line
     try:
         # the same quadrature as EMerge's line of mode 1

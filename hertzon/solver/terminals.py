@@ -316,8 +316,14 @@ class Terminals:
                 v = line_voltage(md.E_function, *p["lines"][0])
                 D[r0, j] = (1.0 if np.real(v) >= 0 else -1.0) * np.sqrt(np.real(md.Z0))
                 continue
-            for t, (a, b) in enumerate(p["lines"]):
-                D[r0 + t, j] = line_voltage(md.E_function, a, b) / np.sqrt(2)
+            v = np.array([line_voltage(md.E_function, a, b) for a, b in p["lines"]], complex)
+            vf = getattr(md, "V_terminals", None)
+            if vf is not None and len(vf) == len(v) and np.any(v):
+                # the voltages converged on the refined port face (the solver's port impedance refinement),
+                # turned to the sign and phase of this mode on the 3D mesh
+                ph = np.vdot(vf, v)
+                v = np.asarray(vf, complex) * (ph / abs(ph)) if abs(ph) > 0 else v
+            D[r0:r0 + len(v), j] = v / np.sqrt(2)
         return D, beta, cols
 
     def transform(self, freqs, S, portnumbers: list, deembed: dict | None = None) -> np.ndarray:
