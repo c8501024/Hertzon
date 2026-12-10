@@ -390,6 +390,10 @@ SETUP: list[Prop] = [
            "strong field gradients; Hertzon uses the complete quadratic space (30 functions). "
            "'Mixed Order' (order chosen per element) is not available in the EMerge solver."),
     P("CurvedElements", "bool", "True", label="Curved elements on curved surfaces", tab="Options"),
+    P("PortZoTolerance", "float", "0.3", label="Wave port Zo tolerance (%)", tab="Options",
+      help="Accuracy of the characteristic impedance (Zo) of wave ports. Zo is converged on a refined 2D mesh of "
+           "the port face until it changes less than this between two refinement steps (0.05 to 5 %). The "
+           "converged port face is kept with the results and reused by later runs of the same port."),
     P("Solver", "choice", "Auto", label="Matrix solver", tab="Options", choices=SOLVERS),
     # Advanced
     P("ErrorInclusion", "float", "50", label="Error field inclusion (%)", tab="Advanced"),

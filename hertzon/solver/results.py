@@ -714,10 +714,11 @@ def exit_reason(code: int, crashed: bool = True) -> str:
     return ""
 
 
-def start_fresh(out, keep: tuple = ("amr_state.npz", "port_simulation")) -> list:
+def start_fresh(out, keep: tuple = ("amr_state.npz", "port_simulation", "port_zo")) -> list:
     """Empty the results folder ``out`` of an analysis that starts again, without waiting for the disk (#656): the old
     folder is renamed aside at once and deleted later (``delete_in_background``); the files in ``keep`` (the adaptive
-    mesh state, hundreds of MB on a large model, and the cached port simulations of lumped ports) are moved into the new
+    mesh state, hundreds of MB on a large model, the cached port simulations of lumped ports and the converged wave
+    port faces) are moved into the new
     folder, not read and written again. When the
     folder cannot be renamed (Windows: a file of a just stopped solver is still locked), it is emptied in place with
     retries as before. Returns the folders to delete, also those an earlier Hertzon left behind."""

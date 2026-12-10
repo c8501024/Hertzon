@@ -1853,6 +1853,13 @@ class Bridge:
         # settings.mw_port_zo_refine); the 3D mesh and the port-normalized S-parameters stay the same
         if hasattr(self.m.settings, "mw_port_zo_refine"):
             self.m.settings.mw_port_zo_refine = True
+            try:
+                tol = float(self.setup.props.get("PortZoTolerance", "0.3"))
+            except (TypeError, ValueError):
+                tol = 0.3
+            self.m.settings.mw_port_zo_tol = min(max(tol, 0.05), 5.0) / 100
+            if hasattr(self.m.settings, "mw_port_zo_cache_dir"):     # converged port faces kept over runs
+                self.m.settings.mw_port_zo_cache_dir = str(Path(self.out) / "port_zo")
         try:      # EMerge's curved elements at curved surfaces (setting "CurvedElements", default on)
             from . import curvilinear
             curvilinear.CTX["enabled"] = self.setup.props.get("CurvedElements", "True") == "True"
