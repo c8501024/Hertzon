@@ -96,7 +96,8 @@ your credentials and pays for nothing. Without Claude Code installed, the chat t
 - **Several agents.** Besides Claude Code, the chat talks to every agent that speaks the Agent Client Protocol
   (ACP) and is installed on this computer: **Gemini CLI** (`gemini --acp`, with a Gemini API key; Google ended
   the account sign-in of Gemini CLI in June 2026), **Antigravity** (`agy acp`, Google account) and **Codex**
-  (`codex-acp`). Only installed agents are offered; Tools > AI Assistants lists which ones Hertzon knows and found.
+  (`codex-acp`). Gemini CLI and Antigravity both use Google's Gemini models and stay separate entries, so you
+  choose the sign-in (API key or Google account). Only installed agents are offered; Tools > AI Assistants lists which ones Hertzon knows and found.
   The agent of a new chat is chosen at the bottom of the chat or with the arrow next to ＋ (the last choice is
   the default); a chat keeps its agent, and the Project Manager shows one entry per agent under **AI**. Each agent
   signs in through its own program, as Claude Code does. The other agents get the Hertzon MCP server of this

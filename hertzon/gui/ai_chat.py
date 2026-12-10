@@ -1001,7 +1001,9 @@ class ChatPanel(QWidget):
         self.agent_box.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.agent_box.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.agent_box.setToolTip("The agent of a new chat (only agents installed on this computer are listed; "
-                                  "Tools > AI Assistants shows which ones Hertzon knows)")
+                                  "Tools > AI Assistants shows which ones Hertzon knows).\nGemini CLI and "
+                                  "Antigravity both use Google's Gemini models: Gemini CLI with a Gemini API key, "
+                                  "Antigravity with your Google account.")
         r.addWidget(self.agent_box)
         self.access = QComboBox()
         for key, text in ACCESS:
