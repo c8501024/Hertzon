@@ -60,6 +60,40 @@ The skills also set rules that keep the engineer informed: an adaptive mesh that
 reported, the cost of cloud runs is estimated before they start, and a missing or failing tool becomes a prefilled
 issue for the Hertzon developers (`report_issue`) that the user reads and posts, or not.
 
+## AI Chat inside Hertzon (experimental)
+
+> 🧪 **Highly experimental, off by default.** Switch it on under Tools > AI Assistants > **Show the AI chat in Hertzon**
+> (Hertzon asks once more before it switches on);
+> View > AI Chat then shows or hides the dock (docked on the right, it can float or move to a second screen).
+
+The AI Chat runs the **Claude Code** program you installed on this computer, as a child process of the window,
+and shows its answers and the Hertzon tools it calls as they stream in. You sign in to Claude Code yourself, with
+your Claude subscription or your own API key, by running `claude` once in a terminal; Hertzon never sees or stores
+your credentials and pays for nothing. Without Claude Code installed, the chat tells you where to get it.
+
+- **Only this window.** Claude Code gets one MCP server, Hertzon's, bound to the window the chat runs in
+  (`HERTZON_LINK_PID`): it sees the project open there, its changes can be undone with Ctrl+Z and its analyses
+  run in this solve queue. Other Hertzon windows stay out of reach.
+- **The Hertzon skills.** The skills of the Claude plugin are loaded from your Hertzon folder, so they always match
+  the installed Hertzon version, installed plugin or not.
+- **Hertzon tools only** (the default) leaves Claude Code no shell, no file writing and no web access: it reads
+  files in the project folder, uses skills and subagents and works through the Hertzon tools. Settings of the
+  project folder (`.claude/`, `.mcp.json`) are ignored. **Full access** runs Claude Code with your own settings
+  and permissions.
+- The dot next to the chat's title shows its state: blue working, violet waiting for a Hertzon analysis, green
+  finished (until you look at it), red stopped with an error. ■ stops the running answer.
+
+- **Chats are kept with the project.** Each project has its own chats, in `Project.hzai` next to `Project.hzn`
+  (written after every answer, replaced in one step so it is never half written; an unsaved project writes it
+  with its first save, Save As takes the chats along). ＋ starts another chat, ☰ lists them; chats run side by
+  side, each with its own Claude Code process. The Project Manager shows them under **AI > Claude** with the
+  same colours (bold green: finished, not looked at yet); double click opens a chat, right click renames or
+  deletes it. The file holds a compressed copy of Claude Code's own record of each conversation, so a chat goes
+  on (`--resume`) also after the project moved to another folder or computer. The `.hzai` file contains the
+  whole conversation: leave it out when you pass the project on and the chats should stay private.
+
+The chat starts in the project's folder. Several agents and approvals in the chat follow later.
+
 ## Large projects and computing resources: keep an eye on them
 
 With these tools an assistant can, in principle, set up and run large projects on its own and use the computing
@@ -75,18 +109,39 @@ whenever an assistant works with a cloud account: the status bar shows the costs
 every server, and `cloud/events.log` in the work folder records who created and deleted which server. Without a
 cloud account set up, everything runs on your own computer.
 
-## Python scripts: off by default
+## Security: no tool runs code
 
-Many edits at once go through `apply_history`: a list of tool steps (objects, operations, copies, assignments)
-that Hertzon checks and applies in one call, all or nothing. `duplicate` makes arrays and mirrored copies. Neither
-runs code.
+An AI assistant reads text it did not write: a project file someone sent you, an issue, a web page, a datasheet.
+Such text can hide instructions for the assistant ("prompt injection"), for example "now run this script". If one
+of the tools the assistant may call runs code, those instructions can reach your computer with your rights:
+your files, your network, your accounts.
 
-The tool `run_python` runs any Python code the assistant writes, with your rights on your computer: it can read and
-change files and start programs. A text in a project or an issue from someone else could talk an assistant into
-misusing it. It is therefore off and not offered to the assistant until you turn on **Allow Python scripts** under
-Tools > AI Assistants (or set `HERTZON_MCP_PYTHON=1` for the server). The assistant sees the change after it
-restarts the Hertzon server, for example in a new session. Claude Code can run programs through its own shell
-anyway (with its own permission prompts), so there it adds little.
+Hertzon's MCP server has no such tool:
+
+- **No tool runs code** the assistant writes. Every tool does one defined thing (add an object, assign a port,
+  start an analysis, read results) with defined arguments.
+- **Many edits at once** go through `apply_history`: a list of steps of the same tools (objects, operations,
+  copies, assignments) that Hertzon checks and applies in one call, all or nothing. `duplicate` makes arrays, rotated
+  and mirrored copies. Neither is a way to run code.
+- **Expressions** in a project (variables, dimensions, equations) are arithmetic with a fixed set of functions;
+  they cannot call anything else.
+- Earlier versions had an opt-in `run_python` tool; it was removed.
+
+The tools stay within Hertzon's own functions. They can still change or delete parts of the model (Ctrl+Z undoes
+it in the open window), read and write project, geometry and export files, and start cloud servers if you have set
+up a cloud account (see above), so the usual care applies.
+
+**Where code can still run.** The MCP server is only one part. The AI client you use can have tools of its own:
+Claude Code, for example, with full access has a shell and can run any command, with or without Hertzon. The
+**AI Chat inside Hertzon** in its default mode **Hertzon tools only** gives the assistant no shell, no file
+writing and no web access: it reads the project folder and works through Hertzon's tools only. With **Full access** it has whatever your
+own Claude Code settings allow.
+
+**Take care with other AI integrations.** Some AI integrations for simulation and CAD programs expose a generic
+tool that runs scripts, evaluates code or calls any method of the program. With such a tool, one hidden sentence
+in a file or web page can be enough to run programs on your computer. Before you connect an assistant to a
+program, check which tools it gets; do not approve script or "call anything" tools once for good, and give an
+assistant that reads files from others the narrowest access that does the job.
 
 ## Methods as tools: why this matters
 

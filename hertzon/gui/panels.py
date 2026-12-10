@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListW
 from ..model import schema
 from ..model.materials import normalize_color
 from .props import PropertyGrid
-from ..solver.results import ResultStore, results_dir
+from ..solver.results import ResultStore, results_dir, STOP_REASONS
 from .doc import object_attributes, result_dir
 
 
@@ -48,6 +48,7 @@ class PropertiesPanel(QWidget):
         lay.addWidget(self.tabs)
         self.target = None
         self._snap_done = False
+        self._var_sort: tuple[int, bool] | None = None
 
     def clear(self) -> None:
         self.tabs.clear()
@@ -256,6 +257,9 @@ class PropertiesPanel(QWidget):
         self._grid("General", schema.SWEEP, vals, ch)
 
     def show_design(self) -> None:
+        g = getattr(self, "_var_grid", None)
+        if g is not None and shiboken6.isValid(g):
+            self._var_sort = g.sort                     # the variables stay sorted as they were
         self.clear()
         des = self.doc.design
         self.target = ("design", des.name)
@@ -270,6 +274,7 @@ class PropertiesPanel(QWidget):
             if shiboken6.isValid(g):
                 g.refresh_evaluated(self.doc.evaluator())   # variables that use this one show the new value
         g = self._grid("Variables", props, vals, ch)
+        self._variables_grid(g)
         svals = dict(des.settings)
 
         def sch(k, v):
@@ -277,6 +282,159 @@ class PropertiesPanel(QWidget):
             self.doc.design.settings[k] = v
             self.doc.commit("settings", geometry=False)
         self._grid("Design Settings", schema.DESIGN_SETTINGS, svals, sch)
+
+
+    # ---- design variables: rename, context menu, copy / paste, sorting (#727) ----------------------------------
+    def _variables_grid(self, g: PropertyGrid) -> None:
+        from PySide6.QtGui import QKeySequence, QShortcut
+        g.renamable = True
+        g.sortable = True
+        if self._var_sort is not None:
+            g.sort = self._var_sort
+            g.table.horizontalHeader().setSortIndicatorShown(True)
+            g.table.horizontalHeader().setSortIndicator(g.sort[0], Qt.AscendingOrder if g.sort[1] else Qt.DescendingOrder)
+        g.rebuild()
+        self._var_grid = g
+        g.renamed.connect(self.rename_variable)
+        t = g.table
+        t.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        t.setSelectionBehavior(QAbstractItemView.SelectRows)
+        t.setContextMenuPolicy(Qt.CustomContextMenu)
+        t.customContextMenuRequested.connect(lambda pos: self._variables_menu(g, pos))
+        for key, fn in ((QKeySequence.Copy, lambda: self.copy_variables(self._picked_variables(g))),
+                        (QKeySequence.Paste, self.paste_variables),
+                        (QKeySequence.Delete, lambda: self.delete_variables(self._picked_variables(g))),
+                        (QKeySequence("F2"), lambda: self._rename_prompt(self._picked_variables(g)))):
+            sc = QShortcut(key, t)
+            sc.setContext(Qt.WidgetShortcut)
+            sc.activated.connect(fn)
+
+    @staticmethod
+    def _picked_variables(g: PropertyGrid, pos=None) -> list[str]:
+        t = g.table
+        rows = sorted({i.row() for i in t.selectedIndexes()})
+        if pos is not None:
+            r = t.rowAt(pos.y())
+            if r >= 0 and r not in rows:
+                rows = [r]
+        if not rows and t.currentRow() >= 0:
+            rows = [t.currentRow()]
+        return [t.item(r, 0).data(Qt.UserRole) for r in rows if t.item(r, 0) is not None]
+
+    def _variables_menu(self, g: PropertyGrid, pos) -> None:
+        from PySide6.QtWidgets import QMenu, QApplication
+        from . import var_ops
+        names = self._picked_variables(g, pos)
+        m = QMenu(self)
+        m.addAction("Add Variable...", self.add_variable)
+        m.addSeparator()
+        a = m.addAction("Rename...", lambda: self._rename_prompt(names))
+        a.setEnabled(len(names) == 1)
+        m.addAction("Copy", lambda: self.copy_variables(names)).setEnabled(bool(names))
+        a = m.addAction("Paste", self.paste_variables)
+        a.setEnabled(bool(var_ops.from_text(QApplication.clipboard().text())))
+        m.addAction("Duplicate", lambda: self.duplicate_variables(names)).setEnabled(bool(names))
+        m.addAction("Delete", lambda: self.delete_variables(names)).setEnabled(bool(names))
+        m.exec(g.table.viewport().mapToGlobal(pos))
+
+    def _variables_changed(self, what: str = "variables") -> None:
+        self.doc.commit(what)
+        self.show_design()
+
+    def rename_variable(self, old: str, new: str) -> bool:
+        from ..model.varrename import rename_variable, check_name
+        des = self.doc.design
+        try:
+            check_name(des.variables, old, new.strip(), [des])
+        except ValueError as e:
+            self.doc.message.emit("error", f"Cannot rename {old}: {e}")
+            QTimer.singleShot(0, self.show_design)
+            return False
+        self.doc.checkpoint()
+        n = rename_variable(self.doc.project, des, old, new.strip())
+        self.doc.message.emit("info", f"Renamed variable {old} to {new.strip()}"
+                              + (f" in {n} expression{'s' if n != 1 else ''}" if n else ""))
+        # deferred: the rename came from an edit of the grid that is rebuilt now
+        QTimer.singleShot(0, lambda: self._variables_changed())
+        return True
+
+    def _rename_prompt(self, names: list[str]) -> None:
+        from PySide6.QtWidgets import QInputDialog
+        if len(names) != 1:
+            return
+        new, ok = QInputDialog.getText(self, "Rename Variable",
+                                       f"New name of {names[0]} (every expression that uses it follows):",
+                                       text=names[0])
+        if ok and new.strip() and new.strip() != names[0]:
+            self.rename_variable(names[0], new)
+
+    def copy_variables(self, names: list[str]) -> None:
+        from PySide6.QtWidgets import QApplication
+        from . import var_ops
+        v = self.doc.design.variables
+        if names:
+            QApplication.clipboard().setText(var_ops.to_text((k, v[k]) for k in names if k in v))
+
+    def paste_variables(self) -> None:
+        from PySide6.QtWidgets import QApplication
+        from . import var_ops
+        items = var_ops.from_text(QApplication.clipboard().text())
+        if not items:
+            return
+        self.doc.checkpoint()
+        added = var_ops.merge(self.doc.design.variables, items)
+        if added:
+            self.doc.message.emit("info", "Pasted variables " + ", ".join(k for k, _ in added))
+            self._variables_changed()
+
+    def duplicate_variables(self, names: list[str]) -> None:
+        from . import var_ops
+        v = self.doc.design.variables
+        if not names:
+            return
+        self.doc.checkpoint()
+        for k in names:
+            if k in v:
+                v[var_ops.unique(k, v)] = v[k]
+        self._variables_changed()
+
+    def delete_variables(self, names: list[str]) -> None:
+        from PySide6.QtWidgets import QMessageBox
+        from ..model.varrename import uses
+        des = self.doc.design
+        names = [k for k in names if k in des.variables and not (k.startswith("stk_") and des.stackup is not None)]
+        if not names:
+            return
+        used = {k: uses(self.doc.project, des, k) for k in names}
+        used = {k: n for k, n in used.items() if n}
+        if used and QMessageBox.question(
+                self, "Delete Variable",
+                "Still in use: " + ", ".join(f"{k} ({n}x)" for k, n in used.items())
+                + ".\nThe expressions that use them will be invalid. Delete anyway?") != QMessageBox.Yes:
+            return
+        self.doc.checkpoint()
+        for k in names:
+            des.variables.pop(k, None)
+        self._variables_changed()
+
+    def add_variable(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+        from . import var_ops
+        v = self.doc.design.variables
+        name, ok = QInputDialog.getText(self, "Add Variable", "Name:", text=var_ops.unique("var1", v))
+        name = name.strip()
+        if not ok or not name:
+            return
+        if not name.isidentifier() or name in v:
+            self.doc.message.emit("error", f"Cannot add variable '{name}': "
+                                  + ("it exists already" if name in v else "not a valid name"))
+            return
+        val, ok = QInputDialog.getText(self, "Add Variable", f"Value of {name}:", text="1mm")
+        if not ok or not val.strip():
+            return
+        self.doc.checkpoint()
+        v[name] = val.strip()
+        self._variables_changed()
 
 
 def rename_object(des, old: str, new: str) -> None:
@@ -803,6 +961,11 @@ class SolutionDataDialog(QDialog):
         w = QWidget()
         lay = QVBoxLayout(w)
         state = "Converged" if conv.get("converged") else ("Not converged" if passes else "No data")
+        if passes and not conv.get("converged") and conv.get("stop_reason") in STOP_REASONS:
+            state += f" (stopped: {STOP_REASONS[conv['stop_reason']]})"
+            g = conv.get("memory_guard") or {}
+            if conv["stop_reason"] == "memory_guard" and g.get("need_gb") is not None:
+                state += f", next pass about {g['need_gb']:.1f} GB of {g.get('available_gb', 0):.1f} GB available"
         fa = conv.get("frequencies") or []
         pw = bool(conv.get("plane_wave") or conv.get("quantity") == "Delta Energy")
         dq = "Delta Energy" if pw else "Delta S"

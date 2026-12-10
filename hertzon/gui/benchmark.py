@@ -1131,18 +1131,15 @@ class SubmitDialog(QDialog):
 
     def __init__(self, parent, result: dict):
         super().__init__(parent)
-        from PySide6.QtGui import QFontDatabase, QGuiApplication
+        from PySide6.QtGui import QFontDatabase
         from PySide6.QtWidgets import QPlainTextEdit
         from ..solver import sysinfo
         self.setWindowTitle("Submit Results")
         self.result = result
         self.answer: dict = {}
         lay = QVBoxLayout(self)
-        QGuiApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            self.system = sysinfo.collect()          # with the memory bandwidth, about 2 s
-        finally:
-            QGuiApplication.restoreOverrideCursor()
+        from . import busy
+        self.system = busy.run(sysinfo.collect)      # with the memory bandwidth, about 2 s
         intro = QLabel(f"Your result goes to <a href='{bench_submit.BENCH_URL}'>{bench_submit.BENCH_URL}</a>, "
                        "where everyone can see and compare it. Sent is exactly the text below: the times, "
                        "scores and checks of the tests, and the description of this computer "
@@ -1196,18 +1193,16 @@ class SubmitDialog(QDialog):
         self.preview.setPlainText(json.dumps(self.data(), indent=2))
 
     def send(self) -> None:
-        from PySide6.QtGui import QGuiApplication
         self.b_send.setEnabled(False)
         self.status.setText("Sending...")
-        QGuiApplication.setOverrideCursor(Qt.WaitCursor)
+        from . import busy
+        data = self.data()
         try:
-            ans = bench_submit.submit(self.data())
+            ans = busy.run(lambda: bench_submit.submit(data))
         except RuntimeError as ex:
             self.status.setText(f"<span style='color:#c0392b'>Not sent: {ex}</span>")
             self.b_send.setEnabled(self.agree.isChecked())
             return
-        finally:
-            QGuiApplication.restoreOverrideCursor()
         self.answer = ans
         url = ans.get("url", "")
         self.status.setText(f"Submitted. Your result: <a href='{url}'>{url}</a><br>To remove it later, keep "

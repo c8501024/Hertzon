@@ -171,12 +171,12 @@ class StackedPatchCell(Structure):
                    "the ground, fed by striplines between that ground and a second one below, a via fence around "
                    "them; nothing passes through the antenna layers, the feed does not radiate, and the chip side "
                    "is shielded"),
-        Field("h1", "Feed: layer between the slots and line 1", 0.1, "mm", 0.03, 1, 3,
+        Field("h1", "Feed: layer between the slots and line 1", 0.1, "mm", 0.03, 1, 3, only=("feed", 1),
               help="Aperture coupled feed: line 1 lies this far under the ground with the slots (a thin layer "
                    "couples the line strongly to its slot), ..."),
-        Field("h12", "Feed: layer between line 1 and line 2", 0.1, "mm", 0.03, 1, 3,
+        Field("h12", "Feed: layer between line 1 and line 2", 0.1, "mm", 0.03, 1, 3, only=("feed", 1),
               help="... line 2 this much deeper, ..."),
-        Field("h2", "Feed: layer under line 2", 0.3, "mm", 0.05, 2, 3,
+        Field("h2", "Feed: layer under line 2", 0.3, "mm", 0.05, 2, 3, only=("feed", 1),
               help="... and this far over the ground below it (the beamformer side)"),
         Field("z0", "Port impedance", 50.0, "ohm", 10, 300, 1),
         Field("rl", "Active return loss in the band", 10.0, "dB", 3, 40, 1,

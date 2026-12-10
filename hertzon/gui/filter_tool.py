@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, Q
 from ..model.filters import (HairpinSpec, auto_bands, circuit_name, fit_region, hairpin_circuit, hairpin_design,
                              ideal_response, nominal, outlines, suggest_n, unloaded_q)
 from ..model.materials import is_conductor
+from . import busy
 
 
 def _num(v: float, lo: float, hi: float, dec: int = 3, suffix: str = "", step: float | None = None) -> QDoubleSpinBox:
@@ -309,6 +310,7 @@ class HairpinFilterDialog(QDialog):
         self.sb.setText(", ".join(f"{a:g}-{b:g}" for a, b in bands))
         self.sb.blockSignals(False)
 
+    @busy.preview()
     def refresh(self) -> None:
         self._auto_bands()
         ax = self.ax
@@ -635,6 +637,7 @@ class DiplexerDialog(QDialog):
             synthesis=self.syn.isChecked(), optimization=self.opt.isChecked(), name=self.name.text().strip(),
             junction="resonator" if self.junction.currentIndex() == 1 else "tee")
 
+    @busy.preview()
     def refresh(self) -> None:
         from ..model.diplexer import diplexer_design
         from ..model.diplexer import outlines as dx_outlines

@@ -578,7 +578,8 @@ def solve(args, rep: Reporter) -> dict:
         conv = store.read_json("convergence.json", {}) or {}
         freq, S, z0, ports = data["freq"], data["S"], data["z0"], data.get("ports", [])
         summary.update(cached=cached, results=str(folder), converged=conv.get("converged"),
-                       passes=len(conv.get("passes", []) or []), tetrahedra=conv.get("final_tets"))
+                       passes=len(conv.get("passes", []) or []), tetrahedra=conv.get("final_tets"),
+                       **({"stop_reason": conv["stop_reason"]} if conv.get("stop_reason") else {}))
     from .solver.results import port_entries
     rows = port_entries(ports) if ports else []
     z = np.real(np.ravel(z0)[:S.shape[1]]) if np.size(z0) else np.array([50.0])
@@ -658,6 +659,8 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
+    from .net import use_os_certificates
+    use_os_certificates()      # HTTPS with the certificates of the OS (cloud APIs, bench submission)
     try:
         args = parser().parse_args(argv)
     except SystemExit as e:

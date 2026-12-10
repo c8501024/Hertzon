@@ -27,6 +27,7 @@ and [a circuit from a 3D design, calibrated and kept in step](TUTORIAL.md#16-a-c
 * [3D designs as blocks](#3d-designs-as-blocks)
 * [Analyze and results](#analyze-and-results)
 * [Nonlinear devices](#nonlinear-devices)
+* [Tuning](#tuning)
 * [Optimization](#optimization)
 * [3D layout](#3d-layout)
 * [AI assistants](#ai-assistants)
@@ -64,6 +65,8 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | Del | delete the selected parts and wires (also when the focus is in another panel) |
 | Ctrl+C / Ctrl+V | copy and paste the selected parts with their values and the wires between them |
 | F | fit the schematic into the view |
+| Wheel | zoom about the mouse pointer |
+| Middle drag / Space + drag | pan the schematic |
 | Esc | end wire drawing or placing, back to Select |
 
 * **Wires follow their parts.** Drag a part and its wires stay attached; an elbow is added where a wire would
@@ -305,6 +308,19 @@ The gain is highest near 1 GHz (17 dB), as usual for a single bipolar stage; put
 where strong signals below the band are expected. The noise figure is not computed (Hertzon has no noise
 analysis yet); onsemi gives 1.1 dB at 2 GHz for the transistor.
 
+## Tuning
+
+**Simulation › Tuning** (also **Optimization › Derivative Tuning...** or the right-click menu of a setup or
+sweep) docks a panel with sliders. Check the design variables and part values to tune (any value that is a plain
+number with a unit, such as `C` = `1.2pF` of a capacitor or `zt` = `50ohm`); each gets a slider over the value
+plus and minus the *Range* (50 % at the start) and a spin box for an exact value. A circuit is solved in
+milliseconds, so every slider move solves it again with the slider values (about 0.1 s for the 56 parts of a
+fifth-order hairpin filter at 91 frequencies). The open reports on the tuned solution draw the tuned curves
+(solid) over the solved ones (dashed), and a report can plot a quantity against a tuned parameter (X axis).
+The design is not changed while you tune: **Apply to Design** writes the slider values into the variables and
+parts and analyzes again; **Reset All** goes back. A value written as an expression is tuned through its
+variables.
+
 ## Optimization
 
 Part values written as design variables (for example `L` = `ms_len` in a line, with `ms_len` = `12mm` under
@@ -506,16 +522,34 @@ bias point takes the block at 0 Hz from it; the RF analysis takes the solved dat
 
 A schematic is drawn for the circuit, not for the board: bias parts, feedback loops and parallel branches drawn
 side by side would land on each other in 3D. **Board Layout** (Simulation › 3D Layout) shows the board of the
-schematic in 2D, seen from the top, and lets the parts be placed:
+schematic in 2D, seen from the top, and lets the parts be placed. The Editor group of the ribbon (Schematic and
+Simulation pages) switches between **Schematic** and **Board Layout**; the board's tools are grouped as Edit,
+Position, Board, Draw and Route:
 
 * the first time, every part is placed automatically as the schematic is drawn (also **Auto Place**): lines
   attach at the pad edge that faces them, a transistor turns so that the pad of the line's terminal faces it;
 * drag a part, **R** turns the selected parts by 90 degrees; a pin dropped near a pin of the same net snaps onto
   it;
+* with one part selected, **Position** shows its X, Y (of the part's origin, mm) and rotation; a typed value
+  places it exactly, without grid or snapping. The mouse position is shown at the right of the status line;
+* **Lock** (**L**, also on right-click) fixes the selected parts: they cannot be dragged or turned, Auto Place
+  keeps them where they are, and a padlock marks them. Lock again to unlock. Auto Place asks before it replaces
+  the placement;
 * where parts lie on each other, the smaller one is on top (a port on an antenna block stays clickable); click
   again at the same place to select the part below, which can then be dragged;
 * connections the copper does not make are drawn as dashed lines (ratsnest), copper of different nets on each
   other is outlined in red, the status line counts both;
+* **Align** (Arrange) lines the selected parts up: Left, Center, Right, Top, Middle, Bottom on the common edge or
+  centre, or Distribute Horizontally/Vertically for even spacing (with three parts the middle one is centred
+  between the outer two). Locked parts stay where they are, and if any are selected the others align to them;
+* **Extend Line** makes the selected microstrip line longer until an open end reaches the pin of its net that
+  lies straight ahead of it (the other part is already in line): the line's L in the schematic changes, nothing
+  is added. An L given as an expression becomes a value;
+* right-click a microstrip line > **Insert Bend** splits it where you clicked into two lines with a mitered bend
+  (MMBEND) or a plain corner (the automatic corner junction) between them, turning left or right; the first piece
+  keeps the name and its place, the schematic gets the second line and the bend, wired in;
+* **Properties** (or a double-click on a part) opens the part's values as in the schematic, and the Properties
+  panel shows the selected part;
 * **Track** draws copper the schematic does not have (DC routing): click the corners, double-click or right-click
   to end; Del removes a selected track.
 

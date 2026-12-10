@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, Q
 
 from ..model.antennas import PatchSpec, outlines, patch_design
 from ..model.materials import is_conductor
+from . import busy
 from .filter_tool import _float, _num
 
 
@@ -113,6 +114,7 @@ class PatchAntennaDialog(QDialog):
                          t=self.t.value(), z_feed=self.zf.value(), margin=self.margin.value(),
                          optimization=self.opt.isChecked(), name=self.name.text().strip())
 
+    @busy.preview()
     def refresh(self) -> None:
         ax = self.ax
         ax.clear()

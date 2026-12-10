@@ -95,6 +95,7 @@ class ProjectTree(QTreeWidget):
         self.setDragDropMode(QAbstractItemView.DragOnly)
         self._expanded: set[str] = {"project", "design", "Boundaries", "Excitations", "Connectors", "Analysis", "Equations",
                                     "Results", "Mesh", "Radiation", "Field Overlays"}
+        self.ai_chats = None                 # AI Chat on: () -> [(id, title, status)] of the project's chats
         doc.changed.connect(lambda *_: self.rebuild())
         self.rebuild()
 
@@ -289,7 +290,24 @@ class ProjectTree(QTreeWidget):
         defs = self._item(root, "Definitions", ("group", "Definitions"))
         self._item(defs, f"Materials ({len(proj.materials)} project)", ("materials",))
         self._item(defs, f"Project Variables ({len(proj.variables)})", ("projvars",))
+        if self.ai_chats is not None:
+            self._ai_children(root)
         self.blockSignals(False)
+
+    def _ai_children(self, root) -> None:
+        """AI > Claude > the chats (Project.hzai), each with the colour of its status as in the chat dock."""
+        from .ai_chat import STATUS, dot_icon
+        chats = self.ai_chats()
+        ai = self._item(root, "AI", ("group", "AI"))
+        ag = self._item(ai, f"Claude ({len(chats)})", ("ai_agent", "claude"))
+        ag.setToolTip(0, "Chats of this project with Claude; double click shows the AI Chat")
+        for cid, title, st in reversed(chats):
+            it = self._item(ag, title, ("ai_chat", cid), dot_icon(STATUS[st][0]), bold=st == "done")
+            it.setToolTip(0, f"{title}\n{STATUS[st][1]}")
+        if "AI" not in self._expanded:
+            self._expanded.update({"AI", "ai_agent"})
+            ai.setExpanded(True)
+            ag.setExpanded(True)
 
     def _circuit_children(self, dn, des) -> None:
         it = self._item(dn, "Schematic", ("schematic",))
@@ -407,6 +425,11 @@ class ModelTree(QTreeWidget):
         if objs:
             self.objectSelected.emit(objs, False)
         elif cmds:
+            # the object of the command becomes the selection, so the view, the tree and the Properties panel
+            # stay on it while the command is edited instead of going back to the object selected before (#729)
+            owners = list(dict.fromkeys(c[1] for c in cmds))
+            if set(owners) != set(self.doc.selected_objects()):
+                self.objectSelected.emit(owners, False)
             self.commandSelected.emit(cmds[0][1], cmds[0][2])
 
     def _dbl(self, it, col) -> None:
@@ -524,9 +547,15 @@ class ModelTree(QTreeWidget):
 
     def sync_selection(self) -> None:
         names = set(self.doc.selected_objects())
+        # a command picked in the tree stays highlighted while its object is the selection
+        keep = [it for it in self.selectedItems()
+                if it.data(0, ROLE) and it.data(0, ROLE)[0] == "command" and it.data(0, ROLE)[1] in names]
+        held = {it.data(0, ROLE)[1] for it in keep}
         self._syncing = True
         self.blockSignals(True)
         self.clearSelection()
+        for it in keep:
+            it.setSelected(True)
 
         whole = {g for g, m in G.groups(self.doc.design).items() if names.issuperset(m)}
 
@@ -536,7 +565,7 @@ class ModelTree(QTreeWidget):
                 it.setSelected(True)
                 it.parent().setExpanded(True)
                 return                      # a whole group shows as its group item
-            if d and d[0] == "object" and d[1] in names and self.doc.selection_mode == "object":
+            if d and d[0] == "object" and d[1] in names and d[1] not in held and self.doc.selection_mode == "object":
                 it.setSelected(True)
                 p = it.parent()
                 while p is not None:

@@ -15,8 +15,9 @@ field plots and exports work exactly as after a local solve.
 1. Install Hertzon as usual (same version as on your laptop).
 2. Tools > Options > Remote > *Share this computer*: press **Start Service**. Hertzon shows the address
    other computers enter (`simstation02:47820`) and the token, with a Copy button. The service runs in the
-   background and keeps running when Hertzon is closed; **Stop Service** ends it. Tick *Start the service at
-   login* to have it running after every login, also without opening Hertzon.
+   background without a window and keeps running when Hertzon is closed; **Stop Service** ends it, and the page
+   shows within a few seconds when the service has stopped otherwise. Tick *Start the service at login* (applied
+   with OK) to have it running after every login, also without opening Hertzon; untick it to remove that again.
 
 Without the GUI (for example on a Linux server): run `hertzon-serve` (or `python -m hertzon.remote serve`)
 in Hertzon's Python environment; it prints address and token. Options: `--cores N`, `--sweep-workers N`

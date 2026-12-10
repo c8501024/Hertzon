@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use Hertzon in your work, please cite it as below, and also cite EMerge, its FEM solver core."
+message: "If you use Hertzon in your work, please cite it as below, and also cite EMerge, its FEM solver core. If you use Hertzon together with AI agents (MCP server, Claude plugin), please also cite the arXiv paper by Mair and Baumgarten listed under references."
 type: software
 title: "Hertzon: an open-source electromagnetic AI design suite"
 authors:
@@ -24,3 +24,15 @@ references:
     doi: "10.5281/zenodo.17025518"
     repository-code: "https://github.com/FennisRobert/EMerge"
     license: GPL-2.0-or-later
+  - type: article
+    title: "Antenna Design at a Turning Point: Giving general-purpose AI agents the freedom to choose their tools"
+    authors:
+      - family-names: "Mair"
+        given-names: "Dominik"
+      - family-names: "Baumgarten"
+        given-names: "Daniel"
+    year: 2026
+    identifiers:
+      - type: other
+        value: "arXiv:2611.37276"
+    url: "https://arxiv.org/abs/2611.37276"

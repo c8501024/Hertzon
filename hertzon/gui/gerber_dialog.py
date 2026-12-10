@@ -203,9 +203,10 @@ class GerberExportDialog(QDialog):
 
     # ---- computation ------------------------------------------------------------------------------
     def recompute(self) -> None:
-        self.setCursor(Qt.WaitCursor)
+        from . import busy
+        opts = self.options()
         try:
-            self.res = G.run(self.project, self.des, self.options())
+            self.res = busy.run(lambda: G.run(self.project, self.des, opts))
         except Exception as e:  # noqa: BLE001
             self.res = None
             self._messages([G.Msg("error", f"Export analysis failed: {e}")])
@@ -213,8 +214,6 @@ class GerberExportDialog(QDialog):
             self.status.setText("")
             self._draw()
             return
-        finally:
-            self.unsetCursor()
         self._fill()
         self._draw()
 

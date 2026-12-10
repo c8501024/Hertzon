@@ -556,7 +556,7 @@ wheels = [
 [[package]]
 name = "emerge"
 version = "3.0.6"
-source = { git = "https://github.com/FennisRobert/EMerge?rev=5d7e561943ee84fbb4841e80d1d4e841aeadfbcf#5d7e561943ee84fbb4841e80d1d4e841aeadfbcf" }
+source = { git = "https://github.com/FennisRobert/EMerge?rev=6aa3b506fb5a2b9bd72813c7cec42d3c9d0c091d#6aa3b506fb5a2b9bd72813c7cec42d3c9d0c091d" }
 resolution-markers = [
     "(python_full_version >= '3.13' and platform_machine != 'arm64' and sys_platform == 'darwin') or (python_full_version >= '3.13' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version >= '3.13' and platform_machine != 'AMD64' and sys_platform == 'win32')",
     "(python_full_version == '3.12.*' and platform_machine != 'arm64' and sys_platform == 'darwin') or (python_full_version == '3.12.*' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version == '3.12.*' and platform_machine != 'AMD64' and sys_platform == 'win32')",
@@ -584,8 +584,8 @@ dependencies = [
 
 [[package]]
 name = "emerge"
-version = "3.0.6.post202611281136"
-source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-macosx_11_0_arm64.whl" }
+version = "3.0.6.post202612101433"
+source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-macosx_11_0_arm64.whl" }
 resolution-markers = [
     "python_full_version >= '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin'",
     "python_full_version == '3.12.*' and platform_machine == 'arm64' and sys_platform == 'darwin'",
@@ -610,7 +610,7 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 wheels = [
-    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:44e712336da2160c36883544f60bd424feac38afffad6b98f73983f1a07a8272" },
+    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:bbcd68009b3b1944abf09829aa8db96b046cc70ee1b720d3ab9e48816d265b73" },
 ]
 
 [package.metadata]
@@ -646,8 +646,8 @@ provides-extras = ["cad", "cudss", "cudss12", "dxf", "spyder", "umfpack"]
 
 [[package]]
 name = "emerge"
-version = "3.0.6.post202611281136"
-source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" }
+version = "3.0.6.post202612101433"
+source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" }
 resolution-markers = [
     "python_full_version >= '3.13' and platform_machine == 'x86_64' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and platform_machine == 'x86_64' and sys_platform == 'linux'",
@@ -672,7 +672,7 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 wheels = [
-    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:e7ef56e01ccfa392caa7672cf8e7224cb341996e05c5d4f3783ddddba74646ce" },
+    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:7fc650dcb3c98bc0d8bd7cef1f3650e8b478d98c97558174b0f76ecbba63bfcb" },
 ]
 
 [package.metadata]
@@ -708,8 +708,8 @@ provides-extras = ["cad", "cudss", "cudss12", "dxf", "spyder", "umfpack"]
 
 [[package]]
 name = "emerge"
-version = "3.0.6.post202611281136"
-source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-win_amd64.whl" }
+version = "3.0.6.post202612101433"
+source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-win_amd64.whl" }
 resolution-markers = [
     "python_full_version >= '3.13' and platform_machine == 'AMD64' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and platform_machine == 'AMD64' and sys_platform == 'win32'",
@@ -734,7 +734,7 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 wheels = [
-    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-win_amd64.whl", hash = "sha256:a88a41597afa8d09f48d22130a855e1239aaf7ed48eb10367730af31c7b31b1b" },
+    { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-win_amd64.whl", hash = "sha256:baaef9c2fe013af1f19a2bc78a4a88ba9485a101d5d21f21aa339e122f489b3d" },
 ]
 
 [package.metadata]
@@ -1054,13 +1054,13 @@ wheels = [
 
 [[package]]
 name = "hertzon"
-version = "0.4.17"
+version = "0.4.18"
 source = { editable = "." }
 dependencies = [
-    { name = "emerge", version = "3.0.6", source = { git = "https://github.com/FennisRobert/EMerge?rev=5d7e561943ee84fbb4841e80d1d4e841aeadfbcf#5d7e561943ee84fbb4841e80d1d4e841aeadfbcf" }, marker = "(platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_machine != 'AMD64' and sys_platform == 'win32')" },
-    { name = "emerge", version = "3.0.6.post202611281136", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-macosx_11_0_arm64.whl" }, marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
-    { name = "emerge", version = "3.0.6.post202611281136", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "emerge", version = "3.0.6.post202611281136", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-win_amd64.whl" }, marker = "platform_machine == 'AMD64' and sys_platform == 'win32'" },
+    { name = "emerge", version = "3.0.6", source = { git = "https://github.com/FennisRobert/EMerge?rev=6aa3b506fb5a2b9bd72813c7cec42d3c9d0c091d#6aa3b506fb5a2b9bd72813c7cec42d3c9d0c091d" }, marker = "(platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_machine != 'AMD64' and sys_platform == 'win32')" },
+    { name = "emerge", version = "3.0.6.post202612101433", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-macosx_11_0_arm64.whl" }, marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
+    { name = "emerge", version = "3.0.6.post202612101433", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "emerge", version = "3.0.6.post202612101433", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-win_amd64.whl" }, marker = "platform_machine == 'AMD64' and sys_platform == 'win32'" },
     { name = "fast-simplification" },
     { name = "gmsh" },
     { name = "hfsynpy" },
@@ -1077,6 +1077,7 @@ dependencies = [
     { name = "pyvistaqt" },
     { name = "shapely", version = "2.1.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "shapely", version = "2.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "truststore" },
 ]
 
 [package.optional-dependencies]
@@ -1091,10 +1092,10 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "emerge", marker = "(platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_machine != 'AMD64' and sys_platform == 'win32')", git = "https://github.com/FennisRobert/EMerge?rev=5d7e561943ee84fbb4841e80d1d4e841aeadfbcf" },
-    { name = "emerge", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-macosx_11_0_arm64.whl" },
-    { name = "emerge", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" },
-    { name = "emerge", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-win_amd64.whl" },
+    { name = "emerge", marker = "(platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_machine != 'AMD64' and sys_platform == 'win32')", git = "https://github.com/FennisRobert/EMerge?rev=6aa3b506fb5a2b9bd72813c7cec42d3c9d0c091d" },
+    { name = "emerge", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-macosx_11_0_arm64.whl" },
+    { name = "emerge", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" },
+    { name = "emerge", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-win_amd64.whl" },
     { name = "fast-simplification", specifier = ">=0.1" },
     { name = "gerbonara", marker = "extra == 'test'" },
     { name = "gmsh", specifier = ">=4.15" },
@@ -1112,6 +1113,7 @@ requires-dist = [
     { name = "pyvista", specifier = ">=0.43" },
     { name = "pyvistaqt", specifier = ">=0.11" },
     { name = "shapely", specifier = ">=2.0" },
+    { name = "truststore", specifier = ">=0.9" },
 ]
 provides-extras = ["test"]
 
@@ -3168,6 +3170,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/dc/98/d52024bb5b0ff68b4f0d276d867f634c84a67319a7e9f6b7708a37742333/tomli-2.5.0-cp313-cp313-win_amd64.whl", hash = "sha256:fd4dc129784e0c5335bd4e61dfcc4487499a013419e655cf2da1d091b7e0efdc", size = 113301, upload-time = "2026-10-07T12:22:47.647Z" },
     { url = "https://files.pythonhosted.org/packages/6f/f2/540db3a70572a8c23a28aba3e9c358ce0ffffbafc990905c1343aa265b31/tomli-2.5.0-cp313-cp313-win_arm64.whl", hash = "sha256:69491c143d2fe063046e0301e62a810bed338fa4d1ce0fd870c27dc1e09b0d84", size = 109744, upload-time = "2026-10-07T12:22:48.925Z" },
     { url = "https://files.pythonhosted.org/packages/60/3f/3e3f8fd0919249b0200c80fbc4f9a1e70be19f9883da71dfb7f8b9ab8aca/tomli-2.5.0-py3-none-any.whl", hash = "sha256:32a7b79ac57a2e83670ce329ccf675798bc5a2094783a63676866b70503f2e2b", size = 14765, upload-time = "2026-10-07T12:23:36.875Z" },
+]
+
+[[package]]
+name = "truststore"
+version = "0.10.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/9f/c5201d42a484c061e528825fc8e2d565f5abd50a4ced6fb7d29c4ec99b2b/truststore-0.10.5.tar.gz", hash = "sha256:30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd", size = 28091, upload-time = "2026-10-12T22:27:31.808Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl", hash = "sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c", size = 19017, upload-time = "2026-10-12T22:27:30.377Z" },
 ]
 
 [[package]]

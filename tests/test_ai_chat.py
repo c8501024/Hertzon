@@ -1,0 +1,363 @@
+"""View > AI Chat: off by default, the claude command line, the stream-json parser, the dock with a stand-in for
+Claude Code, and the MCP server bound to one window."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import textwrap
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from hertzon.gui import ai_chat  # noqa: E402
+from hertzon.mcp import live  # noqa: E402
+
+
+def test_chat_is_off_by_default(tmp_path):
+    from PySide6.QtCore import QSettings
+    s = QSettings(str(tmp_path / "s.ini"), QSettings.IniFormat)
+    assert ai_chat.chat_enabled(s) is False
+    s.setValue(ai_chat.SETTING, True)
+    assert ai_chat.chat_enabled(s) is True
+
+
+def test_claude_arguments_hertzon_only():
+    a = ai_chat.claude_args("/tmp/m.json", "hertzon", "sonnet", "abc", "be brief")
+    assert a[:1] == ["-p"]
+    assert a[a.index("--input-format") + 1] == "stream-json"
+    assert a[a.index("--output-format") + 1] == "stream-json"
+    assert "--strict-mcp-config" in a and a[a.index("--mcp-config") + 1] == "/tmp/m.json"
+    assert a[a.index("--allowedTools") + 1] == "mcp__hertzon"
+    tools = a[a.index("--tools") + 1].split(",")
+    assert "Bash" not in tools and "Write" not in tools and "Edit" not in tools and "Read" in tools
+    assert a[a.index("--setting-sources") + 1] == "user"
+    assert a[a.index("--model") + 1] == "sonnet"
+    assert a[a.index("--resume") + 1] == "abc"
+    assert a[a.index("--append-system-prompt") + 1] == "be brief"
+    assert a[a.index("--plugin-dir") + 1] == str(ai_chat.PLUGIN_DIR)      # the skills of this installation
+
+
+def test_claude_arguments_full_access_keeps_user_settings():
+    a = ai_chat.claude_args("/tmp/m.json", "full")
+    assert "--tools" not in a and "--setting-sources" not in a and "--resume" not in a and "--model" not in a
+
+
+def test_mcp_config_binds_this_window():
+    cfg = ai_chat.mcp_config(4242)
+    srv = cfg["mcpServers"]["hertzon"]
+    assert srv["args"] == ["-m", "hertzon.mcp"]
+    assert srv["env"]["HERTZON_LINK_PID"] == "4242"
+    assert list(cfg["mcpServers"]) == ["hertzon"]
+
+
+def test_stream_parser():
+    p = ai_chat.StreamParser()
+    ev = p.feed({"type": "system", "subtype": "init", "session_id": "s1"})
+    assert ev == [("session", "s1")]
+    ev = p.feed({"type": "stream_event", "session_id": "s1", "parent_tool_use_id": None,
+                 "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hal"}}})
+    assert ev == [("text_delta", "Hal")]
+    ev = p.feed({"type": "assistant", "session_id": "s1", "parent_tool_use_id": None, "message": {"content": [
+        {"type": "text", "text": "Hallo"},
+        {"type": "tool_use", "id": "t1", "name": "mcp__hertzon__run_simulation", "input": {"setup": "Setup1"}}]}})
+    assert ev == [("text", "Hallo"), ("tool_start", "t1", "run_simulation", "Setup1", None)]
+    # text of a subagent is not shown, its tool calls are
+    ev = p.feed({"type": "assistant", "session_id": "s1", "parent_tool_use_id": "a1", "message": {"content": [
+        {"type": "text", "text": "inner"}, {"type": "tool_use", "id": "t2", "name": "Read", "input": {}}]}})
+    assert ev == [("tool_start", "t2", "Read", "", "a1")]
+    ev = p.feed({"type": "user", "session_id": "s1", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "t1", "content": [{"type": "text", "text": "6 passes\nmore"}]}]}})
+    assert ev == [("tool_end", "t1", True, "6 passes")]
+    ev = p.feed({"type": "result", "subtype": "success", "is_error": False, "result": "ok", "session_id": "s1",
+                 "total_cost_usd": 0.01})
+    assert ev == [("result", True, "ok", 0.01)]
+    ev = p.feed({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": "s1"})
+    assert ev[0][:2] == ("result", False)
+
+
+def test_sign_in_hint():
+    assert ai_chat.sign_in_hint("Invalid API key · Please run /login")
+    assert ai_chat.sign_in_hint("all good") is None
+
+
+def test_bound_pid_filters_windows(tmp_path, monkeypatch):
+    monkeypatch.setenv("HERTZON_HOME", str(tmp_path))
+    d = live.link_dir()
+    d.mkdir(parents=True)
+    for pid in (os.getpid(), 999999):
+        (d / f"{pid}.json").write_text(json.dumps({"port": 1, "token": "x", "pid": pid}), encoding="utf-8")
+    seen = []
+    monkeypatch.setattr(live.GuiLink, "call", lambda self, cmd, timeout=0, **a: seen.append(self.pid) or {"ok": 1})
+    monkeypatch.setattr(live, "pid_alive", lambda pid: True)
+    monkeypatch.setenv("HERTZON_LINK_PID", "999999")
+    assert [k.pid for k, _ in live.windows()] == [999999]
+    monkeypatch.delenv("HERTZON_LINK_PID")
+    assert sorted(k.pid for k, _ in live.windows()) == sorted([os.getpid(), 999999])
+
+
+FAKE = textwrap.dedent('''
+    import json, sys
+    args = sys.argv[1:]
+    sid = args[args.index("--resume") + 1] if "--resume" in args else "sess-1"
+    print(json.dumps({"type": "system", "subtype": "init", "session_id": sid}), flush=True)
+    for line in sys.stdin:
+        msg = json.loads(line)
+        if msg.get("type") != "user":
+            continue
+        text = msg["message"]["content"][0]["text"]
+        out = [
+            {"type": "stream_event", "session_id": sid, "parent_tool_use_id": None,
+             "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Echo: "}}},
+            {"type": "assistant", "session_id": sid, "parent_tool_use_id": None, "message": {"content": [
+                {"type": "text", "text": "Echo: " + text},
+                {"type": "tool_use", "id": "t1", "name": "mcp__hertzon__get_context", "input": {}}]}},
+            {"type": "user", "session_id": sid, "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "1 window"}]}},
+            {"type": "result", "subtype": "success", "is_error": False, "result": "done", "session_id": sid},
+        ]
+        for o in out:
+            print(json.dumps(o), flush=True)
+''')
+
+
+class _Settings(dict):
+    def value(self, k, default=None, type=None):  # noqa: A002
+        return self.get(k, default)
+
+    def setValue(self, k, v):  # noqa: N802
+        self[k] = v
+
+
+class _Msgs:
+    def __init__(self):
+        self.lines = []
+
+    def add(self, kind, text):
+        self.lines.append((kind, text))
+
+
+class _Win:
+    def __init__(self, path):
+        self.settings = _Settings()
+        self.msgs = _Msgs()
+        self.ai_link = None
+        self.doc = type("D", (), {"project": type("P", (), {"path": path})(), "design_name": "D1"})()
+
+
+def test_chat_panel_with_stand_in(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QLabel
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
+    fake = tmp_path / "fake_claude.py"
+    fake.write_text(FAKE, encoding="utf-8")
+    (tmp_path / "p.hzn").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    tp = ai_chat.transcript_path(str(tmp_path), "sess-1")     # what Claude Code keeps of the session
+    tp.parent.mkdir(parents=True)
+    tp.write_text("{}\n", encoding="utf-8")
+    win = _Win(str(tmp_path / "p.hzn"))
+    panel = ai_chat.ChatPanel(win, program=sys.executable)
+    real = ai_chat.claude_args
+    monkeypatch.setattr(ai_chat, "claude_args", lambda *a, **k: [str(fake)] + real(*a, **k))
+    panel.input.setPlainText("Hallo Hertzon")
+    panel.send()
+    assert panel.status == "working"
+    assert panel.title == "Hallo Hertzon"
+    for _ in range(400):
+        app.processEvents()
+        if panel.status not in ("working", "solving"):
+            break
+        panel.runner.proc.waitForReadyRead(25)
+    assert panel.status in ("idle", "done"), panel.status
+    texts = [w.text() for w in panel.findChildren(QLabel)]
+    assert "Hallo Hertzon" in texts
+    assert any(t == "Echo: Hallo Hertzon" for t in texts)
+    assert any("get_context" in t and "1 window" in t for t in texts)
+    assert panel.runner.parser.session == "sess-1"
+    assert Path(panel.runner.cwd) == tmp_path                   # the agent works in the project folder
+    cfg = json.loads((tmp_path / "home" / "ai" / f"mcp-{os.getpid()}.json").read_text(encoding="utf-8"))
+    assert cfg["mcpServers"]["hertzon"]["env"]["HERTZON_LINK_PID"] == str(os.getpid())
+    # a stopped process is started again with --resume of the same session
+    panel.runner.shutdown()
+    app.processEvents()
+    assert not panel.runner.running
+    panel.input.setPlainText("noch einmal")
+    panel.send()
+    for _ in range(400):
+        app.processEvents()
+        if panel.status not in ("working", "solving"):
+            break
+        panel.runner.proc.waitForReadyRead(25)
+    assert any(w.text() == "Echo: noch einmal" for w in panel.findChildren(QLabel))
+    # the chat is in Project.hzai next to the project, with the session to go on with
+    data = json.loads((tmp_path / "p.hzai").read_text(encoding="utf-8"))
+    assert data["format"] == ai_chat.FILE_FORMAT
+    (saved,) = data["agents"]["claude"]["chats"]
+    assert saved["title"] == "Hallo Hertzon" and saved["session"] == "sess-1"
+    assert [i["t"] for i in saved["log"]] == ["user", "text", "tools", "user", "text", "tools"]
+    assert saved["log"][2]["calls"][0] == {"id": "t1", "label": "get_context", "summary": "1 window", "ok": True}
+    first = panel.current
+    panel.new_chat()
+    app.processEvents()
+    assert panel.title == "New chat" and panel.runner is None
+    assert first.runner is not None                             # the other chat keeps its process
+    assert [c[1] for c in panel.chat_list()] == ["Hallo Hertzon"]   # an empty chat is not saved
+    panel.shutdown()
+
+
+def _wait(app, panel):
+    for _ in range(400):
+        app.processEvents()
+        if panel.status not in ("working", "solving"):
+            return
+        if panel.runner is not None and panel.runner.proc is not None:
+            panel.runner.proc.waitForReadyRead(25)
+
+
+def test_chats_are_saved_with_the_project_and_go_on(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QLabel
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    fake = tmp_path / "fake_claude.py"
+    fake.write_text(FAKE, encoding="utf-8")
+    proj = tmp_path / "a" / "Antenna.hzn"
+    proj.parent.mkdir()
+    proj.write_text("{}", encoding="utf-8")
+    seen_args = []
+    real = ai_chat.claude_args
+    monkeypatch.setattr(ai_chat, "claude_args", lambda *a, **k: seen_args.append(a) or [str(fake)] + real(*a, **k))
+    # Claude Code's own copy of the conversation
+    tp = ai_chat.transcript_path(str(proj.parent), "sess-1")
+    tp.parent.mkdir(parents=True)
+    tp.write_text('{"type":"user"}\n', encoding="utf-8")
+    win = _Win(str(proj))
+    panel = ai_chat.ChatPanel(win, program=sys.executable)
+    statuses = []
+    panel.statusChanged.connect(statuses.append)
+    for text in ("erster Chat", None, "zweiter Chat"):
+        if text is None:
+            panel.new_chat()
+            continue
+        panel.input.setPlainText(text)
+        panel.send()
+        _wait(app, panel)
+    assert "working" in statuses and statuses[-1] in ("idle", "done")
+    assert [c[1] for c in panel.chat_list()] == ["erster Chat", "zweiter Chat"]
+    panel.rename_chat(panel.chat_list()[0][0], "Patch tunen")
+    panel.shutdown()
+    hzai = proj.with_suffix(".hzai")
+    chats = ai_chat.load_chats(hzai)
+    assert [c["title"] for c in chats] == ["Patch tunen", "zweiter Chat"]
+    assert ai_chat.unpack(chats[0]["transcript"]) == b'{"type":"user"}\n'
+    assert not list(hzai.parent.glob("*.tmp"))                 # written atomically
+
+    # the project moves to another computer: the chats are shown, the conversation goes on with --resume
+    tp.unlink()
+    moved = tmp_path / "b" / "Antenna.hzn"
+    moved.parent.mkdir()
+    proj.rename(moved)
+    hzai.rename(moved.with_suffix(".hzai"))
+    win2 = _Win(str(moved))
+    p2 = ai_chat.ChatPanel(win2, program=sys.executable)
+    assert [c[1] for c in p2.chat_list()] == ["Patch tunen", "zweiter Chat"]
+    p2.open_chat(p2.chat_list()[0][0])
+    texts = [w.text() for w in p2.current.view.findChildren(QLabel)]
+    assert "erster Chat" in texts and "Echo: erster Chat" in texts
+    seen_args.clear()
+    p2.input.setPlainText("weiter")
+    p2.send()
+    _wait(app, p2)
+    assert seen_args and seen_args[0][3] == "sess-1"           # --resume of the saved session
+    assert ai_chat.transcript_path(str(moved.parent), "sess-1").read_bytes() == b'{"type":"user"}\n'
+    assert any(w.text() == "Echo: weiter" for w in p2.current.view.findChildren(QLabel))
+    p2.delete_chat(p2.chat_list()[1][0], ask=False)
+    p2.shutdown()
+    assert [c["title"] for c in ai_chat.load_chats(moved.with_suffix(".hzai"))] == ["Patch tunen"]
+
+
+def test_unsaved_project_writes_chats_with_its_first_save(tmp_path):
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    win = _Win(None)
+    panel = ai_chat.ChatPanel(win, program="/nonexistent")
+    panel.current.log.append({"t": "user", "text": "hi"})
+    panel.chats.append(panel.current)
+    panel.save()                                                # nowhere to write yet
+    win.doc.project.path = str(tmp_path / "New.hzn")
+    panel.project_saved()
+    assert [c["title"] for c in ai_chat.load_chats(tmp_path / "New.hzai")] == ["New chat"]
+
+
+def test_chat_file_rejects_unsafe_ids(tmp_path):
+    f = tmp_path / "x.hzai"
+    f.write_text(json.dumps({"format": ai_chat.FILE_FORMAT, "agents": {"claude": {"chats": [
+        {"id": "../../evil", "title": "x"}, {"id": "abcdef12", "session": "../../../etc/passwd"}]}}}),
+        encoding="utf-8")
+    chats = ai_chat.load_chats(f)
+    assert [c["id"] for c in chats] == ["abcdef12"] and chats[0]["session"] is None
+    assert ai_chat.load_chats(tmp_path / "missing.hzai") == []
+    assert ai_chat.chat_file("/p/Antenna.hzn") == Path("/p/Antenna.hzai") and ai_chat.chat_file(None) is None
+
+
+def test_missing_claude_is_explained(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QLabel
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(ai_chat, "claude_cli", lambda: None)
+    panel = ai_chat.ChatPanel(_Win(None))
+    panel.input.setPlainText("hi")
+    panel.send()
+    app.processEvents()
+    assert panel.status == "error"
+    assert any("Claude Code was not found" in w.text() for w in panel.findChildren(QLabel))
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_main_window_menu_follows_setting(on, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui.main_window import MainWindow
+    w = MainWindow()
+    monkeypatch.setattr(w, "maybe_save", lambda *a, **k: True)
+    try:
+        w.set_ai_chat_enabled(on)
+        app.processEvents()
+        assert w.a_ai_chat.isVisible() is on
+        assert (w._ai_chat_dock is not None and not w._ai_chat_dock.isHidden()) is on
+        top = w.project_tree.topLevelItem(0)
+        names = [top.child(i).text(0) for i in range(top.childCount())]
+        assert ("AI" in names) is on                              # the AI node only while the chat is on
+    finally:
+        w.set_ai_chat_enabled(False)
+        w.close()
+
+
+@pytest.mark.parametrize("answer", [False, True])
+def test_switching_on_asks_first(answer, monkeypatch):
+    """Tools > AI Assistants: the chat is highly experimental, switching it on asks once more."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui import ai_link
+    from hertzon.gui.main_window import MainWindow
+    w = MainWindow()
+    monkeypatch.setattr(w, "maybe_save", lambda *a, **k: True)
+    asked = []
+    monkeypatch.setattr(ai_chat, "confirm_enable", lambda parent: asked.append(1) or answer)
+    try:
+        w.set_ai_chat_enabled(False)
+        dlg = ai_link.AiAssistantsDialog(w)
+        dlg.chat.setChecked(True)
+        app.processEvents()
+        assert asked == [1]
+        assert dlg.chat.isChecked() is answer and w.a_ai_chat.isVisible() is answer
+        assert w.settings.value(ai_chat.SETTING, False, type=bool) is answer
+        dlg.chat.setChecked(False)                                  # switching off does not ask
+        assert asked == [1] and not w.a_ai_chat.isVisible()
+        assert "highly experimental" in ai_chat.WARNING and "still want to try" in ai_chat.WARNING
+        dlg.close()
+    finally:
+        w.set_ai_chat_enabled(False)
+        w.close()

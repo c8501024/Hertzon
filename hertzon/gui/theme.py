@@ -48,6 +48,22 @@ def apply(app) -> None:
     app.setStyleSheet(STYLE)
 
 
+def fit_screen(window, width: int, height: int) -> None:
+    """Size a dialog to width × height, or smaller on a small screen (a laptop, 150 % scaling): never larger than
+    the available area of its screen (without the taskbar) less room for the title bar. Its layout must be able to
+    shrink that far (scroll areas)."""
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtWidgets import QWidget
+    parent = window.parent()
+    screen = (parent.screen() if parent is not None else None) or QGuiApplication.primaryScreen()
+    if screen is None:      # pragma: no cover
+        window.resize(width, height)
+        return
+    a = screen.availableGeometry()
+    QWidget.setMaximumSize(window, a.width(), a.height() - 32)
+    QWidget.resize(window, min(width, a.width() - 16), min(height, a.height() - 48))
+
+
 def brand(window) -> None:
     """Logo and name at the left end of the menu bar."""
     from pathlib import Path

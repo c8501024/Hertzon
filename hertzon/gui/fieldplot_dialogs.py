@@ -67,9 +67,12 @@ class FieldPlotDialog(QDialog):
         f.addRow("Excitation", self.port)
         self._load_freqs(self.sol.currentText())     # again, now with its row: names it for an eigenmode solution
         self.where = QComboBox()
-        self.where.addItems(["(selection)", "(selection, inside solids)", "XY", "YZ", "XZ"])
-        self.where.setItemData(1, "Selected solids: the field inside them, as coloured dots (scalars) or arrows",
-                               Qt.ToolTipRole)
+        self.where.addItems(["(selection: surfaces)", "(selection: inside solids, volume plot)", "XY", "YZ", "XZ"])
+        self.where.setItemData(0, "The field on the selected faces, sheets and lines, and on the surface of "
+                                  "selected solids", Qt.ToolTipRole)
+        self.where.setItemData(1, "Selected solids: the field inside their volume, as see-through iso surfaces "
+                                  "or a cloud of dots (scalars) or as arrows (vectors); Modify Attributes > Plots "
+                                  "chooses the style", Qt.ToolTipRole)
         self.pval = QLineEdit("")
         self.pval.setPlaceholderText("cut position (empty = model centre)")
         self.keep = QCheckBox("Keep the plotted objects / faces")
@@ -463,9 +466,20 @@ class PlotAttributesDialog(QDialog):
         self.w["ShowGrid"] = QCheckBox("Show grid (solver mesh lines)")
         f.addRow("", self.w["ShowGrid"])
         self.w["Volume"] = QCheckBox("Inside the selected solids (volume plot)")
-        self.w["Volume"].setToolTip("Scalars as coloured dots through the volume, vectors as arrows; "
-                                    "off: on the surface of the solids")
+        self.w["Volume"].setToolTip("The field inside the selected solids: scalars as iso surfaces or dots, "
+                                    "vectors as arrows; off: on the surface of the solids")
         f.addRow("", self.w["Volume"])
+        vt = QComboBox()
+        vt.addItems(F.VOLUME_TYPES)
+        vt.setToolTip("Iso Surfaces: nested see-through surfaces of equal value, the strong field more opaque. "
+                      "Cloud: dots through the volume coloured by the value")
+        self.w["VolumeType"] = vt
+        f.addRow("Volume plot", vt)
+        ni = QSpinBox()
+        ni.setRange(1, 30)
+        ni.setToolTip("Iso values evenly over the colour scale (logarithmic on a log scale)")
+        self.w["IsoSurfaces"] = ni
+        f.addRow("Iso surfaces", ni)
         self.tabs.addTab(t, "Plots")
 
     # ---- load / store ------------------------------------------------------------------------
@@ -550,6 +564,9 @@ class PlotAttributesDialog(QDialog):
         self.w["Min"].setEnabled(lim)
         self.w["Max"].setEnabled(lim)
         self.w["Precision"].setEnabled(self.w["LimitPrecision"].isChecked())
+        vol = self.w["Volume"].isChecked()
+        self.w["VolumeType"].setEnabled(vol)
+        self.w["IsoSurfaces"].setEnabled(vol and self.w["VolumeType"].currentText() == "Iso Surfaces")
 
     def values(self) -> dict:
         out = {}

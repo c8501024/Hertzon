@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hertzon"
-version = "0.4.17"
+version = "0.4.18"
 description = "Electromagnetic AI Design Suite: open-source 3D full-wave FEM, circuits, PCBs and optimization for engineers and AI agents"
 readme = "README.md"
 license = {text = "GPL-2.0-or-later"}
@@ -13,10 +13,10 @@ dependencies = [
     # EMerge at the commit in packaging/emerge-commit, from the wheels .github/workflows/emerge-wheels.yml
     # built for it (release emerge-<short sha>); other platforms build that commit from source (Rust).
     # Brings emsutil (material library) with it.
-    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-win_amd64.whl ; sys_platform == 'win32' and platform_machine == 'AMD64'",
-    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl ; sys_platform == 'linux' and platform_machine == 'x86_64'",
-    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-5d7e561/emerge-3.0.6.post202611281136-cp310-abi3-macosx_11_0_arm64.whl ; sys_platform == 'darwin' and platform_machine == 'arm64'",
-    "emerge @ git+https://github.com/FennisRobert/EMerge@5d7e561943ee84fbb4841e80d1d4e841aeadfbcf ; (sys_platform == 'darwin' and platform_machine != 'arm64') or (sys_platform == 'win32' and platform_machine != 'AMD64') or (sys_platform == 'linux' and platform_machine != 'x86_64')",
+    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-win_amd64.whl ; sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl ; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-6aa3b50/emerge-3.0.6.post202612101433-cp310-abi3-macosx_11_0_arm64.whl ; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "emerge @ git+https://github.com/FennisRobert/EMerge@6aa3b506fb5a2b9bd72813c7cec42d3c9d0c091d ; (sys_platform == 'darwin' and platform_machine != 'arm64') or (sys_platform == 'win32' and platform_machine != 'AMD64') or (sys_platform == 'linux' and platform_machine != 'x86_64')",
     # gmsh 4.13 and 4.14 fail on some faces of the showcase example, and after such a failure later meshes of
     # the same session come out empty (4.13 stays locked: "I'm busy! Ask me that later"). EMerge allows 4.13.
     "gmsh>=4.15",
@@ -32,6 +32,7 @@ dependencies = [
     "shapely>=2.0",               # BSD-3-Clause, 2D polygons of the PCB (Gerber) import
     "hfsynpy>=0.1.3",             # GPL-2.0+, microstrip synthesis of the filter and antenna design tools
     "keyring>=24",                # MIT, API tokens and keys of Tools > Options in the key store of the OS
+    "truststore>=0.9",            # MIT, HTTPS checked against the certificate store of the OS (hertzon/net.py)
 ]
 
 [project.optional-dependencies]

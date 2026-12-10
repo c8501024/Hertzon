@@ -101,8 +101,7 @@ When a part needs more than Hertzon's tools offer (for example a Wilkinson divid
 several sections, and the assistant builds only one), or a tool fails, warns without a way out or gives a result
 that looks wrong, build it another way (circuit-first, `set_design()`, `apply_history()` with many steps,
 `duplicate()`) and tell the user what was missing. This counts every time you work around Hertzon: a structure the
-assistant cannot build, a layout you draw by hand, a fit or optimizer you rebuild in `run_python()` (where the user
-has allowed it). Call `report_issue()` for each such gap when you meet it, not only at the end, and list the links in
+assistant cannot build, a layout you draw by hand, a fit or optimizer you would have to rebuild yourself. Call `report_issue()` for each such gap when you meet it, not only at the end, and list the links in
 the final report under "Gaps for Hertzon", also when no one can answer during the run:
 
 - Draft it: title, what you were designing, what was missing (for example "multi-section Wilkinson in the
@@ -129,8 +128,10 @@ the final report under "Gaps for Hertzon", also when no one can answer during th
   Delta S above the target.
 - Always tell the user when a solve did not converge: which design and setup, the Delta S it reached and
   the target, and that its numbers are not reliable. Do this for coarse screening solves too, and in the
-  final summary name every result that comes from an unconverged solve. If the result matters, raising
-  `MaximumPasses` continues from the last pass.
+  final summary name every result that comes from an unconverged solve, and say why it stopped
+  (`stopped_by`: MaximumPasses, the tetrahedra limit MaximumRefinement or the memory guard). Follow the next
+  step in the warning: raising `MaximumPasses` continues from the last pass, but after the memory guard more
+  passes do not help.
 
 ## Reading results
 

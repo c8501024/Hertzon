@@ -64,6 +64,45 @@ def _volume_points(work: pv.UnstructuredGrid, surf: pv.PolyData, nmax: int = 300
     return res
 
 
+def _volume_grid(work: pv.UnstructuredGrid, mesh: dict, obj_index: int, drop: np.ndarray) -> pv.UnstructuredGrid | None:
+    """The tetrahedra of a solid (without those in conductors, drop) as one continuous grid of linear tets on
+    the mesh nodes, with the per-element field averaged at every node: the grid of a volume plot's iso
+    surfaces. Averaging is linear in the field, so the field still turns with the phase (re, qu)."""
+    npt = int(work.field_data["npt"][0]) if "npt" in work.field_data else 0
+    if not npt:
+        return None
+    sel = _object_tets(mesh, obj_index)
+    if len(drop):
+        sel = np.setdiff1d(sel, drop)
+    if not len(sel):
+        return None
+    tets = np.asarray(mesh["tets"], np.int64)[sel]
+    corner = (sel[:, None] * npt + np.arange(4)[None, :]).ravel()        # rows of the corners in work
+    nodes, inv = np.unique(tets.ravel(), return_inverse=True)
+    inv = inv.ravel()
+    cnt = np.bincount(inv, minlength=len(nodes)).astype(float)
+    cells = np.hstack([np.full((len(tets), 1), 4), inv.reshape(-1, 4)]).ravel()
+    g = pv.UnstructuredGrid(cells, np.full(len(tets), vtk.VTK_TETRA, np.uint8),
+                            np.asarray(mesh["nodes"], float)[nodes])
+    for name in ("re", "qu", "cmag"):
+        v = np.asarray(work.point_data[name])[corner]
+        if v.ndim == 1:
+            g.point_data[name] = np.bincount(inv, v, minlength=len(nodes)) / cnt
+        else:
+            g.point_data[name] = np.column_stack([np.bincount(inv, v[:, j], minlength=len(nodes))
+                                                  for j in range(v.shape[1])]) / cnt[:, None]
+    g.field_data["iso"] = np.array([1])
+    return g
+
+
+def iso_levels(lo: float, hi: float, n: int, log_scale: bool) -> np.ndarray:
+    """n iso values evenly between lo and hi (logarithmically on a log scale), without the two ends."""
+    n = max(1, int(n))
+    if log_scale and lo > 0 and hi > lo:
+        return np.geomspace(lo, hi, n + 2)[1:-1]
+    return np.linspace(lo, hi, n + 2)[1:-1]
+
+
 def _line_points(lines: pv.PolyData, h: float) -> pv.PolyData:
     """Points with spacing h along the polylines of lines (arc length), joined by line cells."""
     pts, conn, off = [], [], 0
@@ -192,6 +231,21 @@ def _regular_points(surf: pv.DataSet, h: float) -> pv.PolyData:
         pass
     smp.Update()
     return pv.PolyData(pv.wrap(smp.GetOutput()).points)
+
+
+class ViewSnapshot:
+    """What a plot reads from the 3D view: the display meshes of the objects it lies on, copied in the window's thread.
+    The plot is then computed in a worker thread (gui.busy) while the view keeps drawing its own meshes."""
+
+    def __init__(self, view, names):
+        from types import SimpleNamespace
+        self.actors = {}
+        for n in dict.fromkeys(names):
+            a = view.actors.get(n)
+            if a is not None:
+                self.actors[n] = SimpleNamespace(
+                    mesh=None if a.mesh is None else a.mesh.copy(deep=True),
+                    edge_mesh=None if getattr(a, "edge_mesh", None) is None else a.edge_mesh.copy(deep=True))
 
 
 def store_for(doc, solution: str) -> tuple[ResultStore, str]:
@@ -903,8 +957,11 @@ ATTR_DEFAULTS = {
     "LineArrows": 0,                # arrows on a polyline plot (0: auto); ArrowCount is for surfaces / volumes
     # Plots
     "Transparency": 0.0, "PlotType": "Smooth Shaded", "ShowGrid": False,
-    "Volume": False,                # selected solids: the field inside them (scalars as coloured dots), not on their surface
+    "Volume": False,                # selected solids: the field inside them, not on their surface
+    "VolumeType": "Iso Surfaces",   # a scalar inside solids: nested see-through iso surfaces, or a cloud of dots
+    "IsoSurfaces": 6,               # number of iso surfaces of a volume plot
 }
+VOLUME_TYPES = ["Iso Surfaces", "Cloud"]
 COLOR_MAPS = {"Rainbow": "jet", "Temperature": "hot", "Magenta": "RdPu", "Gray": "gray", "Turbo": "turbo",
               "Viridis": "viridis", "Cool-Warm": "coolwarm", "Uniform": None}
 PLOT_TYPES = ["Flat Shaded", "Smooth Shaded", "Iso Lines", "Shaded + Iso Lines"]
@@ -1155,6 +1212,12 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
             continue
         if a is not None and a.mesh is not None:
             if (vector or at["Volume"]) and not jsurf and doc.design.obj(o).dim == 3:
+                if not vector and at["VolumeType"] == "Iso Surfaces" and tet4 and o in names:
+                    # a scalar inside the solid: see-through iso surfaces of the field in its tetrahedra
+                    vg = _volume_grid(work, mesh, names.index(o), conductor_cells(doc, mesh, work.n_cells))
+                    if vg is not None:
+                        targets.append(vg)
+                        continue
                 # inside the solid: arrows, or for a scalar dots coloured by the value (more of them)
                 n = max(10, int(at["ArrowCount"])) * (1 if vector else 8)
                 targets.append(_volume_points(work, a.mesh, nmax=n, h=spacing_m))
@@ -1187,7 +1250,8 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
                 if nme in s.point_data:
                     s.point_data.remove(nme)
         inv = None
-        if at["PlotType"] != "Flat Shaded" and s.n_points and "regular" not in s.field_data:
+        if at["PlotType"] != "Flat Shaded" and s.n_points and "regular" not in s.field_data \
+                and "iso" not in s.field_data:
             # local smooth plot: the per-element values are averaged at shared nodes (overlay_at)
             key = np.round(np.asarray(s.points) / (1e-9 + 1e-7 * float(np.ptp(s.points, axis=0).max())))
             if "_obj" in s.cell_data and s.n_cells:
@@ -1350,6 +1414,27 @@ def overlay_at(prep: dict, phase_deg: float = 0.0, log_scale: bool = False, vmin
             else:
                 glyphs = sub.glyph(orient="vec", scale=False, factor=size, geom=geom)
             meshes.append((glyphs, common))
+        elif "iso" in s.field_data:
+            # a scalar inside a solid: nested iso surfaces, the weak ones faint and the strong ones more solid, so
+            # the strong field inside shows through the weaker shells around it
+            lev = iso_levels(clim[0], clim[1], int(at["IsoSurfaces"]), log_scale)
+            first = True
+            for i, value in enumerate(lev):
+                try:
+                    iso = s.contour(isosurfaces=[float(value)], scalars=quantity)
+                except Exception:  # noqa: BLE001
+                    continue
+                if not iso.n_points:
+                    continue
+                iso.point_data[quantity] = np.full(iso.n_points, float(value))
+                op = opacity * (0.12 + 0.6 * (i + 1) / len(lev))
+                meshes.append((iso, dict(common, opacity=op, smooth_shading=True,
+                                         show_scalar_bar=k == 0 and first,
+                                         scalar_bar_args=bar if k == 0 and first else None)))
+                first = False
+            if first and k == 0:
+                # no iso value inside the range (a uniform field): the colour bar on the solid's outline
+                meshes.append((s.extract_surface(), dict(common, opacity=0.15 * opacity)))
         elif "regular" in s.field_data:
             # a scalar inside a solid: one dot per sample point, sized by the point spacing like the arrows
             hh = float(s.field_data["regular"][0])

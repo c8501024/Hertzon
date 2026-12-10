@@ -9,6 +9,11 @@ approach stays the assistant's own; the skills set no fixed order of steps.
 > the assistant, its model and the task, and an assistant can still miss a goal or stop early. Research into
 > better results is ongoing, and the skills change with it.
 
+**Security.** Hertzon's MCP server has no tool that runs code: geometry is built from checked tool steps
+(`apply_history`, `duplicate`), all or nothing. A hidden instruction in a project, issue or web page from someone
+else therefore cannot run programs through Hertzon. Claude Code itself can still run commands if you give it a
+shell; see [Security: no tool runs code](../docs/MCP.md#security-no-tool-runs-code).
+
 | Part | Name | What it does |
 |---|---|---|
 | Skill | `hf-design-loop` | What Hertzon offers for a design: the Design Wizard (`list_structures`, `create_structure`) and tuning for simple structures, broad batched search for demanding ones, systems of many parts assembled on the board (`board`) with a serial and parallel cloud estimate (`cloud`), coarse setups, convergence reported to the user |
@@ -37,3 +42,10 @@ approach stays the assistant's own; the skills set no fixed order of steps.
 Installed from GitHub (step 2), the plugin follows the repository: `claude plugin update hertzon@hertzon` takes
 the latest version. Simulation results can be wrong, whoever sets the model up; the engineer stays responsible
 for checking them.
+
+## Citing
+
+If you publish work done with Hertzon and an AI assistant, please cite Hertzon and also the paper on AI agents in
+antenna design: D. Mair and D. Baumgarten, "Antenna Design at a Turning Point: Giving general-purpose AI agents the
+freedom to choose their tools," [arXiv:2611.37276](https://arxiv.org/abs/2611.37276), 2026. BibTeX and the other
+references are in [Citing Hertzon](../README.md#citing-hertzon).

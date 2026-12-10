@@ -22,6 +22,17 @@ from pathlib import Path
 import numpy as np
 
 
+# stop_reason (bridge.adaptive_loop) in convergence.json: why the adaptive passes ended
+STOP_REASONS = {
+    "converged": "Delta S reached its target",
+    "max_passes": "MaximumPasses reached",
+    "tetrahedra_limit": "tetrahedra limit (MaximumRefinement) reached",
+    "memory_guard": "memory guard: the next pass would not fit into the memory",
+    "error_estimate": "the error estimate was not finite, the mesh could not be refined",
+    "aborted": "aborted by the user",
+}
+
+
 def port_entries(port_map: list) -> list[dict]:
     """One entry per row of S: a port with several modes has a row per mode, in port number order."""
     out = []
@@ -450,16 +461,19 @@ def _pole_basis(s: np.ndarray, poles: np.ndarray) -> np.ndarray:
     return np.vstack((A.real, A.imag))
 
 
-def deembed_renormalize(S: np.ndarray, z0, ports: list, beta) -> tuple[np.ndarray, np.ndarray]:
+def deembed_renormalize(S: np.ndarray, z0, ports: list, beta, freq=None) -> tuple[np.ndarray, np.ndarray]:
     """Wave-port de-embedding (beta: propagation constant per frequency and port, or None without
-    de-embedding) and renormalization of the S-matrices (frequency x n x n) of the port rows `ports`
-    (port_entries). Returns (S, reference impedance per row)."""
+    de-embedding), the removal of the parasitics of lumped ports (freq: the frequencies of S, None without)
+    and renormalization of the S-matrices (frequency x n x n) of the port rows `ports` (port_entries).
+    Returns (S, reference impedance per row)."""
     n = S.shape[1]
     z0v = np.resize(np.asarray(z0, complex).ravel(), n)
     dist = np.array([float(q.get("deembed") or 0.0) for q in ports] + [0.0] * (n - len(ports)))
     if np.any(dist != 0) and beta is not None:
         ph = np.exp(1j * np.asarray(beta) * dist[None, :])
         S = S * ph[:, :, None] * ph[:, None, :]
+    if freq is not None:
+        S = deembed_lumped(S, freq, z0v.real, ports)
     zref = []
     for i in range(n):
         r = ports[i].get("renorm_ohm") if i < len(ports) else None
@@ -468,6 +482,115 @@ def deembed_renormalize(S: np.ndarray, z0, ports: list, beta) -> tuple[np.ndarra
     if np.allclose(zref, z0v):
         return S, z0v
     return renormalize(S, z0v, zref, power_rows(ports, n)), zref
+
+
+def lumped_parasitics(q: dict) -> tuple[float, float]:
+    """(series L in H, shunt C in F) removed from the lumped port row q (port_entries), (0, 0) without."""
+    return float(q.get("port_l") or 0.0), float(q.get("port_c") or 0.0)
+
+
+def lumped_line(q: dict) -> dict | None:
+    """The line behind a lumped port removed with its parasitics (port row q, port_entries): {"d": length in m,
+    "freq", "zo", "eeff" (+ "zo_im", "eeff_im")} from the port simulation, None without."""
+    line = q.get("line")
+    return line if line and float(line.get("d") or 0.0) != 0.0 else None
+
+
+def lumped_deembeds(q: dict) -> bool:
+    """True if the lumped port row q removes anything (parasitics or a length of line)."""
+    return lumped_parasitics(q) != (0.0, 0.0) or lumped_line(q) is not None
+
+
+def _line_constants(line: dict, f: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(Zo, gamma) of the line of a port simulation at the frequencies f (linear in frequency between the
+    frequencies of the port simulation, constant beyond)."""
+    fl = np.asarray(line["freq"], float)
+
+    def at(key):
+        v = np.asarray(line.get(key) or [0.0] * len(fl), float)
+        return np.interp(f, fl, v) if len(fl) > 1 else np.full(len(f), v[0])
+    zo = at("zo") + 1j * at("zo_im")
+    ee = at("eeff") + 1j * at("eeff_im")
+    return zo, 1j * 2 * np.pi * f / 299792458.0 * np.sqrt(ee)
+
+
+def lumped_box(q: dict, f) -> tuple | None:
+    """ABCD (A, B, C, D per frequency) of the box cascaded in front of a lumped port to remove what lies between
+    the port and the reference plane, None if nothing. Seen from the port: a shunt C across the terminals, a
+    series L, then a line of length d to the plane. The inverse, line of length -d, series -L, shunt -C, undoes
+    it exactly."""
+    L, C = lumped_parasitics(q)
+    line = lumped_line(q)
+    if not L and not C and line is None:
+        return None
+    f = np.asarray(f, float)
+    w = 2 * np.pi * f
+    Zs, Yp = -1j * w * L, -1j * w * C                   # series -L, then shunt -C (the inverse box)
+    M = (1 + Zs * Yp, Zs, Yp, np.ones_like(Zs))
+    if line is not None:
+        zo, g = _line_constants(line, f)
+        gl = -g * float(line["d"])
+        T = (np.cosh(gl), zo * np.sinh(gl), np.sinh(gl) / zo, np.cosh(gl))
+        M = (T[0] * M[0] + T[1] * M[2], T[0] * M[1] + T[1] * M[3], T[2] * M[0] + T[3] * M[2],
+             T[2] * M[1] + T[3] * M[3])
+    return M
+
+
+def deembed_lumped(S: np.ndarray, freq, z0, ports: list) -> np.ndarray:
+    """Removes the parasitics of the lumped ports, and a length of the line behind them where asked, from S
+    (frequency x n x n, referred to the real port impedances z0): seen from the port, the port adds a shunt
+    capacitance C across its terminals and behind it a series inductance L to the structure. The inverse two-port
+    (lumped_box) is cascaded in front of the port, exactly, so the reference plane moves from the port to the
+    conductors, or along the line by its length. Rows without either stay unchanged to the last bit."""
+    S = np.asarray(S, complex)
+    n = S.shape[1]
+    zr = np.resize(np.real(np.asarray(z0, complex)).ravel(), n)
+    fl = np.resize(np.asarray(freq, float).ravel(), len(S))
+    for i, q in enumerate(ports[:n]):
+        box = lumped_box(q, fl)
+        if box is None:
+            continue
+        A, B, Cc, D = box
+        r = float(zr[i]) or 50.0
+        den = A + B / r + Cc * r + D
+        x11, x12 = (A + B / r - Cc * r - D) / den, 2 * (A * D - B * Cc) / den
+        x21, x22 = 2 / den, (-A + B / r - Cc * r + D) / den
+        S = S.copy()
+        sii = S[:, i, i].copy()
+        d = 1 - x22 * sii
+        col, row = S[:, :, i].copy(), S[:, i, :].copy()      # S_ji and S_ik
+        S += col[:, :, None] * (x22 / d)[:, None, None] * row[:, None, :]
+        S[:, i, :] = (x12 / d)[:, None] * row
+        S[:, :, i] = col * (x21 / d)[:, None]
+        S[:, i, i] = x11 + x12 * x21 * sii / d
+    return S
+
+
+def deembed_lumped_terminals(S: np.ndarray, freq, zref, rows: list) -> np.ndarray:
+    """deembed_lumped for terminal S-parameters (rows: the port_entries-like dict of each terminal, {} for
+    terminals without parasitics). A complex terminal reference (power waves) goes through Z: the shunt C is
+    taken out of the admittance, then the series L out of the impedance."""
+    from .terminals import is_complex_ref, s_from_z, z_from_s
+    S = np.asarray(S, complex)
+    n = S.shape[1]
+    zr = np.resize(np.asarray(zref, complex).ravel(), n)
+    if not is_complex_ref(zr):
+        return deembed_lumped(S, freq, zr.real, rows)
+    fl = np.resize(np.asarray(freq, float).ravel(), len(S))
+    Z = z_from_s(S, zr)
+    if any(lumped_line(q) is not None for q in rows[:n]):
+        # a length of line: through a real 50 ohm reference, where the two-port cascade is exact
+        r50 = np.full(n, 50.0)
+        return s_from_z(z_from_s(deembed_lumped(s_from_z(Z, r50), fl, r50, rows), r50), zr)
+    for k, f in enumerate(fl):
+        w = 2 * np.pi * f
+        Y = np.linalg.inv(Z[k])
+        for i, q in enumerate(rows[:n]):
+            Y[i, i] -= 1j * w * lumped_parasitics(q)[1]
+        Z[k] = np.linalg.inv(Y)
+        for i, q in enumerate(rows[:n]):
+            Z[k, i, i] -= 1j * w * lumped_parasitics(q)[0]
+    return s_from_z(Z, zr)
 
 
 def power_rows(ports: list, n: int) -> np.ndarray:
@@ -591,10 +714,12 @@ def exit_reason(code: int, crashed: bool = True) -> str:
     return ""
 
 
-def start_fresh(out, keep: tuple = ("amr_state.npz",)) -> list:
+def start_fresh(out, keep: tuple = ("amr_state.npz", "port_simulation", "port_zo")) -> list:
     """Empty the results folder ``out`` of an analysis that starts again, without waiting for the disk (#656): the old
     folder is renamed aside at once and deleted later (``delete_in_background``); the files in ``keep`` (the adaptive
-    mesh state, hundreds of MB on a large model) are moved into the new folder, not read and written again. When the
+    mesh state, hundreds of MB on a large model, the cached port simulations of lumped ports and the converged wave
+    port faces) are moved into the new
+    folder, not read and written again. When the
     folder cannot be renamed (Windows: a file of a just stopped solver is still locked), it is emptied in place with
     retries as before. Returns the folders to delete, also those an earlier Hertzon left behind."""
     out = Path(out)

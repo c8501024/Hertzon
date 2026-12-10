@@ -56,6 +56,8 @@ def can_submit(result: dict) -> str:
 
 def submit(data: dict, timeout: float = 30.0) -> dict:
     """POST the payload; returns the site's answer ({"id", "url", "delete_key"}) or raises RuntimeError."""
+    from ..net import use_os_certificates
+    use_os_certificates()
     body = json.dumps(data).encode("utf-8")
     req = urllib.request.Request(BENCH_URL.rstrip("/") + "/api/submit", data=body, method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": "Hertzon"})

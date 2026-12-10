@@ -37,6 +37,8 @@ class Field:
     integer: bool = False
     help: str = ""
     choices: tuple[str, ...] = ()       # a choice: the value is the index of the chosen text
+    only: tuple[str, int] | None = None  # (key, value): the entry matters only while that choice has that value
+                                         # (the wizard hides it otherwise)
 
     def __post_init__(self):
         if self.choices:

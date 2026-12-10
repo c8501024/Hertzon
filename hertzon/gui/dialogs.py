@@ -164,9 +164,158 @@ class ModesTab(QWidget):
             self.refresh()
 
 
-def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "") -> bool:
+class BackingTab(QWidget):
+    """PEC Backing tab of a wave port: a PEC box behind the port, with a suggested thickness, a preview in the
+    3D view and a button that puts it on the other side, or instead the end of the air region at the port plane
+    (closed model). A wave port needs metal behind it unless it lies on an outer face of the model; with Auto
+    Open the air is all around the model, so a port sheet there has air on both sides (#723)."""
+
+    TITLE = "PEC Backing"
+    PREVIEW = "PEC backing preview"
+
+    def __init__(self, dlg: "NamedPropsDialog", doc, a: Assignment, view=None):
+        super().__init__(dlg)
+        from ..model import portcap as PC
+        self.PC, self.doc, self.a, self.view = PC, doc, a, view
+        self.side = 0
+        self.plan = None
+        des, tess = doc.design, doc.tess
+        self.backed = PC.backed_by(doc.project, des, tess, a)
+        pf = PC.port_face(tess, a)
+        self.interior = False
+        if pf is not None and not self.backed:
+            self.interior = not (PC.side_closed(doc.project, des, tess, pf, 1)
+                                 or PC.side_closed(doc.project, des, tess, pf, -1))
+        lay = QVBoxLayout(self)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        lay.addWidget(self.status)
+        self.check = QCheckBox("Add a PEC box behind the port")
+        lay.addWidget(self.check)
+        form = QFormLayout()
+        self.thick = QLineEdit()
+        self.thick.setToolTip("Thickness of the box normal to the port, an expression in design units "
+                              "(e.g. 1mm or a variable)")
+        form.addRow("Thickness:", self.thick)
+        row = QHBoxLayout()
+        self.side_label = QLabel()
+        self.flip = QPushButton("Flip Side")
+        self.flip.setToolTip("Put the box on the other side of the port")
+        row.addWidget(self.side_label, 1)
+        row.addWidget(self.flip)
+        form.addRow("Side:", row)
+        lay.addLayout(form)
+        self.close = QCheckBox("End the air at the port plane instead (closed model)")
+        self.close.setToolTip("The air region gets no padding on this side and its open boundary leaves that "
+                              "face, so the port lies on an outer face of the model. With Auto Open an explicit "
+                              "region with the same padding and open boundary takes its place.")
+        lay.addWidget(self.close)
+        self.close_info = QLabel()
+        self.close_info.setWordWrap(True)
+        lay.addWidget(self.close_info)
+        self.error = QLabel()
+        self.error.setWordWrap(True)
+        self.error.setStyleSheet("color:#c0392b")
+        lay.addWidget(self.error)
+        lay.addStretch(1)
+        if self.backed:
+            self.status.setText(f"The port is backed by {', '.join(repr(n) for n in self.backed)}.")
+        elif self.interior:
+            where = ("Auto Open adds air on all sides of the model, so this port has air on both sides"
+                     if PC._auto_open(des) else "This port has the solved region on both sides")
+            self.status.setText(f"<span style='color:#b35c00'>{where}. A wave port needs metal behind it, "
+                                "otherwise the port mode is wrong and the S-parameters do not converge. Add a "
+                                "PEC box on the side away from the line (shown in red in the 3D view), or end "
+                                "the air at the port plane.</span>")
+        else:
+            self.status.setText("The port lies on an outer face of the solved region: no backing needed.")
+        try:
+            self.plan = PC.backing_plan(doc.project, des, tess, a)
+            self.thick.setText(self.plan.thickness)
+        except Exception as e:  # noqa: BLE001
+            self.error.setText(str(e))
+        self.closing = None
+        close_why = ""
+        if self.interior:
+            try:
+                self.closing = PC.closing_plan(doc.project, des, tess, a)
+            except Exception as e:  # noqa: BLE001
+                close_why = str(e)
+        if self.closing is not None:
+            c = self.closing
+            self.close_info.setText(
+                f"The air ends at the port plane ({c.key})." + (
+                    f" Auto Open becomes the region object of the same size (padding {c.padding} on the other "
+                    f"sides, fixed from now on) with a {c.boundary} boundary." if c.region is None else
+                    f" Region '{c.region}' gets no padding on {c.key}; its open boundary leaves that face."))
+        else:
+            self.close_info.setText(close_why)
+        self.close.setEnabled(self.closing is not None)
+        self.check.setChecked(self.interior and self.plan is not None)
+        self.check.setEnabled(self.plan is not None and not self.backed)
+        self.check.toggled.connect(lambda on: on and self.close.setChecked(False))
+        self.close.toggled.connect(lambda on: on and self.check.setChecked(False))
+        self.check.toggled.connect(self._refresh)
+        self.close.toggled.connect(self._refresh)
+        self.thick.editingFinished.connect(self._refresh)
+        self.flip.clicked.connect(self._flip)
+        self._refresh()
+
+    def _flip(self) -> None:
+        if self.plan is not None:
+            self.side = -self.plan.side
+        self._refresh()
+
+    def _refresh(self, *_) -> None:
+        on = self.check.isChecked()
+        self.thick.setEnabled(on)
+        self.flip.setEnabled(on)
+        try:
+            self.plan = self.PC.backing_plan(self.doc.project, self.doc.design, self.doc.tess, self.a,
+                                             self.thick.text(), self.side)
+            self.error.setText("")
+        except Exception as e:  # noqa: BLE001
+            if self.check.isEnabled():
+                self.error.setText(str(e))
+            self.plan = None
+        if self.plan is not None:
+            away = self.plan.side == self.plan.default_side
+            self.side_label.setText(f"{self.plan.side_label} ({'away from' if away else 'towards'} the model)")
+        self.preview()
+
+    def preview(self) -> None:
+        if self.view is None:
+            return
+        try:
+            if self.check.isChecked() and self.plan is not None:
+                import pyvista as pv
+                lo, hi = self.plan.lo, self.plan.hi
+                box = pv.Box(bounds=(lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))
+                self.view.set_overlay(self.PREVIEW, [(box, {"color": "#d62728", "opacity": 0.5,
+                                                            "show_edges": True, "edge_color": "#7f1010"})])
+            else:
+                self.view.remove_overlay(self.PREVIEW)
+        except Exception:  # noqa: BLE001 - the preview is only a help
+            pass
+
+    def close_preview(self) -> None:
+        if self.view is not None:
+            try:
+                self.view.remove_overlay(self.PREVIEW)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def result(self):
+        """The backing to create (portcap.Backing), the closing of the air region (portcap.Closing), or None."""
+        if self.close.isChecked() and self.close.isEnabled():
+            return self.closing
+        return self.plan if self.check.isChecked() and self.check.isEnabled() else None
+
+
+def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", backing: list | None = None) -> bool:
     """Properties dialog of a boundary, excitation or mesh operation; tab: the tab it opens on (the Modes
-    tab when it opens again after New Line...)."""
+    tab when it opens again after New Line...). A wave port's PEC Backing tab appends the box to create or the
+    closing of the air region to ``backing`` (the caller applies it with MainWindow._add_backing)."""
     props = {"boundary": schema.BOUNDARIES, "excitation": schema.EXCITATIONS, "mesh": schema.MESH_OPS}[family][a.kind]
     sel = ", ".join([f"{f.obj}{'' if f.face < 0 else f' face {f.face}'}" for f in a.faces] + a.objects)
     info = f"<b>{a.kind}</b> on: {sel or '(nothing)'}"
@@ -182,6 +331,16 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "") -> b
         modes = ModesTab(dlg, a, terminal=doc.design.settings.get("SolutionType") == "Terminal")
         dlg.add_tab(modes, "Modes")
         dlg.grid.changed.connect(lambda name, _v: name == "NumberOfModes" and modes.refresh())
+    back = None
+    if family == "excitation" and a.kind == "Wave Port" and backing is not None and getattr(doc, "tess", None):
+        try:
+            back = BackingTab(dlg, doc, a, getattr(parent, "view", None))
+        except Exception:  # noqa: BLE001 - the port dialog opens without it
+            back = None
+        if back is not None:
+            dlg.add_tab(back, BackingTab.TITLE)
+            if not tab and back.interior:
+                tab = BackingTab.TITLE          # the port needs it: shown first
     if tab:
         for i in range(dlg.grid.count()):
             if dlg.grid.tabText(i) == tab:
@@ -200,9 +359,12 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "") -> b
             except Exception:  # noqa: BLE001
                 pass
         dlg.grid.changed.connect(preview)
+    ok = False
     try:
         ok = dlg.exec() == QDialog.Accepted
     finally:
+        if back is not None:
+            back.close_preview()
         if view is not None and family == "excitation" and not ok:
             try:
                 view.show_assignments([a])          # cancelled: back to the stored excitation
@@ -216,6 +378,10 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "") -> b
         return False
     a.name = new_name
     a.props = dlg.values
+    if back is not None and back.result() is not None:
+        plan = back.result()
+        plan.port = a.name
+        backing.append(plan)
     if view is not None and family == "excitation":
         try:
             view.show_assignments([a])
@@ -423,21 +589,40 @@ class ObjectPropertiesDialog(QDialog):
 
 
 class VariablesDialog(QDialog):
-    """Design properties: local variables (and project variables prefixed with $)."""
+    """Design properties: the design variables, or the project variables. A table editor (#727): names and values
+    are edited in place (a renamed variable is renamed in every expression that uses it on Apply / OK), a click on
+    a column header sorts, the context menu and Ctrl+C / Ctrl+V / Del / F2 copy, paste, duplicate, delete and
+    rename, and value fields complete variable names as you type."""
 
     def __init__(self, doc, parent=None, project_level: bool = False):
         super().__init__(parent)
         self.doc = doc
         self.project_level = project_level
         self.vars = dict(doc.project.variables if project_level else doc.design.variables)
+        self.renames: list[tuple[str, str]] = []      # applied to the expressions of the model on Apply / OK
+        self.sort: tuple[int, bool] | None = None     # (column, ascending); None: the order of the variables
         self.setWindowTitle("Project Variables" if project_level else f"Design Properties: {doc.design.name}")
         lay = QVBoxLayout(self)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Name", "Value", "Evaluated Value"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table.horizontalHeader().sectionClicked.connect(self._sort_by)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.table.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed
+                                   | QAbstractItemView.AnyKeyPressed)
         self.table.itemChanged.connect(self._changed)
-        self.delegate = CursorDelegate(self.table)
+        self.table.cellDoubleClicked.connect(self._double_clicked)
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._menu)
+        self.delegate = CursorDelegate(self.table, words=lambda _i: list(self._visible_vars()))
         self.table.setItemDelegateForColumn(1, self.delegate)
+        from PySide6.QtGui import QKeySequence, QShortcut
+        for key, fn in ((QKeySequence.Copy, self.copy), (QKeySequence.Paste, self.paste),
+                        (QKeySequence.Delete, self._remove), (QKeySequence("F2"), self.rename_current)):
+            sc = QShortcut(key, self.table)
+            sc.setContext(Qt.WidgetShortcut)
+            sc.activated.connect(fn)
         lay.addWidget(self.table)
         row = QHBoxLayout()
         add = QPushButton("Add...")
@@ -458,12 +643,18 @@ class VariablesDialog(QDialog):
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         # Apply updates the model with the current values and keeps the dialog open
-        bb.button(QDialogButtonBox.Apply).clicked.connect(lambda: self.on_apply and self.on_apply(dict(self.vars)))
+        bb.button(QDialogButtonBox.Apply).clicked.connect(self.apply)
         lay.addWidget(bb)
         self.on_apply = None
         self._loading = False
         self._fill()
         self.resize(560, 380)
+
+    def apply(self) -> None:
+        """Hand the table and the renames to on_apply(vars, renames); the renames are done after that."""
+        if self.on_apply:
+            self.on_apply(dict(self.vars), list(self.renames))
+        self.renames = []
 
     def _ev(self):
         from ..model.expr import Evaluator
@@ -474,36 +665,174 @@ class VariablesDialog(QDialog):
             v = dict(self.vars)
         return Evaluator(v, self.doc.design.units)
 
+    def _owned(self, k: str) -> bool:
+        """Owned by the PCB stackup, which overwrites it: edit it there."""
+        return (k.startswith("stk_") and not self.project_level
+                and getattr(self.doc.design, "stackup", None) is not None)
+
+    def _order(self) -> list[str]:
+        names = list(self.vars)
+        if self.sort is None:
+            return names
+        col, asc = self.sort
+        ev = self._ev()
+        if col == 0:
+            key = str.lower
+        elif col == 1:
+            def key(k):
+                return self.vars[k].lower()
+        else:
+            def key(k):
+                try:
+                    return (0, ev.value(k), "")
+                except Exception:  # noqa: BLE001
+                    return (1, 0.0, self.vars[k].lower())
+        return sorted(names, key=key, reverse=not asc)
+
     def _fill(self) -> None:
         self._loading = True
+        cur = self.table.currentItem()
+        cur_name = self.table.item(cur.row(), 0).data(Qt.UserRole) if cur is not None and self.table.item(cur.row(), 0) else None
+        cur_col = cur.column() if cur is not None else 1
         self.table.setRowCount(len(self.vars))
         ev = self._ev()
-        for r, (k, v) in enumerate(self.vars.items()):
+        for r, k in enumerate(self._order()):
+            v = self.vars[k]
             a = QTableWidgetItem(k)
-            a.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-            self.table.setItem(r, 0, a)
+            a.setData(Qt.UserRole, k)
             b = QTableWidgetItem(v)
-            if k.startswith("stk_") and not self.project_level and self.doc.design.stackup is not None:
-                # owned by the PCB stackup, which overwrites it: edit it there
+            if self._owned(k):
+                a.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
                 b.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
                 b.setForeground(QBrush(QColor("#808080")))
                 b.setToolTip("Set by Modeler > PCB Stackup; change the layer there")
+            else:
+                a.setToolTip("Double-click or F2 to rename: every expression that uses it follows")
+            self.table.setItem(r, 0, a)
             self.table.setItem(r, 1, b)
             try:
                 c = QTableWidgetItem(ev.display(k))
             except Exception as e:  # noqa: BLE001
                 c = QTableWidgetItem(str(e))
                 c.setForeground(QBrush(QColor("#c0392b")))
-            c.setFlags(Qt.ItemIsEnabled)
+            c.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             self.table.setItem(r, 2, c)
+            if k == cur_name:
+                self.table.setCurrentCell(r, cur_col)
         self._loading = False
 
+    def _row_of(self, name: str) -> int:
+        return next((r for r in range(self.table.rowCount()) if self.table.item(r, 0).data(Qt.UserRole) == name), -1)
+
     def _changed(self, item) -> None:
-        if self._loading or item.column() != 1:
+        if self._loading:
             return
-        k = self.table.item(item.row(), 0).text()
-        self.vars[k] = item.text()
+        k = self.table.item(item.row(), 0).data(Qt.UserRole)
+        if item.column() == 1:
+            self.vars[k] = item.text()
+            self._fill()
+        elif item.column() == 0:
+            self.rename(k, item.text())
+
+    def rename(self, old: str, new: str) -> bool:
+        """Rename in the table (the values that use it follow at once, the model's expressions on Apply / OK)."""
+        from ..model.varrename import rename_in_vars
+        new = new.strip()
+        err = None
+        if not new or new == old:
+            err = ""
+        elif not new.isidentifier():
+            err = f"'{new}' is not a valid variable name (letters, digits and _, not starting with a digit)."
+        elif new in self.vars:
+            err = f"A variable '{new}' exists already."
+        elif self._owned(old) or self._owned(new):
+            err = "The stk_ variables belong to the PCB stackup."
+        if err is not None:
+            self._fill()
+            if err:
+                QMessageBox.warning(self, "Rename Variable", err)
+            return False
+        self.vars = rename_in_vars(self.vars, old, new)
+        self.renames.append((old, new))
         self._fill()
+        return True
+
+    def rename_current(self) -> None:
+        r = self.table.currentRow()
+        if r >= 0 and self.table.item(r, 0).flags() & Qt.ItemIsEditable:
+            self.table.setCurrentCell(r, 0)
+            self.table.editItem(self.table.item(r, 0))
+
+    def _double_clicked(self, row: int, col: int) -> None:
+        """A double click on the evaluated value opens the editor of the value."""
+        if col == 2 and self.table.item(row, 1).flags() & Qt.ItemIsEditable:
+            self.table.setCurrentCell(row, 1)
+            self.table.editItem(self.table.item(row, 1))
+
+    def _sort_by(self, col: int) -> None:
+        asc = not (self.sort is not None and self.sort[0] == col and self.sort[1])
+        self.sort = (col, asc)
+        h = self.table.horizontalHeader()
+        h.setSortIndicatorShown(True)
+        h.setSortIndicator(col, Qt.AscendingOrder if asc else Qt.DescendingOrder)
+        self._fill()
+
+    def selected(self) -> list[str]:
+        rows = sorted({i.row() for i in self.table.selectedIndexes()})
+        if not rows and self.table.currentRow() >= 0:
+            rows = [self.table.currentRow()]
+        return [self.table.item(r, 0).data(Qt.UserRole) for r in rows]
+
+    def _menu(self, pos) -> None:
+        from PySide6.QtWidgets import QMenu
+        from . import var_ops
+        r = self.table.rowAt(pos.y())
+        if r >= 0 and r not in {i.row() for i in self.table.selectedIndexes()}:
+            self.table.selectRow(r)
+        names = self.selected() if r >= 0 else []
+        m = QMenu(self)
+        m.addAction("Add...", self._add)
+        m.addSeparator()
+        a = m.addAction("Rename", self.rename_current)
+        a.setEnabled(len(names) == 1 and not self._owned(names[0]))
+        m.addAction("Copy", self.copy).setEnabled(bool(names))
+        m.addAction("Paste", self.paste).setEnabled(bool(var_ops.from_text(QApplication.clipboard().text())))
+        m.addAction("Duplicate", self.duplicate).setEnabled(bool(names))
+        m.addAction("Delete", self._remove).setEnabled(bool(names))
+        m.exec(self.table.viewport().mapToGlobal(pos))
+
+    def copy(self) -> None:
+        from . import var_ops
+        names = self.selected()
+        if names:
+            QApplication.clipboard().setText(var_ops.to_text((k, self.vars[k]) for k in names))
+
+    def paste(self) -> None:
+        """Variables on the clipboard are added (a name taken with another value gets a free name); plain text
+        goes into the value of the current row."""
+        from . import var_ops
+        text = QApplication.clipboard().text()
+        items = var_ops.from_text(text)
+        if items:
+            added = var_ops.merge(self.vars, items)
+            self._fill()
+            for k, _ in added[-1:]:
+                self.table.setCurrentCell(self._row_of(k), 0)
+            return
+        r = self.table.currentRow()
+        if text.strip() and "\n" not in text.strip() and r >= 0 and self.table.item(r, 1).flags() & Qt.ItemIsEditable:
+            self.vars[self.table.item(r, 0).data(Qt.UserRole)] = text.strip()
+            self._fill()
+
+    def duplicate(self) -> None:
+        from . import var_ops
+        last = None
+        for k in self.selected():
+            last = var_ops.unique(k, self.vars)
+            self.vars[last] = self.vars[k]
+        self._fill()
+        if last:
+            self.table.setCurrentCell(self._row_of(last), 0)
 
     def _visible_vars(self) -> dict[str, str]:
         v = {} if self.project_level else dict(self.doc.project.variables)
@@ -531,13 +860,14 @@ class VariablesDialog(QDialog):
                 self.ref_dlg.set_status(f"No value selected: '{snippet}' was copied to the clipboard. "
                                         "Select a value in the table to insert directly.")
             return
-        k = self.table.item(r, 0).text()
+        k = self.table.item(r, 0).data(Qt.UserRole)
         text = self.vars.get(k, "")
         last = self.delegate.last
         start, length = (last[1], last[2]) if last is not None and last[0] == r else (len(text), 0)
         new, cursor = insert_into(text, start, length, snippet)
         self.vars[k] = new
         self._fill()
+        r = self._row_of(k)
         self.delegate.last = (r, cursor, 0)
         if self.ref_dlg is not None:
             self.ref_dlg.set_status(f"Inserted '{snippet}' into {k}.")
@@ -550,10 +880,11 @@ class VariablesDialog(QDialog):
             self.delegate.editor.setCursorPosition(cursor)
 
     def _add(self) -> None:
+        from . import var_ops
         dlg = QDialog(self)
         dlg.setWindowTitle("Add Property")
         f = QFormLayout(dlg)
-        n = QLineEdit("$var1" if self.project_level else "var1")
+        n = QLineEdit(var_ops.unique("var1", self.vars))
         v = QLineEdit("1mm")
         f.addRow("Name", n)
         f.addRow("Value", v)
@@ -562,19 +893,33 @@ class VariablesDialog(QDialog):
         bb.rejected.connect(dlg.reject)
         f.addRow(bb)
         if dlg.exec() == QDialog.Accepted and n.text().strip():
-            name = n.text().strip().lstrip("$") if not self.project_level else n.text().strip().lstrip("$")
+            name = n.text().strip().lstrip("$")
             if not name.isidentifier():
                 QMessageBox.warning(self, "Invalid name", "Variable names must be identifiers.")
+                return
+            if name in self.vars:
+                QMessageBox.warning(self, "Add Property", f"A variable '{name}' exists already.")
                 return
             self.vars[name] = v.text()
             self._fill()
 
     def _remove(self) -> None:
-        r = self.table.currentRow()
-        if r >= 0:
-            k = self.table.item(r, 0).text()
+        names = [k for k in self.selected() if not self._owned(k)]
+        if not names:
+            return
+        used = [k for k in names if any(k in _words(v) for n, v in self.vars.items() if n not in names)]
+        if used and QMessageBox.question(
+                self, "Remove", f"Other variables use {', '.join(used)}; their values will be invalid. "
+                                "Remove anyway?") != QMessageBox.Yes:
+            return
+        for k in names:
             self.vars.pop(k, None)
-            self._fill()
+        self._fill()
+
+
+def _words(text: str) -> set[str]:
+    import re as _re
+    return set(_re.findall(r"(?<![\w$.])[A-Za-z_]\w*", str(text)))
 
 
 class MaterialEditDialog(QDialog):
@@ -987,6 +1332,9 @@ class SnapModeDialog(QDialog):
         self.view.snap_tolerance = self.tol.value()
 
 
+SHARE_POLL_MS = 3000          # how often Options > Remote asks whether the local service still runs
+
+
 class OptionsDialog(QDialog):
     """Tools > Options: HPC and analysis, modeler and general settings (stored per user)."""
     from PySide6.QtCore import Signal as _Signal
@@ -1165,6 +1513,14 @@ class OptionsDialog(QDialog):
         g.addRow(note)
         f.addRow(share)
         self._share_status()
+        # the service may also stop outside this page (a crash, or the console window that the start of
+        # Hertzon 0.4.17 and older opened was closed, #734): the state and the button follow it
+        from PySide6.QtCore import QTimer
+        self._share_gen, self._share_polling = 0, False   # start/stop count, a check is under way
+        self._share_timer = QTimer(self)
+        self._share_timer.setInterval(SHARE_POLL_MS)
+        self._share_timer.timeout.connect(self._share_poll)
+        self._share_timer.start()
         self._remote_mode_changed()
         tabs.addTab(rem, "Remote")
         tabs.addTab(self._cloud_tab(s), "Cloud")
@@ -1297,6 +1653,29 @@ class OptionsDialog(QDialog):
             return
         self._share_show(info)
 
+    def _share_poll(self) -> None:
+        """Ask the local service in the background whether it still runs (or runs again); only a change of
+        that redraws the page."""
+        from ..remote import local
+        if self._share_polling or not self.isVisible() or not self.share_btn.isEnabled():
+            return
+        self._share_polling = True
+        gen = self._share_gen
+
+        def done(info):
+            self._share_polling = False
+            if gen != self._share_gen or not self.share_btn.isEnabled():
+                return                                  # started or stopped meanwhile: that answer is old
+            if (info is not None) != bool(getattr(self, "_share_running", False)):
+                self._share_show(info)
+
+        def work():
+            try:
+                return local.status()
+            finally:
+                self._share_polling = False
+        self._background(work, done)
+
     def _share_show(self, info: dict | None, addrs: list[str] | None = None) -> None:
         from ..remote import local
         if addrs is not None:
@@ -1333,33 +1712,22 @@ class OptionsDialog(QDialog):
             pass
 
     def _toggle_share(self) -> None:
-        from PySide6.QtCore import Qt as _Qt
-        from PySide6.QtWidgets import QApplication
+        from . import busy
         from ..remote import local
-        QApplication.setOverrideCursor(_Qt.WaitCursor)
-        try:
-            if self._share_running:
-                local.stop()
-                info = local.status()
-            else:
-                info = local.start()
-                if info is None:
-                    self.share_state.setText("The service did not start; see service.log in "
-                                             f"{local.default_workdir()}")
-                    return
-        finally:
-            QApplication.restoreOverrideCursor()
+        running = self._share_running
+        self._share_gen += 1
+        info = busy.run(lambda: (local.stop(), local.status())[1] if running else local.start())
+        if info is None and not running:
+            self.share_state.setText("The service did not start; see service.log in "
+                                     f"{local.default_workdir()}")
+            return
         self._share_status(info, checked=True)
 
     def _find_remote(self) -> None:
-        from PySide6.QtCore import Qt as _Qt
-        from PySide6.QtWidgets import QApplication, QInputDialog
+        from PySide6.QtWidgets import QInputDialog
+        from . import busy
         from ..remote.client import RemoteError, discover, pair
-        QApplication.setOverrideCursor(_Qt.WaitCursor)
-        try:
-            found = discover()
-        finally:
-            QApplication.restoreOverrideCursor()
+        found = busy.run(discover)
         try:
             from ..remote import local
             own = local.status()
@@ -1579,21 +1947,16 @@ class OptionsDialog(QDialog):
 
     def _cloud_check(self) -> None:
         """Check the token, load locations and server types with prices, list Hertzon's servers."""
-        from PySide6.QtCore import Qt as _Qt
-        from PySide6.QtWidgets import QApplication
+        from . import busy
         from ..remote.client import RemoteError
-        QApplication.setOverrideCursor(_Qt.WaitCursor)
+        prov = self._cloud_provider()
+        at = self._cloud_field(self.cloud_location)
         try:
-            prov = self._cloud_provider()
-            locs = prov.locations()
-            self._cloud_types = prov.server_types()
-            self._cloud_types_at = self._cloud_field(self.cloud_location)
-            servers = prov.servers()
+            locs, types, servers = busy.run(lambda: (prov.locations(), prov.server_types(), prov.servers()))
         except RemoteError as ex:
             self.cloud_state.setText(str(ex))
             return
-        finally:
-            QApplication.restoreOverrideCursor()
+        self._cloud_types, self._cloud_types_at = types, at
         cur = self.cloud_location.currentText().split()[0] if self.cloud_location.currentText() else ""
         self.cloud_location.blockSignals(True)
         self.cloud_location.clear()
@@ -1613,18 +1976,15 @@ class OptionsDialog(QDialog):
         key = self._cloud_key()
         aws = key in ("aws", "gcp", "azure")
         if aws and loc != getattr(self, "_cloud_types_at", loc):      # the types (and prices) of the region or zone
-            from PySide6.QtCore import Qt as _Qt
-            from PySide6.QtWidgets import QApplication
+            from . import busy
             from ..remote.client import RemoteError
-            QApplication.setOverrideCursor(_Qt.WaitCursor)
+            prov = self._cloud_provider(loc)
             try:
-                self._cloud_types = self._cloud_provider(loc).server_types()
+                self._cloud_types = busy.run(prov.server_types)
                 self._cloud_types_at = loc
             except RemoteError as ex:
                 self.cloud_state.setText(str(ex))
                 return
-            finally:
-                QApplication.restoreOverrideCursor()
         cur = self._cloud_field(self.cloud_type)
         self.cloud_type.clear()
         for t in self._cloud_types:
@@ -1797,24 +2157,27 @@ class OptionsDialog(QDialog):
             "change them.")
 
     def _test_remote(self) -> None:
-        from PySide6.QtCore import Qt as _Qt
-        from PySide6.QtWidgets import QApplication
+        from . import busy
         from .. import __version__
         from ..remote.client import RemoteError, RemoteHost
-        QApplication.setOverrideCursor(_Qt.WaitCursor)
-        try:
-            if self._ssh_mode():
-                host = self._ssh_host()
+        if self._ssh_mode():
+            host = self._ssh_host()
+
+            def ask():
                 host.ensure()
                 info = host.info()
                 host.session.close()
-            else:
-                info = RemoteHost(self.remote_addr.text(), self.remote_token.text(), timeout=10).info()
+                return info
+        else:
+            addr, tok = self.remote_addr.text(), self.remote_token.text()
+
+            def ask():
+                return RemoteHost(addr, tok, timeout=10).info()
+        try:
+            info = busy.run(ask)
         except RemoteError as ex:
             self.remote_state.setText(str(ex))
             return
-        finally:
-            QApplication.restoreOverrideCursor()
         self._hpc_remote_state(info)
         text = (f"Connected: {info.get('host')}, Hertzon {info.get('hertzon')}, {info.get('cores')} cores"
                 + (", busy" if info.get("busy") else "") + (f", {info['queued']} queued" if info.get("queued") else ""))

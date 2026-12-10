@@ -29,7 +29,8 @@ from . import facematch
 from . import cad_repair
 from . import sparta_setup
 from . import port_modes as PM
-from .results import ResultStore, port_entries, deembed_renormalize, running_status
+from .results import (ResultStore, port_entries, deembed_renormalize, running_status, lumped_deembeds,
+                      deembed_lumped_terminals, STOP_REASONS)
 from .sweeps import single_point_warning, sweep_frequencies  # noqa: F401  (re-exported: bridge.sweep_frequencies)
 from .emerge_compat import amr as _amr
 
@@ -370,6 +371,7 @@ class Bridge:
         os.environ["RAYON_NUM_THREADS"] = str(threads)
         info(f"Using {threads} core(s)")
         self.probe()
+        self.check_port_backing()
         self.build_model()
         try:
             from ..model.validate import broken_body_notes
@@ -631,6 +633,19 @@ class Bridge:
         self.scatter_bbox = K._bbox(dts) if dts else self.probe_bbox
         gmsh.model.remove()
         gmsh.model.setCurrent(sim_model)
+
+    def check_port_backing(self) -> None:
+        """A wave port with the solved region on both sides (no metal behind it, e.g. a port sheet in the air
+        that Auto Open adds all around the model) solves a wrong port mode and never converges (#723)."""
+        from ..model.portcap import interior_message, interior_wave_ports
+        if os.environ.get("HERTZON_MESH_ONLY") == "1" or self.setup.props.get("PortsOnly") == "True":
+            return          # the mesh and the 2D port modes are still worth a look
+        try:
+            bad = interior_wave_ports(self.project, self.design, self.tess)
+        except Exception:  # noqa: BLE001 - the geometry test must never stop a valid run
+            return
+        if bad:
+            raise RuntimeError(interior_message(bad[0], self.design))
 
     def free_space(self, name: str) -> bool:
         """Material indistinguishable from the air background (vacuum, air)."""
@@ -1235,6 +1250,93 @@ class Bridge:
         h = float(ext[hdir])
         return area / h, h, tuple(d)
 
+    def lumped_port_parasitics(self, a: Assignment, w: float, h: float, tags: list[int], d=(0, 0, 1)) -> dict:
+        """{"port_l": H, "port_c": F} removed from the S-parameters of a lumped port (De-embed port parasitics:
+        Port simulation of the line it feeds, or Manual values), {} with None. With the port simulation and a
+        de-embed distance also {"line": {"d": m, "freq", "zo", "eeff", ...}}: that length of the line goes too."""
+        p, ev = a.props, self.ev
+        mode = p.get("PortParasitics", "None")
+        if mode == "Manual":
+            out = {"port_l": float(ev.value(p.get("PortInductance") or "0")),
+                   "port_c": float(ev.value(p.get("PortCapacitance") or "0"))}
+        elif mode == "Port simulation":
+            out = self.simulate_port(a, w, h, tags, d)
+            if not out:
+                return {}
+        else:
+            return {}
+        info(f"{a.name}: de-embedding the port, series L = {out['port_l'] * 1e9:.4g} nH, "
+             f"shunt C = {out['port_c'] * 1e12:.4g} pF removed from the S-parameters")
+        line = out.pop("line", None)
+        dist = float(ev.length(p.get("DeembedDistance") or "0")) if mode == "Port simulation" else 0.0
+        if dist and line:
+            out["line"] = dict(line, d=dist)
+            info(f"{a.name}: {dist * 1e3:.4g} mm of the line also removed (reference plane moved "
+                 f"{'into' if dist > 0 else 'out of'} the line, Zo {np.mean(line['zo']):.4g} ohm, "
+                 f"eps_eff {np.mean(line['eeff']):.4g})")
+        return out
+
+    def simulate_port(self, a: Assignment, w: float, h: float, tags: list[int], d=(0, 0, 1)) -> dict:
+        """Port simulation (port_parasitics): series L and shunt C of the lumped port a from two short solves of
+        the line it feeds. {} with a warning when the port does not feed a line."""
+        import gmsh
+        from . import port_parasitics as PP
+        if a.faces or not a.objects:
+            warn(f"{a.name}: the port simulation needs the port as a sheet object; the port is not de-embedded")
+            return {}
+        boxes = np.array([gmsh.model.getBoundingBox(2, t) for t in tags], float)
+        pbox = np.r_[boxes[:, :3].min(axis=0), boxes[:, 3:].max(axis=0)]
+        c = np.mean([gmsh.model.occ.getCenterOfMass(2, t) for t in tags], axis=0)
+        lo, hi = gmsh.model.getParametrizationBounds(2, tags[0])
+        nrm = np.asarray(gmsh.model.getNormal(tags[0], [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2]), float)[:3]
+        nrm = nrm / (np.linalg.norm(nrm) or 1.0)
+        size = max(w, h)
+        tol = 1e-4 * size
+        names = {o.name: o for o in self.design.live_objects() if o.model}
+        objects = {nm: t.bbox for nm, t in self.tess.items() if nm in names and t is not None
+                   and names[nm].history[0].kind != "CreateRegion"}
+        conductors = set()
+        for nm, o in names.items():
+            try:
+                if self.project.material(o.material).pec:
+                    conductors.add(nm)
+            except Exception:  # noqa: BLE001
+                pass
+        for b in self.design.boundaries:
+            if b.enabled and b.kind in PP.CONDUCTOR_BOUNDARIES:
+                conductors |= set(b.objects)
+        side = PP.line_side(pbox, nrm, objects, conductors - set(a.objects), tol)
+        if not side:
+            warn(f"{a.name}: the port simulation needs a port at the end of a line (the conductors at the port go "
+                 "on to one side); the port is not de-embedded")
+            return {}
+        nrm = side * nrm
+        l1, l2 = PP.line_lengths(size)
+        keep = PP.line_objects(c, nrm, size, l2, objects, set(a.objects))
+        f_lo, f_hi = lowest_frequency(self.design, self.setup, self.ev), highest_frequency(self.design, self.setup,
+                                                                                            self.ev)
+        sig = PP.signal_objects(pbox, d, objects, conductors - set(a.objects), tol)
+        across = np.cross(nrm, np.asarray(d, float))
+        lines = [PP.aux_project(self.project, self.design, a, c, nrm, size, objects, keep, L, f_lo, f_hi,
+                                signal=tuple(sig), across=(across, w / 2)) for L in (l1, l2)]
+        emit("progress", value=4, text=f"Port simulation of {a.name}")
+        info(f"{a.name}: port simulation, lines of {l1 * 1e3:.4g} and {l2 * 1e3:.4g} mm with "
+             f"{', '.join(keep) or 'no objects'}")
+        try:
+            # equal ports elsewhere or turned the other way (both ends of a line) share one port simulation
+            key = "\n".join(PP.signature(q, c, nrm, d, size) for q in lines)
+            r = PP.simulate(lines[0], lines[1], l1, l2, Path(self.out) / "port_simulation", key)
+        except Exception as ex:  # noqa: BLE001
+            warn(f"{a.name}: {ex}; the port is not de-embedded")
+            return {}
+        info(f"{a.name}: port simulation{' (from the cache)' if r.get('cached') else ''}: fit rms {r['rms']:.3g}, "
+             f"line Zo {np.mean(r['zo']):.4g} ohm, eps_eff {np.mean(r['eeff']):.4g}")
+        if r["rms"] > 0.05:
+            warn(f"{a.name}: the port simulation fits poorly (rms {r['rms']:.2g}); check the de-embedded "
+                 "S-parameters")
+        return {"port_l": r["port_l"], "port_c": r["port_c"],
+                "line": {k: r[k] for k in ("freq", "zo", "eeff", "zo_im", "eeff_im") if k in r}}
+
     def lumped_voltage_line(self, a: Assignment, tags: list[int]):
         """The voltage line of a lumped port: its Integration Line. Without one (or with one away from the sheet)
         None, and EMerge takes a line from the sheet's lowest node, along the edge of the sheet."""
@@ -1356,6 +1458,11 @@ class Bridge:
                     if line is not None:
                         port.voltage_integration_line.append(line)
                     self.mode_lines(e, num, nmodes, zdef)
+                    if zdef == "PV":     # the converged port impedance of these modes along their own lines
+                        port.zo_mode_lines = {k: ab for (n_, k), ab in MODE_LINES.items() if n_ == int(num)}
+                else:
+                    # the converged voltages of the modes along the terminal lines (terminals.Terminals._blocks)
+                    port.zo_terminal_lines = [(np.asarray(a, float), np.asarray(b, float)) for a, b in tp["lines"]]
             elif e.kind == "Lumped Port":
                 w, h, d = self.port_geometry(e, tags)
                 zl = lumped_impedance(ev, p)
@@ -1366,6 +1473,7 @@ class Bridge:
                 if line is not None:
                     port.voltage_integration_line.append(line)
                 info(f"Lumped port {num}: width {w * 1e3:.4g} mm, height {h * 1e3:.4g} mm, direction {d}")
+                parasitics = self.lumped_port_parasitics(e, w, h, tags, d)
             else:  # Floquet
                 port = self.floquet_port(e, sel, tags, num)
             if term is not None:
@@ -1375,10 +1483,10 @@ class Bridge:
                 elif e.kind == "Lumped Port":
                     z = lumped_impedance(ev, p)
                     term.ports.append({"name": e.name, "number": num, "kind": "lumped", "z0": float(np.real(z)),
-                                       "terminals": [e.name], "zref": [z]})
+                                       "terminals": [e.name], "zref": [z], **parasitics})
                 else:
                     raise RuntimeError(f"Port '{e.name}': {e.kind}s are not available in a terminal solution")
-                if p.get("Deembed") == "True":
+                if e.kind == "Wave Port" and p.get("Deembed") == "True":
                     DEEMBED[num] = ev.length(p["DeembedDistance"])
             modes = nmodes if e.kind == "Wave Port" else len(getattr(port, "port_modes", None) or [1])
             renorm, renorm_ohm = None, None
@@ -1389,7 +1497,8 @@ class Bridge:
             self.port_map.append({"name": e.name, "number": num, "kind": e.kind, "modes": modes,
                                   "mode_names": FLOQUET_MODES[:modes] if e.kind == "Floquet Port" else None,
                                   "renorm": renorm, "renorm_ohm": renorm_ohm,
-                                  "deembed": ev.length(p["DeembedDistance"]) if p.get("Deembed") == "True" else 0.0})
+                                  "deembed": ev.length(p["DeembedDistance"]) if p.get("Deembed") == "True" else 0.0,
+                                  **(parasitics if e.kind == "Lumped Port" else {})})
             info(f"Excitation '{e.name}' ({e.kind}) port {num} on {len(tags)} face(s)")
         pw = self.plane_wave()
         if pw is not None:
@@ -1745,6 +1854,28 @@ class Bridge:
             info(f"Order of basis functions: {name}")
         except Exception as ex:  # noqa: BLE001
             warn(f"Basis order '{name}' not available ({ex}); using second order")
+        # Wave ports: Zo of TEM modes converged on a refined 2D copy of the port face (EMerge hertzon branch,
+        # settings.mw_port_zo_refine); the 3D mesh and the port-normalized S-parameters stay the same
+        if hasattr(self.m.settings, "mw_port_zo_refine"):
+            self.m.settings.mw_port_zo_refine = self.setup.props.get("ConvergePortZo", "True") == "True"
+            try:
+                tol = float(self.setup.props.get("PortZoTolerance", "0.3"))
+            except (TypeError, ValueError):
+                tol = 0.3
+            self.m.settings.mw_port_zo_tol = min(max(tol, 0.05), 5.0) / 100
+            if hasattr(self.m.settings, "mw_port_zo_cache_dir"):     # converged port faces kept over runs
+                self.m.settings.mw_port_zo_cache_dir = str(Path(self.out) / "port_zo")
+            if hasattr(self.m.settings, "mw_port_zo_band"):
+                # the whole band of the setup: the groups of a parallel sweep interpolate between the same points
+                try:
+                    fs = [float(v) for v in adaptive_frequencies(self.setup, self.ev)]
+                    for sw in self.setup.sweeps:
+                        if sw.props.get("Enabled", "True") == "True":
+                            fs += [float(v) for v in sweep_frequencies(sw.props, self.ev)]
+                    fs = [f for f in fs if f > 0]
+                    self.m.settings.mw_port_zo_band = (min(fs), max(fs)) if fs else None
+                except Exception:  # noqa: BLE001
+                    self.m.settings.mw_port_zo_band = None
         try:      # EMerge's curved elements at curved surfaces (setting "CurvedElements", default on)
             from . import curvilinear
             curvilinear.CTX["enabled"] = self.setup.props.get("CurvedElements", "True") == "True"
@@ -1852,7 +1983,9 @@ class Bridge:
         self.store.write_json("convergence.json", conv)
         self.step("Adaptive meshing", t)
         status = "converged" if conv.get("converged") else "not converged"
-        info(f"Adaptive meshing {status}: {conv['final_tets']} tetrahedra after {len(conv['passes'])} passes")
+        why = "" if conv.get("converged") else STOP_REASONS.get(conv.get("stop_reason", ""), "")
+        info(f"Adaptive meshing {status}: {conv['final_tets']} tetrahedra after {len(conv['passes'])} passes"
+             + (f" (stopped: {why})" if why else ""))
         emit("convergence", **conv)
         # Solve once on the final mesh at the adaptive frequencies: S-matrix + fields ("LastAdaptive")
         t = time.time()
@@ -1943,11 +2076,14 @@ class Bridge:
         ratio = float(p.get("RefinementRatio", "0.6"))
         growth = float(p.get("GrowthRate", "1.6"))
         passes, prev, passed, converged = [], None, 0, False
+        stop = None
+        LAST_GUARD.clear()
         self._pw_fields = None
         _amr(m).reset()
         for step in range(1, maxp + 1):
             if (self.out / "ABORT").exists():
                 warn("Adaptive meshing aborted by user")
+                stop = "aborted"
                 break
             emit("progress", value=12 + 40 * (step - 1) / maxp, text=f"Adaptive pass {step} of max {maxp}")
             warn_memory_before_solve(f"Pass {step}", m.mesh.n_tets, passes[-1]["tets"] if passes else 0)
@@ -1989,13 +2125,20 @@ class Bridge:
             emit("passdata", step=step)
             if passed >= min_conv and step >= min_passes:
                 converged = True
+                stop = "converged"
                 break
-            if step == maxp or m.mesh.n_tets >= max_tets:
+            if step == maxp:
+                stop = "max_passes"
+                break
+            if m.mesh.n_tets >= max_tets:
+                warn(f"Maximum number of tetrahedra reached ({m.mesh.n_tets} >= {max_tets})")
+                stop = "tetrahedra_limit"
                 break
             # like the port driven passes: stop on the last mesh that fits rather than run out of memory
             points, fast, keep = self.sweep_load()
             if next_pass_too_large(m.mesh.n_tets, pct, sweep=self._plane_wave_sweeps(), n_exc=len(fields),
                                    points=points, fast=fast, fields=keep):
+                stop = "memory_guard"
                 break
             self._pw_fields = None
             pec = [int(t) for bc in m.mw.bc.oftype(PEC) for t in m.mesh.get_triangles(bc.tags)]
@@ -2007,6 +2150,7 @@ class Bridge:
             error = finite_error(combine_frequency_errors(np.asarray(errors, float).T), fields[0] if fields else None,
                                  step)
             if error is None:
+                stop = "error_estimate"
                 break
             last_n = m.mesh.n_tets
             ids = select_refinement_indices(error, incl)[::-1]
@@ -2036,8 +2180,10 @@ class Bridge:
                         break
                     ratio = ratio * (1.25 if grow > pct * 2.0 else 0.8)
             info(f"Pass {step + 1}: mesh refined to {m.mesh.n_tets} tetrahedra (+{grow:.1f}%)")
-        return {"passes": passes, "converged": converged, "max_delta_s": max_de, "quantity": "Delta Energy",
-                "plane_wave": True}
+        res = {"passes": passes, "converged": converged, "max_delta_s": max_de, "quantity": "Delta Energy",
+               "plane_wave": True}
+        stop_info(res, stop, passes, maxp)
+        return res
 
     def solve_scattered(self, freqs) -> list:
         m = self.m
@@ -3164,11 +3310,14 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         info(f"Continuing the adaptive analysis from pass {first} ({m.mesh.n_tets} tetrahedra)")
     t_pass = time.time()
     last = None
+    stop = None              # why the passes ended (stop_reason in convergence.json)
+    LAST_GUARD.clear()
     from .port_modes import ModeTracker
     tracker = ModeTracker()       # the port modes of every pass, matched to those of the previous pass
     for step in range(first, maxp + 1):
         if (out / "ABORT").exists():
             warn("Adaptive meshing aborted by user")
+            stop = "aborted"
             break
         emit("progress", value=12 + 40 * (step - 1) / maxp, text=f"Adaptive pass {step} of max {maxp}")
         warn_memory_before_solve(f"Pass {step}", m.mesh.n_tets, passes[-1]["tets"] if passes else 0)
@@ -3251,16 +3400,20 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         t_pass = time.time()
         if passed >= min_conv and step >= min_passes:
             converged = True
+            stop = "converged"
             info(f"Pass {step}: converged (Delta S = {row['delta_s']:.4g})")
             break
         if step == maxp:
+            stop = "max_passes"
             break
         if m.mesh.n_tets >= max_tets:
             warn(f"Maximum number of tetrahedra reached ({m.mesh.n_tets} >= {max_tets})")
+            stop = "tetrahedra_limit"
             break
         if next_pass_too_large(m.mesh.n_tets, pct, sweep=True, n_exc=_excitations(fields[-1], Ss[-1]),
                                points=sweep_load[0], fast=sweep_load[1],
                                fields=sweep_load[2] if len(sweep_load) > 2 else True):
+            stop = "memory_guard"
             break
         if on_pass is not None:
             # current mesh + fields as "LastAdaptive" so they can be plotted while the solve continues
@@ -3286,6 +3439,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         error = finite_error(combine_frequency_errors(errors), fields[0] if fields else None, step)
         info(f"Pass {step}: error estimate {time.time() - t_err:.2f} s ({m.mesh.n_tets} tetrahedra)")
         if error is None:
+            stop = "error_estimate"
             break
         emit("progress", value=12 + 40 * (step - 0.4) / maxp, text=f"Pass {step}: refining the mesh")
         t_ref = time.time()
@@ -3353,6 +3507,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
     m.state.reload()
     m.state.store_geometry_data()
     res = {"passes": passes, "converged": converged, "max_delta_s": max_ds}
+    stop_info(res, stop, passes, maxp)
     if use_pow:
         res["max_power_balance"], res["max_delta_eff"] = max_pb, max_de
     if last is not None and last[4] == m.mesh.n_tets:
@@ -4281,10 +4436,30 @@ def next_pass_too_large(n_tets: int, pct: float, sweep: bool, n_exc: int = 0, po
         need = need * SWEEP_MEMORY_FACTOR + sweep_memory(next_tets, n_tets, n_exc, points, fast, fields)
     if not avail or need <= GUARD_FRACTION * avail:
         return False
+    LAST_GUARD.clear()
+    LAST_GUARD.update(need_gb=round(need / 2**30, 2), available_gb=round(avail / 2**30, 2),
+                      usable_fraction=GUARD_FRACTION, tets=int(n_tets), next_tets=int(next_tets), sweep=bool(sweep))
     warn(f"Stopping refinement: the next pass{' and the frequency sweep on its mesh' if sweep else ''} would need "
-         f"about {need / 2**30:.1f} GB of memory, {avail / 2**30:.1f} GB available. "
-         f"Reduce Maximum Refinement or use coarser settings.")
+         f"about {need / 2**30:.1f} GB of memory, {avail / 2**30:.1f} GB available. The results are those of the "
+         f"last pass that fitted ({int(n_tets)} tetrahedra). More passes need more memory (a larger computer or "
+         f"a cloud server), a coarser initial mesh, fewer sweep points kept in memory or a smaller model, for "
+         f"example an array solved as its elements with the feed network as a circuit.")
     return True
+
+
+# why the memory guard stopped the last refinement (next_pass_too_large): written to convergence.json
+LAST_GUARD: dict = {}
+
+def stop_info(res: dict, stop: str | None, passes: list, maxp: int) -> None:
+    """Add stop_reason (a key of STOP_REASONS) and, for the memory guard, its forecast to the result of the
+    adaptive passes. A resumed run that already had MaximumPasses passes runs none and stops on max_passes."""
+    if stop is None and passes and len(passes) >= maxp:
+        stop = "max_passes"
+    if stop is None:
+        return
+    res["stop_reason"] = stop
+    if stop == "memory_guard" and LAST_GUARD:
+        res["memory_guard"] = dict(LAST_GUARD)
 
 
 def _excitations(field, S) -> int:
@@ -4827,8 +5002,8 @@ def _mode_z0(port, mode_nr: int, md):
     """Line impedance of port mode mode_nr: along its own Integration Line (MODE_LINES, Zpv = |V|^2 / 2P of the
     mode normalized to 1 W) when it has one, else the one of EMerge."""
     line = MODE_LINES.get((int(port.port_number), int(mode_nr)))
-    if line is None or getattr(port, "impedance_definition", "PV") != "PV":
-        return md.Z0
+    if line is None or getattr(port, "impedance_definition", "PV") != "PV" or hasattr(md, "Z0_mesh"):
+        return md.Z0          # also when the solver converged it on the refined port face along this line
     from emerge._emerge.coord import Line
     try:
         # the same quadrature as EMerge's line of mode 1
@@ -5063,11 +5238,14 @@ def postprocess_ports(freq, S, z0, port_map: list) -> tuple[np.ndarray, np.ndarr
     de-embedded and referred to the terminal impedances when they are made (terminals.Terminals)."""
     S = np.array(S, complex)
     if TERMINALS is not None:
+        rows = [q if q.get("kind") == "lumped" else {} for q in TERMINALS.ports for _ in q["terminals"]]
+        if any(lumped_deembeds(q) for q in rows):
+            S = deembed_lumped_terminals(S, freq, TERMINALS.zref, rows)
         return S, np.asarray(z0, complex).ravel()
     n = S.shape[1]
     ports = port_entries(port_map)[:n]
     beta = port_beta(np.asarray(freq, float), n) if any(q.get("deembed") for q in ports) else None
-    return deembed_renormalize(S, z0, ports, beta)
+    return deembed_renormalize(S, z0, ports, beta, freq=freq)
 
 
 def _z0(grid) -> np.ndarray:

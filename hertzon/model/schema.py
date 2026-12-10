@@ -268,7 +268,28 @@ EXCITATIONS: dict[str, list[Prop]] = {
                     P("IntegrationLine", "points", "", help="Start;End of the voltage line, from one conductor to the other. Set "
                      "automatically between the two conductors touching the sheet (empty = auto); right click the "
                      "port to draw it in the 3D view or to place it automatically again. Given in the coordinates of the sheet as "
-                     "created: the line moves, rotates and mirrors with its object")],
+                     "created: the line moves, rotates and mirrors with its object"),
+                    P("PortParasitics", "choice", "None", label="De-embed port parasitics",
+                      choices=("None", "Port simulation", "Manual"), tab="Post Processing",
+                      help="Removes the parasitics of the port sheet from the S-parameters, so the reference plane "
+                           "moves from the sheet to the conductors: a shunt capacitance across the port and a "
+                           "series inductance of the current along its height. Port simulation: Hertzon solves "
+                           "two short pieces of the line the port feeds (the model's cross-section just behind "
+                           "the port) with the port at both ends and fits L and C (a port at the end of a line, "
+                           "e.g. at the board edge); Manual: the values below. The mesh and the solution of the "
+                           "design are unchanged"),
+                    P("PortInductance", "expr", "0nH", label="Series inductance", tab="Post Processing",
+                      visible_if=("PortParasitics", "Manual"),
+                      help="Series inductance removed from the port (e.g. 0.4nH)"),
+                    P("PortCapacitance", "expr", "0pF", label="Shunt capacitance", tab="Post Processing",
+                      visible_if=("PortParasitics", "Manual"),
+                      help="Shunt capacitance across the port removed from the port (e.g. 0.05pF)"),
+                    P("DeembedDistance", "length", "0mm", label="De-embed distance", tab="Post Processing",
+                      visible_if=("PortParasitics", "Port simulation"),
+                      help="Moves the reference plane this far along the line the port feeds, with the line's "
+                           "impedance and propagation constant from the port simulation (like the de-embedding "
+                           "of a wave port): positive removes that length of line from the S-parameters, "
+                           "negative adds it. 0: the plane stays at the port")],
     "Floquet Port": [P("PortNumber", "int", "1"), P("NumberOfModes", "int", "2", help="1 = TE00, 2 = TE00 and TM00, more = also the grating modes (TE and TM per order)"),
                      P("Permittivity", "expr", "1", label="Medium permittivity")],
     "Incident Plane Wave": [P("VectorInput", "choice", "Cartesian", label="Vector input format",
@@ -369,6 +390,15 @@ SETUP: list[Prop] = [
            "strong field gradients; Hertzon uses the complete quadratic space (30 functions). "
            "'Mixed Order' (order chosen per element) is not available in the EMerge solver."),
     P("CurvedElements", "bool", "True", label="Curved elements on curved surfaces", tab="Options"),
+    P("ConvergePortZo", "bool", "True", label="Converge wave port Zo", tab="Options",
+      help="On: the characteristic impedance (Zo) of TEM wave ports and the terminal voltages of a terminal "
+           "solution are converged on a refined 2D mesh of the port face. Off: they are taken from the coarse port "
+           "face of the 3D mesh (as in earlier versions). The S-parameters normalized to the port mode are the same."),
+    P("PortZoTolerance", "float", "0.3", label="Wave port Zo tolerance (%)", tab="Options",
+      enabled_if=("ConvergePortZo", "True"),
+      help="Accuracy of the characteristic impedance (Zo) of wave ports. Zo is converged on a refined 2D mesh of "
+           "the port face until it changes less than this between two refinement steps (0.05 to 5 %). The "
+           "converged port face is kept with the results and reused by later runs of the same port."),
     P("Solver", "choice", "Auto", label="Matrix solver", tab="Options", choices=SOLVERS),
     # Advanced
     P("ErrorInclusion", "float", "50", label="Error field inclusion (%)", tab="Advanced"),

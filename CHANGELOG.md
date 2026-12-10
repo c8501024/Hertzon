@@ -3,6 +3,159 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## 0.4.18 (2026-12-10)
+
+### Added
+- **Converged wave port Zo.** The characteristic impedance of TEM wave ports was taken from the coarse port face
+  of the 3D mesh and came out 4 to 25 % too low on thin or narrow lines (a 100 ohm microstrip on 0.508 mm showed
+  about 88 ohm, #723), although the S-parameters had converged. Zo is now converged on a separate, adaptively
+  refined 2D mesh of the port face (100 ohm line: 98.6 ohm, 50 ohm line: 50.0 ohm), checked across the setup band,
+  and in a terminal solution the terminal voltages as well (a coupled pair: Zdiff 95 to 103.5 ohm, uniform fine
+  reference 103.2). The 3D mesh, the passes and the S-parameters normalized to the port mode are unchanged;
+  renormalized and terminal S-parameters, Touchstone files and tuning goals now refer to the accurate Zo. New
+  setup options (tab Options, also through MCP `set_setup`): **Converge wave port Zo** (default on; off gives the
+  earlier behaviour) and **Wave port Zo tolerance** (default 0.3 %). The converged port face is kept in the
+  results and reused by later runs; the first run of a new port takes about 2 to 5 s longer.
+- **Zo of waveguide and dispersive port modes.** Wave ports on hollow waveguides showed the placeholder 50 ohm as
+  Zo; they now show the impedance of the mode (WR90 TE10 at 10 GHz: 274 ohm, from the wall current, or along an
+  Integration Line). Quasi-TEM modes of a line at high frequency get their Zo from the integration lines too. The
+  automatic voltage line of a two-conductor port starts in the middle of the conductor instead of at the closest
+  mesh node (often the edge of the trace). S-parameters normalized to the port mode are unchanged.
+- **PEC backing for wave ports.** A wave port needs the field on one side only: on an outer face of the model or
+  with metal behind it. With Auto Open the air goes all around the model, so a port sheet at the end of a line had
+  air on both sides; the port mode was then not the mode of the line and the S-parameters did not converge
+  (#723). Such a port is now found when it is assigned: its dialog opens on the new PEC Backing tab, which
+  proposes a PEC box behind the port with a suggested thickness (a tenth of the port, an expression in design
+  units), shows it in the 3D view on the side away from the model and puts it on the other side with Flip Side;
+  the box takes the expressions of the port rectangle, so it follows its variables. Right-click a wave port >
+  PEC Backing... adds it later. Switching to Auto Open warns about every wave port that needs one, and the
+  Validation Check and the solver start stop with an error that names the port and the fix.
+- **Closed model as the other fix for a wave port in the air.** The PEC Backing tab of a wave port also offers
+  "End the air at the port plane instead (closed model)": the air region gets no padding on that side and its
+  open boundary leaves that face, so the port lies on an outer face of the model. With Auto Open an explicit
+  region of the same size with the same open boundary takes its place (Auto Open off, the padding fixed from then
+  on); a second port takes the padding off that region on its side too. Offered when nothing of the model lies
+  beyond the port plane. MCP: new tool close_model_at_port, and the warning of assign names both ways.
+- **AI Chat inside Hertzon (experimental, off by default).** Tools > AI Assistants > "Show the AI chat in Hertzon"
+  adds a dock on the right (View > AI Chat) that runs the Claude Code you installed and signed in to, with
+  Hertzon's MCP tools bound to this window and the skills of the Hertzon plugin. Answers and tool calls stream in,
+  a coloured dot shows whether the agent works, waits for an analysis, has finished or stopped; "Hertzon tools
+  only" (default) leaves it no shell and no file writing. Hertzon never handles your credentials
+  ([MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental)). Each project keeps its chats in `Project.hzai`
+  next to the `.hzn` (saved after every answer, with a copy of the conversation so a chat goes on after the
+  project moved); several chats run side by side and appear in the Project Manager under AI > Claude with their
+  status colours. Switching the chat on asks first: it is highly experimental.
+- **Board layout: align, extend, insert a bend, properties.** In the board view of a circuit, Arrange > Align lines
+  the selected parts up on an edge or centre, or spaces them evenly (Distribute; three parts: the middle one is
+  centred between the others); locked parts stay and are the reference the others align to. Extend Line makes the
+  selected microstrip line longer until its open end reaches the pin of its net straight ahead (its L in the
+  schematic changes, nothing is added). Right-click a line > Insert Bend splits it at that point into two lines
+  with a mitered bend or a corner, turning left or right; the schematic gets the second line and the bend, wired
+  in. Properties (or a double-click on a part) opens the part's values as in the schematic, and the Properties
+  panel follows the selection (#566).
+- **Field plots inside volumes as iso surfaces.** A scalar field plot inside selected solids (Plot on
+  "(selection: inside solids, volume plot)") now shows nested see-through iso surfaces of the field in the
+  solid's tetrahedra by default: the weak values faint, the strong ones more opaque, so the strong field inside
+  shows through. Modify Attributes > Plots chooses the style (Iso Surfaces or the dot Cloud as before) and the
+  number of iso surfaces; the iso values follow the colour scale (limits, log, dB), the phase slider and the
+  phase animation. Vectors keep their arrows. Also in the MCP tool `set_field_plot` (`volume_type`, `iso_surfaces`).
+- **Board layout: position, lock and a clear switch.** In the board view of a circuit (Board Layout), the
+  Position fields show the X, Y and rotation of the selected part, and a typed value places it exactly (no grid,
+  no snapping). Lock (L, also on right-click) fixes the selected parts: they cannot be dragged or turned and Auto
+  Place keeps them; a padlock marks them. The mouse position on the board is shown next to the status line.
+- **De-embedding of lumped ports** (Post Processing tab of a Lumped Port, *De-embed port parasitics*): removes the
+  shunt capacitance across the port sheet and the series inductance of the current along its height from the
+  S-parameters, so the reference plane moves from the sheet to the conductors, useful on thick substrates (#717).
+  *Port simulation* solves two short pieces of the line the port feeds (the model's cross-section just behind the
+  port, with the port at both ends) and fits L and C, like a line-line calibration; *Manual* takes given values.
+  The mesh and the solution of the design are unchanged; the port simulations are cached with the results.
+  Microstrip on 3.175 mm RO4003C: L = 0.41 nH, C = 0.064 pF, and the phase of S21 of a 40 mm line agrees with
+  wave ports within 1.1° up to 4 GHz (without de-embedding up to 15.6° off).
+- **De-embed distance for lumped ports** (Post Processing tab, with *Port simulation*): moves the reference plane
+  along the line the port feeds, with the line's impedance and propagation constant from the port simulation, like
+  the de-embedding of a wave port. Microstrip on 1.524 mm RO4003C: a 40 mm line with 10 mm removed at both ends
+  matches a 20 mm line within 0.6° in the phase of S21 up to 6 GHz.
+- **Section** also cuts sheets: the cut of a sheet with the plane is a line.
+- **Variables as a table editor** (#727). A variable can be renamed (double-click its name or F2, in Design
+  Properties, Project Variables and the Properties panel of a design), and every expression that uses it follows:
+  geometry, boundaries, ports, setups, sweeps, reports, field expressions, stackup, optimization and parametric
+  setups; only whole words, never names of objects or choices. A click on a column header sorts (again: the
+  other way), the right-click menu offers Add, Rename, Copy, Paste, Duplicate and Delete, and Ctrl+C / Ctrl+V /
+  Del work on the selected rows (pasting a taken name with another value gives it a free name, nothing is
+  overwritten). A double click on the evaluated value edits the value. Value fields offer the names of the
+  variables as you type.
+- **Circuit tuning** (#728). Simulation › Tuning in a circuit design docks a panel with sliders for design
+  variables and part values (any plain value with a unit); every move solves the circuit again (about 0.1 s for a
+  56-part hairpin filter at 91 frequencies), and the reports draw the tuned curves over the solved ones and can
+  plot against a tuned parameter, as with Derivative Tuning in 3D. Apply to Design writes the values and analyzes.
+- **Panning the schematic** with a middle drag or Space + drag (#728); the wheel zooms about the pointer, F fits.
+
+### Changed
+- **Board layout tools in groups.** The circuit ribbon has an Editor group with Schematic and Board Layout (on the
+  Schematic and Simulation pages; the one shown is highlighted), in place of the Schematic button in the board's
+  tool row. The tool row of the board is grouped (Edit, Position, Board, Draw, Route) and wraps onto a second line
+  when the window is narrow instead of hiding tools. Auto Place asks before it replaces the placement. Create 3D
+  Layout is in the ribbon (Simulation > 3D Layout) (#566).
+- **Circuit from 3D matches the 3D design more closely.** Parallel lines up to 10 substrate heights apart (before:
+  2) are taken as coupled lines in Create Circuit: at 4 heights the even mode of a pair is still 2.7 % slower than
+  a single line (2D field solution), which put the phase of a Wilkinson divider several degrees off. The sheet of a
+  lumped part across a gap is a line of its size on each side of the part, so its inductance and capacitance are
+  included (isolation of the divider at high frequency). A junction where both strips of a coupled line leave one
+  side becomes an EM block, both strips keep the same piece of line in it, and a resistor across the ends of
+  coupled arms is no longer left out. Wilkinson on 0.508 mm at 2.45 GHz against a fine 3D reference, RMS error of
+  all S-parameters: 0.049 before, 0.013 now; at 10 GHz 0.078 before, 0.045 now (port parasitics de-embedded).
+- **Why the adaptive meshing stopped.** The results now record whether the passes ended at Maximum Passes, at the
+  tetrahedra limit (Maximum Refinement), on the memory guard (with the memory the next pass would have needed and
+  the memory available) or on an abort. Solution Data shows the reason next to "Not converged", and the MCP
+  convergence warning gives the step that helps for it: after the memory guard it no longer advises to raise
+  Maximum Passes, but points to more memory, a cloud server or a smaller model, such as an array solved as its
+  elements with the feed network as a circuit (#628).
+- **The pulsing Hertzon symbol whenever Hertzon is busy.** Field plots, mesh plots and animation frames are now
+  computed in the background, also while an analysis runs: the window keeps drawing and the Hertzon symbol pulses
+  at the mouse pointer instead of the system's wait cursor (field data and far fields already were, but showed
+  only the system cursor). The same goes for the overlap and sheet checks, opening and importing, the Gerber
+  export analysis, Remote and Cloud checks in Tools > Options, the benchmark submission, registering AI
+  assistants and Calibrate to 3D. Clicks and keys are not taken meanwhile, as before.
+
+### Fixed
+- **Busy symbol in the design tools.** Opening the Design Wizard, the Phased Array Calculator, the hairpin filter,
+  diplexer and patch designers, choosing a structure in the wizard, and slow previews (a Butler matrix, a large
+  panel) left the window frozen for a moment without a sign. The pulsing Hertzon symbol now shows meanwhile, as
+  for the field plots; a quick preview stays quiet. Loading the scan results of a unit cell and the panel Gerber
+  export show it as well. The Phased Array Calculator also opens no larger than the screen (its results and the
+  Close button were cut off on 1920 × 1080 at 150 %).
+- **Design Wizard on small screens.** Step 2 of the wizard could be taller than the screen (a phased array
+  element on 1920 × 1080 at 125 or 150 % scaling, or a 1366 × 768 laptop): the specification, the description and
+  the buttons were cut off. The dialog now opens no larger than the available screen area, the specification
+  column and the description scroll, and the buttons always stay visible. The phased array element hides the
+  stripline layer entries while the feed is Probes, "Will be created" counts the optimized variables and names
+  every port (2 lumped ports, 1 Floquet port), multi-fidelity shows off for structures without a circuit, and the
+  read-only variable table no longer marks a selected cell.
+- **Remote service without a console window on Windows.** Start Service (Tools > Options > Remote) opened a
+  terminal window since the installer sets up its own Python with uv, and closing it ended the service while the
+  page still showed Stop Service. The service now starts without any window, also at login (the start entry is
+  now a small script in the Startup folder; an entry of an older version is replaced when the service starts
+  next), and the Remote page notices within a few seconds when the service stops. A Hertzon window that the AI
+  link starts no longer opens a terminal next to it either (#734).
+- **Submitting a bench result failed on some Windows computers** with "CERTIFICATE_VERIFY_FAILED: unable to get
+  local issuer certificate". Python checked the site against its own copy of the root certificates, and Windows adds
+  most of them only when a program asks the system, so a fresh or just updated Windows (or a network that inspects
+  HTTPS with its own root) lacked the one the site needs. Hertzon now checks HTTPS with the certificate store of the
+  operating system (truststore), as a browser does: bench submission, update check and cloud APIs.
+- **Editing a body after another one was selected** (#729). A right click in the model view opened the menu of
+  the old selection, so Properties and the other entries acted on that body; it now selects the body under the
+  cursor first, as the model tree does. A double click on a body opens its properties (before, the second click
+  stepped to the body behind it). A command picked in the model tree makes its object the selection, so the
+  view, the tree and the Properties panel stay on it while it is edited.
+
+### Removed
+- **The MCP tool `run_python` is gone, with its "Allow Python scripts" checkbox.** No Hertzon tool runs code an
+  assistant writes any more, also not in the AI Chat; many edits at once go through `apply_history` and
+  `duplicate`, which Hertzon checks before applying them.
+  The documentation (MCP.md, section "Security: no tool runs code", the tutorial, the plugin README) and the
+  website now explain why this matters (prompt injection through project files, issues or web pages from others)
+  and what to watch for with AI integrations that run scripts.
+
 ## 0.4.17 (2026-12-07)
 
 ### Added

@@ -106,6 +106,11 @@ lines follow. **Constants & Functions...** in the same dialog lists what a value
 (`pi`, `c0`, `e0`, `u0`), the functions (`sin`, `sqrt`, `if`, ...), the units and the other variables, with
 a search field. Double-click an entry (or **Insert**) to put it at the cursor of the selected value; a
 function goes around selected text.
+The variable table works like a spreadsheet: double-click a name (or F2) to rename the variable, and
+every expression that uses it follows; a click on a column header sorts; the right-click menu and
+Ctrl+C / Ctrl+V / Del copy, paste, duplicate and delete variables (also between designs). The design
+variables in the Properties panel of a design offer the same. While you type a value, the names of the
+variables that start with the typed letters are offered.
 
 **Solving.** **Simulation > Validation Check** lists problems before you start. **Simulation > Analyze All**
 (F5) solves every enabled setup. Each adaptive pass appears in the Progress window, and **Results >
@@ -203,6 +208,15 @@ with a 2D eigenmode solve and feeds the 3D problem with it.
 > Instead of a face of the box you can also draw a rectangle exactly on the end face (**Draw >
 > Rectangle**, Axis `Y`) and assign the port to that sheet. The example file does this.
 
+> A wave port needs the field on one side only: on an outer face of the model, as here, or with metal
+> behind it. With **Auto Open** the air goes all around the model, so a port sheet at the end of a line has
+> air on both sides. The port dialog then opens on its **PEC Backing** tab: a PEC box behind the port, with
+> a suggested thickness, shown in red in the 3D view on the side away from the model (**Flip Side** puts it
+> on the other side). Instead, **End the air at the port plane (closed model)** takes the padding of the air
+> region off that side, so the port lies on an outer face again; with Auto Open a region of the same size
+> takes its place. Later, right-click the port > **PEC Backing...**. The Validation Check and the solver
+> stop with an error on a wave port with no backing in the middle of the air.
+
 ### 1.4 Solution setup and sweep
 
 1. **Simulation > Analysis Setup > Add Solution Setup...**:
@@ -292,6 +306,17 @@ modes. With more than two conductors on the port face, such as a grounded coplan
 line whose top grounds end in the air, Hertzon takes a line from the narrowest conductor to the largest one and
 warns: grounds that are joined only away from the port float in the port mode. Join them at the port instead,
 as `examples/GroundedCPW.hzn` does by letting the top grounds reach the conducting side walls.
+
+Zo is converged on its own: the 3D mesh is fine enough for the fields and the S-parameters long before the few
+triangles on the port face give an accurate line impedance (a thin 100 ohm microstrip showed 80 to 90 ohm on the
+coarse port face). Hertzon therefore refines a separate 2D mesh of the port face until Zo changes less than the
+**Wave port Zo tolerance** (Setup › **Options**, default 0.3 %), checks it across the setup band, and keeps the
+converged port face with the results, so later runs of the same port reuse it. The 3D mesh, the passes and the
+S-parameters normalized to the port mode stay the same; what changes is Zo and everything that refers to it:
+renormalized and terminal S-parameters, Touchstone files, tuning goals and the displayed Zo. In a terminal
+solution the terminal voltages come from the same refined face. **Converge wave port Zo** (Setup › **Options**,
+on by default) switches it off; Zo then comes from the port face of the 3D mesh, as in earlier versions. The
+first run of a new port takes a few seconds longer (about 2 to 5 s per port), later runs none.
 
 ### 2.4 Setup, sweep and results
 
@@ -581,7 +606,7 @@ The assistant works step by step with the same building blocks you used above, a
 | Settings and materials | `set_design` (units, variables, solution type, Auto Open), `list_materials`, `add_material`, `get_schema` |
 | Geometry | `add_object`, `import_geometry`, `modify_object`, `add_operation` (subtract, unite, ...), `duplicate` (along a line, around an axis, mirror), `apply_history` (many edits in one call, all or nothing), `delete`, `get_geometry` (faces with index, centre, normal; edges and vertices for Fillet/Chamfer), `set_coordinate_system` |
 | Boundaries and ports | `assign`, `modify_assignment` (boundaries, wave/lumped ports, plane waves, mesh operations) |
-| Analysis | `set_setup`, `set_sweep`, `set_far_field_sphere`, `validate`, `run_simulation`, `get_status`, `abort_simulation` |
+| Analysis | `set_setup` (also `ConvergePortZo` and `PortZoTolerance`, see 2.3), `set_sweep`, `set_far_field_sphere`, `validate`, `run_simulation`, `get_status`, `abort_simulation` |
 | Results | `get_results` (S-parameters, impedances, gain, RCS, convergence, the modes of every wave port with label, beta and Zo), `evaluate_fields` (Fields Calculator values on the saved fields: Poynting flux through a sheet, face, cut plane or closed surface, integrals, maxima, point values), `get_power_budget` (per port accepted, reflected, transmitted, radiated and lost power, and the losses per object and material), `set_sources` (Edit Sources: power and phase per port for the field plots, far fields and reports, no new solve), `show_result` (a report, a field plot, the 3D view or the convergence table as a picture drawn by Hertzon, as shown in the window), `render_image` (a picture of the model), `set_report` (`open=true` shows it in the window), `set_field_plot`, `set_equation` (Fields Calculator) |
 | Parametric and optimization | `set_parametric`, `set_optimization` (Conjugate Gradient, Latin Hypercube + Nelder-Mead, Derivative Trust Region or Space Mapping), run and read with `run_simulation`, `get_status`, `get_results`; `apply_optimization` takes the best result over into the design |
 | Derivative tuning | `compute_tuning` (tuning model of up to 6 variables on the solved mesh), `get_tuning` (S-parameters at other variable values without solving) |
@@ -590,8 +615,14 @@ The assistant works step by step with the same building blocks you used above, a
 | Connectors | `list_edge_connectors` (SMA, 2.92 mm, 2.4 mm library), `attach_edge_connector` (a connector with its launch footprint at a lumped port at the board edge), `set_connector_mode` (Ideal, Transition, 3D; flatten, remove, optimize_launch, apply_footprint), `get_connectors` |
 | Files and boards | `export` (Touchstone, STEP, Gerber, EMerge script), `import_pcb` (Gerber, Excellon, job files), `set_stackup`, `manage_design` (copy, delete), `list_examples`, `open_example` |
 | Where analyses run | `cloud` (this computer, the remote computer or a cloud server per window, also a server of its own per window so that several parts solve in parallel; server types with price per hour) |
-| Scripting | `run_python` with the Hertzon model API, off by default because it runs any Python code; turn it on under Tools > AI Assistants (Allow Python scripts) |
+| Many edits at once | `apply_history` (a list of tool steps, checked and applied in one call, all or nothing) and `duplicate` (arrays, rotated and mirrored copies); no tool runs code |
 | Feedback | `report_issue` (the text of an issue for the Hertzon developers and a link to the prefilled "New issue" page; nothing is sent until the user posts it) |
+
+**No tool runs code.** None of these tools runs code the assistant writes, so a hidden instruction in a project,
+issue or web page from someone else ("prompt injection") cannot make the assistant run programs on your computer
+through Hertzon. Be careful with AI integrations of other programs that offer a tool for running scripts or calling
+any method, and keep in mind that an AI client with a shell of its own (for example Claude Code with full access)
+can run commands anyway. Details: [MCP.md](MCP.md#security-no-tool-runs-code).
 
 ### 5.4 The Claude plugin (optional)
 

@@ -234,3 +234,14 @@ def test_plugin_hint_without_cli(tmp_path, monkeypatch):
     monkeypatch.setattr(clients, "_claude_cli", lambda: None)
     monkeypatch.setattr(clients, "ROOT", tmp_path)          # an installation without the plugin folder
     assert "claude plugin install hertzon --marketplace c8501024/hertzon" in clients.claude_install()
+
+
+def test_setup_port_zo_options(server, tmp_path):
+    """The wave port Zo convergence is a setup option the assistant can switch off (quick loops) or tune."""
+    call(server, "create_project", path=str(tmp_path / "zo.hzn"), units="mm")
+    r = call(server, "set_setup", props={"Frequency": "5GHz"})
+    assert r["props"]["ConvergePortZo"] == "True" and r["props"]["PortZoTolerance"] == "0.3"
+    r = call(server, "set_setup", props={"ConvergePortZo": False, "PortZoTolerance": 1})
+    assert r["props"]["ConvergePortZo"] == "False" and float(r["props"]["PortZoTolerance"]) == 1
+    tool = next(t for t in tools.TOOLS if t.name == "set_setup")
+    assert "ConvergePortZo" in tool.description

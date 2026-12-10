@@ -380,6 +380,9 @@ the `claude` command; *Remove* takes both away again). Without the `claude` comm
 
 Details: [claude-plugin/README.md](claude-plugin/README.md).
 
+If you publish work done with Hertzon and an AI assistant, please also cite the paper on AI agents in antenna
+design, see [Citing Hertzon](#citing-hertzon).
+
 > 🧪 **Experimental.** The plugin and its skills are still experimental: how well a design turns out depends on
 > the assistant, its model and the task, and an assistant can still miss a goal or stop early. Research into
 > better results is ongoing, and the skills change with it.
@@ -495,6 +498,25 @@ is archived on Zenodo. To cite Hertzon as a whole, use the concept DOI
 versions and resolves to the latest; each release also has a DOI of its own on that page. Please also cite
 [EMerge](https://github.com/FennisRobert/EMerge) by Robert Fennis, the FEM solver core of
 Hertzon: DOI [10.5281/zenodo.17025518](https://doi.org/10.5281/zenodo.17025518).
+
+**Using Hertzon with AI agents.** If you use Hertzon together with an AI agent or assistant (through the MCP
+server, the Claude plugin or a script an agent writes), please also cite the paper on this way of working:
+
+D. Mair and D. Baumgarten, "Antenna Design at a Turning Point: Giving general-purpose AI agents the freedom to
+choose their tools," arXiv:2611.37276, 2026. [arxiv.org/abs/2611.37276](https://arxiv.org/abs/2611.37276)
+
+```bibtex
+@misc{mair2026turningpoint,
+  author        = {Mair, Dominik and Baumgarten, Daniel},
+  title         = {Antenna Design at a Turning Point: Giving General-Purpose {AI} Agents the Freedom to Choose Their Tools},
+  year          = {2026},
+  eprint        = {2611.37276},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2611.37276}
+}
+```
+
+These are requests, not conditions of the license: the GPL lets you use Hertzon without citing anything.
 
 ## License
 
