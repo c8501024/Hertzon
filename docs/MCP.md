@@ -62,7 +62,8 @@ issue for the Hertzon developers (`report_issue`) that the user reads and posts,
 
 ## AI Chat inside Hertzon (experimental)
 
-> 🧪 **Experimental, off by default.** Switch it on under Tools > AI Assistants > **Show the AI chat in Hertzon**;
+> 🧪 **Highly experimental, off by default.** Switch it on under Tools > AI Assistants > **Show the AI chat in Hertzon**
+> (Hertzon asks once more before it switches on);
 > View > AI Chat then shows or hides the dock (docked on the right, it can float or move to a second screen).
 
 The AI Chat runs the **Claude Code** program you installed on this computer, as a child process of the window,

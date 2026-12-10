@@ -44,7 +44,7 @@ the GitHub release notes.
   ([MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental)). Each project keeps its chats in `Project.hzai`
   next to the `.hzn` (saved after every answer, with a copy of the conversation so a chat goes on after the
   project moved); several chats run side by side and appear in the Project Manager under AI > Claude with their
-  status colours.
+  status colours. Switching the chat on asks first: it is highly experimental.
 - **Board layout: align, extend, insert a bend, properties.** In the board view of a circuit, Arrange > Align lines
   the selected parts up on an edge or centre, or spaces them evenly (Distribute; three parts: the middle one is
   centred between the others); locked parts stay and are the reference the others align to. Extend Line makes the

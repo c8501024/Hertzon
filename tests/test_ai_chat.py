@@ -333,3 +333,31 @@ def test_main_window_menu_follows_setting(on, monkeypatch):
     finally:
         w.set_ai_chat_enabled(False)
         w.close()
+
+
+@pytest.mark.parametrize("answer", [False, True])
+def test_switching_on_asks_first(answer, monkeypatch):
+    """Tools > AI Assistants: the chat is highly experimental, switching it on asks once more."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui import ai_link
+    from hertzon.gui.main_window import MainWindow
+    w = MainWindow()
+    monkeypatch.setattr(w, "maybe_save", lambda *a, **k: True)
+    asked = []
+    monkeypatch.setattr(ai_chat, "confirm_enable", lambda parent: asked.append(1) or answer)
+    try:
+        w.set_ai_chat_enabled(False)
+        dlg = ai_link.AiAssistantsDialog(w)
+        dlg.chat.setChecked(True)
+        app.processEvents()
+        assert asked == [1]
+        assert dlg.chat.isChecked() is answer and w.a_ai_chat.isVisible() is answer
+        assert w.settings.value(ai_chat.SETTING, False, type=bool) is answer
+        dlg.chat.setChecked(False)                                  # switching off does not ask
+        assert asked == [1] and not w.a_ai_chat.isVisible()
+        assert "highly experimental" in ai_chat.WARNING and "still want to try" in ai_chat.WARNING
+        dlg.close()
+    finally:
+        w.set_ai_chat_enabled(False)
+        w.close()
