@@ -479,13 +479,14 @@ def apply() -> None:
 
     plain_s = MW.Microwave3D._compute_s_data
 
-    def _compute_s_data(self, bc, mode_nr, active, fieldfunction, tri_vertices, k0, erp, urp):
+    def _compute_s_data(self, bc, mode_nr, active, fieldfunction, tri_vertices, k0, erp, urp, **kw):
+        # kw: further arguments of newer EMerge versions (a_incident since 3.0.9)
         if getattr(bc, "_hz_curv", None) is not None and not bc.v_integration:
             f0 = fieldfunction
 
             def fieldfunction(x, y, z):
                 return khalf(bc, k0, x, y, z, f0(x, y, z))
-        return plain_s(self, bc, mode_nr, active, fieldfunction, tri_vertices, k0, erp, urp)
+        return plain_s(self, bc, mode_nr, active, fieldfunction, tri_vertices, k0, erp, urp, **kw)
     MW.Microwave3D._compute_s_data = _compute_s_data
 
     # 7. the Robin term of a ModalPort with the metric
