@@ -13,6 +13,12 @@ the GitHub release notes.
   the same setup that is still open (#752).
 
 ### Changed
+- **EMerge 3.0.10.** The FEM solver core moves from 3.0.6 to 3.0.10, merged into Hertzon's EMerge branch with
+  its curved elements, hzAURA and converged port Zo (#760). It needs less memory (peak RAM 3 to 21 % lower on
+  the benchmark models) at the same meshes, passes and S-parameters, and finds degenerate port modes more
+  reliably. Two fixes on top: the per-frequency port mode tracking of a sweep solved more than twice the number
+  of modes it needed (a fast sweep with wave ports took up to 29 % longer than before), and it no longer logs
+  errors for evanescent candidate modes. SPARTA stays an optional install.
 - **Double-click on a field plot** in the project tree shows it in the 3D Modeler tab, in front of the other
   field plots, also from a report or the Equations tab. Modify... is in its context menu (#758).
 - **Parametric setup shows the nominal value** of each variable: in the Sweep Definitions table (column Nominal)
