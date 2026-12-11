@@ -1417,6 +1417,7 @@ class Bridge:
         BETA.clear()            # records of an earlier solve in the same process (tests, tuning)
         PORT_RECORDS.clear()
         PORT_MEDIUM.clear()
+        ZWAVE_PORTS.clear()
         MODE_LINES.clear()
         term = None
         if self.design.settings.get("SolutionType") == "Terminal" and self.plane_wave() is None:
@@ -1439,7 +1440,13 @@ class Bridge:
                         info(f"Port '{e.name}': {len(tp['terminals'])} terminal(s), solving "
                              f"{len(tp['terminals'])} mode(s)")
                     nmodes = len(tp["terminals"])
-                zdef = {"Zpv": "PV", "Zpi": "PI", "Zvi": "VI"}[p.get("ImpedanceDefinition", "Zpv")]
+                zname = p.get("ImpedanceDefinition", "Zpv")
+                if zname == "Zwave" and term is not None:
+                    warn(f"Wave port '{e.name}': Zwave is no terminal impedance; the terminals use Zpi")
+                elif zname == "Zwave":
+                    ZWAVE_PORTS.add(int(num))       # Zo = wave impedance of the mode (wave_impedance)
+                # the solver does not know Zwave: it computes Zpi (no line needed), replaced in the records
+                zdef = {"Zpv": "PV", "Zpi": "PI", "Zvi": "VI", "Zwave": "PI"}[zname]
                 if nmodes > 1:
                     # several modes: every mode is absorbed with its own propagation constant (TE10 and TE01
                     # of a waveguide, even and odd mode of coupled lines), modes solved at every frequency
@@ -2420,7 +2427,8 @@ class Bridge:
                     for q, bc in self.wave_ports():
                         for k, md in enumerate(bc.get_modes(k0)[:len(bc.port_modes)]):
                             g.append(1j * md.beta)
-                            z.append(_mode_z0(bc, k + 1, md))
+                            z.append(mode_zwave_at(bc, k0, k + 1) if int(bc.port_number) in ZWAVE_PORTS
+                                     else _mode_z0(bc, k + 1, md))
                             media.append((getattr(md, "modetype", None), complex(getattr(bc, "_ermur", 1.0) or 1.0)))
                     PORT_RECORDS[float(f)] = (np.array(g, complex), np.array(z, complex), [m_[0] for m_ in media])
                     PORT_MEDIUM[:] = media
@@ -4964,6 +4972,7 @@ def _solve_at(m, freqs, announce=None, **kw):
 BETA: dict[float, np.ndarray] = {}     # solved frequency -> propagation constant per port
 PORT_RECORDS: dict[float, tuple] = {}  # solved frequency -> (gamma, Zo, mode types or None) per port mode
 PORT_MEDIUM: list = []                 # (mode type, er ur of the port face) per port mode, for Zwave
+ZWAVE_PORTS: set = set()               # wave ports with the impedance definition Zwave (Zo = wave impedance)
 MODE_LINES: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}   # (port, mode >= 2) -> its voltage line
 TERMINALS = None                       # terminals.Terminals of a Terminal design (set by the Bridge)
 MULTI_TERMINAL_PORTS = False           # a port with several signal conductors is in the model (set by the Bridge)
@@ -4999,6 +5008,9 @@ def _mode_constants(m, freq: float, beta: np.ndarray, z: np.ndarray) -> tuple[np
         try:
             if isinstance(port, WavePort):
                 beta[i] = port.mode_beta(k0, mode_nr)
+            if int(port.port_number) in ZWAVE_PORTS:
+                z[i] = mode_zwave_at(port, k0, mode_nr)
+                continue
             zm = mode_z0_at(port, k0, mode_nr)
             if zm is not None and np.isfinite(zm):
                 z[i] = zm
@@ -5052,6 +5064,15 @@ def wave_impedance(freq, gamma, media=None) -> np.ndarray | None:
             if i < len(media) and media[i][0] == "TM":
                 zw[:, i] = ETA0 * beta[:, i] / (k0[:, 0] * media[i][1])
     return zw
+
+
+def mode_zwave_at(port, k0: float, mode_nr: int = 1) -> complex:
+    """Wave impedance of port mode mode_nr at k0 (wave_impedance), from its propagation constant at k0."""
+    modes = port.get_modes(k0)
+    md = modes[min(max(int(mode_nr), 1), len(modes)) - 1]
+    b = mode_beta_at(port, k0, mode_nr)
+    media = [(getattr(md, "modetype", None), complex(getattr(port, "_ermur", 1.0) or 1.0))]
+    return complex(wave_impedance([k0 * C0 / (2 * np.pi)], [[1j * b]], media)[0, 0])
 
 
 def mode_z0_at(port, k0: float, mode_nr: int = 1):

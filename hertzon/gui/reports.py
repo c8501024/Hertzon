@@ -35,8 +35,9 @@ EIGEN_QUANTITIES = ["Freq", "Q"]
 
 ETA0 = 376.730313668
 FUNCS = ["dB", "mag", "ang_deg", "ang_rad", "re", "im", "dB10"]
-# Gamma is the propagation constant of the port modes (alpha + j beta, 1/m), next to their impedance Port Zo (with
-# Zwave, the wave impedance of the mode); the reflection coefficient of a port is S(i,i) under S Parameter
+# Gamma is the propagation constant of the port modes (alpha + j beta, 1/m), next to their impedance Port Zo (the
+# wave impedance of a mode is Zo of a port with the impedance definition Zwave); the reflection coefficient of a
+# port is S(i,i) under S Parameter
 CATEGORIES = ["S Parameter", "Y Parameter", "Z Parameter", "VSWR", "Group Delay", "Port Zo", "Gamma"]
 FF_QUANTITIES = ["GainTotal", "RealizedGainTotal", "DirTotal", "GainTheta", "GainPhi", "GainLHCP", "GainRHCP",
                  "RealizedGainTheta", "RealizedGainPhi", "RealizedGainLHCP", "RealizedGainRHCP",
@@ -1365,10 +1366,6 @@ class ReportWindow(QWidget):
             key, fn = ("zo", "Zo") if cat == "Port Zo" else ("gamma", "Gamma")
             k = self._port_quantity_count(key)
             self.qty.addItems([f"{fn}({i})" for i in range(1, k + 1)])
-            if cat == "Port Zo":
-                # the wave impedance E_t / H_t of each port mode, next to its line impedance Zo
-                self.qty.addItems([f"Zwave({i})" for i in range(1, self._port_quantity_count("zwave") + 1)
-                                   if self._has_quantity("zwave")])
             return
         # with differential pairs: first the mixed-mode quantities, then the single-ended ones
         rows = self._row_names(n)
@@ -1405,15 +1402,6 @@ class ReportWindow(QWidget):
         except Exception:  # noqa: BLE001
             pass
         return [str(i) for i in range(1, n + 1)]
-
-    def _has_quantity(self, key: str) -> bool:
-        """Whether the solution has the port quantity key (a solution without Zwave: solved before it, or a
-        terminal solution), True without a solution."""
-        try:
-            _, _, data = load_solution(self.doc, self.sol.currentText())
-            return data is None or key in data
-        except Exception:  # noqa: BLE001
-            return True
 
     def _port_quantity_count(self, key: str) -> int:
         """Number of port impedances (one per port or terminal) or propagation constants (one per mode)."""

@@ -168,6 +168,17 @@ def test_adaptive_frequency_below_cutoff_is_solved_or_names_the_cutoff(tmp_path)
     assert 20 * np.log10(abs(S[1, 0])) == pytest.approx(-8.686 * alpha * L, abs=0.3)
 
 
+def test_impedance_definition_zwave_gives_the_wave_impedance_as_zo(tmp_path):
+    """With the impedance definition Zwave, Zo of the port is the wave impedance of TE10, eta0 / sqrt(1 -
+    (fc/f)^2), at the adaptive frequency; the S-parameters do not depend on it."""
+    p, d, st = _guide("10GHz")
+    for e in d.excitations:
+        e.props["ImpedanceDefinition"] = "Zwave"
+    B.Bridge(p, d, st, tmp_path).run()
+    z = np.load(tmp_path / "sparams_LastAdaptive.npz")
+    assert z["zo"][0] == pytest.approx(B.ETA0 / np.sqrt(1 - (FC / 10e9) ** 2), rel=2e-3)
+
+
 def test_interpolating_sweep_across_the_cutoff_is_fitted_on_each_side(tmp_path, capfd):
     """S of a waveguide has a square-root branch point at the cutoff; the sweep is split there. Above the
     cutoff the empty guide passes everything, below it S21 = exp(-alpha L)."""
