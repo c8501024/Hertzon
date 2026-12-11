@@ -13,9 +13,20 @@ the GitHub release notes.
   "Hertzon tools only" an agent may use the Hertzon tools and read, everything else is refused; with full access
   it asks in the chat before each tool ([MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental)).
 
+### Fixed
+- **Project tree: clicking the selected item again** shows it again. Clicking the design after a body was shown
+  in the Properties panel kept the body, because the design item was still selected and nothing changed (#751).
+- **Results window of a new parametric or optimization run** no longer shows the results of the previous run
+  until the new run writes its own. It opens empty, names the swept variables, and replaces a results window of
+  the same setup that is still open (#752).
+
 ### Changed
 - **AI Chat button on the Desktop page of the ribbon.** The chat stays off by default; the button (or View > AI
   Chat) switches it on with one click after asking once whether you want to try it, and then shows or hides it.
+- **Double-click on a field plot** in the project tree shows it in the 3D Modeler tab, in front of the other
+  field plots, also from a report or the Equations tab. Modify... is in its context menu (#758).
+- **Parametric setup shows the nominal value** of each variable: in the Sweep Definitions table (column Nominal)
+  and in Add/Edit Sweep, to choose the sweep range (#759).
 
 ## 0.4.18 (2026-12-10)
 
