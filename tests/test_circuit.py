@@ -587,3 +587,73 @@ def test_editor_switches_the_model_and_colours_the_block(tmp_path):
     assert dlg.values()[1][CK.MODEL] == CK.MODEL_CIRCUIT and dlg.values()[1][CK.CIRCUIT_MODEL] == "Line"
     ed.add_em_block("Filter", 300, 0)                           # a generated layout brings its circuit along
     assert doc.design.components[-1].props[CK.CIRCUIT_MODEL] == "Line"
+
+
+def _line_block(p, name, fr, gamma, z0, kind="Wave Port", renorm=None, length=0.05):
+    """A matched two-port line of the given propagation constant, stored as the solution of 3D design name."""
+    em = Design(name=name)
+    em.setups.append(circuit_setup())
+    p.designs.append(em)
+    t = np.exp(-gamma * length)
+    S = np.zeros((fr.size, 2, 2), complex)
+    S[:, 1, 0] = S[:, 0, 1] = t
+    results_dir(p.path, name, "Setup1").mkdir(parents=True)
+    st = ResultStore(results_dir(p.path, name, "Setup1"))
+    ports = [{"name": n, "number": i + 1, "kind": kind, "modes": 1, "renorm": renorm} for i, n in enumerate("AB")]
+    st.save_sparams("Sweep", fr, S, z0, ports, gamma=np.column_stack([gamma, gamma]))
+    st.write_json("ports.json", ports)
+    return t
+
+
+def _two_halves(p, block, z0="50ohm"):
+    d = Design(name=f"C{len(p.designs)}", kind="circuit")
+    d.setups.append(circuit_setup())
+    d.setups[0].sweeps[0].props.update({"Start": "2GHz", "Stop": "5GHz", "Count": "13"})
+    b1 = C("EM1", "EM", 0, 0, 0, {"Design": block, "Solution": "Setup1 : Sweep", "Ports": "2"})
+    b2 = C("EM2", "EM", 400, 0, 0, {"Design": block, "Solution": "Setup1 : Sweep", "Ports": "2"})
+    a1, c1 = CK.pins(b1)
+    a2, c2 = CK.pins(b2)
+    d.components = [b1, b2, P("Port1", a1[0], a1[1], Z0=z0), P("Port2", c2[0], c2[1], Z0=z0)]
+    d.wires = [W([list(c1), list(a2)])]
+    p.designs.append(d)
+    return analyze(p, d, np.linspace(2e9, 5e9, 13))
+
+
+def test_circuit_ports_on_waveguide_blocks_take_the_block_reference(tmp_path):
+    """Two halves of a waveguide (TE10, cutoff 3.16 GHz, reference 309.5 ohm) between 50 ohm circuit ports give the
+    whole waveguide: the ports take the reference of the waveguide mode, with a warning."""
+    p = Project()
+    p.path = str(tmp_path / "p.hzn")
+    fr = np.linspace(2e9, 5e9, 13)
+    k0, kc = 2 * np.pi * fr / 299792458.0, np.pi / 47.5e-3
+    gamma = np.sqrt((kc ** 2 - k0 ** 2).astype(complex))
+    gamma = np.where(gamma.imag < 0, -gamma, gamma)
+    t = _line_block(p, "Half", fr, gamma, 309.47)
+    res = _two_halves(p, "Half")
+    assert np.allclose(res.S[:, 1, 0], t ** 2, atol=1e-9) and np.abs(res.S[:, 0, 0]).max() < 1e-9
+    assert np.allclose(res.z0, 309.47)
+    assert len(res.warnings) == 2 and "waveguide port 'A' of EM1" in res.warnings[0]
+    same = _two_halves(p, "Half", "309.47ohm")                  # already the block's reference: no warning
+    assert np.allclose(same.S, res.S) and not same.warnings
+    # renormalized to 50 ohm in the 3D design: the 50 ohm ports stay as they are
+    _line_block(p, "Renorm", fr, gamma, 50.0, renorm="50ohm")
+    ren = _two_halves(p, "Renorm")
+    assert np.allclose(ren.z0, 50.0) and not ren.warnings
+
+
+def test_circuit_ports_on_lines_keep_their_z0(tmp_path):
+    """A quasi-TEM line (eps_eff rising with frequency) is no waveguide: a 50 ohm port on its 48 ohm wave port
+    stays 50 ohm (the circuit renormalizes, as before)."""
+    from hertzon.solver.circuit import waveguide_rows
+    p = Project()
+    p.path = str(tmp_path / "p.hzn")
+    fr = np.linspace(2e9, 5e9, 13)
+    k0 = 2 * np.pi * fr / 299792458.0
+    gamma = 1e-3 + 1j * k0 * np.sqrt(np.linspace(2.80, 2.95, fr.size))
+    _line_block(p, "Line", fr, gamma, 48.0)
+    res = _two_halves(p, "Line")
+    assert np.allclose(res.z0, 50.0) and not res.warnings and np.abs(res.S[:, 0, 0]).max() > 1e-3
+    ports = [{"name": "A", "number": 1, "kind": "Wave Port", "modes": 1, "mode_labels": ["P1 M1 (TE10-like, beta 7)"]},
+             {"name": "B", "number": 2, "kind": "Wave Port", "modes": 1, "mode_labels": ["P2 M1 (TEM, beta 7)"]}]
+    one = {"freq": np.array([4e9]), "gamma": np.array([[70j, 90j]]), "ports": ports}
+    assert waveguide_rows(one, 2).tolist() == [True, False]  # one frequency: the mode label tells

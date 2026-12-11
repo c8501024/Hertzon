@@ -13,6 +13,16 @@ the GitHub release notes.
   impedance of every mode is also kept with the results (expression Zwave(i)).
 
 ### Fixed
+- **Interpolating sweep next to a waveguide cutoff** is reproducible. The sweep keeps its solution points 1 % clear
+  of a cutoff, so the frequencies between the last solution and the cutoff were extrapolated by the rational fit,
+  which then varied from run to run with the last digits of the solver (a 100 mm waveguide at 3.15 GHz: S21 0.60
+  to 0.65, S12 and S21 up to 0.05 apart). Those frequencies are now solved, and solved frequencies keep their
+  solved values instead of the fit's (spread between runs below 1e-4, S12 = S21).
+- **Circuit ports on waveguide blocks.** A circuit port on the wave port of a 3D design block whose mode is a
+  waveguide mode (TE or TM, with a cutoff, not renormalized) takes the reference impedance of that mode from the
+  block, with a warning when its own Z0 differs. A waveguide mode has no voltage; with 50 ohm two halves of a
+  waveguide did not give the whole one (|S11| up to 0.95 instead of 0.001). Ports on lines (TEM, quasi-TEM) keep
+  their Z0.
 - **Project tree: clicking the selected item again** shows it again. Clicking the design after a body was shown
   in the Properties panel kept the body, because the design item was still selected and nothing changed (#751).
 - **Results window of a new parametric or optimization run** no longer shows the results of the previous run
