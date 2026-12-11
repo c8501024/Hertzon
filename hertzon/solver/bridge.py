@@ -4956,7 +4956,7 @@ def _solve_at(m, freqs, announce=None, **kw):
 
 
 BETA: dict[float, np.ndarray] = {}     # solved frequency -> propagation constant per port
-PORT_RECORDS: dict[float, tuple[np.ndarray, np.ndarray]] = {}    # solved frequency -> (gamma, Zo) per port mode
+PORT_RECORDS: dict[float, tuple] = {}  # solved frequency -> (gamma, Zo, mode types or None) per port mode
 MODE_LINES: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}   # (port, mode >= 2) -> its voltage line
 TERMINALS = None                       # terminals.Terminals of a Terminal design (set by the Bridge)
 MULTI_TERMINAL_PORTS = False           # a port with several signal conductors is in the model (set by the Bridge)
@@ -4969,10 +4969,12 @@ def _record_port_data(entry, freq: float, m=None) -> None:
         if entry.beta is not None:
             beta = np.asarray(entry.beta, complex).ravel()
             z = np.asarray(entry.Z0, complex).ravel() if entry.Z0 is not None else np.full(len(beta), np.nan)
+            kinds = None
             if m is not None:
                 beta, z = _mode_constants(m, freq, beta.copy(), z.copy())
+                kinds = _mode_kinds(m, freq, len(beta))
             BETA[float(freq)] = beta
-            PORT_RECORDS[float(freq)] = (1j * beta, z)
+            PORT_RECORDS[float(freq)] = (1j * beta, z, kinds)
     except Exception:  # noqa: BLE001
         pass
 
@@ -4981,20 +4983,67 @@ def _mode_constants(m, freq: float, beta: np.ndarray, z: np.ndarray) -> tuple[np
     """EMerge records the propagation constant and impedance of a port's first mode for all its S-matrix
     rows; a wave port with several modes (each absorbed with its own propagation constant) gets those of
     each mode here, in the order of the S-matrix rows."""
-    from emerge._emerge.physics.microwave.bcs.port_bcs import WavePort
+    from emerge._emerge.physics.microwave.bcs.port_bcs import ModalPort, WavePort
     k0 = 2 * np.pi * float(freq) / C0
     for i, (port, _, mode_nr) in enumerate(m.mw.bc.iter_port_modes()):
-        if i >= len(beta) or not isinstance(port, WavePort):
+        if i >= len(beta) or not isinstance(port, ModalPort):
             continue
         try:
-            beta[i] = port.mode_beta(k0, mode_nr)
-            md = port.get_modes(k0)[mode_nr - 1]
-            zm = _mode_z0(port, mode_nr, md)
+            if isinstance(port, WavePort):
+                beta[i] = port.mode_beta(k0, mode_nr)
+            zm = mode_z0_at(port, k0, mode_nr)
             if zm is not None and np.isfinite(zm):
                 z[i] = zm
         except Exception:  # noqa: BLE001
             pass
     return beta, z
+
+
+def _mode_kinds(m, freq: float, n: int) -> list | None:
+    """The type (TE, TM, TEM or None) of every port mode, in the order of the S-matrix rows."""
+    k0 = 2 * np.pi * float(freq) / C0
+    kinds: list = [None] * n
+    try:
+        for i, (port, _, mode_nr) in enumerate(m.mw.bc.iter_port_modes()):
+            if i < n and getattr(port, "available_modes", None):
+                modes = port.get_modes(k0)
+                if len(modes) >= int(mode_nr):
+                    kinds[i] = getattr(modes[int(mode_nr) - 1], "modetype", None)
+    except Exception:  # noqa: BLE001
+        return None
+    return kinds
+
+
+def mode_z0_at(port, k0: float, mode_nr: int = 1):
+    """Impedance of port mode mode_nr at k0 (Zpi, Zpv or Zvi as the port defines it, _mode_z0).
+
+    A port face of one material has its modes solved at one frequency only (k0_ref) and scaled to the others
+    with the same field shape; the solver keeps the impedance of k0_ref for all of them. For a fixed transverse
+    field shape all three definitions scale with the wave impedance of the mode, Z_TE = omega mu / beta and
+    Z_TM = beta / (omega eps), so Zo(k0) = Zo(k0_ref) k0 beta_ref / (k0_ref beta) for TE modes and
+    Zo(k0_ref) beta k0_ref / (beta_ref k0) for TM modes. Below cutoff (beta = -j alpha) this is the reactive
+    impedance of the decaying mode (inductive for TE, capacitive for TM). TEM modes keep their impedance."""
+    modes = port.get_modes(k0)
+    md = modes[min(max(int(mode_nr), 1), len(modes)) - 1]
+    ref = md
+    k_ref = getattr(port, "_k0_ref", None)
+    if getattr(port, "_scalable", False) and k_ref in getattr(port, "available_modes", {}):
+        ref_modes = port.available_modes[k_ref]
+        if len(ref_modes) >= int(mode_nr):
+            ref = ref_modes[int(mode_nr) - 1]
+    z = _mode_z0(port, mode_nr, ref)
+    mt = getattr(ref, "modetype", None)
+    if z is None or mt not in ("TE", "TM") or not np.isfinite(z):
+        return z
+    b_ref, kr = complex(ref.beta), float(getattr(ref, "k0", 0.0) or 0.0)
+    if kr <= 0 or abs(b_ref) == 0:
+        return z
+    b = mode_beta_at(port, k0, mode_nr)
+    if abs(b) == 0:
+        return z
+    if mt == "TE":
+        return complex(z * (k0 / kr) * (b_ref / b))
+    return complex(z * (b / b_ref) * (kr / k0))
 
 
 
