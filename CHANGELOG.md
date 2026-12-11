@@ -5,6 +5,14 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **AI Chat with more agents.** Besides Claude Code, the chat works with the agents of the Agent Client Protocol
+  installed on this computer: Gemini CLI, Antigravity and Codex (through codex-acp). The agent is chosen for each
+  new chat (at the bottom of the chat or the arrow next to ＋), the Project Manager lists the chats under AI per
+  agent, and ☰ > Continue with hands a chat over to another agent with the whole chat or a short version. In
+  "Hertzon tools only" an agent may use the Hertzon tools and read, everything else is refused; with full access
+  it asks in the chat before each tool ([MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental)).
+
 ### Fixed
 - **Project tree: clicking the selected item again** shows it again. Clicking the design after a body was shown
   in the Properties panel kept the body, because the design item was still selected and nothing changed (#751).
@@ -19,6 +27,8 @@ the GitHub release notes.
   reliably. Two fixes on top: the per-frequency port mode tracking of a sweep solved more than twice the number
   of modes it needed (a fast sweep with wave ports took up to 29 % longer than before), and it no longer logs
   errors for evanescent candidate modes. SPARTA stays an optional install.
+- **AI Chat button on the Desktop page of the ribbon.** The chat stays off by default; the button (or View > AI
+  Chat) switches it on with one click after asking once whether you want to try it, and then shows or hides it.
 - **Double-click on a field plot** in the project tree shows it in the 3D Modeler tab, in front of the other
   field plots, also from a report or the Equations tab. Modify... is in its context menu (#758).
 - **Parametric setup shows the nominal value** of each variable: in the Sweep Definitions table (column Nominal)

@@ -62,9 +62,10 @@ issue for the Hertzon developers (`report_issue`) that the user reads and posts,
 
 ## AI Chat inside Hertzon (experimental)
 
-> 🧪 **Highly experimental, off by default.** Switch it on under Tools > AI Assistants > **Show the AI chat in Hertzon**
-> (Hertzon asks once more before it switches on);
-> View > AI Chat then shows or hides the dock (docked on the right, it can float or move to a second screen).
+> 🧪 **Highly experimental.** The chat is off until you switch it on: click **AI Chat** on the Desktop page of the
+> ribbon (or View > AI Chat). The first click asks once whether you want to try it; after that the button shows or
+> hides the dock (docked on the right, it can float or move to a second screen). Tools > AI Assistants >
+> **Show the AI chat in Hertzon** switches it on or off as well.
 
 The AI Chat runs the **Claude Code** program you installed on this computer, as a child process of the window,
 and shows its answers and the Hertzon tools it calls as they stream in. You sign in to Claude Code yourself, with
@@ -92,7 +93,24 @@ your credentials and pays for nothing. Without Claude Code installed, the chat t
   on (`--resume`) also after the project moved to another folder or computer. The `.hzai` file contains the
   whole conversation: leave it out when you pass the project on and the chats should stay private.
 
-The chat starts in the project's folder. Several agents and approvals in the chat follow later.
+- **Several agents.** Besides Claude Code, the chat talks to every agent that speaks the Agent Client Protocol
+  (ACP) and is installed on this computer: **Gemini CLI** (`gemini --acp`, with a Gemini API key; Google ended
+  the account sign-in of Gemini CLI in June 2026), **Antigravity** (`agy acp`, Google account) and **Codex**
+  (`codex-acp`). Gemini CLI and Antigravity both use Google's Gemini models and stay separate entries, so you
+  choose the sign-in (API key or Google account). Only installed agents are offered; Tools > AI Assistants lists which ones Hertzon knows and found.
+  The agent of a new chat is chosen at the bottom of the chat or with the arrow next to ＋ (the last choice is
+  the default); a chat keeps its agent, and the Project Manager shows one entry per agent under **AI**. Each agent
+  signs in through its own program, as Claude Code does. The other agents get the Hertzon MCP server of this
+  window, and the Hertzon context and the folder of the design guides (skills) with their first message.
+- **Approvals.** In **Hertzon tools only**, an ACP agent may use the Hertzon tools and read; anything else (shell,
+  writing files, web) is refused without asking and noted in the chat. With **Full access** the agent asks in the
+  chat before each tool (orange card and dot: waiting for you).
+- **Continue with another agent.** ☰ > Continue with starts a chat with another agent and sends it the earlier
+  chat from the `.hzai` with your first message: the whole chat (its beginning left out when it is very long) or a
+  short version (your messages, the actions used and the last answer). Sessions themselves cannot move between
+  agents.
+
+The chat starts in the project's folder.
 
 ## Large projects and computing resources: keep an eye on them
 
