@@ -1063,7 +1063,7 @@ wheels = [
 
 [[package]]
 name = "hertzon"
-version = "0.4.18"
+version = "0.4.19"
 source = { editable = "." }
 dependencies = [
     { name = "emerge", version = "3.0.10", source = { git = "https://github.com/FennisRobert/EMerge?rev=abcde96a9c7eebcf77b4ed7689d5127a79d1ed86#abcde96a9c7eebcf77b4ed7689d5127a79d1ed86" }, marker = "(platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_machine != 'AMD64' and sys_platform == 'win32')" },
