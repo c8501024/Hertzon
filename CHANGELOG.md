@@ -11,6 +11,17 @@ the GitHub release notes.
 - **Results window of a new parametric or optimization run** no longer shows the results of the previous run
   until the new run writes its own. It opens empty, names the swept variables, and replaces a results window of
   the same setup that is still open (#752).
+- **Report category Gamma** lists the propagation constant of the port modes, Gamma(i) = alpha + j beta in 1/m,
+  next to Port Zo. It listed the reflection coefficient S(i,i), which stays under S Parameter; the separate
+  category Propagation Constant is gone.
+- **Zo of a waveguide port over frequency.** A port face of one material has its modes solved at one frequency
+  and scaled to the others, and every frequency showed the impedance of that one frequency (a WR-187 type guide
+  from 2 to 5 GHz: 309.5 ohm everywhere). Zo now follows the wave impedance of the mode: for TE10 Zpi =
+  pi^2 b/(8a) Z_TE, within 0.2 % of the formula from 5 GHz down to the cutoff, and the reactive (inductive) Zo
+  of the decaying mode below it. Between the solved frequencies of an interpolating sweep, gamma^2 is interpolated
+  in f^2 and Zo with the wave impedance (Gamma near cutoff 0.5 % off before, now 1e-6). S-parameters unchanged.
+- **Zpv or Zvi on a hollow waveguide without an Integration Line** shows Zpi, as before, and now says so in the
+  Message Manager with how to get Zpv or Zvi (draw an Integration Line across the guide).
 
 ### Changed
 - **Double-click on a field plot** in the project tree shows it in the 3D Modeler tab, in front of the other
