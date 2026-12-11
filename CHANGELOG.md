@@ -3,7 +3,7 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.4.19 (2026-12-11)
 
 ### Added
 - **Impedance definition Zwave** for wave ports, next to Zpi, Zpv and Zvi: Zo of the port is then the wave
