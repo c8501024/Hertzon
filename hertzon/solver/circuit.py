@@ -39,6 +39,7 @@ class NPortData:
     names: list[str] = field(default_factory=list)
     dc: "CircuitModel | None" = None  # the circuit model that gives the DC point of a bias analysis
     zshown: np.ndarray | None = None  # (N,) complex references of the solution (S was referred to their real parts)
+    guided: np.ndarray | None = None  # (N,) rows that are waveguide modes (with a cutoff) of wave ports, not renormalized
 
     def at(self, f: float) -> tuple[np.ndarray, np.ndarray, bool]:
         """S and z0 at f, linear in real and imaginary part; outside the data the nearest point (flag True)."""
@@ -144,7 +145,55 @@ def load_em(project: Project, c: CK.Component) -> NPortData:
         z = np.asarray(d["z0"], complex)
         shown = np.where(np.resize(np.asarray(pw, bool), n), np.resize(z.ravel(), n) if z.ndim < 2 else z[0], np.nan)
     return NPortData(np.asarray(d["freq"], float)[order], S[order], _z0_matrix(z0, nf, n)[order],
-                     em_port_names(project, name, sol), zshown=shown)
+                     em_port_names(project, name, sol), zshown=shown, guided=waveguide_rows(d, n))
+
+
+GUIDED_CUTOFF = 0.05      # kc^2 / (eps_eff k0^2) at the highest frequency above which a mode counts as a waveguide mode
+
+
+def waveguide_rows(d, n: int) -> np.ndarray:
+    """The rows of stored S-parameters that are waveguide modes (TE or TM, with a cutoff) of wave ports without
+    renormalization. Their reference is a normalization of the mode power, not the impedance of a voltage: a
+    circuit port on them has to take that reference. From the propagation constant gamma = alpha + j beta: a mode
+    that is evanescent at some frequency, or whose beta^2 = eps_eff k0^2 - kc^2 over the frequencies has a cutoff
+    kc (a TEM or quasi-TEM line has none: its eps_eff rises with frequency, if at all); with a single frequency
+    the mode label of the port (TE10-like, TM, ...)."""
+    import json
+    from .results import port_entries
+    out = np.zeros(n, bool)
+    try:
+        pm = d["ports"]
+        rows = port_entries(pm if isinstance(pm, list) else json.loads(str(pm)))
+    except Exception:  # noqa: BLE001
+        return out
+    if len(rows) != n or "gamma" not in d:
+        return out
+    freq = np.asarray(d["freq"], float).ravel()
+    G = np.asarray(d["gamma"], complex)
+    if G.ndim != 2 or G.shape != (freq.size, n):
+        return out
+    k0 = 2 * np.pi * freq / 299792458.0
+    for i, q in enumerate(rows):
+        if q.get("kind") != "Wave Port" or q.get("renorm"):
+            continue
+        g = G[:, i]
+        ok = np.isfinite(g)
+        if not ok.any():
+            continue
+        if np.any(np.abs(g[ok].real) > np.abs(g[ok].imag)):          # evanescent: below a cutoff
+            out[i] = True
+            continue
+        kk = k0[ok]
+        if np.unique(kk).size >= 2:
+            A = np.column_stack([kk ** 2, -np.ones_like(kk)])
+            (a, kc2), *_ = np.linalg.lstsq(A, g[ok].imag ** 2, rcond=None)
+            out[i] = a > 0 and kc2 > GUIDED_CUTOFF * a * kk.max() ** 2
+        else:
+            labels = q.get("mode_labels") or []
+            lab = str(labels[q["mode"] - 1]) if len(labels) >= q["mode"] else ""
+            kind = lab.split("(")[-1].split(",")[0].strip() if "(" in lab else ""
+            out[i] = kind[:2] in ("TE", "TM") and not kind.startswith("TEM")
+    return out
 
 
 def load_snp(c: CK.Component, base: Path | None) -> NPortData:
@@ -710,6 +759,41 @@ def circuit_ports(project: Project, design: Design) -> tuple[list, list[int], li
     return ports, port_nodes, z_ref
 
 
+def block_references(net: LinearNetwork, ports: list, port_nodes: list[int], z_ref: list[float], freqs,
+                     warnings: list[str]) -> np.ndarray:
+    """Reference impedances (F, P) of the circuit ports: a port on the pin of a 3D design block whose row is a
+    waveguide mode (waveguide_rows) takes the reference of that row, whatever its Z0 says, with a warning when they
+    differ. A waveguide mode has no voltage: any other reference would show a mismatch between two waveguide blocks
+    that is not there (two halves of a waveguide would not give the whole one)."""
+    freqs = np.asarray(freqs, float)
+    out = np.tile(np.asarray(z_ref, float), (freqs.size, 1))
+    for p, (c, node) in enumerate(zip(ports, port_nodes)):
+        hit = None
+        for b in net.comps:
+            blk = net.blocks.get(b.name)
+            if b.type != "EM" or not isinstance(blk, NPortData) or blk.guided is None:
+                continue
+            for j, x in enumerate(net.nodes_of[b.name]):
+                if x == node and j < blk.guided.size and blk.guided[j]:
+                    hit = (b, blk, j)
+                    break
+            if hit:
+                break
+        if not hit:
+            continue
+        b, blk, j = hit
+        zb = np.array([float(np.real(blk.at(float(f))[1][j])) for f in freqs])
+        if not np.all(zb > 0):
+            continue
+        out[:, p] = zb
+        if np.max(np.abs(zb / z_ref[p] - 1)) > 1e-3:
+            pin = blk.names[j] if j < len(blk.names) else str(j + 1)
+            warnings.append(f"{c.name} is on the waveguide port '{pin}' of {b.name}: it takes the block's reference "
+                            f"impedance ({zb[0]:.4g} ohm) instead of its Z0 ({z_ref[p]:.4g} ohm). A waveguide mode "
+                            "has no voltage; another reference would show a mismatch that is not there")
+    return out
+
+
 def y_to_s(Y: np.ndarray, z_ref) -> np.ndarray:
     sq = np.sqrt(np.asarray(z_ref, float))
     Yn = sq[:, None] * Y * sq[None, :]
@@ -726,12 +810,15 @@ def analyze(project: Project, design: Design, freqs: np.ndarray, progress=None) 
         return bias_sparams(project, design, freqs, progress)
     ports, port_nodes, z_ref = circuit_ports(project, design)
     net = linear_network(project, design, freqs, progress)
+    zr = block_references(net, ports, port_nodes, z_ref, freqs, net.warnings)
     P = len(ports)
     S_out = np.zeros((len(freqs), P, P), complex)
     pidx = np.array(port_nodes) - 1
     for k, f in enumerate(freqs):
-        S_out[k] = y_to_s(kron(net.assemble(f), pidx), z_ref)
-    return CircuitResult(np.asarray(freqs, float), S_out, np.array(z_ref), [c.name for c in ports], net.warnings)
+        S_out[k] = y_to_s(kron(net.assemble(f), pidx), zr[k])
+    same = zr.shape[0] == 0 or np.allclose(zr, zr[:1], rtol=1e-9, atol=0)
+    z0 = zr[0] if same and zr.shape[0] else (np.array(z_ref, float) if not zr.shape[0] else zr)
+    return CircuitResult(np.asarray(freqs, float), S_out, z0, [c.name for c in ports], net.warnings)
 
 
 def run_setup(project: Project, design: Design, setup: Setup, progress=None) -> tuple[Path, list[str]]:
