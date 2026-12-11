@@ -749,12 +749,17 @@ def test_complex_quantities_need_a_function():
     w = ReportWindow(doc, Report("XY", "Rectangular Plot", "Setup1 : Sweep", ["S(1,1)"]))
     assert w.report.traces == ["mag(S(1,1))"]
     funcs = lambda: [w.func.itemText(i) for i in range(w.func.count())]  # noqa: E731
-    for cat in ("S Parameter", "Y Parameter", "Z Parameter", "Gamma", "Port Zo", "Propagation Constant"):
+    for cat in ("S Parameter", "Y Parameter", "Z Parameter", "Port Zo", "Gamma"):
         w.cat.setCurrentText(cat)
         assert "<none>" not in funcs() and "mag" in funcs(), cat
     for cat in ("VSWR", "Group Delay"):
         w.cat.setCurrentText(cat)
         assert "<none>" in funcs(), cat
+    w.cat.setCurrentText("Gamma")                                  # the propagation constant, not S(i,i)
+    assert [w.qty.itemText(i) for i in range(w.qty.count())] == ["Gamma(1)"]
+    assert "Propagation Constant" not in [w.cat.itemText(i) for i in range(w.cat.count())]
+    w.cat.setCurrentText("Port Zo")                                # line impedance and wave impedance of the mode
+    assert [w.qty.itemText(i) for i in range(w.qty.count())] == ["Zo(1)", "Zwave(1)"]
     w.cat.setCurrentText("S Parameter")
     w.func.setCurrentText("re")
     w.cat.setCurrentText("Z Parameter")

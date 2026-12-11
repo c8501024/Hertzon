@@ -1090,15 +1090,15 @@ class SolutionDataDialog(QDialog):
             return self.st.sparams(sol.currentText())
 
         def port_kind() -> str | None:
-            """'gamma' or 'zo' when the Matrix list shows the port modes, else None (S, Y, Z)."""
-            return {"Gamma": "gamma", "Zo": "zo"}.get(kind.currentText())
+            """'gamma', 'zo' or 'zwave' when the Matrix list shows the port modes, else None (S, Y, Z)."""
+            return {"Gamma": "gamma", "Zo": "zo", "Zwave": "zwave"}.get(kind.currentText())
 
         def load_kinds(d):
             # Gamma and Zo of the port modes: listed when the solution has them (wave ports; a ports only
             # solution has nothing else)
             old = kind.currentText()
             want = ["S", "Y", "Z"] if d is None or not d.get("ports_only") else []
-            want += [k for k, key in (("Gamma", "gamma"), ("Zo", "zo")) if d is not None and key in d]
+            want += [k for k, key in (("Gamma", "gamma"), ("Zo", "zo"), ("Zwave", "zwave")) if d is not None and key in d]
             if [kind.itemText(i) for i in range(kind.count())] != want:
                 kind.blockSignals(True)
                 kind.clear()
@@ -1192,7 +1192,7 @@ class SolutionDataDialog(QDialog):
             A, names = port_columns(d, key)
             passes = d.get("xaxis") == "Pass"
             rows = range(len(d["freq"])) if fsel.currentIndex() == 0 else [fsel.currentIndex() - 1]
-            unit = "ohm" if key == "zo" else "1/m"
+            unit = "1/m" if key == "gamma" else "ohm"
             table.setRowCount(len(rows))
             table.setColumnCount(1 + len(names))
             table.setHorizontalHeaderLabels(["Pass" if passes else "Freq [GHz]"]

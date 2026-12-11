@@ -35,8 +35,9 @@ EIGEN_QUANTITIES = ["Freq", "Q"]
 
 ETA0 = 376.730313668
 FUNCS = ["dB", "mag", "ang_deg", "ang_rad", "re", "im", "dB10"]
-CATEGORIES = ["S Parameter", "Y Parameter", "Z Parameter", "VSWR", "Gamma", "Group Delay", "Port Zo",
-              "Propagation Constant"]
+# Gamma is the propagation constant of the port modes (alpha + j beta, 1/m), next to their impedance Port Zo (with
+# Zwave, the wave impedance of the mode); the reflection coefficient of a port is S(i,i) under S Parameter
+CATEGORIES = ["S Parameter", "Y Parameter", "Z Parameter", "VSWR", "Group Delay", "Port Zo", "Gamma"]
 FF_QUANTITIES = ["GainTotal", "RealizedGainTotal", "DirTotal", "GainTheta", "GainPhi", "GainLHCP", "GainRHCP",
                  "RealizedGainTheta", "RealizedGainPhi", "RealizedGainLHCP", "RealizedGainRHCP",
                  "DirLHCP", "DirRHCP", "rETotal", "rETheta", "rEPhi", "rELHCP", "rERHCP", "AxialRatioValue",
@@ -67,7 +68,7 @@ def ff_trace(tr: str) -> tuple[str, str]:
 
 
 # units of the report quantities (linear); dB of them is "dB", of an area "dBsm"
-_QTY_UNITS = {"S": "", "Y": "S", "Z": "Ω", "VSWR": "", "Zo": "Ω", "Gamma": "1/m", "Freq": "Hz", "F": "Hz",
+_QTY_UNITS = {"S": "", "Y": "S", "Z": "Ω", "VSWR": "", "Zo": "Ω", "Zwave": "Ω", "Gamma": "1/m", "Freq": "Hz", "F": "Hz",
               "RadiatedPower": "W", "AcceptedPower": "W", "IncidentPower": "W", "MaxU": "W/sr",
               "ThetaAtMax": "deg", "PhiAtMax": "deg"}
 _QTY_UNITS.update({q: "V/m" if q.endswith("_E") or q.startswith("E_") else "A/m" for q in NF_QUANTITIES})
@@ -122,7 +123,7 @@ def trace_unit(doc, trace: str) -> str | None:
             return None
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             fn, args = node.func.id, node.args
-            if fn in ("S", "Y", "Z", "VSWR", "Zo", "Gamma"):
+            if fn in ("S", "Y", "Z", "VSWR", "Zo", "Zwave", "Gamma"):
                 return _QTY_UNITS[fn]
             if fn == "GroupDelay":
                 return "s"
@@ -215,7 +216,7 @@ def adaptive_pass_data(st: ResultStore, sol: str) -> dict | None:
            "xaxis": "Pass", "adaptive_freq": fa[k]}
     if last is not None and last.get("power_waves") is not None:
         out["power_waves"] = last["power_waves"]
-    for key in ("gamma", "zo"):
+    for key in ("gamma", "zo", "zwave"):
         # port modes of every pass (solutions since this version), else none: Gamma and Zo stay unknown per pass
         if all(p.get(key) for p in passes):
             rows = [np.asarray(p[key][min(k, len(p[key]) - 1)], float) for p in passes]
@@ -380,8 +381,8 @@ FAMILY_KINDS = ("Rectangular", "Smith Chart", "Data Table", "Antenna Parameters"
                 "Radiation Pattern", "3D Polar Plot", "Monostatic RCS", "Monostatic RCS Table")
 FF_KINDS = ("Radiation Pattern", "3D Polar Plot")
 # complex quantities: a plot needs a function (mag, dB, re, im, ...), a bare one would silently be its magnitude
-COMPLEX_CATEGORIES = ("S Parameter", "Y Parameter", "Z Parameter", "Gamma", "Port Zo", "Propagation Constant")
-_BARE_COMPLEX = re.compile(r"^(?:S|Y|Z|Zo|Gamma)\([^()]+\)$")
+COMPLEX_CATEGORIES = ("S Parameter", "Y Parameter", "Z Parameter", "Port Zo", "Gamma")
+_BARE_COMPLEX = re.compile(r"^(?:S|Y|Z|Zo|Zwave|Gamma)\([^()]+\)$")
 
 
 def explicit_magnitude(trace: str) -> str:
@@ -1173,7 +1174,7 @@ class ReportWindow(QWidget):
             x = m.values[i] + np.linspace(lo, hi, XVAR_POINTS)
             S, z = m.sweep_variable(k, i, x - m.values[i], dp)
             _, _, base = load_solution(self.doc, key, None)
-            d = {kk: v for kk, v in (base or {}).items() if kk not in ("freq", "S", "z0", "solved", "gamma", "zo")}
+            d = {kk: v for kk, v in (base or {}).items() if kk not in ("freq", "S", "z0", "solved", "gamma", "zo", "zwave")}
             d.update(S=S, z0=z)
         unit = m.units[i]
         d.update(freq=x, xaxis="Variable", xlabel=f"{m.variables[i]}" + (f" [{unit}]" if unit else ""),
@@ -1313,7 +1314,7 @@ class ReportWindow(QWidget):
     def _show_numbering(self, cat: str) -> None:
         """The names behind the numbers (Terminals: 1 = P1_TraceP, ...) under the quantity, and as tool tips of
         the quantities."""
-        rows = [] if cat in ("Equations", "Propagation Constant") else self._s_labels()
+        rows = [] if cat in ("Equations", "Gamma") else self._s_labels()
         names = {str(i + 1): n for i, (n, _) in enumerate(rows)}
         term = bool(rows) and rows[0][1] == "Terminal"
         self.numbering.setVisible(len(rows) > 1)
@@ -1360,18 +1361,20 @@ class ReportWindow(QWidget):
             self.qty.addItems(value_names(self.doc, fields=is_fields_report(self.doc, self.report)))
             self.func.setCurrentText("<none>")       # values in their own unit (W, V, J, ...)
             return
-        if cat in ("Port Zo", "Propagation Constant"):
+        if cat in ("Port Zo", "Gamma"):
             key, fn = ("zo", "Zo") if cat == "Port Zo" else ("gamma", "Gamma")
             k = self._port_quantity_count(key)
             self.qty.addItems([f"{fn}({i})" for i in range(1, k + 1)])
+            if cat == "Port Zo":
+                # the wave impedance E_t / H_t of each port mode, next to its line impedance Zo
+                self.qty.addItems([f"Zwave({i})" for i in range(1, self._port_quantity_count("zwave") + 1)
+                                   if self._has_quantity("zwave")])
             return
         # with differential pairs: first the mixed-mode quantities, then the single-ended ones
         rows = self._row_names(n)
         for mm in ([self._mixed_ports(n)] if self._mixed_ports(n) else []) + [rows]:
             if cat == "VSWR":
                 self.qty.addItems([f"VSWR({i})" for i in mm])
-            elif cat == "Gamma":
-                self.qty.addItems([f"S({i},{i})" for i in mm])
             elif cat == "Group Delay":
                 self.qty.addItems([f"GroupDelay(S({i},{j}))" for i in mm for j in mm])
             else:
@@ -1402,6 +1405,15 @@ class ReportWindow(QWidget):
         except Exception:  # noqa: BLE001
             pass
         return [str(i) for i in range(1, n + 1)]
+
+    def _has_quantity(self, key: str) -> bool:
+        """Whether the solution has the port quantity key (a solution without Zwave: solved before it, or a
+        terminal solution), True without a solution."""
+        try:
+            _, _, data = load_solution(self.doc, self.sol.currentText())
+            return data is None or key in data
+        except Exception:  # noqa: BLE001
+            return True
 
     def _port_quantity_count(self, key: str) -> int:
         """Number of port impedances (one per port or terminal) or propagation constants (one per mode)."""

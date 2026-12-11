@@ -60,6 +60,76 @@ def test_port_beta_decays_below_cutoff():
     assert beta[1] == pytest.approx(np.sqrt(k(9e9) ** 2 - kc ** 2), rel=1e-6)
 
 
+def test_port_records_follow_the_mode_through_cutoff():
+    """Between the solved frequencies gamma^2 goes linearly with f^2 and Zo of a TE mode with omega mu / beta, so a
+    sweep shows the square-root branch of gamma and the rise of Zo towards cutoff, the reactive Zo below it;
+    a TM mode goes with beta / (omega eps), TEM impedances and terminal records linearly."""
+    from hertzon.solver.terminals import interp_records
+    kc = np.pi / A_WR90
+    k = lambda f: 2 * np.pi * np.asarray(f, float) / B.C0                     # noqa: E731
+    beta = lambda f: B.decaying_root(k(f) ** 2 - kc ** 2)                     # noqa: E731
+    z_te = lambda f: 200.0 * k(f) / beta(f)                                   # noqa: E731
+    z_tm = lambda f: 200.0 * beta(f) / k(f)                                   # noqa: E731
+    fs = (7e9, 9e9, 12e9)
+    rec = {f: (np.array([1j * beta(f), 1j * beta(f), 1j * beta(f)]), np.array([z_te(f), z_tm(f), 50.0 + f / 1e9]),
+               ["TE", "TM", "TEM"]) for f in fs}
+    x = np.array([5e9, 6.6e9, 8e9, 10.5e9, 13e9])
+    g, z = interp_records(rec, x)
+    assert g[:, 0] == pytest.approx(1j * beta(x), rel=1e-9)
+    assert z[:, 0] == pytest.approx(z_te(x), rel=1e-9)
+    assert z[:, 1] == pytest.approx(z_tm(x), rel=1e-9)
+    assert z[:, 2] == pytest.approx(50.0 + np.clip(x, 7e9, 12e9) / 1e9, rel=1e-12)
+    assert np.imag(z[0, 0]) > 0 > np.imag(z[0, 1])          # below cutoff: TE inductive, TM capacitive
+    g2, z2 = interp_records({f: (r[0][:1], r[1][:1]) for f, r in rec.items()}, x)      # no mode types
+    assert g2[:, 0] == pytest.approx(1j * beta(x), rel=1e-9)
+    assert z2[:, 0] == pytest.approx(np.interp(x, fs, np.real(z_te(np.array(fs)))), rel=1e-12)
+
+
+def test_scaled_te_mode_takes_its_impedance_from_the_reference_frequency():
+    """A port of one material solves its modes at one frequency k0_ref and scales them; the impedance belongs to
+    k0_ref and is carried to k0 with the wave impedance of the mode."""
+    class Mode:
+        def __init__(self, k0, beta, z0, kind="TE"):
+            self.k0, self.beta, self.Z0, self.modetype = k0, beta, z0, kind
+
+    kc = np.pi / A_WR90
+    k_ref, k = 2 * np.pi * 10e9 / B.C0, 2 * np.pi * 5e9 / B.C0
+    b_ref = np.sqrt(k_ref ** 2 - kc ** 2)
+    ref = Mode(k_ref, b_ref, 400.0)
+
+    class Port:
+        port_number, impedance_definition, _ermur = 1, "PI", 1.0
+        _scalable, _k0_ref = True, k_ref
+        # the solver copies Z0 to the scaled mode (a WavePort), or keeps the reference mode below cutoff (ModalPort)
+        available_modes = {k_ref: [ref], k: [Mode(k, B.decaying_root(k ** 2 - kc ** 2), 400.0)]}
+
+        def get_modes(self, k0):
+            return self.available_modes[min(self.available_modes, key=lambda q: abs(q - k0))]
+
+    alpha = np.sqrt(kc ** 2 - k ** 2)
+    assert B.mode_z0_at(Port(), k) == pytest.approx(400.0 * (k / k_ref) * b_ref / (-1j * alpha), rel=1e-9)
+    assert B.mode_z0_at(Port(), k_ref) == pytest.approx(400.0)
+    Port.available_modes = {k_ref: [ref], k: [ref]}
+    assert B.mode_z0_at(Port(), k) == pytest.approx(400.0 * (k / k_ref) * b_ref / (-1j * alpha), rel=1e-9)
+    ref.modetype = "TEM"
+    assert B.mode_z0_at(Port(), k) == pytest.approx(400.0)
+
+
+def test_wave_impedance_of_te_tm_and_tem_modes():
+    """Zwave = eta0 k0 / beta (TE, TEM: eta0 / sqrt(er)), eta0 beta / (k0 er) (TM); reactive below cutoff."""
+    f = np.array([5e9, 10e9])
+    k0 = 2 * np.pi * f / B.C0
+    kc = np.pi / A_WR90
+    b_te = B.decaying_root(k0 ** 2 - kc ** 2)
+    b_tem = k0 * np.sqrt(2.2)
+    gamma = np.c_[1j * b_te, 1j * b_te, 1j * b_tem]
+    zw = B.wave_impedance(f, gamma, [("TE", 1.0), ("TM", 1.0), ("TEM", 2.2)])
+    assert zw[:, 0] == pytest.approx(B.ETA0 * k0 / b_te)
+    assert zw[:, 1] == pytest.approx(B.ETA0 * b_te / k0)
+    assert zw[:, 2] == pytest.approx(B.ETA0 / np.sqrt(2.2))
+    assert np.imag(zw[0, 0]) > 0 > np.imag(zw[0, 1])       # 5 GHz is below the cutoff of WR-90
+
+
 def _guide(freq, sweep=None):
     pytest.importorskip("emerge")
     from hertzon.model import schema
@@ -114,6 +184,17 @@ def test_interpolating_sweep_across_the_cutoff_is_fitted_on_each_side(tmp_path, 
         k0 = 2 * np.pi * f[~above] / B.C0
         alpha = np.sqrt((np.pi / A_WR90) ** 2 - k0 ** 2)
         assert 20 * np.log10(np.abs(S[~above, 1, 0])) == pytest.approx(-8.686 * alpha * L, abs=0.2)
+    # Zo of TE10 without an Integration Line is Zpi = pi^2 b / (8 a) Z_TE at every sweep frequency: real above
+    # the cutoff, inductive below it (not the impedance of the one frequency the port mode was solved at)
+    zo, gamma = z["zo"][:, 0], z["gamma"][:, 0]
+    k0 = 2 * np.pi * f / B.C0
+    beta = B.decaying_root(k0 ** 2 - (np.pi / A_WR90) ** 2)
+    zpi = np.pi ** 2 * 10.16 / (8 * 22.86) * 376.730313 * k0 / beta
+    assert gamma == pytest.approx(1j * beta, rel=2e-3)
+    assert zo == pytest.approx(zpi, rel=0.03)
+    assert np.all(np.imag(zo[~above]) > 0) and np.all(np.abs(np.real(zo[~above])) < 1e-6 * np.abs(zo[~above]))
+    # the wave impedance of TE10, E_t / H_t = eta0 k0 / beta: no line or current needed
+    assert z["zwave"][:, 0] == pytest.approx(B.ETA0 * k0 / beta, rel=2e-3)
 
 
 def test_fit_next_to_a_cutoff_follows_the_square_root_branch():
