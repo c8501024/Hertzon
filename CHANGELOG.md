@@ -3,6 +3,57 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## 0.4.19 (2026-12-11)
+
+### Added
+- **Impedance definition Zwave** for wave ports, next to Zpi, Zpv and Zvi: Zo of the port is then the wave
+  impedance of the mode, E_t / H_t (eta0 k0 / beta for TE and TEM modes, eta0 beta / (k0 er) for TM modes,
+  reactive below cutoff). It needs no Integration Line. For TE10 of a WR-187 type guide it matches
+  eta0 / sqrt(1 - (fc/f)^2) to 1e-4. The S-parameters do not change; terminal solutions keep Zpi. The wave
+  impedance of every mode is also kept with the results (expression Zwave(i)).
+
+### Fixed
+- **Interpolating sweep next to a waveguide cutoff** is reproducible. The sweep keeps its solution points 1 % clear
+  of a cutoff, so the frequencies between the last solution and the cutoff were extrapolated by the rational fit,
+  which then varied from run to run with the last digits of the solver (a 100 mm waveguide at 3.15 GHz: S21 0.60
+  to 0.65, S12 and S21 up to 0.05 apart). Those frequencies are now solved, and solved frequencies keep their
+  solved values instead of the fit's (spread between runs below 1e-4, S12 = S21).
+- **Circuit ports on waveguide blocks.** A circuit port on the wave port of a 3D design block whose mode is a
+  waveguide mode (TE or TM, with a cutoff, not renormalized) takes the reference impedance of that mode from the
+  block, with a warning when its own Z0 differs. A waveguide mode has no voltage; with 50 ohm two halves of a
+  waveguide did not give the whole one (|S11| up to 0.95 instead of 0.001). Ports on lines (TEM, quasi-TEM) keep
+  their Z0.
+- **Project tree: clicking the selected item again** shows it again. Clicking the design after a body was shown
+  in the Properties panel kept the body, because the design item was still selected and nothing changed (#751).
+- **Results window of a new parametric or optimization run** no longer shows the results of the previous run
+  until the new run writes its own. It opens empty, names the swept variables, and replaces a results window of
+  the same setup that is still open (#752).
+- **Report category Gamma** lists the propagation constant of the port modes, Gamma(i) = alpha + j beta in 1/m,
+  next to Port Zo. It listed the reflection coefficient S(i,i), which stays under S Parameter; the separate
+  category Propagation Constant is gone.
+- **Zo of a waveguide port over frequency.** A port face of one material has its modes solved at one frequency
+  and scaled to the others, and every frequency showed the impedance of that one frequency (a WR-187 type guide
+  from 2 to 5 GHz: 309.5 ohm everywhere). Zo now follows the wave impedance of the mode: for TE10 Zpi =
+  pi^2 b/(8a) Z_TE, within 0.2 % of the formula from 5 GHz down to the cutoff, and the reactive (inductive) Zo
+  of the decaying mode below it. Between the solved frequencies of an interpolating sweep, gamma^2 is interpolated
+  in f^2 and Zo with the wave impedance (Gamma near cutoff 0.5 % off before, now 1e-6). S-parameters unchanged.
+- **Zpv or Zvi on a hollow waveguide without an Integration Line** shows Zpi, as before, and now says so in the
+  Message Manager with how to get Zpv or Zvi (draw an Integration Line across the guide).
+
+### Changed
+- **EMerge 3.0.10.** The FEM solver core moves from 3.0.6 to 3.0.10, merged into Hertzon's EMerge branch with
+  its curved elements, hzAURA and converged port Zo (#760). It needs less memory (peak RAM 3 to 21 % lower on
+  the benchmark models) at the same meshes, passes and S-parameters, and finds degenerate port modes more
+  reliably. Two fixes on top: the per-frequency port mode tracking of a sweep solved more than twice the number
+  of modes it needed (a fast sweep with wave ports took up to 29 % longer than before), and it no longer logs
+  errors for evanescent candidate modes. SPARTA stays an optional install.
+- **AI Chat button on the Desktop page of the ribbon.** The chat stays off by default; the button (or View > AI
+  Chat) switches it on with one click after asking once whether you want to try it, and then shows or hides it.
+- **Double-click on a field plot** in the project tree shows it in the 3D Modeler tab, in front of the other
+  field plots, also from a report or the Equations tab. Modify... is in its context menu (#758).
+- **Parametric setup shows the nominal value** of each variable: in the Sweep Definitions table (column Nominal)
+  and in Add/Edit Sweep, to choose the sweep range (#759).
+
 ## 0.4.18 (2026-12-10)
 
 ### Added

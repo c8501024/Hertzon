@@ -121,7 +121,8 @@ HELP: dict[str, str] = {
     "PortNumber": "Port index used in S(i,j).",
     "NumberOfModes": "Number of port modes / eigenmodes to compute.",
     "ModeType": "Mode solver type of the port.",
-    "ImpedanceDefinition": "How the characteristic impedance Zo of the port is defined (Zpi, Zpv, Zvi).",
+    "ImpedanceDefinition": "How the characteristic impedance Zo of the port is defined (Zpi, Zpv, Zvi, or Zwave: the wave "
+                           "impedance E_t/H_t of the mode).",
     "Renormalize": "Renormalize S-parameters to the reference impedance below.",
     "RenormImpedance": "Reference impedance for renormalization (usually 50 Ohm); may be complex (12-150j ohm), "
                        "the S-parameters are then power waves.",

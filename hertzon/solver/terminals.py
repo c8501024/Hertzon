@@ -346,8 +346,26 @@ class Terminals:
         return out
 
 
+def _lin(x, xs, ys, extrapolate: bool = False):
+    """ys (complex) at x, linear in xs; beyond the ends constant, or continued along the end segments."""
+    y = np.interp(x, xs, ys.real) + 1j * np.interp(x, xs, ys.imag)
+    if extrapolate and len(xs) >= 2:
+        for sel, a, b in ((x < xs[0], 0, 1), (x > xs[-1], -2, -1)):
+            if np.any(sel):
+                slope = (ys[b] - ys[a]) / (xs[b] - xs[a])
+                y[sel] = ys[a] + slope * (x[sel] - xs[a])
+    return y
+
+
 def interp_records(records: dict, freqs) -> tuple[np.ndarray | None, np.ndarray | None]:
-    """Gamma and Zo at the frequencies freqs, interpolated linearly between the solved frequencies."""
+    """Gamma and Zo at the frequencies freqs from those at the solved frequencies.
+
+    gamma^2 is interpolated linearly in f^2, which is exact for a port face of one material (beta^2 =
+    er ur k0^2 - kc^2, also through cutoff) and close for quasi-TEM lines; gamma = alpha + j beta with alpha,
+    beta >= 0. Zo of a TE mode goes with the wave impedance omega mu / beta and that of a TM mode with
+    beta / (omega eps): for modes recorded as TE or TM (third entry of a record) Zo beta / f or Zo f / beta is
+    interpolated and multiplied back, so Zo follows the mode towards cutoff. Other impedances (TEM, terminals)
+    are interpolated linearly."""
     if not records:
         return None, None
     fs = np.array(sorted(records))
@@ -355,11 +373,21 @@ def interp_records(records: dict, freqs) -> tuple[np.ndarray | None, np.ndarray 
     n_z = max(len(records[f][1]) for f in fs)
     G = np.array([np.resize(np.asarray(records[f][0], complex), n_g) for f in fs])
     Z = np.array([np.resize(np.asarray(records[f][1], complex), n_z) for f in fs])
+    kinds = next((records[f][2] for f in fs if len(records[f]) > 2 and records[f][2] is not None), None)
     x = np.asarray(freqs, float).ravel()
-
-    def lin(A):
-        if len(fs) == 1:
-            return np.repeat(A, len(x), axis=0)
-        return np.array([np.interp(x, fs, A[:, i].real) + 1j * np.interp(x, fs, A[:, i].imag)
-                         for i in range(A.shape[1])]).T.reshape(len(x), A.shape[1])
-    return lin(G), lin(Z)
+    if len(fs) == 1:
+        return np.repeat(G, len(x), axis=0), np.repeat(Z, len(x), axis=0)
+    g = np.array([_lin(x ** 2, fs ** 2, G[:, i] ** 2, extrapolate=True) for i in range(n_g)]).T
+    g = np.emath.sqrt(g)
+    g = (np.abs(g.real) + 1j * np.abs(g.imag)).reshape(len(x), n_g)
+    z = np.zeros((len(x), n_z), complex)
+    for i in range(n_z):
+        kind = kinds[i] if kinds is not None and i < len(kinds) and n_z == n_g else None
+        b, bs = (g[:, i] / 1j, G[:, i] / 1j) if kind in ("TE", "TM") else (None, None)
+        if kind not in ("TE", "TM") or not np.all(np.abs(bs) > 0) or not np.all(np.abs(b) > 0):
+            z[:, i] = _lin(x, fs, Z[:, i])
+        elif kind == "TE":
+            z[:, i] = _lin(x, fs, Z[:, i] * bs / fs) * x / b
+        else:
+            z[:, i] = _lin(x, fs, Z[:, i] * fs / bs) * b / x
+    return g, z

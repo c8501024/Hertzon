@@ -1192,7 +1192,7 @@ class SolutionDataDialog(QDialog):
             A, names = port_columns(d, key)
             passes = d.get("xaxis") == "Pass"
             rows = range(len(d["freq"])) if fsel.currentIndex() == 0 else [fsel.currentIndex() - 1]
-            unit = "ohm" if key == "zo" else "1/m"
+            unit = "1/m" if key == "gamma" else "ohm"
             table.setRowCount(len(rows))
             table.setColumnCount(1 + len(names))
             table.setHorizontalHeaderLabels(["Pass" if passes else "Freq [GHz]"]

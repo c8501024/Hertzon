@@ -110,6 +110,17 @@ class ProjectTree(QTreeWidget):
             md.setData(MIME_DESIGN, names[0].encode())
         return md
 
+    def mousePressEvent(self, ev) -> None:
+        # a click on the item that is already the only selection does not change the selection, so
+        # itemSelectionChanged stays quiet; emit it anyway so the view and the properties follow the
+        # click again (e.g. back to the design after a body was shown, #751)
+        it = self.itemAt(ev.position().toPoint()) if hasattr(ev, "position") else self.itemAt(ev.pos())
+        before = self.selectedItems()
+        super().mousePressEvent(ev)
+        if (ev.button() == Qt.LeftButton and it is not None and before == [it]
+                and self.selectedItems() == [it]):
+            self._sel()
+
     def _sel(self) -> None:
         items = self.selectedItems()
         self.itemSelectedData.emit([it.data(0, ROLE) for it in items] if len(items) > 1 else
@@ -295,19 +306,19 @@ class ProjectTree(QTreeWidget):
         self.blockSignals(False)
 
     def _ai_children(self, root) -> None:
-        """AI > Claude > the chats (Project.hzai), each with the colour of its status as in the chat dock."""
+        """AI > one entry per agent (Claude, Gemini CLI, ...) > its chats (Project.hzai), each with the colour of
+        its status as in the chat dock."""
         from .ai_chat import STATUS, dot_icon
-        chats = self.ai_chats()
         ai = self._item(root, "AI", ("group", "AI"))
-        ag = self._item(ai, f"Claude ({len(chats)})", ("ai_agent", "claude"))
-        ag.setToolTip(0, "Chats of this project with Claude; double click shows the AI Chat")
-        for cid, title, st in reversed(chats):
-            it = self._item(ag, title, ("ai_chat", cid), dot_icon(STATUS[st][0]), bold=st == "done")
-            it.setToolTip(0, f"{title}\n{STATUS[st][1]}")
         if "AI" not in self._expanded:
             self._expanded.update({"AI", "ai_agent"})
             ai.setExpanded(True)
-            ag.setExpanded(True)
+        for key, title, chats in self.ai_chats():
+            ag = self._item(ai, f"{title} ({len(chats)})", ("ai_agent", key))
+            ag.setToolTip(0, f"Chats of this project with {title}; double click shows the AI Chat")
+            for cid, ctitle, st in reversed(chats):
+                it = self._item(ag, ctitle, ("ai_chat", cid), dot_icon(STATUS[st][0]), bold=st == "done")
+                it.setToolTip(0, f"{ctitle}\n{STATUS[st][1]}")
 
     def _circuit_children(self, dn, des) -> None:
         it = self._item(dn, "Schematic", ("schematic",))

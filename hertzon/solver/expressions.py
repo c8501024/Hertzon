@@ -1,4 +1,4 @@
-"""Report expressions on S-parameter data: S(i,j), Y, Z, VSWR, GroupDelay, Zo, Gamma, dB(), output variables;
+"""Report expressions on S-parameter data: S(i,j), Y, Z, VSWR, GroupDelay, Zo, Zwave, Gamma, dB(), output variables;
 differential and common modes of differential pairs (S(Diff1,Diff1), S(Comm1,Diff1), ...).
 
 Used by the report windows and by the optimizer process (no Qt here)."""
@@ -217,7 +217,8 @@ def eval_expr(data: dict, expr: str, outvars: dict[str, str] | None = None, _dep
     names = dict(_FUNCS)
     names.update({"S": par("S Parameter"), "Y": par("Y Parameter"), "Z": par("Z Parameter"), "VSWR": vswr,
                   "GroupDelay": gd, "Freq": f, "F": f, "pi": np.pi, "j": 1j, "e": np.e,
-                  "Zo": port_qty("zo", "port impedance"), "Gamma": port_qty("gamma", "propagation constant")})
+                  "Zo": port_qty("zo", "port impedance"), "Gamma": port_qty("gamma", "propagation constant"),
+                  "Zwave": port_qty("zwave", "wave impedance")})
     from .results import row_names
     # the rows of S by name: S(P1_TraceP,P1_TraceN), S(P1_M1,P1_M2) (the numbers stay valid)
     for i, n in enumerate(row_names(data.get("ports") or [], data.get("terminals"))):

@@ -116,7 +116,7 @@ class WavePortModes:
     that state is solved on the morphed face, so that the port terms, excitations and S functionals of the
     state belong to its own cross-section. A state that leaves the port faces in place uses the nominal
     modes. Every state keeps its modes (one modal analysis per state, scaled over the frequencies as in the
-    solve); the polarity of every mode is aligned with the nominal mode."""
+    solve); the phase of every mode is aligned with the nominal mode."""
 
     _ATTRS = ("available_modes", "initialized", "_scalable", "_k0_ref", "_last_k0", "_first_k0",
               "_mode_basis", "_tracks", "_track_quality", "port_modes", "voltage_integration_line",
@@ -220,22 +220,34 @@ class WavePortModes:
                     if id(md) in self._aligned or j >= len(ref):
                         continue
                     self._aligned.add(id(md))
-                    if _mode_overlap(ref[j], md) < 0:
-                        md.flip_polarity()
+                    c = _mode_overlap(ref[j], md)
+                    if c != 0:
+                        _rotate_mode(md, np.conj(c) / abs(c))
 
     def restore(self) -> None:
         self.switch(None, None)
 
 
-def _mode_overlap(ref, md) -> float:
-    """Re of the overlap of the transverse E fields of two port modes, at the triangle centres of the
-    first (the sign of a mode is arbitrary)."""
+def _mode_overlap(ref, md) -> complex:
+    """Overlap of the transverse E fields of two port modes, at the triangle centres of the first (the
+    sign and phase of a mode are arbitrary)."""
     ef = ref.E_function
     P = np.array(ef.cs.in_global_cs(ef.nodes[0], ef.nodes[1], ef.nodes[2]))
     C = P[:, ef.tris].mean(axis=1)
     a = np.asarray(ef(C[0], C[1], C[2]))
     b = np.asarray(md.E_function(C[0], C[1], C[2]))
-    return float(np.real(np.sum(np.conj(a) * b)))
+    return complex(np.sum(np.conj(a) * b))
+
+
+def _rotate_mode(md, phase: complex) -> None:
+    """Multiplies the fields of a port mode by a unit phase factor, so that it has the phase of the nominal
+    mode. A sign alone is not enough: EMerge fixes the phase of a solved mode by an overlap gauge, whose
+    rounding differs between the morphed states by ~1e-5 rad, which the second derivatives of a tuning model
+    (differences over steps of 1e-4 mm) amplify into errors of 0.07 in S."""
+    E, H = md.E_function, md.H_function
+    shared = H.field is E.field
+    E.field = E.field * phase
+    H.field = E.field if shared else H.field * phase
 
 
 class Assembly:
@@ -1433,7 +1445,7 @@ def tuned_data(model: "TuningModel", dp, base: dict | None) -> dict:
     """Solution data of the design at the offsets dp, like the stored data of the solution (base: its ports,
     differential pairs ...), for reports and goals."""
     S, z = model.sparams(dp)
-    d = {k: v for k, v in (base or {}).items() if k not in ("freq", "S", "z0", "solved", "gamma", "zo")}
+    d = {k: v for k, v in (base or {}).items() if k not in ("freq", "S", "z0", "solved", "gamma", "zo", "zwave")}
     d.update(freq=np.asarray(model.freq_out, float), S=S, z0=z, solved=np.asarray(model.freq, float))
     if "ports" not in d:
         d["ports"] = model.meta.get("ports") or []

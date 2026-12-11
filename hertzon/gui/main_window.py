@@ -167,7 +167,9 @@ class MainWindow(QMainWindow):
         self._connect()
         self.resize(1500, 950)
         self._ai_chat_dock = None
-        if self.settings.value("ai/chat_enabled", False, type=bool):
+        from .ai_chat import chat_enabled
+        chat_on = chat_enabled(self.settings)
+        if chat_on:
             self._make_ai_chat()            # before the window state is restored, so the dock keeps its place
         self._restore_settings()
         self._update_title()
@@ -375,8 +377,8 @@ class MainWindow(QMainWindow):
         m.addAction("Screenshot...", self.screenshot)
         self.a_ai_chat = m.addAction("AI Chat (experimental)")
         self.a_ai_chat.setCheckable(True)
-        self.a_ai_chat.setVisible(self.settings.value("ai/chat_enabled", False, type=bool))
-        self.a_ai_chat.triggered.connect(self.show_ai_chat)
+        self.a_ai_chat.setToolTip("Show or hide the AI Chat; the first time it asks whether to switch it on")
+        self.a_ai_chat.triggered.connect(self.toggle_ai_chat)
 
         m = mb.addMenu("&Project")
         m.addAction("Insert Design", self.insert_design)
@@ -935,6 +937,9 @@ class MainWindow(QMainWindow):
         g.large("Design Wizard", "wizard", self.design_wizard,
                 tip="Couplers, dividers, matching networks, filters and antennas from a specification: circuit, 3D "
                     "design and a multi-fidelity optimization")
+        g.large("AI Chat", "ai_chat", self.toggle_ai_chat,
+                tip="Chat with an AI agent about this project (experimental). Off until you switch it on here; the "
+                    "first click asks once")
         g.large("Help", "help", self.show_help, menu=[("Property Help (F1)", self.show_help),
                                                       ("Feature Overview", self.show_feature_matrix)])
 
@@ -2520,7 +2525,7 @@ class MainWindow(QMainWindow):
             d.visibilityChanged.connect(lambda on: (self.a_ai_chat.setChecked(on), on and panel.seen()))
             self._ai_chat_dock = d
             # Project Manager: AI > Claude > the chats of the project, with their status colours
-            self.project_tree.ai_chats = panel.chat_list
+            self.project_tree.ai_chats = panel.tree_data
             panel.chatsChanged.connect(self.project_tree.rebuild)
             self.project_tree.rebuild()
         return self._ai_chat_dock
@@ -2536,7 +2541,7 @@ class MainWindow(QMainWindow):
         if what == "open" and cid:
             panel.open_chat(cid)
         elif what == "new":
-            panel.new_chat()
+            panel.new_chat(cid)
         elif what == "rename" and cid:
             panel.rename_chat(cid)
         elif what == "delete" and cid:
@@ -2545,20 +2550,37 @@ class MainWindow(QMainWindow):
     def show_ai_chat(self, on: bool = True) -> None:
         d = self._make_ai_chat()
         d.setVisible(bool(on))
+        self.a_ai_chat.setChecked(bool(on))
         if on:
             d.raise_()
             d.widget().input.setFocus()
 
     def set_ai_chat_enabled(self, on: bool) -> None:
+        """Tools > AI Assistants > Show the AI chat: the user's choice, kept from now on."""
         self.settings.setValue("ai/chat_enabled", bool(on))
-        self.a_ai_chat.setVisible(bool(on))
+        self.apply_ai_chat(on)
+
+    def toggle_ai_chat(self, *_):
+        """View > AI Chat and the AI Chat button: off by default; the first click asks (highly experimental) and
+        switches it on, later clicks show or hide the dock."""
+        from .ai_chat import chat_enabled, warned
+        if not chat_enabled(self.settings):
+            if warned(self.settings, self):
+                self.set_ai_chat_enabled(True)
+            else:
+                self.a_ai_chat.setChecked(False)
+            return
+        d = self._make_ai_chat()
+        self.show_ai_chat(d.isHidden())
+
+    def apply_ai_chat(self, on: bool) -> None:
         if on:
             self.show_ai_chat(True)
         elif self._ai_chat_dock is not None:
             self._ai_chat_dock.widget().shutdown()
             self._ai_chat_dock.hide()
         if self._ai_chat_dock is not None:          # the AI node of the Project Manager only while the chat is on
-            self.project_tree.ai_chats = self._ai_chat_dock.widget().chat_list if on else None
+            self.project_tree.ai_chats = self._ai_chat_dock.widget().tree_data if on else None
             self.project_tree.rebuild()
 
     def ai_assistants(self) -> None:
@@ -5215,17 +5237,26 @@ class MainWindow(QMainWindow):
             env = memory_check(self, setup.strip(), n, sol.strip() != "LastAdaptive", optimization=True)
             if env is None:
                 return
+        import time
+        started = time.time()
         self.solver.submit(Job(self.doc.project.path, self.des.name, "", optimization=name, env=env))
         self.project_tree.rebuild()
-        self.optimization_results(name)
+        self.optimization_results(name, since=started,
+                                  variables=[v["name"] for v in op.variables if v.get("include", True)])
 
-    def optimization_results(self, name: str) -> None:
+    def optimization_results(self, name: str, since: float | None = None, variables: list[str] | None = None) -> None:
+        """The results window; since (a run just started): files of the previous run are not shown (#752)."""
         from .optimetrics import OptimizationResults
         from .solve import optimization_dir
         if not self.doc.project.path:
             QMessageBox.information(self, "Optimization", "Save the project and analyze the optimization first.")
             return
-        dlg = OptimizationResults(self, name, optimization_dir(self.doc.project.path, self.des.name, name))
+        if since is not None:            # a new run: one window, not the old one next to it
+            for old in self.findChildren(OptimizationResults):
+                if old.name == name:
+                    old.close()
+        dlg = OptimizationResults(self, name, optimization_dir(self.doc.project.path, self.des.name, name),
+                                  since=since, variables=variables)
         dlg.setModal(False)
         dlg.setAttribute(Qt.WA_DeleteOnClose)
         dlg.show()
@@ -5294,10 +5325,13 @@ class MainWindow(QMainWindow):
         if not self.doc.project.path or self.doc.dirty:
             if not self.file_save():
                 return False
+        import time
+        started = time.time()
         self.solver.submit(Job(self.doc.project.path, self.des.name, "", parametric=name))
         self.project_tree.rebuild()
         if show:
-            self.parametric_results(name)
+            swept = list(dict.fromkeys(sw.get("variable", "") for sw in ps.sweeps if sw.get("variable")))
+            self.parametric_results(name, since=started, variables=swept)
         return True
 
     def analyze_all_parametrics(self) -> None:
@@ -5305,13 +5339,19 @@ class MainWindow(QMainWindow):
             if not self.analyze_parametric(ps.name, show=False):
                 return
 
-    def parametric_results(self, name: str) -> None:
+    def parametric_results(self, name: str, since: float | None = None, variables: list[str] | None = None) -> None:
+        """The results window; since (a run just started): the table of the previous run is not shown (#752)."""
         from .optimetrics import ParametricResults
         from ..solver.parametric import parametric_dir
         if not self.doc.project.path:
             QMessageBox.information(self, "Parametric", "Save the project and analyze the parametric setup first.")
             return
-        dlg = ParametricResults(self, name, parametric_dir(self.doc.project.path, self.des.name, name))
+        if since is not None:            # a new run: one window, not the old one next to it
+            for old in self.findChildren(ParametricResults):
+                if old.name == name:
+                    old.close()
+        dlg = ParametricResults(self, name, parametric_dir(self.doc.project.path, self.des.name, name),
+                                since=since, variables=variables)
         dlg.setModal(False)
         dlg.setAttribute(Qt.WA_DeleteOnClose)
         dlg.show()
@@ -6159,6 +6199,13 @@ class MainWindow(QMainWindow):
             self.doc.select([])
             self.show_overlays([name])
 
+    def _focus_field_plot(self, name: str) -> None:
+        """A field plot clicked in the project tree: shown in front of the others, in the 3D Modeler tab
+        (also from a report or the Equations tab, #758)."""
+        self.doc.select([])
+        self.show_overlays([name])
+        self.tabs.setCurrentIndex(0)
+
     def show_overlays(self, sel: list[str] | None) -> None:
         """All field plots on screen: the ones in sel drawn full, the others half transparent; sel None
         (the Field Overlays folder): all full. Plots not drawn yet are drawn now."""
@@ -6512,8 +6559,7 @@ class MainWindow(QMainWindow):
                 return
             self.doc.select([Pick(n) for n in pa.body + pa.footprint if self.des.has_obj(n)])
         elif kind == "fieldplot":
-            self.doc.select([])
-            self.show_overlays([data[1]])
+            self._focus_field_plot(data[1])
         elif data == ("group", "Field Overlays"):
             self.show_overlays(None)
 
@@ -6554,7 +6600,7 @@ class MainWindow(QMainWindow):
         elif kind == "report":
             self.open_report(data[1])
         elif kind == "fieldplot":
-            self.modify_field_plot(data[1])
+            self._focus_field_plot(data[1])        # Modify... is in the context menu (#758)
         elif kind == "equation":
             self.fields_calculator(data[1])
         elif kind == "eqfunc":
@@ -6608,7 +6654,8 @@ class MainWindow(QMainWindow):
                 m.addAction("Delete", lambda: self._ai_chat_action("delete", cid))
             else:
                 m.addAction("Show AI Chat", lambda: self._ai_chat_action("open"))
-                m.addAction("New Chat", lambda: self._ai_chat_action("new"))
+                agent = data[1] if kind == "ai_agent" else None
+                m.addAction("New Chat", lambda: self._ai_chat_action("new", agent))
             m.exec(pos)
             return
         if kind == "project":

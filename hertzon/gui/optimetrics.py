@@ -415,24 +415,40 @@ class OptimizationDialog(QDialog):
         return True
 
 
-def read_history(folder) -> tuple[list[str], list[dict], dict | None]:
+def _written_since(path, since: float | None) -> bool:
+    """path exists and, with since, was written after it (files of an earlier run are ignored)."""
     try:
-        h = json.loads((folder / "history.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        h = {}
-    try:
-        summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        summary = None
+        return since is None or path.stat().st_mtime >= since
+    except OSError:
+        return False
+
+
+def read_history(folder, since: float | None = None) -> tuple[list[str], list[dict], dict | None]:
+    """Variables, evaluations and summary of an optimization; since: only files written after it (a new run
+    does not show the history of the previous one until its first evaluation replaces it, #752)."""
+    h, summary = {}, None
+    if _written_since(folder / "history.json", since):
+        try:
+            h = json.loads((folder / "history.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            h = {}
+    if _written_since(folder / "summary.json", since):
+        try:
+            summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            summary = None
     return h.get("variables", []), h.get("evaluations", []), summary
 
 
 class OptimizationResults(QDialog):
     """Cost of every evaluation (table and plot); Apply sets the design variables of the chosen evaluation."""
 
-    def __init__(self, win, name: str, folder):
+    def __init__(self, win, name: str, folder, since: float | None = None, variables: list[str] | None = None):
         super().__init__(win)
         self.win, self.name, self.folder = win, name, folder
+        # since: a run started then, results written before it belong to the previous run (#752);
+        # variables: the ones the new run changes, shown until its first evaluation
+        self.since, self.variables = since, list(variables or [])
         self.setWindowTitle(f"Optimization Results: {name}")
         lay = QVBoxLayout(self)
         self.info = QLabel("")
@@ -470,14 +486,20 @@ class OptimizationResults(QDialog):
         self.refresh()
 
     def refresh(self) -> None:
-        names, ev, summary = read_history(self.folder)
+        names, ev, summary = read_history(self.folder, self.since)
         if len(ev) == self._n and summary is None:
             return
         self._n = len(ev)
+        if ev:
+            self.since = None            # the new run has written its history: follow it from now on
+        names = names or self.variables
         ok = [e for e in ev if e.get("cost") is not None]
         best = min(ok, key=lambda e: e["cost"]) if ok else None
         self.best = best
         txt = f"{len(ev)} evaluation(s)"
+        if not ev and self.since is not None:
+            txt = "Starting" + (f", variables: {', '.join(names)}" if names else "") + \
+                  ". The first evaluation solves the design."
         if best:
             txt += f"; best cost {best['cost']:.6g} (evaluation {best['eval']}): " + \
                    ", ".join(f"{k} = {v}" for k, v in best["variables"].items())
@@ -519,7 +541,7 @@ class OptimizationResults(QDialog):
         rows = sorted({i.row() for i in self.table.selectedIndexes()})
         if not rows:
             return
-        names, ev, _ = read_history(self.folder)
+        names, ev, _ = read_history(self.folder, self.since)
         if rows[0] < len(ev) and ev[rows[0]].get("cost") is not None:
             self._apply(ev[rows[0]])
 
@@ -559,7 +581,10 @@ class SweepEntryDialog(QDialog):
         self.start_label, self.stop_label, self.step_label = QLabel("Start:"), QLabel("Stop:"), QLabel("Step:")
         self.preview = QLabel()
         self.preview.setWordWrap(True)
+        self.nominal = QLabel()           # the current value of the variable, to choose the range (#759)
+        self.nominal.setTextInteractionFlags(Qt.TextSelectableByMouse)
         f.addRow("Variable:", self.var)
+        f.addRow("Nominal value:", self.nominal)
         f.addRow("Type:", self.type)
         f.addRow(self.start_label, self.start)
         f.addRow(self.stop_label, self.stop)
@@ -582,6 +607,7 @@ class SweepEntryDialog(QDialog):
         self.resize(420, 0)
 
     def _fill(self, e: dict) -> None:
+        self.nominal.setText(self.variables.get(self.var.currentText(), ""))
         sv = split_value(self.variables.get(self.var.currentText(), ""))
         v, unit = sv if sv else (1.0, "")
         self.start.setText(e.get("start") or fmt_value(v * 0.9, unit))
@@ -657,9 +683,9 @@ class ParametricDialog(QDialog):
         # ---- sweep definitions ----
         w = QWidget()
         wl = QVBoxLayout(w)
-        self.defs = QTableWidget(0, 3)
-        self.defs.setHorizontalHeaderLabels(["Sync #", "Variable", "Description"])
-        self.defs.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self.defs = QTableWidget(0, 4)
+        self.defs.setHorizontalHeaderLabels(["Sync #", "Variable", "Nominal", "Description"])
+        self.defs.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
         self.defs.verticalHeader().setVisible(False)
         self.defs.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.defs.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -736,7 +762,8 @@ class ParametricDialog(QDialog):
         from ..solver.parametric import describe
         self.defs.setRowCount(len(self.sweeps))
         for r, e in enumerate(self.sweeps):
-            for c, v in enumerate((str(e.get("sync", "") or ""), e["variable"], describe(e))):
+            nominal = self.variables.get(e["variable"], "")         # the current value of the design (#759)
+            for c, v in enumerate((str(e.get("sync", "") or ""), e["variable"], nominal, describe(e))):
                 self.defs.setItem(r, c, QTableWidgetItem(v))
         self._fill_table()
 
@@ -858,9 +885,12 @@ class ParametricResults(QDialog):
     """Optimization Results of a parametric setup: the table of the variations with their state; Show Selected
     Variation sets the design variables of a variation. Plots: Results > Create Report, Families."""
 
-    def __init__(self, win, name: str, folder):
+    def __init__(self, win, name: str, folder, since: float | None = None, variables: list[str] | None = None):
         super().__init__(win)
         self.win, self.name, self.folder = win, name, folder
+        # since: a run started then, the table of the previous run is not shown until the new one writes
+        # its own (#752); variables: the swept variables of the new run, the columns until then
+        self.since, self.variables = since, list(variables or [])
         self.setWindowTitle(f"Optimization Results: {name}")
         lay = QVBoxLayout(self)
         self.info = QLabel("")
@@ -900,19 +930,25 @@ class ParametricResults(QDialog):
             stamp = f.stat().st_mtime
         except OSError:
             stamp = None
+        stale = self.since is not None and (stamp is None or stamp < self.since)
+        if stale:
+            stamp = None                 # the table of the previous run: not shown (#752)
+        elif self.since is not None:
+            self.since = None            # the new run wrote its table: follow it from now on
         if stamp == self._stamp and stamp is not None:
             return
         self._stamp = stamp
-        self.t = read_table(self.folder)
+        self.t = {} if stale else read_table(self.folder)
         rows = self.t.get("variations", [])
-        names, setups = self.t.get("variables", []), self.t.get("setups", [])
+        names, setups = self.t.get("variables", []) or self.variables, self.t.get("setups", [])
         states = [s for r in rows for s in r.get("state", {}).values()]
         from ..solver.results import run_status
-        status = run_status(self.folder).get("state", "")
+        status = "" if stale else run_status(self.folder).get("state", "")
         self.info.setText(f"{len(rows)} variation(s): {states.count('done')} solved, {states.count('failed')} failed"
                           + (f", {states.count('pending') + states.count('running')} to go" if status == "running" else "")
                           + (f".  {status.capitalize()}" if status and status != "running" else "")
-                          if rows else "Not analyzed yet")
+                          if rows else ("Starting" + (f", swept: {', '.join(names)}" if names else "") if stale
+                                        else "Not analyzed yet"))
         cols = ["#"] + names + [f"State {s}" if len(setups) > 1 else "State" for s in setups]
         self.table.setColumnCount(len(cols))
         self.table.setHorizontalHeaderLabels(cols)
