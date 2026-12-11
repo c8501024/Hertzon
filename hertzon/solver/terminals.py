@@ -384,7 +384,7 @@ def interp_records(records: dict, freqs) -> tuple[np.ndarray | None, np.ndarray 
     for i in range(n_z):
         kind = kinds[i] if kinds is not None and i < len(kinds) and n_z == n_g else None
         b, bs = (g[:, i] / 1j, G[:, i] / 1j) if kind in ("TE", "TM") else (None, None)
-        if kind is None or not np.all(np.abs(bs) > 0) or not np.all(np.abs(b) > 0):
+        if kind not in ("TE", "TM") or not np.all(np.abs(bs) > 0) or not np.all(np.abs(b) > 0):
             z[:, i] = _lin(x, fs, Z[:, i])
         elif kind == "TE":
             z[:, i] = _lin(x, fs, Z[:, i] * bs / fs) * x / b

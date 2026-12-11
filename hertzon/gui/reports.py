@@ -35,8 +35,9 @@ EIGEN_QUANTITIES = ["Freq", "Q"]
 
 ETA0 = 376.730313668
 FUNCS = ["dB", "mag", "ang_deg", "ang_rad", "re", "im", "dB10"]
-CATEGORIES = ["S Parameter", "Y Parameter", "Z Parameter", "VSWR", "Gamma", "Group Delay", "Port Zo",
-              "Propagation Constant"]
+# Gamma is the propagation constant of the port modes (alpha + j beta, 1/m), next to their impedance Port Zo; the
+# reflection coefficient of a port is S(i,i) under S Parameter
+CATEGORIES = ["S Parameter", "Y Parameter", "Z Parameter", "VSWR", "Group Delay", "Port Zo", "Gamma"]
 FF_QUANTITIES = ["GainTotal", "RealizedGainTotal", "DirTotal", "GainTheta", "GainPhi", "GainLHCP", "GainRHCP",
                  "RealizedGainTheta", "RealizedGainPhi", "RealizedGainLHCP", "RealizedGainRHCP",
                  "DirLHCP", "DirRHCP", "rETotal", "rETheta", "rEPhi", "rELHCP", "rERHCP", "AxialRatioValue",
@@ -380,7 +381,7 @@ FAMILY_KINDS = ("Rectangular", "Smith Chart", "Data Table", "Antenna Parameters"
                 "Radiation Pattern", "3D Polar Plot", "Monostatic RCS", "Monostatic RCS Table")
 FF_KINDS = ("Radiation Pattern", "3D Polar Plot")
 # complex quantities: a plot needs a function (mag, dB, re, im, ...), a bare one would silently be its magnitude
-COMPLEX_CATEGORIES = ("S Parameter", "Y Parameter", "Z Parameter", "Gamma", "Port Zo", "Propagation Constant")
+COMPLEX_CATEGORIES = ("S Parameter", "Y Parameter", "Z Parameter", "Port Zo", "Gamma")
 _BARE_COMPLEX = re.compile(r"^(?:S|Y|Z|Zo|Gamma)\([^()]+\)$")
 
 
@@ -1313,7 +1314,7 @@ class ReportWindow(QWidget):
     def _show_numbering(self, cat: str) -> None:
         """The names behind the numbers (Terminals: 1 = P1_TraceP, ...) under the quantity, and as tool tips of
         the quantities."""
-        rows = [] if cat in ("Equations", "Propagation Constant") else self._s_labels()
+        rows = [] if cat in ("Equations", "Gamma") else self._s_labels()
         names = {str(i + 1): n for i, (n, _) in enumerate(rows)}
         term = bool(rows) and rows[0][1] == "Terminal"
         self.numbering.setVisible(len(rows) > 1)
@@ -1360,7 +1361,7 @@ class ReportWindow(QWidget):
             self.qty.addItems(value_names(self.doc, fields=is_fields_report(self.doc, self.report)))
             self.func.setCurrentText("<none>")       # values in their own unit (W, V, J, ...)
             return
-        if cat in ("Port Zo", "Propagation Constant"):
+        if cat in ("Port Zo", "Gamma"):
             key, fn = ("zo", "Zo") if cat == "Port Zo" else ("gamma", "Gamma")
             k = self._port_quantity_count(key)
             self.qty.addItems([f"{fn}({i})" for i in range(1, k + 1)])
@@ -1370,8 +1371,6 @@ class ReportWindow(QWidget):
         for mm in ([self._mixed_ports(n)] if self._mixed_ports(n) else []) + [rows]:
             if cat == "VSWR":
                 self.qty.addItems([f"VSWR({i})" for i in mm])
-            elif cat == "Gamma":
-                self.qty.addItems([f"S({i},{i})" for i in mm])
             elif cat == "Group Delay":
                 self.qty.addItems([f"GroupDelay(S({i},{j}))" for i in mm for j in mm])
             else:

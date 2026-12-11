@@ -5312,6 +5312,11 @@ def _fit(SparamModel, ff: np.ndarray, SS: np.ndarray, cutoffs: tuple = ()):
 # --------------------------------------------------------------------------------------------
 # EMerge log forwarding
 # --------------------------------------------------------------------------------------------
+NO_LINE_ZPI = ("Wave port on a hollow waveguide without an Integration Line: Zpv and Zvi need the voltage along a "
+               "line across the guide, so its Zo is Zpi (from the wall current). Draw an Integration Line on the "
+               "port (right click, Draw Integration Line) for Zpv or Zvi")
+
+
 def _install_log_sink() -> None:
     from loguru import logger
     logger.remove()
@@ -5326,6 +5331,8 @@ def _install_log_sink() -> None:
     # its modes; the terminal impedances come from the line voltages of every conductor (terminals.py)
     no_pair = ("PEC islands without a terminal definition", "Skipping characteristic impedance calculation.")
 
+    told: set = set()
+
     def sink(message):
         rec = message.record
         msg = rec["message"]
@@ -5336,6 +5343,10 @@ def _install_log_sink() -> None:
             msg = loading[msg].format(LR.LOADING[-1])
         if MULTI_TERMINAL_PORTS and any(x in msg for x in no_pair):
             return
+        if "needs a voltage integration line" in msg and not told:
+            # the impedance definition of the port (Zpv, Zvi) is not what the reports show: tell it once
+            told.add(msg)
+            emit("log", level="warning", msg=NO_LINE_ZPI)
         if lvl in ("warning", "error", "critical"):
             emit("log", level="warning" if lvl == "warning" else "error", msg=msg)
         elif lvl == "info":
