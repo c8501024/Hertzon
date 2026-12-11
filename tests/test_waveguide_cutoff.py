@@ -115,6 +115,21 @@ def test_scaled_te_mode_takes_its_impedance_from_the_reference_frequency():
     assert B.mode_z0_at(Port(), k) == pytest.approx(400.0)
 
 
+def test_wave_impedance_of_te_tm_and_tem_modes():
+    """Zwave = eta0 k0 / beta (TE, TEM: eta0 / sqrt(er)), eta0 beta / (k0 er) (TM); reactive below cutoff."""
+    f = np.array([5e9, 10e9])
+    k0 = 2 * np.pi * f / B.C0
+    kc = np.pi / A_WR90
+    b_te = B.decaying_root(k0 ** 2 - kc ** 2)
+    b_tem = k0 * np.sqrt(2.2)
+    gamma = np.c_[1j * b_te, 1j * b_te, 1j * b_tem]
+    zw = B.wave_impedance(f, gamma, [("TE", 1.0), ("TM", 1.0), ("TEM", 2.2)])
+    assert zw[:, 0] == pytest.approx(B.ETA0 * k0 / b_te)
+    assert zw[:, 1] == pytest.approx(B.ETA0 * b_te / k0)
+    assert zw[:, 2] == pytest.approx(B.ETA0 / np.sqrt(2.2))
+    assert np.imag(zw[0, 0]) > 0 > np.imag(zw[0, 1])       # 5 GHz is below the cutoff of WR-90
+
+
 def _guide(freq, sweep=None):
     pytest.importorskip("emerge")
     from hertzon.model import schema
@@ -178,6 +193,8 @@ def test_interpolating_sweep_across_the_cutoff_is_fitted_on_each_side(tmp_path, 
     assert gamma == pytest.approx(1j * beta, rel=2e-3)
     assert zo == pytest.approx(zpi, rel=0.03)
     assert np.all(np.imag(zo[~above]) > 0) and np.all(np.abs(np.real(zo[~above])) < 1e-6 * np.abs(zo[~above]))
+    # the wave impedance of TE10, E_t / H_t = eta0 k0 / beta: no line or current needed
+    assert z["zwave"][:, 0] == pytest.approx(B.ETA0 * k0 / beta, rel=2e-3)
 
 
 def test_fit_next_to_a_cutoff_follows_the_square_root_branch():

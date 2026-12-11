@@ -5,6 +5,12 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Zwave, the wave impedance of a wave port mode** (E_t / H_t): eta0 k0 / beta for TE and TEM modes, eta0 beta /
+  (k0 er) for TM modes, reactive below cutoff. It needs no Integration Line and is an output next to Zo (report
+  category Port Zo, expressions Zwave(i), Solution Data), not a reference impedance. For TE10 of a WR-187 type
+  guide it matches eta0 / sqrt(1 - (fc/f)^2) to 1e-4.
+
 ### Fixed
 - **Project tree: clicking the selected item again** shows it again. Clicking the design after a body was shown
   in the Properties panel kept the body, because the design item was still selected and nothing changed (#751).

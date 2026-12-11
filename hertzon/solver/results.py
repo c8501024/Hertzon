@@ -168,9 +168,9 @@ class ResultStore:
         _replace(tmp, self._io(name))
 
     def save_sparams(self, solution: str, freq, S, z0, ports, solved=None, gamma=None, zo=None,
-                     terminals=None, ports_only: bool = False, z0_solver=None, power=None) -> None:
+                     terminals=None, ports_only: bool = False, z0_solver=None, power=None, zwave=None) -> None:
         """gamma, zo: propagation constant per port mode and characteristic impedance per port (terminal)
-        over frequency; terminals: the terminals of a terminal solution; ports_only: only the port modes
+        over frequency; zwave: wave impedance per port mode; terminals: the terminals of a terminal solution; ports_only: only the port modes
         were solved (no S-parameters, no Touchstone file)."""
         freq = np.asarray(freq, float).ravel()
         S = np.asarray(S, complex)
@@ -182,6 +182,8 @@ class ResultStore:
             extra["gamma"] = np.asarray(gamma, complex)
         if zo is not None:
             extra["zo"] = np.asarray(zo, complex)
+        if zwave is not None:
+            extra["zwave"] = np.asarray(zwave, complex)
         if terminals is not None:
             extra["terminals"] = np.array(json.dumps(terminals))
         if ports_only:
@@ -250,7 +252,7 @@ class ResultStore:
         with np.load(p, allow_pickle=False) as d:
             out = {"freq": d["freq"], "S": d["S"], "z0": d["z0"], "solved": d["solved"],
                    "ports": json.loads(str(d["ports"]))}
-            for k in ("gamma", "zo", "z0_solver", "power_waves"):
+            for k in ("gamma", "zo", "zwave", "z0_solver", "power_waves"):
                 if k in d.files:
                     out[k] = d[k]
             if "terminals" in d.files:

@@ -35,6 +35,7 @@ from .sweeps import single_point_warning, sweep_frequencies  # noqa: F401  (re-e
 from .emerge_compat import amr as _amr
 
 C0 = 299792458.0
+ETA0 = 376.730313668                   # free space wave impedance (ohm)
 CUTOFF_PROBES, CUTOFF_PROBE_STEP = 8, 1.5     # wave port without modes: mode analyses up to 1.5^8 = 26x higher
 FLOQUET_MODES = ["TE00", "TM00"]     # modes of a Floquet port in S-parameter order
 FF_OFFSET = 1 / 8     # far-field box of a scattering problem: distance from the scatterers in wavelengths
@@ -1415,6 +1416,7 @@ class Bridge:
         TERMINALS, DEEMBED, MULTI_TERMINAL_PORTS = None, {}, False
         BETA.clear()            # records of an earlier solve in the same process (tests, tuning)
         PORT_RECORDS.clear()
+        PORT_MEDIUM.clear()
         MODE_LINES.clear()
         term = None
         if self.design.settings.get("SolutionType") == "Terminal" and self.plane_wave() is None:
@@ -2308,6 +2310,7 @@ class Bridge:
             warn(f"Port de-embedding/renormalization skipped: {e}")
             z_solver = None
         self.store.save_sparams(name, f, S, z0, self.port_map, solved=solved, gamma=gamma, zo=zo,
+                                zwave=wave_impedance(f, gamma) if TERMINALS is None else None,
                                 terminals=TERMINALS.info() if TERMINALS is not None else None,
                                 ports_only=ports_only, z0_solver=z_solver,
                                 power=power_wave_rows(self.port_map, np.shape(S)[-1]))
@@ -2413,12 +2416,14 @@ class Bridge:
                 if TERMINALS is not None:
                     TERMINALS.transform([f], np.zeros((1, len(portnumbers), len(portnumbers))), portnumbers)
                 else:
-                    g, z = [], []
+                    g, z, media = [], [], []
                     for q, bc in self.wave_ports():
                         for k, md in enumerate(bc.get_modes(k0)[:len(bc.port_modes)]):
                             g.append(1j * md.beta)
                             z.append(_mode_z0(bc, k + 1, md))
-                    PORT_RECORDS[float(f)] = (np.array(g, complex), np.array(z, complex))
+                            media.append((getattr(md, "modetype", None), complex(getattr(bc, "_ermur", 1.0) or 1.0)))
+                    PORT_RECORDS[float(f)] = (np.array(g, complex), np.array(z, complex), [m_[0] for m_ in media])
+                    PORT_MEDIUM[:] = media
                 labels = portnumbers
             n = len(TERMINALS.names) if TERMINALS is not None else len(labels)
             nan = np.full((len(fr), n, n), np.nan, complex)
@@ -4540,6 +4545,7 @@ def _save_pass_results(out: Path, fa: list[float], Ss: list, z0, passes: list, m
         S, z = postprocess_ports(np.asarray(fa, float), S, z0, ports)
         gamma, zo = port_data(fa)
         store.save_sparams("LastAdaptive", np.asarray(fa, float), S, z, ports, gamma=gamma, zo=zo,
+                           zwave=wave_impedance(fa, gamma) if TERMINALS is None else None,
                            terminals=TERMINALS.info() if TERMINALS is not None else None, z0_solver=z_solver,
                            power=power_wave_rows(ports, S.shape[-1]))
         store.write_json("convergence.json", {"passes": passes, "converged": False, "max_delta_s": max_ds,
@@ -4957,6 +4963,7 @@ def _solve_at(m, freqs, announce=None, **kw):
 
 BETA: dict[float, np.ndarray] = {}     # solved frequency -> propagation constant per port
 PORT_RECORDS: dict[float, tuple] = {}  # solved frequency -> (gamma, Zo, mode types or None) per port mode
+PORT_MEDIUM: list = []                 # (mode type, er ur of the port face) per port mode, for Zwave
 MODE_LINES: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}   # (port, mode >= 2) -> its voltage line
 TERMINALS = None                       # terminals.Terminals of a Terminal design (set by the Bridge)
 MULTI_TERMINAL_PORTS = False           # a port with several signal conductors is in the model (set by the Bridge)
@@ -4973,6 +4980,7 @@ def _record_port_data(entry, freq: float, m=None) -> None:
             if m is not None:
                 beta, z = _mode_constants(m, freq, beta.copy(), z.copy())
                 kinds = _mode_kinds(m, freq, len(beta))
+                PORT_MEDIUM[:] = _mode_media(m, len(beta), kinds)
             BETA[float(freq)] = beta
             PORT_RECORDS[float(freq)] = (1j * beta, z, kinds)
     except Exception:  # noqa: BLE001
@@ -5012,6 +5020,38 @@ def _mode_kinds(m, freq: float, n: int) -> list | None:
     except Exception:  # noqa: BLE001
         return None
     return kinds
+
+
+def _mode_media(m, n: int, kinds) -> list:
+    """(mode type, er ur of the port face) of every port mode, in the order of the S-matrix rows."""
+    out = []
+    try:
+        for i, (port, _, _) in enumerate(m.mw.bc.iter_port_modes()):
+            if i < n:
+                out.append((kinds[i] if kinds is not None and i < len(kinds) else None,
+                            complex(getattr(port, "_ermur", 1.0) or 1.0)))
+    except Exception:  # noqa: BLE001
+        return []
+    return out
+
+
+def wave_impedance(freq, gamma, media=None) -> np.ndarray | None:
+    """Wave impedance Zwave = E_t / H_t of every port mode at the frequencies freq from its propagation constant
+    gamma = j beta: eta0 k0 / beta for TE and TEM modes (eta0 / sqrt(er) for TEM, eta0 k0 / beta_eff for a
+    quasi-TEM mode of a port face of several materials) and eta0 beta / (k0 er) for TM modes (mu_r = 1). It needs
+    no voltage line or current: an output next to Zo, not a reference impedance. Below cutoff it is reactive."""
+    if gamma is None:
+        return None
+    G = np.atleast_2d(np.asarray(gamma, complex))
+    media = PORT_MEDIUM if media is None else media
+    k0 = 2 * np.pi * np.asarray(freq, float).ravel()[:, None] / C0
+    beta = G / 1j
+    with np.errstate(divide="ignore", invalid="ignore"):
+        zw = ETA0 * k0 / beta
+        for i in range(G.shape[1]):
+            if i < len(media) and media[i][0] == "TM":
+                zw[:, i] = ETA0 * beta[:, i] / (k0[:, 0] * media[i][1])
+    return zw
 
 
 def mode_z0_at(port, k0: float, mode_nr: int = 1):
@@ -5076,7 +5116,8 @@ def _pass_port_data(row: dict, fa) -> None:
         gamma, zo = port_data(fa)
     except Exception:  # noqa: BLE001
         return
-    for key, A in (("gamma", gamma), ("zo", zo)):
+    zwave = wave_impedance(fa, gamma) if TERMINALS is None else None
+    for key, A in (("gamma", gamma), ("zo", zo), ("zwave", zwave)):
         if A is not None and np.size(A):
             row[key] = [[[float(v.real), float(v.imag)] for v in r] for r in np.atleast_2d(A)]
 
