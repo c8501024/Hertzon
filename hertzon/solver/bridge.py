@@ -3047,8 +3047,23 @@ class Bridge:
                                                  else frozenset()) for fc, labels in cuts])
                 z0 = self._interpolate(name, band, nmax, tol, fs, part, errs, n_check, par, nw, prog, hyb,
                                        known=S_all, cutoffs=edges)
+                # the sweep frequencies between the last solution and a cutoff (start points keep clear of
+                # it) are solved: a rational fit extrapolated towards the branch point at the cutoff swings
+                # (R48 at 3.15 GHz, 0.2 % below its cutoff: S21 0.60 or 0.65 from run to run)
+                gap = band_gap(band, part, [fc for fc, _ in cuts])
+                if gap:
+                    gf, Sm, z0g, _ = solve_at(m, gap, parallel=par, n_workers=nw, on_solved=prog.solved,
+                                              announce=(name,))
+                    z0 = z0 if z0 is not None else z0g
+                    for f in gap:
+                        part[float(f)] = Sm[int(np.argmin(np.abs(gf - f)))]
                 ff = np.array(sorted(part))
-                dense.append(_fit(_sparam_model(), ff, np.array([part[f] for f in ff]), edges)(band))
+                Sd = _fit(_sparam_model(), ff, np.array([part[f] for f in ff]), edges)(band)
+                for k_, f in enumerate(band):
+                    # the solved frequencies keep their solution (the fit meets them only to its tolerance)
+                    if float(f) in part:
+                        Sd[k_] = part[float(f)]
+                dense.append(Sd)
                 S_all.update(part)
         finally:
             hybrid_sweep.ACTIVE = None
@@ -5240,6 +5255,19 @@ def clear_of_cutoffs(band, cuts, rel: float = CUTOFF_CLEARANCE) -> tuple[float, 
         if fc >= hi and hi > fc * (1 - rel):
             b = min(b, fc * (1 - rel))
     return (a, b) if a < b else (lo, hi)
+
+
+CUTOFF_SOLVE_LIMIT = 1e-3     # sweep frequencies closer than this (relative) to a cutoff are not solved
+
+
+def band_gap(band, solved, cuts, rel: float = CUTOFF_SOLVE_LIMIT) -> list[float]:
+    """The frequencies of a band outside the range of its solved frequencies (between the last solution and
+    a cutoff next to the band), not closer than rel * fc to a cutoff fc."""
+    if not solved:
+        return []
+    lo, hi = min(solved), max(solved)
+    return [float(f) for f in band if (f < lo or f > hi) and float(f) not in solved
+            and all(abs(f / fc - 1) >= rel for fc in cuts)]
 
 
 def cutoff_variable(ff, cutoffs):

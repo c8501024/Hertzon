@@ -191,6 +191,7 @@ def test_interpolating_sweep_across_the_cutoff_is_fitted_on_each_side(tmp_path, 
     f, S = z["freq"], z["S"]
     above = f > FC
     assert np.all(np.abs(np.abs(S[above, 1, 0]) - 1) < 0.01)
+    assert np.abs(S[:, 0, 1] - S[:, 1, 0]).max() < 2e-3          # reciprocal, also next to the cutoff
     if np.all(np.real(z["gamma"][~above]) > 0):      # the solver absorbs a decaying mode at both ports
         k0 = 2 * np.pi * f[~above] / B.C0
         alpha = np.sqrt((np.pi / A_WR90) ** 2 - k0 ** 2)
@@ -227,6 +228,16 @@ def test_fit_next_to_a_cutoff_follows_the_square_root_branch():
     assert np.max(np.abs(plain[:, 1, 1] - S(fd, 2))) > 0.05
     assert np.max(np.abs(model[:, 1, 1] - S(fd, 2))) < 1e-3
     assert np.max(np.abs(model[:, 0, 0] - S(fd, 1))) < 1e-3
+
+
+def test_sweep_frequencies_between_the_last_solution_and_a_cutoff_are_solved():
+    """Start points keep 1 % clear of a cutoff; the sweep frequencies between them and the cutoff are solved,
+    not extrapolated (the fit swings there), except those within 0.1 % of the cutoff."""
+    band = np.array([2.0, 2.5, 3.0, 3.1, 3.15, 3.1555]) * 1e9
+    solved = {2.0e9: 0, 2.5e9: 0, 3.0e9: 0, 3.124e9: 0}
+    assert B.band_gap(band, solved, [3.1557e9]) == [3.15e9]      # 3.1 GHz lies inside, 3.1555 GHz too close
+    assert B.band_gap(band, {}, [3.1557e9]) == []
+    assert B.band_gap(np.array([4e9, 5e9]), {4e9: 0, 5e9: 0}, [3.1557e9]) == []
 
 
 def test_band_cutoffs_are_the_neighbours_of_the_band():
