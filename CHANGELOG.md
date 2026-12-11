@@ -10,6 +10,12 @@ the GitHub release notes.
   (k0 er) for TM modes, reactive below cutoff. It needs no Integration Line and is an output next to Zo (report
   category Port Zo, expressions Zwave(i), Solution Data), not a reference impedance. For TE10 of a WR-187 type
   guide it matches eta0 / sqrt(1 - (fc/f)^2) to 1e-4.
+- **AI Chat with more agents.** Besides Claude Code, the chat works with the agents of the Agent Client Protocol
+  installed on this computer: Gemini CLI, Antigravity and Codex (through codex-acp). The agent is chosen for each
+  new chat (at the bottom of the chat or the arrow next to ＋), the Project Manager lists the chats under AI per
+  agent, and ☰ > Continue with hands a chat over to another agent with the whole chat or a short version. In
+  "Hertzon tools only" an agent may use the Hertzon tools and read, everything else is refused; with full access
+  it asks in the chat before each tool ([MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental)).
 
 ### Fixed
 - **Project tree: clicking the selected item again** shows it again. Clicking the design after a body was shown
@@ -30,6 +36,8 @@ the GitHub release notes.
   Message Manager with how to get Zpv or Zvi (draw an Integration Line across the guide).
 
 ### Changed
+- **AI Chat button on the Desktop page of the ribbon.** The chat stays off by default; the button (or View > AI
+  Chat) switches it on with one click after asking once whether you want to try it, and then shows or hides it.
 - **Double-click on a field plot** in the project tree shows it in the 3D Modeler tab, in front of the other
   field plots, also from a report or the Equations tab. Modify... is in its context menu (#758).
 - **Parametric setup shows the nominal value** of each variable: in the Sweep Definitions table (column Nominal)

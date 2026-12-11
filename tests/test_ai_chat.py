@@ -141,7 +141,7 @@ class _Msgs:
 
 class _Win:
     def __init__(self, path):
-        self.settings = _Settings()
+        self.settings = _Settings({"ai/chat_warned": True})
         self.msgs = _Msgs()
         self.ai_link = None
         self.doc = type("D", (), {"project": type("P", (), {"path": path})(), "design_name": "D1"})()
@@ -325,7 +325,7 @@ def test_main_window_menu_follows_setting(on, monkeypatch):
     try:
         w.set_ai_chat_enabled(on)
         app.processEvents()
-        assert w.a_ai_chat.isVisible() is on
+        assert w.a_ai_chat.isVisible() and w.a_ai_chat.isChecked() is on   # always in the View menu
         assert (w._ai_chat_dock is not None and not w._ai_chat_dock.isHidden()) is on
         top = w.project_tree.topLevelItem(0)
         names = [top.child(i).text(0) for i in range(top.childCount())]
@@ -346,18 +346,195 @@ def test_switching_on_asks_first(answer, monkeypatch):
     monkeypatch.setattr(w, "maybe_save", lambda *a, **k: True)
     asked = []
     monkeypatch.setattr(ai_chat, "confirm_enable", lambda parent: asked.append(1) or answer)
+    warned = w.settings.value("ai/chat_warned")
+    w.settings.remove("ai/chat_warned")                          # the warning comes once per user
     try:
         w.set_ai_chat_enabled(False)
         dlg = ai_link.AiAssistantsDialog(w)
         dlg.chat.setChecked(True)
         app.processEvents()
         assert asked == [1]
-        assert dlg.chat.isChecked() is answer and w.a_ai_chat.isVisible() is answer
+        assert dlg.chat.isChecked() is answer and w.a_ai_chat.isChecked() is answer
         assert w.settings.value(ai_chat.SETTING, False, type=bool) is answer
         dlg.chat.setChecked(False)                                  # switching off does not ask
-        assert asked == [1] and not w.a_ai_chat.isVisible()
+        assert asked == [1] and not w.a_ai_chat.isChecked()
         assert "highly experimental" in ai_chat.WARNING and "still want to try" in ai_chat.WARNING
         dlg.close()
     finally:
         w.set_ai_chat_enabled(False)
+        w.settings.remove("ai/chat_warned")
+        if warned is not None:
+            w.settings.setValue("ai/chat_warned", warned)
         w.close()
+
+
+FAKE_ACP = textwrap.dedent('''
+    import json, sys
+    def out(o):
+        o["jsonrpc"] = "2.0"; print(json.dumps(o), flush=True)
+    sessions = set()
+    log = open(sys.argv[1], "a") if len(sys.argv) > 1 else None
+    pending = {}
+    for line in sys.stdin:
+        msg = json.loads(line)
+        if log: log.write(line); log.flush()
+        m = msg.get("method")
+        if m == "initialize":
+            out({"id": msg["id"], "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": True}}})
+        elif m == "session/new":
+            assert msg["params"]["mcpServers"][0]["name"] == "hertzon"
+            sessions.add("g-1"); out({"id": msg["id"], "result": {"sessionId": "g-1"}})
+        elif m == "session/load":
+            sid = msg["params"]["sessionId"]
+            out({"method": "session/update", "params": {"sessionId": sid, "update": {
+                "sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "OLD REPLAY"}}}})
+            out({"id": msg["id"], "result": {}})
+        elif m == "session/prompt":
+            sid = msg["params"]["sessionId"]
+            text = msg["params"]["prompt"][-1]["text"]
+            U = lambda u: out({"method": "session/update", "params": {"sessionId": sid, "update": u}})
+            U({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Gemini: "}})
+            U({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}})
+            U({"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "get_context (hertzon MCP Server)",
+               "kind": "other", "status": "pending", "rawInput": {}})
+            out({"id": 900, "method": "session/request_permission", "params": {"sessionId": sid,
+                 "toolCall": {"toolCallId": "c1", "title": "get_context (hertzon MCP Server)",
+                              "_meta": {"gemini-cli": {"mcp": {"server_name": "hertzon"}}}},
+                 "options": [{"optionId": "ok", "name": "Allow", "kind": "allow_once"},
+                             {"optionId": "no", "name": "Reject", "kind": "reject_once"}]}})
+            out({"id": 901, "method": "session/request_permission", "params": {"sessionId": sid,
+                 "toolCall": {"toolCallId": "c2", "title": "rm -rf /", "kind": "execute"},
+                 "options": [{"optionId": "ok", "name": "Allow", "kind": "allow_once"},
+                             {"optionId": "no", "name": "Reject", "kind": "reject_once"}]}})
+            pending[msg["id"]] = sid
+        elif "result" in msg and msg.get("id") in (900, 901):
+            pending.setdefault("answers", []).append(msg["result"]["outcome"].get("optionId"))
+            if len(pending["answers"]) == 2:
+                pid = next(k for k in pending if k != "answers")
+                sid = pending.pop(pid)
+                out({"method": "session/update", "params": {"sessionId": sid, "update": {
+                    "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+                    "content": [{"type": "content", "content": {"type": "text", "text": "1 window"}}]}}})
+                out({"id": pid, "result": {"stopReason": "end_turn"}})
+                pending.pop("answers")
+''')
+
+
+def test_acp_agent_chat(tmp_path, monkeypatch):
+    """A chat with an ACP agent (stand-in for Gemini CLI): MCP server passed, answers and tool calls shown,
+    Hertzon tools allowed and a shell command refused in "Hertzon tools only", session loaded again later."""
+    from PySide6.QtWidgets import QApplication, QLabel
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui import ai_agents
+    monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
+    fake = tmp_path / "fake_acp.py"
+    fake.write_text(FAKE_ACP, encoding="utf-8")
+    wire = tmp_path / "wire.jsonl"
+    monkeypatch.setattr(ai_agents, "installed", lambda: ["claude", "gemini"])
+    (tmp_path / "p.hzn").write_text("{}", encoding="utf-8")
+    win = _Win(str(tmp_path / "p.hzn"))
+    panel = ai_chat.ChatPanel(win, program=sys.executable)
+    panel.programs["gemini"] = (sys.executable, str(fake), str(wire))
+    assert [panel.agent_box.itemData(i) for i in range(panel.agent_box.count())] == ["claude", "gemini"]
+    panel.new_chat("gemini")
+    assert panel.current.agent == "gemini" and not panel.model.isVisible()
+    panel.input.setPlainText("Hallo Gemini")
+    panel.send()
+    _wait(app, panel)
+    assert panel.status in ("idle", "done"), panel.status
+    texts = [w.text() for w in panel.current.view.findChildren(QLabel)]
+    assert "Gemini: Hallo Gemini" in texts
+    assert any("get_context" in t and "1 window" in t for t in texts)
+    assert any("Refused rm -rf /" in t for t in texts)
+    sent = [json.loads(x) for x in wire.read_text(encoding="utf-8").splitlines()]
+    answers = {m["id"]: m["result"]["outcome"].get("optionId") for m in sent if m.get("id") in (900, 901)}
+    assert answers == {900: "ok", 901: "no"}
+    first = next(m for m in sent if m.get("method") == "session/prompt")
+    assert first["params"]["prompt"][0]["text"].startswith("[Hertzon]")       # context with the first message
+    srv = next(m for m in sent if m.get("method") == "session/new")["params"]["mcpServers"][0]
+    assert {"name": "HERTZON_LINK_PID", "value": str(os.getpid())} in srv["env"]
+    assert panel.current.session == "g-1"
+    tree = panel.tree_data()
+    assert [(k, len(c)) for k, _, c in tree] == [("claude", 0), ("gemini", 1)]
+    # later (another process): session/load, its replay is not shown again
+    panel.current.runner.shutdown()
+    app.processEvents()
+    panel.input.setPlainText("weiter")
+    panel.send()
+    _wait(app, panel)
+    sent = [json.loads(x) for x in wire.read_text(encoding="utf-8").splitlines()]
+    assert any(m.get("method") == "session/load" and m["params"]["sessionId"] == "g-1" for m in sent)
+    texts = [w.text() for w in panel.current.view.findChildren(QLabel)]
+    assert "Gemini: weiter" in texts and not any("OLD REPLAY" in t for t in texts)
+    # continue with Claude: the earlier chat goes with the first message
+    cid = panel.current.id
+    panel.continue_with(cid, "claude", full=False)
+    assert panel.current.agent == "claude" and panel.current.handover.startswith("[Hertzon] This chat continues")
+    assert "Hallo Gemini" in panel.current.handover and "get_context" in panel.current.handover
+    full = ai_chat.handover(panel.chat(cid).log, "x", "Gemini CLI", True)
+    assert "User: weiter" in full and "Gemini CLI: Gemini: weiter" in full
+    panel.shutdown()
+
+
+def test_chat_off_by_default_even_with_live_link(tmp_path):
+    from PySide6.QtCore import QSettings
+    s = QSettings(str(tmp_path / "s.ini"), QSettings.IniFormat)
+    assert ai_chat.chat_enabled(s) is False
+    s.setValue("ai/live_link", True)
+    assert ai_chat.chat_enabled(s) is False                # MCP alone does not switch it on
+    s.setValue(ai_chat.SETTING, True)
+    assert ai_chat.chat_enabled(s) is True
+
+
+@pytest.mark.parametrize("answer", [False, True])
+def test_ai_chat_button_asks_once_then_toggles(answer, monkeypatch):
+    """The AI Chat button (Desktop ribbon) and View > AI Chat: off by default, the first click asks."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui.main_window import MainWindow
+    w = MainWindow()
+    monkeypatch.setattr(w, "maybe_save", lambda *a, **k: True)
+    asked = []
+    monkeypatch.setattr(ai_chat, "confirm_enable", lambda parent: asked.append(1) or answer)
+    warned = w.settings.value("ai/chat_warned")
+    w.settings.remove("ai/chat_warned")
+    try:
+        w.set_ai_chat_enabled(False)
+        assert w.a_ai_chat.isVisible() and not w.a_ai_chat.isChecked()
+        w.toggle_ai_chat()
+        app.processEvents()
+        assert asked == [1]
+        assert w.settings.value(ai_chat.SETTING, False, type=bool) is answer
+        assert w.a_ai_chat.isChecked() is answer
+        if answer:
+            w.toggle_ai_chat()                                       # later clicks only hide and show
+            app.processEvents()
+            assert w._ai_chat_dock.isHidden() and asked == [1]
+            w.toggle_ai_chat()
+            app.processEvents()
+            assert not w._ai_chat_dock.isHidden() and asked == [1]
+    finally:
+        w.set_ai_chat_enabled(False)
+        w.settings.remove("ai/chat_warned")
+        if warned is not None:
+            w.settings.setValue("ai/chat_warned", warned)
+        w.close()
+
+
+def test_warning_once_at_first_message(monkeypatch):
+    asked = []
+    monkeypatch.setattr(ai_chat, "confirm_enable", lambda parent: asked.append(1) or True)
+    s = _Settings()
+    assert ai_chat.warned(s, None) and ai_chat.warned(s, None)
+    assert asked == [1]
+
+
+def test_hertzon_tool_detection():
+    from hertzon.gui.ai_agents import is_hertzon_tool, acp_mcp_servers
+    assert is_hertzon_tool({"_meta": {"gemini-cli": {"mcp": {"server_name": "hertzon"}}}})
+    assert is_hertzon_tool({"title": "mcp__hertzon__run_simulation"})
+    assert not is_hertzon_tool({"title": "Shell rm -rf", "kind": "execute"})
+    m = acp_mcp_servers({"mcpServers": {"hertzon": {"command": "/py", "args": ["-m", "hertzon.mcp"],
+                                                     "env": {"A": "1"}}}})
+    assert m == [{"name": "hertzon", "command": "/py", "args": ["-m", "hertzon.mcp"],
+                  "env": [{"name": "A", "value": "1"}]}]
