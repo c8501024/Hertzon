@@ -758,8 +758,8 @@ def test_complex_quantities_need_a_function():
     w.cat.setCurrentText("Gamma")                                  # the propagation constant, not S(i,i)
     assert [w.qty.itemText(i) for i in range(w.qty.count())] == ["Gamma(1)"]
     assert "Propagation Constant" not in [w.cat.itemText(i) for i in range(w.cat.count())]
-    w.cat.setCurrentText("Port Zo")                                # line impedance and wave impedance of the mode
-    assert [w.qty.itemText(i) for i in range(w.qty.count())] == ["Zo(1)", "Zwave(1)"]
+    w.cat.setCurrentText("Port Zo")             # the wave impedance is Zo of a port with the definition Zwave
+    assert [w.qty.itemText(i) for i in range(w.qty.count())] == ["Zo(1)"]
     w.cat.setCurrentText("S Parameter")
     w.func.setCurrentText("re")
     w.cat.setCurrentText("Z Parameter")

@@ -242,7 +242,10 @@ BOUNDARY_COLORS = {
 EXCITATIONS: dict[str, list[Prop]] = {
     "Wave Port": [P("PortNumber", "int", "1"), P("NumberOfModes", "int", "1"),
                   P("ModeType", "choice", "Auto", choices=("Auto", "TEM", "TE", "TM")),
-                  P("ImpedanceDefinition", "choice", "Zpv", choices=("Zpv", "Zpi", "Zvi")),
+                  P("ImpedanceDefinition", "choice", "Zpv", choices=("Zpv", "Zpi", "Zvi", "Zwave"),
+                    help="Characteristic impedance Zo of the port: Zpv (power and voltage along the Integration Line), "
+                         "Zpi (power and current), Zvi (voltage and current), or Zwave, the wave impedance E_t/H_t of "
+                         "the mode (needs no line; eta0/sqrt(1-(fc/f)^2) for TE10)"),
                   P("IntegrationLine", "points", "",
                     help="Start;End of the voltage line of mode 1, from the signal conductor to its ground: sets "
                          "the line impedance (Zpv, Zvi) and the sign of the mode. Empty: between the two conductors "
