@@ -110,6 +110,17 @@ class ProjectTree(QTreeWidget):
             md.setData(MIME_DESIGN, names[0].encode())
         return md
 
+    def mousePressEvent(self, ev) -> None:
+        # a click on the item that is already the only selection does not change the selection, so
+        # itemSelectionChanged stays quiet; emit it anyway so the view and the properties follow the
+        # click again (e.g. back to the design after a body was shown, #751)
+        it = self.itemAt(ev.position().toPoint()) if hasattr(ev, "position") else self.itemAt(ev.pos())
+        before = self.selectedItems()
+        super().mousePressEvent(ev)
+        if (ev.button() == Qt.LeftButton and it is not None and before == [it]
+                and self.selectedItems() == [it]):
+            self._sel()
+
     def _sel(self) -> None:
         items = self.selectedItems()
         self.itemSelectedData.emit([it.data(0, ROLE) for it in items] if len(items) > 1 else
