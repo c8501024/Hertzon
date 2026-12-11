@@ -879,6 +879,19 @@ def _help(p):
     p.drawText(QRectF(6, 6, 52, 52), Qt.AlignCenter, "?")
 
 
+def _ai_chat(p):
+    """A speech bubble with a spark: the AI Chat."""
+    p.setPen(_pen(DBLUE, 2))
+    p.setBrush(BLUE)
+    p.drawRoundedRect(QRectF(4, 8, 50, 36), 10, 10)
+    p.drawPolygon(_poly((14, 42), (12, 56), (28, 43)))
+    p.setPen(Qt.NoPen)
+    p.setBrush(Qt.white)
+    p.drawPolygon(_poly((29, 14), (33, 23), (42, 26), (33, 29), (29, 38), (25, 29), (16, 26), (25, 23)))
+    p.setBrush(QColor("#c9952f"))
+    p.drawPolygon(_poly((52, 2), (54, 8), (60, 10), (54, 12), (52, 18), (50, 12), (44, 10), (50, 8)))
+
+
 def _projection(p):
     p.setPen(_pen(DBLUE, 2))
     p.setBrush(QColor(156, 195, 238, 160))
@@ -1266,7 +1279,7 @@ _DRAW = {
     "pattern": lambda p: _report(p, "pattern"), "polar3d": lambda p: _report(p, "polar3d"),
     "field": _field, "calculator": _calculator, "field_vec": lambda p: _field(p, "vec"), "field_h": lambda p: _field(p, "h"),
     "animate": _animate, "clear": _clear, "soldata": _soldata, "export": _export, "design": _design, "layout_back": _layout_back, "layout_fwd": _layout_fwd,
-    "variables": _variables, "screenshot": _screenshot, "help": _help, "projection": _projection,
+    "variables": _variables, "screenshot": _screenshot, "help": _help, "projection": _projection, "ai_chat": _ai_chat,
     "byname": _byname, "selall": _selall, "group": _group, "ungroup": lambda p: _group(p, True), "exit": _exit, "filter": _filter, "antenna": _antenna, "wizard": _wizard,
     "resistor": _resistor, "inductor": _inductor, "capacitor": _capacitor, "chip": _chip,
 }
