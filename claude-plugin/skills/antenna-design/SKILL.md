@@ -132,6 +132,18 @@ and the adaptive mesh on all of them. Before solving one, split it (tutorial sec
   `farfield`) then follow the network, coupling and mismatch included, without a new 3D solve. Check the
   returned report: the active reflection per element (worse than the element's own S11 when coupling is strong)
   and the power lost in the network.
+- **Any element:** the element need not be the wizard's side-fed patch. Make and tune it first with any tool
+  (`create_structure()` "patch" for an inset-fed patch, a circular patch, or your own 3D design with one lumped or
+  wave port as a vertical sheet on its edge), then `create_structure("array", spec={"element": "3D design",
+  "design": "<its name>", ...})`: the elements' design (copies on the array's board, one port each), the feeds,
+  and the whole-array circuit when the tree fits between the elements (the warnings say why not; a larger
+  spacing or a shorter feed line on the element helps). Elements fed from the side are mirrored in every second
+  column: in phase only when their current runs along y; check the far field.
+- **Feed network alone:** `create_structure("array", spec={"element": "None", "fx": .., "fy": .., "fdir": ..,
+  "ew": .., "el": ..})` makes the whole-array feed with a port at every feed point (ports 2 ... N·M+1). Combine
+  it with elements from any tool: `edit_circuit` an EM block of the element's design (props `OwnBoard` "False",
+  `Mirror` "True" in mirrored columns) in place of each port, then `circuit_layout(action='create')` for one 3D
+  model.
 - **Steering or a taper without a network:** `set_sources()` with power and phase per element.
 - Edit Sources holds one set of powers and phases: run `from_circuit` again at each frequency you evaluate.
 - What the split leaves out is only what the feed lines radiate or couple into the elements. When the memory

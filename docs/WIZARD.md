@@ -61,7 +61,7 @@ the next structure.
 | Corporate feed 1:N | f0, outputs (2 to 64, powers of two), element spacing in wavelengths, junction (T-junction or Wilkinson), amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, bandwidth, return loss, amplitude and phase balance | width `Wq1..` and length `Lq1..` of the transformer of each level of tees; with a taper also the arm transformers `Wo..`, `Lo..` (outer) and `Wi..`, `Li..` (inner); with Wilkinson junctions the arm width `Wa1..` and run `Lb1..` of each level | S11, every output against output 1 within the amplitude (of the taper) and phase balance; Wilkinson: also the output match and the isolation of neighbouring outputs |
 | Series feed 1:N | f0, outputs (2 to 8), amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, bandwidth, return loss, amplitude and phase balance | per tap the line transformer `Wq1..`, `Lq1..`, the tap transformer `Wa1..`, `La1..`, the transformer on along the line `Wb1..`, `Lb1..` and the line to the next tap `Lc1..` | S11 and every output against output 1 within the amplitude (of the taper) over the band; the phases against output 1 at f0 |
 | Butler matrix 4x4 | f0, port impedance, bandwidth, return loss and isolation, insertion loss, amplitude balance, phase tolerance | hybrids `Ws`, `Ls`, `Wp`, `Lp`; crossovers `Wsx`, `Lsx`, `Wpx`, `Wpm`, `Lpx`; heights of the phase-shifter detours `Lv1` and of the outer outputs `Lv2` | inputs 1 and 2 (3 and 4 are their mirror images): match, isolation from the other inputs, every output above −6.02 dB less the insertion loss and within the balance of output 5 over the band; the phase steps (−45°, +135°, −135°, +45° for inputs 1 to 4) at f0 |
-| Patch array N×M | f0, rows and columns (1 to 16, powers of two), element spacing in wavelengths, amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, return loss of the element | patch length `Lp` and side feed height `yf` of the element | S11 of the element at f0 |
+| Patch array N×M | f0, rows and columns (1 to 16, powers of two), element spacing in wavelengths, element (side-fed patch, any 3D design of the project, or none: the feed network alone), arrangement, amplitude taper (uniform, Taylor, Chebyshev) and side lobe level, port impedance, return loss of the element | patch length `Lp` and side feed height `yf` of the element (side-fed patch only) | S11 of the element at f0 |
 
 The Wilkinson divider has arms of Z0·√2 and a resistor of 2 Z0. The arms rise from the input tee by `La`, turn and
 run in parallel to the resistor; in the 3D design the resistor is a lumped RLC sheet of length 2 La + Wa between
@@ -234,6 +234,29 @@ each other, and their lines end in the gap between them. The wizard makes:
   model of all patches and the feed, with the element's current variables (copy the tuned `Lp` and `yf` into the
   element design before). The wizard leaves it out when the lines do not fit between the patches (a spacing too
   small for the substrate) and warns from 64 elements.
+
+**Any element.** With Element = *3D design of the project*, the element is a 3D design you made before (an
+inset-fed patch from the Design Wizard, a circular patch, an own design) with one port: a vertical port sheet on
+its edge where the feed line attaches. Tune it alone first. The wizard then makes:
+
+* `<name>_Elements`: N × M copies of it on the array's board (its own substrate and ground are left out) with a
+  lumped port each; the copies share one set of its variables (`El_Lp`, ...), so a tuned value is set once.
+* the corporate feeds and `<name>_Feed` as above (Edit Sources > From Circuit works with any element).
+* `<name>_Array` when the tree fits: the H-tree with the design as an EM block at every leaf (block property
+  `OwnBoard = False`). An element fed from the side is mirrored in every second column (Arrangement: Automatic);
+  that is in phase only when its current runs along y. An element fed from below or above keeps its orientation:
+  each row pair gets a tee beyond the feed points, and the tree needs room in the gaps (an inset-fed patch on
+  RO4350B at 10 GHz with a short feed line fits from a spacing of about 0.75 wavelengths; a single row fits
+  at 0.6). Rows fed from facing edges would radiate in opposite phase and are not made. When the lines come
+  closer to an element than the clearance, the wizard says so and makes only the elements and the feeds.
+
+**The feed network alone.** With Element = *None*, give the feed point (x, y from the centre of an element), the
+direction the line leaves it in and, optionally, the element's width and length (the lines keep clear of it). The
+wizard makes `<name>_Circuit`, the whole-array feed with port 1 at the input and ports 2 to N·M + 1 at the feed
+points (row by row), and its 3D layout `<name>` (the board reaches one spacing beyond the lines). Any element
+goes on it afterwards: in the circuit, an EM block of the element's 3D design in place of each port, at the same
+spot (`OwnBoard = False`, `Mirror = True` in the mirrored columns), then Create 3D Layout; or draw the elements in
+the 3D design. Elements from other wizards or tools combine with it this way.
 
 ### Phased array element
 

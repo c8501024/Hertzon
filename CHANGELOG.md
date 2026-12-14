@@ -5,6 +5,20 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Patch array with any element.** The Design Wizard's patch array takes any 3D design of the project with one
+  port on its edge as the element (an inset-fed patch, a circular patch, an own design), next to its own side-fed
+  patch. It makes the elements (copies on the array's board, the element's own substrate and ground left out,
+  one shared set of its variables), the corporate feeds for Edit Sources > From Circuit, and the whole array as
+  one circuit when the H-tree fits between the elements: elements fed from below or above keep their orientation
+  and get a tee beyond their feed points, a check against the elements' copper leaves the whole array out with
+  the reason when a line comes too close.
+- **Feed network alone.** Element *None* makes only the whole-array feed, with a port at the feed point of every
+  element (given by its position, direction and the element's size), as a circuit and its 3D layout. Elements of
+  any wizard or tool go on it as EM blocks in place of the ports. EM blocks have the properties `Mirror` and
+  `OwnBoard` (False: the block sits on the layout's board without its own substrate and ground).
+- The wizard preview draws copied blocks where they are (moved, turned, mirrored).
+
 ### Fixed
 - **Memory guard less cautious where it had no reason to be (#628).** Without an enabled sweep the guard no
   longer keeps the 15 % reserve of a sweep on the final mesh: a 4×4 patch array with all sweeps off stopped a pass

@@ -7356,7 +7356,8 @@ class MainWindow(QMainWindow):
         self._close_reports()
         self.doc.set_design(r.main)
         names = ", ".join(d.name for d in r.designs)
-        self.msgs.add("info", f"Design Wizard: created {names} with the optimization {r.optimization}")
+        self.msgs.add("info", f"Design Wizard: created {names}"
+                      + (f" with the optimization {r.optimization}" if r.optimization else ""))
         for w in r.warnings:
             self.msgs.add("warning", f"{r.main}: {w}")
         if dlg.run:
