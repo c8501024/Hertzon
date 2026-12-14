@@ -275,7 +275,10 @@ def _builds_text(st) -> str:
     if st.designer:
         return _designer(st)["builds"]
     if st.key == "array":
-        return "3D designs of the elements and the array, the feed network as a circuit"
+        return ("3D designs of the elements and the array, the feed network as a circuit; the element is the "
+                "side-fed patch, any 3D design of the project with one port on its edge (spec element "
+                "'3D design', design '<name>'), or none: the feed network alone with a port at every feed point "
+                "(element 'None')")
     return "3D design" if st.kind == "3d" else "circuit and its 3D layout with the same variables"
 
 
@@ -293,9 +296,14 @@ def t_list_structures(args):
                 row["fields"] = [{"key": k, "required": k in dz["required"]} | v for k, v in dz["spec"].items()]
                 row["substrate_default"] = dz["material"]
             else:
-                row["fields"] = [{"key": f.key, "label": f.label, "default": f.default, "unit": f.unit,
-                                  "min": f.lo, "max": f.hi} | ({"choices": list(f.choices)} if f.choices else {})
-                                 | ({"only_if": {f.only[0]: f.only[1]}} if f.only else {})
+                row["fields"] = [({"key": f.key, "label": f.label, "type": "name of a 3D design of the project",
+                                   "default": f.default} if f.design else
+                                  {"key": f.key, "label": f.label, "default": f.default, "unit": f.unit,
+                                   "min": f.lo, "max": f.hi})
+                                 | ({"choices": list(f.choices)} if f.choices else {})
+                                 | ({"help": f.help} if f.design and f.help else {})
+                                 | ({"only_if": {f.only[0]: list(f.only[1]) if isinstance(f.only[1], tuple)
+                                                 else f.only[1]}} if f.only else {})
                                  for f in st.fields]
                 row["substrate_default"] = ST.Substrate.material
         if st.needs:
@@ -363,6 +371,23 @@ def t_create_structure(args):
                 **({"geometry_errors": errors} if errors else {}),
                 "next": f"run_simulation(design='{d3.name}', optimization='{r.optimization}') tunes the design on the "
                         "adaptive solution at the frequency (a few 3D solves); then apply_optimization"}
+    if r.notes and not r.optimization:         # an array of another element, or its feed network alone
+        main = next(d for d in r.designs if d.name == r.main)
+        ctx.proj.designs.extend(d for d in r.designs if d is not main)
+        errors = _new_design_ctx(ctx, main, f"{st.title} {main.name}")
+        feed_only = getattr(main, "kind", "3d") == "circuit"
+        return {"structure": st.key, ("circuit" if feed_only else "design_3d"): main.name,
+                "designs": [{"name": d.name, "kind": getattr(d, "kind", "3d"), "about": r.notes.get(d.name, "")}
+                            for d in r.designs],
+                "synthesis": r.synthesis.note, "warnings": r.warnings,
+                **({"geometry_errors": errors} if errors else {}),
+                "next": ("put the elements on the feed network: edit_circuit on the circuit, an EM block "
+                         "(Design = the element's 3D design, OwnBoard False) in place of each port 2 ... N+1 at "
+                         "the same spot, then circuit_layout(action='create'); or draw the elements in the 3D design"
+                         if feed_only else
+                         "run_simulation on the elements' design, then set_sources(from_circuit) with the feed "
+                         "circuit for the far field of the array with its network; the whole-array circuit "
+                         "(when made) becomes one 3D model with circuit_layout(action='create')")}
     if r.notes:                                # several designs (a patch array): the main one holds the optimization
         main = next(d for d in r.designs if d.name == r.main)
         ctx.proj.designs.extend(d for d in r.designs if d is not main)

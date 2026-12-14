@@ -660,7 +660,15 @@ class DesignWizard(QDialog):
             self.spec_form.removeRow(0)
         self.fields: dict[str, QDoubleSpinBox | QSpinBox | QComboBox] = {}
         for fld in s.fields:
-            if fld.choices:
+            if fld.design:
+                # a 3D design of the project with ports (an element of an array)
+                w = QComboBox()
+                w.addItems([d.name for d in self.project.designs
+                            if getattr(d, "kind", "3d") == "3d" and d.ports()])
+                w.value = w.currentText
+                w.setValue = w.setCurrentText
+                w.currentIndexChanged.connect(lambda *_: self.timer.start())
+            elif fld.choices:
                 w = QComboBox()
                 w.addItems(list(fld.choices))
                 w.setCurrentIndex(int(fld.default))
@@ -674,13 +682,13 @@ class DesignWizard(QDialog):
                 w.valueChanged.connect(lambda *_: self.timer.start())
             else:
                 w = self._spin(fld.default, fld.lo, fld.hi, fld.decimals)
-            if fld.unit and not fld.choices:
+            if fld.unit and not fld.choices and not fld.design:
                 w.setSuffix(" " + fld.unit)
             if fld.help:
                 w.setToolTip(fld.help)
             self.fields[fld.key] = w
             self.spec_form.addRow(fld.label, w)
-        self._only = [(fld.key, fld.only) for fld in s.fields if fld.only]
+        self._only = [fld for fld in s.fields if fld.only]
         self._show_rows()
         self.spec_box.setTitle(f"Specification: {s.title}")
         self.sub_box.setVisible(s.view != "side")   # wire antennas have no substrate
@@ -697,9 +705,9 @@ class DesignWizard(QDialog):
 
     def _show_rows(self) -> None:
         """Hide the entries that do not matter for the current choices (the stripline layers with probe feed)."""
-        for key, (other, value) in self._only:
-            w = self.fields.get(other)
-            self.spec_form.setRowVisible(self.fields[key], w is None or int(w.value()) == int(value))
+        vals = {k: w.value() for k, w in self.fields.items() if not isinstance(w.value(), str)}
+        for fld in self._only:
+            self.spec_form.setRowVisible(self.fields[fld.key], fld.shown(vals))
 
     def values(self) -> dict:
         return {k: w.value() for k, w in self.fields.items()}
@@ -736,7 +744,7 @@ class DesignWizard(QDialog):
             return
         self.preview = r
         self.create_btn.setEnabled(True)
-        self.go_btn.setEnabled(True)
+        self.go_btn.setEnabled(bool(r.optimization))     # an array of another element: nothing to optimize here
         syn = r.synthesis
         self.table.setRowCount(len(syn.variables))
         for i, v in enumerate(syn.variables):
@@ -756,8 +764,8 @@ class DesignWizard(QDialog):
             note += "<br><span style='color:#b9770e'>" + "<br>".join(r.warnings) + "</span>"
         self.note.setText(note)
         main = next(d for d in r.designs if d.name == r.main)
-        op = main.optimetrics[0]
-        mf = op.props.get("MultiFidelity") == "True"
+        op = next((o for o in main.optimetrics if o.name == r.optimization), None)
+        mf = op is not None and op.props.get("MultiFidelity") == "True"
         if r.notes:
             # several designs (a patch array): each with what it is; the preview shows the chosen one
             d3 = next((d for d in r.designs if d.name == r.preview), main)
@@ -767,12 +775,15 @@ class DesignWizard(QDialog):
                 colour = GOLD if getattr(d, "kind", "3d") == "3d" else "#1d4f91"
                 rows.append(f"<p><b style='color:{colour}'>■</b> <b>{d.name}</b><br><span style='color:{MUTED}'>"
                             f"{r.notes.get(d.name, '')}</span></p>")
-            rows.append(f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>"
-                        f"in {main.name}, " + ("on the adaptive solution at the frequency"
-                                               if op.solution.endswith("LastAdaptive") else "on the sweep of the band")
-                        + f" ({op.props.get('Optimizer', '')})</span></p>")
+            if op is not None:
+                rows.append(f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>"
+                            f"in {main.name}, " + ("on the adaptive solution at the frequency"
+                                                   if op.solution.endswith("LastAdaptive")
+                                                   else "on the sweep of the band")
+                            + f" ({op.props.get('Optimizer', '')})</span></p>")
             self.creates.setText("".join(rows))
-            self.goals.setText(goal_text(op.goals))
+            self.goals.setText(goal_text(op.goals) if op is not None else
+                               "No optimization: tune the element in its own design")
             self.name.setPlaceholderText(r.main.rsplit("_", 1)[0])
             self._draw(d3, None)
             return
