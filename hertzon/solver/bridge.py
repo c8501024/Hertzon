@@ -1985,7 +1985,8 @@ class Bridge:
         key = self.keys["model_key"] if hasattr(self, "keys") else model_key(self.project, self.design, self.setup)
         state = load_amr_state(self.out, key, fa) if resume else None
         conv = adaptive_loop(m, fa, p, self.out, on_pass, key=key, resume=state, power=self.pass_power,
-                             ds_limits=adaptive_delta_s(self.setup, self.ev), sweep_load=self.sweep_load())
+                             ds_limits=adaptive_delta_s(self.setup, self.ev),
+                             sweep_load=self.sweep_load() if self._plane_wave_sweeps() else None)
         last = conv.pop("_last", None)
         conv["final_tets"] = int(m.mesh.n_tets)
         conv["frequencies"] = fa
@@ -2047,6 +2048,7 @@ class Bridge:
             self.step(f"Sweep {sw.name}", t)
 
     def _plane_wave_sweeps(self) -> bool:
+        """An enabled sweep follows the adaptive passes (the memory guard then leaves room for it)."""
         return any(s.props.get("Enabled", "True") == "True" for s in self.setup.sweeps)
 
     def sweep_load(self) -> tuple[int, bool, bool]:
@@ -3260,7 +3262,8 @@ def aligned_delta(S_old: np.ndarray, S_new: np.ndarray, track=None) -> tuple[flo
 
 
 def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str = "", resume: dict | None = None,
-                  power=None, ds_limits: list[float] | None = None, sweep_load: tuple = (0, False, False)) -> dict:
+                  power=None, ds_limits: list[float] | None = None,
+                  sweep_load: tuple | None = (0, False, False)) -> dict:
     """Adaptive mesh refinement with the reference tool's semantics.
 
     Pass 1 solves the initial mesh; from pass 2 on Delta S is the maximum change of any S-parameter
@@ -3272,8 +3275,11 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
     With UsePowerBalance a pass also needs |Prad + Ploss - Pacc| / Pin <= MaxPowerBalance and an efficiency
     change <= MaxDeltaEfficiency; power(fields, Ss) computes them (Bridge.pass_power).
     sweep_load: (frequencies, fast) of the Discrete or Fast sweep on the final mesh (Bridge.sweep_load), so
-    that the memory guard leaves room for the solutions it keeps.
+    that the memory guard leaves room for the solutions it keeps; None: no sweep follows, the guard reserves
+    only the next pass (#628: a 4x4 array without sweeps stopped a pass early on the reserve of a sweep).
     """
+    sweep = sweep_load is not None
+    sweep_load = sweep_load or (0, False, False)
     from .emerge_compat import select_refinement_indices, tet_to_node
     maxp = max(1, int(p.get("MaximumPasses", "15")))
     PASS_PEAKS.clear()
@@ -3335,6 +3341,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
                     break
                 passed += 1
         last_n = m.mesh.n_tets
+        seed_pass_peaks(passes)
         info(f"Continuing the adaptive analysis from pass {first} ({m.mesh.n_tets} tetrahedra)")
     t_pass = time.time()
     last = None
@@ -3438,7 +3445,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
             warn(f"Maximum number of tetrahedra reached ({m.mesh.n_tets} >= {max_tets})")
             stop = "tetrahedra_limit"
             break
-        if next_pass_too_large(m.mesh.n_tets, pct, sweep=True, n_exc=_excitations(fields[-1], Ss[-1]),
+        if next_pass_too_large(m.mesh.n_tets, pct, sweep=sweep, n_exc=_excitations(fields[-1], Ss[-1]),
                                points=sweep_load[0], fast=sweep_load[1],
                                fields=sweep_load[2] if len(sweep_load) > 2 else True):
             stop = "memory_guard"
@@ -4500,6 +4507,16 @@ def _excitations(field, S) -> int:
 
 # (tetrahedra, peak memory) after each adaptive pass of the current refinement (next_pass_too_large)
 PASS_PEAKS: list[tuple[int, float]] = []
+
+
+def seed_pass_peaks(passes: list) -> None:
+    """A resumed refinement re-solves only its last pass, so the memory growth (memory_exponent) had a single
+    point and fell back to the cautious 4/3: raising MaximumPasses and running again stopped on the memory
+    guard at once (#628). The pass before it, as stored in the passes (memory_mb, the peak of its process),
+    gives the second point."""
+    PASS_PEAKS.clear()
+    if passes and passes[-1].get("tets") and passes[-1].get("memory_mb"):
+        PASS_PEAKS.append((int(passes[-1]["tets"]), float(passes[-1]["memory_mb"]) * 2 ** 20))
 
 
 def memory_exponent(cur_tets: int) -> float:

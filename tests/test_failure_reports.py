@@ -301,3 +301,31 @@ def test_plane_wave_passes_stop_when_memory_runs_short(tmp_path, monkeypatch, ca
     assert len(conv["passes"]) == 1 and not conv["converged"]
     assert "Stopping refinement: the next pass would need about" in capfd.readouterr().out
     assert (tmp_path / f"farfield_{d.spheres[0].name}_LastAdaptive.npz").exists()
+
+
+def test_resumed_refinement_learns_the_memory_growth_from_the_stored_pass(monkeypatch):
+    """#628: raising MaximumPasses continues from the stored mesh and re-solves only its last pass. With that one
+    point the growth fell back to 4/3 and the guard stopped again at once; the pass before it (memory_mb in the
+    stored passes) is the second point."""
+    monkeypatch.setattr(B, "PASS_PEAKS", [])
+    B.seed_pass_peaks([{"pass": 7, "tets": 29226, "memory_mb": 5.89e9 / 2 ** 20}])
+    B.PASS_PEAKS.append((38505, 7.78e9))            # the re-solved last pass (next_pass_too_large)
+    assert 1.0 < B.memory_exponent(38505) < 1.1
+    B.seed_pass_peaks([{"pass": 7, "tets": 29226}])  # stored without its memory: as before
+    B.PASS_PEAKS.append((38505, 7.78e9))
+    assert B.memory_exponent(38505) == pytest.approx(4 / 3)
+
+
+@pytest.mark.parametrize("with_sweep", [False, True])
+def test_guard_reserves_for_a_sweep_only_when_one_follows(tmp_path, monkeypatch, with_sweep):
+    """#628: without an enabled sweep the guard plans the next pass alone (the 4x4 array with all sweeps off
+    stopped on the x1.15 reserve of a sweep that never ran)."""
+    p, d, st = _guide(passes="2")
+    if with_sweep:
+        from hertzon.model.design import Sweep
+        st.sweeps.append(Sweep("Sweep"))                 # Interpolating, enabled
+    seen = []
+    monkeypatch.setattr(B, "next_pass_too_large", lambda *a, **k: seen.append(k.get("sweep")) or False)
+    monkeypatch.setattr(B.Bridge, "run_sweeps", lambda self, *a, **k: None, raising=False)
+    B.Bridge(p, d, st, tmp_path).run()
+    assert seen and all(s is with_sweep for s in seen)
