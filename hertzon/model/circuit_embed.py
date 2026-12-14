@@ -17,6 +17,9 @@ turned in steps of 90 degrees and moved so that the port a line connects to sits
   its own ground (a horizontal conductor sheet at the ground level), so the two grounds do not lie on each other
 - a block with the property Mirror = True is the mirror image of its design (x to -x in the design's own
   coordinates, before it is turned): one design serves elements that are fed from the left and from the right
+- a block with the property OwnBoard = False leaves its own board out (the dielectric solids from its ground level
+  up to its ports and its ground sheets): it sits on the layout's board, so that any antenna design can be an
+  element of an array whose cells are smaller than the design's own board
 """
 from __future__ import annotations
 
@@ -58,11 +61,17 @@ class EmGeometry:
     # top view of the conductors above the ground and of the Lumped RLC sheets: (outline, holes) in m
     copper: list[tuple[list, list]] = field(default_factory=list)
     lumped: list[tuple[list, list]] = field(default_factory=list)
+    board: list[str] = field(default_factory=list)    # objects of its own board: substrate solids, ground sheets
 
 
 def mirrored(c: CK.Component) -> bool:
     """Whether the block is laid out as the mirror image of its 3D design (property Mirror)."""
     return str(c.props.get("Mirror", "")).strip().lower() in ("true", "1", "yes")
+
+
+def own_board(c: CK.Component) -> bool:
+    """Whether the block brings its own substrate and ground (property OwnBoard, default True)."""
+    return str(c.props.get("OwnBoard", "")).strip().lower() not in ("false", "0", "no")
 
 
 def _mirror_geometry(g: EmGeometry) -> EmGeometry:
@@ -74,7 +83,7 @@ def _mirror_geometry(g: EmGeometry) -> EmGeometry:
     x0, y0, x1, y1 = g.bbox
     return EmGeometry(g.design, ports, (-x1, y0, -x0, y1), [(-b[2], b[1], -b[0], b[3]) for b in g.grounds],
                       [(ring(o), [ring(h) for h in hs]) for o, hs in g.copper],
-                      [(ring(o), [ring(h) for h in hs]) for o, hs in g.lumped])
+                      [(ring(o), [ring(h) for h in hs]) for o, hs in g.lumped], list(g.board))
 
 
 def source(project: Project, c: CK.Component) -> Design:
@@ -202,7 +211,7 @@ def _geometry(project: Project, s: Design, c: CK.Component, ports: list[Assignme
     # the design's own ground: horizontal conductor sheets at the ground level of the ports
     zg = min((g.zmin for g in geos), default=bb[2])
     cond = _conductor_objects(s)
-    grounds = []
+    grounds, board = [], []
     for n, lst in ctx.built.items():
         if n in regions or n in port_objs or n not in cond:
             continue
@@ -212,10 +221,19 @@ def _geometry(project: Project, s: Design, c: CK.Component, ports: list[Assignme
         x0, y0, z0, x1, y1, z1 = box(sheets)
         if abs(z1 - z0) < 1e-6 and abs(z0 - zg) < 1e-6:
             grounds.append((x0, y0, x1, y1))
+            board.append(n)
+    # its substrate: dielectric solids from the ground level up to the top of the lumped ports (the trace height)
+    top = max((g.zmax for g in geos if g.kind == "Lumped Port"), default=None)
+    for n, lst in ctx.built.items():
+        if n in regions or n in port_objs or n in cond or not lst or any(dt[0] != 3 for dt in lst):
+            continue
+        x0, y0, z0, x1, y1, z1 = box(lst)
+        if abs(z0 - zg) < 1e-6 and (top is None or z1 <= top + 1e-6):
+            board.append(n)
     rlc = {n for a in s.boundaries if a.kind == "Lumped RLC" and a.enabled for n in a.objects}
     copper = _top_rings(ctx, [n for n in ctx.built if n in cond and n not in regions and n not in port_objs], zg)
     lumped = _top_rings(ctx, [n for n in ctx.built if n in rlc], zg)
-    return EmGeometry(s, geos, (bb[0], bb[1], bb[3], bb[4]), grounds, copper, lumped)
+    return EmGeometry(s, geos, (bb[0], bb[1], bb[3], bb[4]), grounds, copper, lumped, board)
 
 
 def _sheet_normal(dts) -> tuple[float, float] | None:
@@ -338,7 +356,7 @@ def embed(d: Design, g: EmGeometry, c: CK.Component, q: int, move: str, keep: di
     for a in s.boundaries + s.mesh_ops + [e for e in s.excitations if e not in dropped_ports]:
         used_elsewhere.update(a.objects)
         used_elsewhere.update(f.obj for f in a.faces)
-    drop_objs = set(regions)
+    drop_objs = set(regions) | (set() if own_board(c) else set(g.board))
     for p in dropped_ports:
         for n in p.objects:
             if n not in used_elsewhere and s.has_obj(n) and s.obj(n).dim == 2:

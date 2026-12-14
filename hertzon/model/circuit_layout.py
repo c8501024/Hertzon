@@ -874,7 +874,7 @@ def _embed_blocks(d: Design, blocks, comps, nodes, ports, node_dirs, em_out, gro
         _, w = CE.embed(d, g, c, q, move, keep)
         warnings += w
         # a hole in the layout's ground plane where the block has its own ground
-        for x0, y0, x1, y1 in g.grounds:
+        for x0, y0, x1, y1 in (g.grounds if CE.own_board(c) else ()):
             ax, ay = CE.turn((x0, y0), q)
             bx, by = CE.turn((x1, y1), q)
             px = origin.x + const(min(ax, bx))

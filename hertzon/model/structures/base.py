@@ -37,8 +37,18 @@ class Field:
     integer: bool = False
     help: str = ""
     choices: tuple[str, ...] = ()       # a choice: the value is the index of the chosen text
-    only: tuple[str, int] | None = None  # (key, value): the entry matters only while that choice has that value
-                                         # (the wizard hides it otherwise)
+    only: tuple[str, int | tuple[int, ...]] | None = None  # (key, value or values): the entry matters only while
+                                         # that choice has one of them (the wizard hides it otherwise)
+    design: bool = False                # the name of a 3D design of the project (text), not a number
+
+    def shown(self, values: dict) -> bool:
+        """Whether the entry matters for these values (see only)."""
+        if not self.only:
+            return True
+        key, want = self.only
+        want = want if isinstance(want, tuple) else (want,)
+        v = values.get(key)
+        return v is None or int(v) in want
 
     def __post_init__(self):
         if self.choices:
@@ -162,6 +172,9 @@ class Structure:
             fld = next((f for f in self.fields if f.key == k), None)
             if fld is None:
                 raise ValueError(f"{self.title}: unknown field '{k}' (fields: {', '.join(self.defaults())})")
+            if fld.design:
+                out[k] = str(v or "").strip()
+                continue
             v = float(fld.index(v) if fld.choices else v)
             if not fld.lo <= v <= fld.hi:
                 raise ValueError(f"{self.title}: {fld.label} must be between {fld.lo:g} and {fld.hi:g} {fld.unit}")
@@ -313,6 +326,57 @@ def substrate_part(sub: Substrate, x: int = -100, y: int = -200):
                                         "Cond": f"{sub.sigma:g}"})
 
 
+def _after_owner(design: Design, o) -> list:
+    """The commands that move a tool object with the object that consumed it: those after the boolean in the
+    owner's history (and in its owner's, and so on)."""
+    out, seen = [], set()
+    while o.consumed_by and o.consumed_by not in seen:
+        seen.add(o.consumed_by)
+        try:
+            owner = design.obj(o.consumed_by)
+        except KeyError:
+            break
+        hist = owner.history
+        idx = next((i for i, c in enumerate(hist)
+                    if o.name in [t.strip() for t in str(c.props.get("Tools", "")).split(",")]), len(hist) - 1)
+        out += hist[idx + 1:]
+        o = owner
+    return out
+
+
+def _moved(cmds, ev, pts: list, z):
+    """The points (m) after the moves, z rotations and mirrors of an object's history (a copied 3D design block)."""
+    for c in cmds:
+        p = c.props
+        if c.suppressed:
+            continue
+        if c.kind == "Move":
+            dx, dy, dz = ev.vector(p["Vector"])
+            pts = [(x + dx, y + dy) for x, y in pts]
+            z = None if z is None else z + dz
+        elif c.kind == "Rotate" and str(p.get("Axis", "Z")).upper() == "Z" and not p.get("CoordinateSystem"):
+            cx, cy, _ = ev.point(p.get("Center", "0,0,0") or "0,0,0")
+            a = ev.angle(p["Angle"])
+            ca, sa = math.cos(a), math.sin(a)
+            pts = [(cx + (x - cx) * ca - (y - cy) * sa, cy + (x - cx) * sa + (y - cy) * ca) for x, y in pts]
+        elif c.kind == "Mirror":
+            bx, by, bz = ev.point(p["Base"])
+            nx, ny, nz = ev.vector(p["Normal"])
+            norm = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+            nx, ny, nz = nx / norm, ny / norm, nz / norm
+            if abs(nz) > 1e-9 and (abs(nx) > 1e-9 or abs(ny) > 1e-9):
+                raise ValueError("a slanted mirror")
+            pts = [(x - 2 * ((x - bx) * nx + (y - by) * ny) * nx, y - 2 * ((x - bx) * nx + (y - by) * ny) * ny)
+                   for x, y in pts]
+            if abs(nz) > 1e-9 and z is not None:
+                z = 2 * bz - z
+            if abs(nx) > 1e-9 or abs(ny) > 1e-9:
+                pts = pts[::-1]
+        elif c.kind in ("Rotate", "Scale", "SweepAlongVector", "SweepAroundAxis"):
+            raise ValueError(f"{c.kind} is not drawn in the preview")
+    return pts, z
+
+
 def top_view(design: Design, project: Project | None = None, bottom: bool = False) -> tuple:
     """Top view of a planar 3D design (mm) for the wizard preview: (board outline, copper polygons), from the
     rectangles, circles and covered polylines in the xy plane (the traces of a layout, patches); the ground plane is
@@ -351,6 +415,7 @@ def top_view(design: Design, project: Project | None = None, bottom: bool = Fals
                 z = xyz[0][2]
             else:
                 continue
+            pts, z = _moved(o.history[1:] + _after_owner(design, o), ev, [tuple(q) for q in pts], z)
         except Exception:  # noqa: BLE001, S112  (an expression the preview cannot evaluate: left out)
             continue
         rect = [(1e3 * a, 1e3 * b) for a, b in pts]

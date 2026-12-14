@@ -131,10 +131,13 @@ TYPES: dict[str, TypeInfo] = {
     "SNP": TypeInfo("Touchstone", "S", {"File": "", "Model": "Data", "CircuitModel": ""}, [],
                     "N-port from a Touchstone file, ports against ground. Model: the file's data or a circuit "
                     "design of the project (circuit model), which also stands in where the data end", "Data"),
-    "EM": TypeInfo("3D Design", "EM", {"Design": "", "Solution": "", "Model": "Data", "CircuitModel": ""}, [],
+    "EM": TypeInfo("3D Design", "EM", {"Design": "", "Solution": "", "Model": "Data", "CircuitModel": "",
+                                       "Mirror": "False", "OwnBoard": "True"}, [],
                    "S-parameters of a 3D design of this project, ports against ground. Model: the full-wave FEM "
                    "solution or a circuit design of the project (circuit model), which also stands in where the "
-                   "full-wave data end", "Data"),
+                   "full-wave data end. In the 3D layout: Mirror lays out the mirror image of the design (x to -x), "
+                   "OwnBoard False leaves its own substrate and ground out (it sits on the layout's board, as the "
+                   "elements of an array)", "Data"),
     # ---- nonlinear (simulated by an external circuit engine, see hertzon/solver/nonlinear.py)
     "DEVICE": TypeInfo("Nonlinear Device", "Q", {"Kind": "Subcircuit", "Model": "", "Pins": "c b e",
                                                   "Params": "", "File": ""}, [],
