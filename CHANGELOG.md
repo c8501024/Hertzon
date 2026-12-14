@@ -19,6 +19,16 @@ the GitHub release notes.
   `OwnBoard` (False: the block sits on the layout's board without its own substrate and ground).
 - The wizard preview draws copied blocks where they are (moved, turned, mirrored).
 
+### Fixed
+- **Memory guard less cautious where it had no reason to be (#628).** Without an enabled sweep the guard no
+  longer keeps the 15 % reserve of a sweep on the final mesh: a 4×4 patch array with all sweeps off stopped a pass
+  early on it. And a refinement that continues from the stored mesh (MaximumPasses raised, Analyze again) learns
+  the memory growth from the stored pass before its re-solved last pass, instead of assuming the cautious n^(4/3)
+  and stopping again at once. Models with an enabled sweep run exactly as before (patch on 0.25 and 0.1 mm,
+  edge-coupled filter, hairpin filter: same meshes, passes, S-parameters and memory). Hairpin filter without a
+  sweep and without a pass limit on 15 GB: 10 passes instead of 9 (87k tetrahedra, peak 12.6 GB, Delta S
+  0.068 → 0.055, 172 s instead of 135 s).
+
 ## 0.4.19 (2026-12-11)
 
 ### Added
