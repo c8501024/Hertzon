@@ -80,6 +80,13 @@ Hertzon is by **Dominik Mair**. Its FEM solver core, EMerge, is by **Robert Fenn
 > multi-mode wave ports, the far field of all ports in one pass and the parallel removal of PEC unknowns
 > (all in EMerge's `hertzon` branch), as well as the concave-wedge flip for AURA and fixes to port modes,
 > far fields with symmetry planes and the PARDISO interface (in EMerge `main`).
+>
+> **Harmonic balance: circuitRF.** In circuit designs with transistors and diodes, the harmonic balance
+> (gain compression over the drive power, two-tone mixer analysis) is computed by
+> [circuitRF](https://github.com/potatobeanradio/circuitRF), the open-source RF circuit simulator by
+> **Damon Holmes** (MIT licence). Hertzon writes its own linear network as one N-port, together with the
+> devices, as a circuitRF netlist and runs circuitRF's command line; the bias point and the small-signal
+> admittances come from ngspice. Both are optional and installed separately. Thanks to Damon for circuitRF.
 
 Hertzon is a desktop application (Qt + VTK) built for responsiveness with large models:
 geometry is tessellated incrementally per object, the solver runs in its own process, and

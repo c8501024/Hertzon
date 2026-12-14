@@ -227,6 +227,7 @@ def footer(prefix: str) -> str:
 <div class="foot-in">
 <div><strong>Hertzon</strong> is an independent open-source project by Dominik Mair. Its FEM solver core is
 <a href="https://github.com/FennisRobert/EMerge">EMerge</a> by Robert Fennis.
+Harmonic balance in circuits: <a href="https://github.com/potatobeanradio/circuitRF">circuitRF</a> by Damon Holmes.
 It is not affiliated with any vendor of commercial simulation software. Product names mentioned are trademarks of
 their respective owners.</div>
 <div class="foot-links"><a href="{REPO}">GitHub</a> · <a href="{REPO}/releases">Releases</a> ·
