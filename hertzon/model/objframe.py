@@ -7,6 +7,7 @@ built the same way as the geometry kernel builds the object."""
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 
@@ -147,6 +148,127 @@ def to_object_coords(design, a, text: str, ev) -> str:
     if not text.strip() or o is None or not has_transform(o):
         return text
     return to_object_text(design, a, ev.points(text), ev)
+
+
+# primitives whose position and size the integration lines on them follow: (size property along x, y, z)
+_SIZED = {"CreateBox": ("XSize", "YSize", "ZSize"), "CreateRectangle": ("XSize", "YSize", "ZSize")}
+_NUMBER = re.compile(r"\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*([A-Za-z]+)?\s*")
+_SIMPLE = re.compile(r"[A-Za-z_$][A-Za-z_0-9]*|\d+\.?\d*([eE][-+]?\d+)?")
+
+
+def _is_number(text: str) -> bool:
+    """A plain number, optionally with a unit (``1.5``, ``0.8mm``): no variables."""
+    return bool(_NUMBER.fullmatch(str(text)))
+
+
+def _term(text: str) -> str:
+    text = text.strip()
+    return text if _SIMPLE.fullmatch(text) else f"({text})"
+
+
+def _axis_text(ev, pos: str, size: str | None, t: float) -> str:
+    """Coordinate ``pos + t * size`` as an expression, written as simply as possible."""
+    if size is None or t == 0:
+        return pos.strip()
+    part = _term(size) if t == 1 else f"{t:.6g}*{_term(size)}"
+    p = pos.strip()
+    return part if p in ("0", "0.0") else f"{p} + {part}"
+
+
+def _primitive_axes(o):
+    """(Position components, size text per axis or None) of the primitive the object is created from, None for
+    other objects."""
+    from . import schema
+    from .expr import split_list
+    cmd = o.history[0] if o.history else None
+    if cmd is None or cmd.kind not in _SIZED:
+        return None
+    p = schema.upgrade_props(cmd.kind, dict(cmd.props))
+    pos = split_list(p.get("Position", "0,0,0") or "0,0,0")
+    if len(pos) != 3:
+        return None
+    sizes = [str(p.get(k, "1") or "1") for k in _SIZED[cmd.kind]]
+    if cmd.kind == "CreateRectangle":
+        sizes["XYZ".index(str(p.get("Axis", "Z")))] = None      # the normal of the sheet has no size
+    return pos, sizes
+
+
+def anchor_points(design, a, text: str, ev) -> str:
+    """Points of assignment ``a`` (object coordinates, as stored) written relative to the rectangle or box its
+    object is created from: each coordinate as Position + fraction * Size of that primitive, so that the points
+    stay on the same spot of the sheet when its position or size changes with a variable (a port at the end of a
+    line whose length is a variable). Only plain numbers are turned into expressions, and only when all points lie
+    on the primitive and the primitive depends on variables along that axis; otherwise the text is returned as it
+    is."""
+    o = owner(design, a)
+    parts = [p for p in str(text).split(";") if p.strip()]
+    if o is None or not parts:
+        return text
+    from .expr import split_list
+    coords = [split_list(p) for p in parts]
+    if any(len(c) != 3 or not all(_is_number(x) for x in c) for c in coords):
+        return text                       # expressions given by the user (or already anchored) stay
+    axes = _primitive_axes(o)
+    if axes is None:
+        return text
+    pos, sizes = axes
+    try:
+        pts = ev.points(text)
+        p0 = [ev.length(x) for x in pos]
+        s0 = [ev.length(s) if s is not None else 0.0 for s in sizes]
+    except Exception:  # noqa: BLE001 - an object that cannot be evaluated keeps its points
+        return text
+    ext = max(max(abs(s) for s in s0), 1e-12)
+    out, changed = [], False
+    for P, C in zip(pts, coords):
+        row = []
+        for i in range(3):
+            v, s = P[i], s0[i]
+            if sizes[i] is not None and abs(s) > 1e-12:
+                t = (v - p0[i]) / s
+                if t < -1e-6 or t > 1 + 1e-6:
+                    return text           # not on the primitive: nothing to follow
+                t = min(max(float(f"{t:.6g}"), 0.0), 1.0)
+                size = sizes[i]
+            elif abs(v - p0[i]) <= 1e-6 * ext:
+                t, size = 0.0, None
+            else:
+                return text               # off the plane of the sheet
+            if _is_number(pos[i]) and (size is None or _is_number(size)):
+                row.append(C[i])          # nothing variable along this axis
+                continue
+            e = _axis_text(ev, pos[i], size, t)
+            try:
+                ok = abs(ev.length(e) - v) <= max(1e-9, 1e-5 * abs(s))
+            except Exception:  # noqa: BLE001
+                ok = False
+            if ok:                        # (mixed units in the expressions: keep the number)
+                changed = True
+            row.append(e if ok else C[i])
+        out.append(",".join(row))
+    return ";".join(out) if changed else text
+
+
+def attach_points(design, a, text: str, ev) -> str:
+    """Global points picked in the model (text) as stored on assignment ``a``: in the coordinates of its object
+    (to_object_coords) and anchored to the sheet or box it is created from (anchor_points)."""
+    return anchor_points(design, a, to_object_coords(design, a, text, ev), ev)
+
+
+def line_keys(props: dict) -> list[str]:
+    """The integration lines of all modes among the keys of props."""
+    return [k for k in point_keys(props) if k.startswith("IntegrationLine")]
+
+
+def anchor_lines(design, ev) -> None:
+    """Integration lines stored as plain numbers (older files, lines from scripts) anchored to their sheet, so that
+    they follow it from now on (anchor_points)."""
+    for a in design.boundaries + design.excitations:
+        for key in line_keys(a.props):
+            try:
+                a.props[key] = anchor_points(design, a, a.props.get(key, ""), ev)
+            except Exception:  # noqa: BLE001 - a line that cannot be anchored stays as it is
+                pass
 
 
 def migrate_global_points(design, ev) -> list[str]:

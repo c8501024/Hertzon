@@ -148,3 +148,50 @@ def test_fillet_and_chamfer_on_an_object_in_a_relative_cs(mode, props):
     verts = np.asarray(K.tessellate(ctx)["B"].vertices)
     for c in np.array([[1, 2, 0], [11, 22, 2], [11, 2, 0]]) * 1e-3:
         assert np.min(np.linalg.norm(verts - (O + R @ c), axis=1)) < 1e-9
+
+
+def _ms_port():
+    """A lumped port sheet at the end of a microstrip whose length is the variable L."""
+    p = Project()
+    d = p.designs[0]
+    d.variables.update({"L": "10mm", "w": "1mm", "h": "0.5mm"})
+    d.add_object("CreateRectangle", name="Port2", Position="-w/2,L,0", Axis="Y", XSize="w", ZSize="h")
+    a = Assignment("2", "Lumped Port", {"IntegrationLine": ""}, objects=["Port2"])
+    d.excitations.append(a)
+    return p, d, a
+
+
+def test_picked_line_follows_the_sheet_when_a_variable_changes():
+    p, d, a = _ms_port()
+    a.props["IntegrationLine"] = OF.attach_points(d, a, "0,10,0;0,10,0.5", d.evaluator(p))
+    assert a.props["IntegrationLine"] == "-w/2 + 0.5*w,L,0;-w/2 + 0.5*w,L,h"
+    assert np.allclose(_line_mm(p, d, a), [[0, 10, 0], [0, 10, 0.5]])
+    d.variables.update({"L": "25mm", "w": "3mm", "h": "1.6mm"})
+    assert np.allclose(_line_mm(p, d, a), [[0, 25, 0], [0, 25, 1.6]])
+
+
+def test_moved_sheet_line_is_anchored_too():
+    p, d, a = _ms_port()
+    d.obj("Port2").history.append(Command("Move", {"Vector": "5,0,0"}))
+    a.props["IntegrationLine"] = OF.attach_points(d, a, "5,10,0;5,10,0.5", d.evaluator(p))
+    d.variables["L"] = "20mm"
+    assert np.allclose(_line_mm(p, d, a), [[5, 20, 0], [5, 20, 0.5]])
+
+
+def test_lines_that_cannot_follow_are_kept():
+    p, d, a = _ms_port()
+    ev = d.evaluator(p)
+    assert OF.anchor_points(d, a, "0,3,0;0,3,0.5", ev) == "0,3,0;0,3,0.5"            # away from the sheet
+    assert OF.anchor_points(d, a, "x0,L,0;x0,L,h", ev) == "x0,L,0;x0,L,h"            # user expressions
+    d.obj("Port2").history[0].props.update(Position="-0.5,10,0", XSize="1", ZSize="0.5")
+    assert OF.anchor_points(d, a, "0,10,0;0,10,0.5", ev) == "0,10,0;0,10,0.5"        # nothing variable
+    d.variables["w"] = "1"                                                           # mixed units: number kept
+    d.obj("Port2").history[0].props.update(Position="-w/2,L,0", XSize="w", ZSize="h")
+    assert OF.anchor_points(d, a, "0,10,0;0,10,0.5", ev).split(";")[0].split(",")[1:] == ["L", "0"]
+
+
+def test_numeric_lines_in_files_are_anchored_on_load():
+    p, d, a = _ms_port()
+    a.props["IntegrationLine"] = "0,10,0;0,10,0.5"
+    q = project_from_dict(p.to_dict()).designs[0]
+    assert q.excitations[0].props["IntegrationLine"] == "-w/2 + 0.5*w,L,0;-w/2 + 0.5*w,L,h"

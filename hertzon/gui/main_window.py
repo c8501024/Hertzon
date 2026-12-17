@@ -7199,11 +7199,11 @@ class MainWindow(QMainWindow):
         self.msgs.add("info", f"{name}: integration line{f' of mode {mode}' if mode > 1 else ''} set by the solver")
 
     def _line_on_object(self, a, line: str) -> str:
-        """Integration line picked in the model (global) in the coordinates of its object, so that it moves
-        with the object."""
-        from ..model.objframe import to_object_coords
+        """Integration line picked in the model (global) in the coordinates of its object and anchored to the
+        sheet it lies on, so that it moves with the object and follows the sheet when a variable changes."""
+        from ..model.objframe import attach_points
         try:
-            return to_object_coords(self.des, a, line, self.doc.evaluator())
+            return attach_points(self.des, a, line, self.doc.evaluator())
         except Exception as e:  # noqa: BLE001
             self.msgs.add("warning", f"{a.name}: integration line kept in global coordinates ({e})")
             return line
