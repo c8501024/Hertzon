@@ -18,6 +18,14 @@ the GitHub release notes.
   any wizard or tool go on it as EM blocks in place of the ports. EM blocks have the properties `Mirror` and
   `OwnBoard` (False: the block sits on the layout's board without its own substrate and ground).
 - The wizard preview draws copied blocks where they are (moved, turned, mirrored).
+- **Transmission Line Calculator (Tools menu).** Impedance, effective permittivity, guided wavelength, loss,
+  electrical length and delay of microstrip, coupled microstrip (even/odd, differential, coupling), stripline,
+  coplanar waveguide with and without ground plane, coaxial line, rectangular waveguide (TE10, cutoffs, Z_TE and
+  Z_PV) and substrate integrated waveguide (effective width, cutoffs, via rules p ≤ 2d and p < λc/4). Synthesis of
+  the chosen dimension for a wanted impedance (W and S for wanted Z0e/Z0o, the width for a wanted cutoff of the
+  guides) and of the length for a wanted electrical length. Substrates from the material library. A calculator
+  only: nothing is written into the project. Until now the line calculator was only in the component dialog of
+  circuit lines.
 
 ### Fixed
 - **Memory guard less cautious where it had no reason to be (#628).** Without an enabled sweep the guard no

@@ -524,6 +524,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addAction("Design Wizard...", self.design_wizard)
         m.addAction("Phased Array Calculator...", self.phased_array)
+        m.addAction("Transmission Line Calculator...", self.line_calculator)
         m.addSeparator()
         m.addAction("Python Console", self.show_console)
         m.addAction("Run Script...", self.run_script)
@@ -7362,6 +7363,17 @@ class MainWindow(QMainWindow):
             self.msgs.add("warning", f"{r.main}: {w}")
         if dlg.run:
             self.analyze_optimization(dlg.run)
+
+    def line_calculator(self) -> None:
+        """Tools > Transmission Line Calculator: impedance, effective permittivity, losses and synthesis of the
+        common lines and guides (SIW included). A calculator only; it stays open beside the window."""
+        dlg = getattr(self, "_line_calc", None)
+        if dlg is None:
+            from .line_calculator import LineCalculatorDialog
+            dlg = self._line_calc = LineCalculatorDialog(self)
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
 
     def phased_array(self) -> None:
         """Tools > Phased Array Calculator: a large panel from the scan sweep of a unit cell (or an ideal element)."""
