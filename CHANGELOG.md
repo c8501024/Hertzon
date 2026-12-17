@@ -28,6 +28,11 @@ the GitHub release notes.
   the same spot of the sheet. Lines in numbers in older projects and from the AI interface are converted the same
   way when they lie on their sheet; lines typed as expressions are kept as they are. Lines that already lie away
   from their sheet are left unchanged: draw them again once.
+- **Lumped ports on the outer boundary are refused.** A lumped port must lie inside the solved region, with field
+  on both sides of its sheet. On the outer boundary of the model (an air region ending at the port, a port on the
+  face of a substrate without air beyond it) it fed one side only and gave wrong S-parameters, with just a warning
+  in the log. The solve now stops before meshing and names the port: extend the air region beyond it, or use a
+  wave port there. With Auto Open the air reaches past every port, so those models are not affected.
 - **Memory guard less cautious where it had no reason to be (#628).** Without an enabled sweep the guard no
   longer keeps the 15 % reserve of a sweep on the final mesh: a 4×4 patch array with all sweeps off stopped a pass
   early on it. And a refinement that continues from the stored mesh (MaximumPasses raised, Analyze again) learns

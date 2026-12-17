@@ -1338,6 +1338,16 @@ class Bridge:
         return {"port_l": r["port_l"], "port_c": r["port_c"],
                 "line": {k: r[k] for k in ("freq", "zo", "eeff", "zo_im", "eeff_im") if k in r}}
 
+    def check_lumped_port_inside(self, a: Assignment, tags: list[int]) -> None:
+        """A lumped port is a sheet inside the solved region, with field on both sides: on the outer boundary of
+        the model it feeds only one side and its S-parameters are wrong, so the solve stops before meshing."""
+        on = sorted({int(t) for t in tags} & self.exterior_face_tags())
+        if on:
+            raise RuntimeError(f"Lumped port '{a.name}' lies on the outer boundary of the solved region. A lumped "
+                               "port must be inside the model, with the solved region on both sides of its sheet: "
+                               "extend the air region (or the padding of the region) beyond the port, or use a "
+                               "wave port on the outer boundary")
+
     def lumped_voltage_line(self, a: Assignment, tags: list[int]):
         """The voltage line of a lumped port: its Integration Line. Without one (or with one away from the sheet)
         None, and EMerge takes a line from the sheet's lowest node, along the edge of the sheet."""
@@ -1473,6 +1483,7 @@ class Bridge:
                     # the converged voltages of the modes along the terminal lines (terminals.Terminals._blocks)
                     port.zo_terminal_lines = [(np.asarray(a, float), np.asarray(b, float)) for a, b in tp["lines"]]
             elif e.kind == "Lumped Port":
+                self.check_lumped_port_inside(e, tags)
                 w, h, d = self.port_geometry(e, tags)
                 zl = lumped_impedance(ev, p)
                 # the sheet of the FEM model is resistive (Re Z); a complex Z is the reference the S-parameters
