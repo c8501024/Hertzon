@@ -3,7 +3,7 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.4.20 (2026-12-17)
 
 ### Added
 - **Patch array with any element.** The Design Wizard's patch array takes any 3D design of the project with one
@@ -49,6 +49,10 @@ the GitHub release notes.
   edge-coupled filter, hairpin filter: same meshes, passes, S-parameters and memory). Hairpin filter without a
   sweep and without a pass limit on 15 GB: 10 passes instead of 9 (87k tetrahedra, peak 12.6 GB, Delta S
   0.068 → 0.055, 172 s instead of 135 s).
+- **AI chat finds Claude Code in more places on Windows.** Besides the PATH of the Hertzon process it now reads
+  the current PATH from the registry (a Hertzon started before the install missed the new folder), the WinGet and
+  Scoop folders, npm next to an unpacked Node.js and the Claude Code that comes with the Claude desktop app. A
+  clearer message when nothing is found.
 
 ## 0.4.19 (2026-12-11)
 
