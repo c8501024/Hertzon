@@ -1,5 +1,6 @@
 """MCP server: protocol and the model tools on a project file (no FEM solve)."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -245,3 +246,26 @@ def test_setup_port_zo_options(server, tmp_path):
     assert r["props"]["ConvergePortZo"] == "False" and float(r["props"]["PortZoTolerance"]) == 1
     tool = next(t for t in tools.TOOLS if t.name == "set_setup")
     assert "ConvergePortZo" in tool.description
+
+
+def test_claude_cli_of_the_claude_app(tmp_path, monkeypatch):
+    """Without a claude command, the Claude Code that the Claude desktop app keeps is used (newest version)."""
+    monkeypatch.setattr(clients.shutil, "which", lambda *a, **k: None)
+    monkeypatch.setattr(clients.Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData" / "Roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "AppData" / "Local"))
+    assert clients._claude_cli() is None
+    if os.name == "nt":
+        base, name = tmp_path / "AppData" / "Roaming" / "Claude" / "claude-code", "claude.exe"
+    else:
+        base, name = tmp_path / "Library" / "Application Support" / "Claude" / "claude-code", "claude"
+    old, new = base / "2.1.100" / name, base / "2.1.200" / name
+    for i, f in enumerate((old, new)):
+        f.parent.mkdir(parents=True)
+        f.write_text("x")
+        os.utime(f, (1000 + i, 1000 + i))
+    assert clients._claude_cli() == str(new)
+    local = tmp_path / ".local" / "bin" / ("claude.exe" if os.name == "nt" else "claude")
+    local.parent.mkdir(parents=True)
+    local.write_text("x")
+    assert clients._claude_cli() == str(local)              # a standalone install comes first

@@ -32,9 +32,55 @@ def server_spec() -> dict:
 
 
 # ---- Claude Code ---------------------------------------------------------------------------------
+def _windows_path() -> str:
+    """PATH as the registry has it now (user + system): a program started before Claude Code was installed, or
+    from a shortcut whose environment is older, misses the folder the installer has just added."""
+    try:
+        import winreg
+    except ImportError:
+        return ""
+    parts = []
+    for root, key in ((winreg.HKEY_CURRENT_USER, r"Environment"),
+                      (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                parts.append(os.path.expandvars(str(winreg.QueryValueEx(k, "Path")[0])))
+        except OSError:
+            pass
+    return os.pathsep.join(p for p in parts if p)
+
+
+def _newest(files: list[Path]) -> str | None:
+    files = [f for f in files if f.is_file()]
+    return str(max(files, key=lambda f: f.stat().st_mtime)) if files else None
+
+
+def _claude_app_cli() -> str | None:
+    """The Claude Code program that the Claude desktop app keeps for its Code tab (one folder per version under
+    claude-code in the app's data folder; the Microsoft Store app keeps that folder in its package)."""
+    home = Path.home()
+    if os.name == "nt":
+        appdata = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
+        local = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
+        roots = [appdata / "Claude" / "claude-code",
+                 *(local / "Packages").glob("Claude_*/LocalCache/Roaming/Claude/claude-code")]
+        names = ("claude.exe",)
+    else:
+        roots = [home / "Library" / "Application Support" / "Claude" / "claude-code",
+                 home / ".config" / "Claude" / "claude-code"]
+        names = ("claude",)
+    found = []
+    for r in roots:
+        if r.is_dir():
+            for depth in ("*", "*/*", "*/*/*", "*/*/*/*"):
+                found += [f for n in names for f in r.glob(f"{depth}/{n}")]
+    return _newest(found)
+
+
 def _claude_cli() -> str | None:
     """The claude command; programs started from the start menu often lack the PATH of a terminal, so the
-    usual install locations are tried as well (native installer, npm, local install, Homebrew)."""
+    usual install locations are tried as well (native installer, npm, WinGet, Scoop, local install, Homebrew),
+    and at last the Claude Code that comes with the Claude desktop app."""
     cli = shutil.which("claude")
     if cli:
         return cli
@@ -42,15 +88,24 @@ def _claude_cli() -> str | None:
     cands = [home / ".local" / "bin" / "claude", home / ".claude" / "local" / "claude",
              home / ".npm-global" / "bin" / "claude", Path("/opt/homebrew/bin/claude"), Path("/usr/local/bin/claude")]
     if os.name == "nt":
+        cli = shutil.which("claude", path=_windows_path() or None)
+        if cli:
+            return cli
         appdata = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
         local = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
         cands = [home / ".local" / "bin" / "claude.exe", appdata / "npm" / "claude.cmd",
                  home / ".claude" / "local" / "claude.cmd", home / ".claude" / "local" / "claude.exe",
-                 local / "Programs" / "claude" / "claude.exe", local / "AnthropicClaude" / "claude.exe"]
+                 local / "Programs" / "claude" / "claude.exe", local / "AnthropicClaude" / "claude.exe",
+                 local / "Microsoft" / "WinGet" / "Links" / "claude.exe", home / "scoop" / "shims" / "claude.exe",
+                 *(local / "Microsoft" / "WinGet" / "Packages").glob("Anthropic.ClaudeCode*/claude.exe"),
+                 *(local / "Programs").glob("node-*/claude.cmd")]           # npm of a Node.js unpacked from a zip
+        node = shutil.which("node", path=_windows_path() or None) or shutil.which("node")
+        if node:
+            cands.append(Path(node).parent / "claude.cmd")                  # npm's default prefix is node's folder
     for c in cands:
         if c.is_file():
             return str(c)
-    return None
+    return _claude_app_cli()
 
 
 def _run(cmd: list[str], timeout: float = 60) -> subprocess.CompletedProcess:
