@@ -3,6 +3,57 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## 0.4.20 (2026-12-17)
+
+### Added
+- **Patch array with any element.** The Design Wizard's patch array takes any 3D design of the project with one
+  port on its edge as the element (an inset-fed patch, a circular patch, an own design), next to its own side-fed
+  patch. It makes the elements (copies on the array's board, the element's own substrate and ground left out,
+  one shared set of its variables), the corporate feeds for Edit Sources > From Circuit, and the whole array as
+  one circuit when the H-tree fits between the elements: elements fed from below or above keep their orientation
+  and get a tee beyond their feed points, a check against the elements' copper leaves the whole array out with
+  the reason when a line comes too close.
+- **Feed network alone.** Element *None* makes only the whole-array feed, with a port at the feed point of every
+  element (given by its position, direction and the element's size), as a circuit and its 3D layout. Elements of
+  any wizard or tool go on it as EM blocks in place of the ports. EM blocks have the properties `Mirror` and
+  `OwnBoard` (False: the block sits on the layout's board without its own substrate and ground).
+- The wizard preview draws copied blocks where they are (moved, turned, mirrored).
+- **Transmission Line Calculator (Tools menu).** Impedance, effective permittivity, guided wavelength, loss,
+  electrical length and delay of microstrip, coupled microstrip (even/odd, differential, coupling), stripline,
+  coplanar waveguide with and without ground plane, coaxial line, rectangular waveguide (TE10, cutoffs, Z_TE and
+  Z_PV) and substrate integrated waveguide (effective width, cutoffs, via rules p ≤ 2d and p < λc/4). Synthesis of
+  the chosen dimension for a wanted impedance (W and S for wanted Z0e/Z0o, the width for a wanted cutoff of the
+  guides) and of the length for a wanted electrical length. Substrates from the material library. A calculator
+  only: nothing is written into the project. Until now the line calculator was only in the component dialog of
+  circuit lines.
+
+### Fixed
+- **Integration lines follow their port sheet when a variable changes.** A line drawn in the 3D view or placed
+  automatically on a lumped port (or a wave port, any mode) was stored as plain numbers, so it stayed behind when
+  the sheet moved or changed size with a variable (the length of a microstrip feeding the port, the substrate
+  height), also in parametric sweeps, optimization and tuning. It is now written relative to the rectangle or box
+  the sheet is made from (Position + fraction of its size, e.g. `-w/2 + 0.5*w,L,0;-w/2 + 0.5*w,L,h`) and stays on
+  the same spot of the sheet. Lines in numbers in older projects and from the AI interface are converted the same
+  way when they lie on their sheet; lines typed as expressions are kept as they are. Lines that already lie away
+  from their sheet are left unchanged: draw them again once.
+- **Lumped ports on the outer boundary are refused.** A lumped port must lie inside the solved region, with field
+  on both sides of its sheet. On the outer boundary of the model (an air region ending at the port, a port on the
+  face of a substrate without air beyond it) it fed one side only and gave wrong S-parameters, with just a warning
+  in the log. The solve now stops before meshing and names the port: extend the air region beyond it, or use a
+  wave port there. With Auto Open the air reaches past every port, so those models are not affected.
+- **Memory guard less cautious where it had no reason to be (#628).** Without an enabled sweep the guard no
+  longer keeps the 15 % reserve of a sweep on the final mesh: a 4×4 patch array with all sweeps off stopped a pass
+  early on it. And a refinement that continues from the stored mesh (MaximumPasses raised, Analyze again) learns
+  the memory growth from the stored pass before its re-solved last pass, instead of assuming the cautious n^(4/3)
+  and stopping again at once. Models with an enabled sweep run exactly as before (patch on 0.25 and 0.1 mm,
+  edge-coupled filter, hairpin filter: same meshes, passes, S-parameters and memory). Hairpin filter without a
+  sweep and without a pass limit on 15 GB: 10 passes instead of 9 (87k tetrahedra, peak 12.6 GB, Delta S
+  0.068 → 0.055, 172 s instead of 135 s).
+- **AI chat finds Claude Code in more places on Windows.** Besides the PATH of the Hertzon process it now reads
+  the current PATH from the registry (a Hertzon started before the install missed the new folder), the WinGet and
+  Scoop folders, npm next to an unpacked Node.js and the Claude Code that comes with the Claude desktop app. A
+  clearer message when nothing is found.
+
 ## 0.4.19 (2026-12-11)
 
 ### Added

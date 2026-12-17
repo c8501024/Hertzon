@@ -1,0 +1,340 @@
+"""Tools > Transmission Line Calculator: analysis and synthesis of the common transmission lines and guides.
+
+A calculator only: it takes the cross-section and the substrate and returns the impedance, the effective
+permittivity, the guided wavelength, the losses and the electrical length; or it finds the one dimension that
+gives a wanted impedance (or cutoff frequency). Nothing is written into the project.
+
+The closed forms are those of the circuit simulator (hertzon.solver.tlines): microstrip, coupled microstrip,
+stripline, coplanar waveguide with and without a ground plane, and coaxial line. Added here:
+rectangular waveguide (TE10, exact; conductor loss after Pozar) and the substrate integrated waveguide (SIW),
+modelled as the dielectric filled waveguide of the effective width after Deslandes and Wu (2006),
+W_eff = W - 1.08 d^2/p + 0.1 d^2/W, valid for p/lambda_c < 0.25, and the rule p <= 2d for low leakage.
+
+All values are SI (metres, hertz, ohm, S/m); the loss is in dB/m."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from ..solver import tlines as TL
+
+C0 = TL.C0
+ETA0 = TL.ETA0
+NP_TO_DB = 20 / math.log(10)
+
+
+@dataclass(frozen=True)
+class Param:
+    key: str
+    label: str
+    default: str
+    kind: str = "length"        # length | number | conductivity
+    tip: str = ""
+
+
+@dataclass(frozen=True)
+class LineType:
+    name: str
+    params: tuple[Param, ...]
+    targets: tuple[str, ...]            # what synthesis can aim at ("Z0", "Z0e", "fc")
+    solvable: tuple[str, ...]           # the dimensions synthesis may change
+    note: str = ""
+    substrate: bool = True              # has Er / TanD (the dielectric between the conductors)
+
+
+_SUB = (Param("Er", "Permittivity Er", "3.66", "number"),
+        Param("TanD", "Loss tangent", "0.0037", "number"),
+        Param("Cond", "Conductivity", "5.8e7", "conductivity", "S/m of the metal (copper 5.8e7)"))
+
+TYPES: dict[str, LineType] = {t.name: t for t in (
+    LineType("Microstrip",
+             (Param("W", "Strip width W", "1.1mm"), Param("H", "Substrate height H", "0.508mm"),
+              Param("T", "Metal thickness T", "35um")) + _SUB,
+             ("Z0",), ("W", "H"),
+             "Hammerstad-Jensen with strip thickness, dispersion after Kirschning-Jansen."),
+    LineType("Coupled microstrip",
+             (Param("W", "Strip width W", "1mm"), Param("S", "Gap S", "0.3mm"),
+              Param("H", "Substrate height H", "0.508mm"), Param("T", "Metal thickness T", "35um")) + _SUB,
+             ("Z0e", "Z0o"), ("W", "S"),
+             "Even and odd modes after Garg-Bahl (static). Differential impedance 2 Z0o, common mode Z0e/2."),
+    LineType("Stripline",
+             (Param("W", "Strip width W", "0.4mm"), Param("B", "Ground spacing B", "1mm"),
+              Param("T", "Metal thickness T", "17um")) + _SUB,
+             ("Z0",), ("W", "B"),
+             "Centred strip between two ground planes: exact zero thickness impedance (Cohn), loss after Pozar."),
+    LineType("Coplanar waveguide",
+             (Param("W", "Centre strip W", "1mm"), Param("S", "Gap S", "0.2mm"),
+              Param("H", "Substrate height H", "0.508mm"), Param("T", "Metal thickness T", "35um")) + _SUB,
+             ("Z0",), ("W", "S"),
+             "No ground plane under the substrate. Conformal mapping, dispersion after Frankel."),
+    LineType("Grounded coplanar waveguide",
+             (Param("W", "Centre strip W", "1mm"), Param("S", "Gap S", "0.2mm"),
+              Param("H", "Substrate height H", "0.508mm"), Param("T", "Metal thickness T", "35um")) + _SUB,
+             ("Z0",), ("W", "S"),
+             "Ground plane under the substrate (conductor backed). Vias to the top grounds are assumed."),
+    LineType("Coaxial line",
+             (Param("Di", "Inner diameter", "1.27mm"), Param("Do", "Outer diameter (inside)", "4.11mm"))
+             + _SUB, ("Z0",), ("Di", "Do"), "Exact TEM line."),
+    LineType("Rectangular waveguide",
+             (Param("A", "Broad wall a", "22.86mm"), Param("Bw", "Narrow wall b", "10.16mm"),
+              Param("Er", "Filling Er", "1", "number"), Param("TanD", "Loss tangent", "0", "number"),
+              Param("Cond", "Conductivity", "5.8e7", "conductivity", "S/m of the walls")),
+             ("fc",), ("A",), "TE10 mode, exact. Impedance is the wave impedance Z_TE and the power-voltage Z_PV."),
+    LineType("SIW",
+             (Param("W", "Via row spacing W", "11mm", tip="centre to centre of the two via rows"),
+              Param("D", "Via diameter d", "0.6mm"), Param("P", "Via pitch p", "1mm"),
+              Param("H", "Substrate height H", "0.508mm")) + _SUB,
+             ("fc",), ("W",),
+             "Substrate integrated waveguide as the filled waveguide of width W_eff (Deslandes-Wu); leakage "
+             "between the vias is not included, so keep p ≤ 2d and p < λc/4."),
+)}
+
+
+@dataclass
+class Result:
+    rows: list[tuple[str, str]] = field(default_factory=list)      # (label, formatted value) for the dialog
+    values: dict[str, float] = field(default_factory=dict)         # raw SI values by key
+    warnings: list[str] = field(default_factory=list)
+
+
+def _fmt_len(v: float) -> str:
+    if not math.isfinite(v):
+        return "-"
+    a = abs(v)
+    if a >= 1:
+        return f"{v:.4g} m"
+    if a >= 1e-3:
+        return f"{v * 1e3:.4g} mm"
+    return f"{v * 1e6:.4g} um"
+
+
+def _fmt_f(v: float) -> str:
+    if not math.isfinite(v):
+        return "-"
+    if v >= 1e9:
+        return f"{v / 1e9:.4g} GHz"
+    if v >= 1e6:
+        return f"{v / 1e6:.4g} MHz"
+    return f"{v:.4g} Hz"
+
+
+def _waveguide(f: float, a: float, b: float, er: float, tand: float, cond: float) -> dict:
+    """TE10 of a filled rectangular waveguide: cutoffs, beta, wave impedances and attenuation."""
+    k = 2 * math.pi * f * math.sqrt(er) / C0
+    eta = ETA0 / math.sqrt(er)
+    fc10 = C0 / (2 * a * math.sqrt(er))
+    out = {"fc10": fc10, "fc20": 2 * fc10,
+               "fc01": C0 / (2 * b * math.sqrt(er)) if b > 0 else math.inf}
+    if f <= fc10:
+        out.update(beta=0.0, alpha=math.inf, zte=math.inf, zpv=math.inf, eeff=0.0)
+        return out
+    kc = math.pi / a
+    beta = math.sqrt(k * k - kc * kc)
+    ad = k * k * tand / (2 * beta)
+    rs = TL.surface_resistance(f, cond)
+    ac = rs / (a ** 3 * b * beta * k * eta) * (2 * b * math.pi ** 2 + a ** 3 * k * k) if b > 0 else 0.0
+    zte = eta * k / beta
+    out.update(beta=beta, alpha=ad + ac, alpha_d=ad, alpha_c=ac, zte=zte, zpv=2 * b / a * zte,
+               eeff=(beta * C0 / (2 * math.pi * f)) ** 2)
+    return out
+
+
+def siw_width(w: float, d: float, p: float) -> float:
+    """Effective width of the equivalent waveguide (Deslandes and Wu, 2006)."""
+    return w - 1.08 * d * d / p + 0.1 * d * d / w
+
+
+def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0) -> Result:
+    """Everything the dialog shows for the line `kind` with the values v (SI) at the frequency f. With a length,
+    its electrical length and loss as well."""
+    r = Result()
+    beta = alpha = None
+    if kind == "Microstrip":
+        z0, g = TL.microstrip(f, v["W"], v["H"], v["T"], v["Er"], v["TanD"], v["Cond"])
+        z0s, ee0 = TL.microstrip_static(v["W"], v["H"], v["T"], v["Er"])
+        beta, alpha = g.imag, g.real
+        r.values.update(Z0=z0, eeff=(beta * C0 / (2 * math.pi * f)) ** 2, Z0_static=z0s, eeff_static=ee0)
+        r.rows += [("Z0", f"{z0:.3f} ohm"), ("Effective permittivity", f"{r.values['eeff']:.4f}"),
+                   ("Static Z0 / eeff", f"{z0s:.3f} ohm / {ee0:.4f}")]
+        if v["W"] / v["H"] < 0.1 or v["W"] / v["H"] > 20:
+            r.warnings.append("W/H outside 0.1 ... 20: the closed form is less accurate.")
+    elif kind == "Coupled microstrip":
+        (ze, ge), (zo, go) = TL.coupled_microstrip(f, v["W"], v["S"], v["H"], v["T"], v["Er"], v["TanD"],
+                                                   v["Cond"])
+        eee = (ge.imag * C0 / (2 * math.pi * f)) ** 2
+        eeo = (go.imag * C0 / (2 * math.pi * f)) ** 2
+        kc = (ze - zo) / (ze + zo)
+        r.values.update(Z0e=ze, Z0o=zo, eeff_e=eee, eeff_o=eeo, Zdiff=2 * zo, Z0=math.sqrt(ze * zo), k=kc)
+        r.rows += [("Even mode Z0e", f"{ze:.3f} ohm"), ("Odd mode Z0o", f"{zo:.3f} ohm"),
+                   ("Differential 2 Z0o", f"{2 * zo:.3f} ohm"), ("Common mode Z0e/2", f"{ze / 2:.3f} ohm"),
+                   ("sqrt(Z0e Z0o)", f"{math.sqrt(ze * zo):.3f} ohm"),
+                   ("Coupling", f"{kc:.4f} ({20 * math.log10(max(kc, 1e-12)):.2f} dB)"),
+                   ("eeff even / odd", f"{eee:.4f} / {eeo:.4f}")]
+        beta, alpha = (ge.imag + go.imag) / 2, (ge.real + go.real) / 2
+        r.rows.append(("λg, loss, delay", "mean of even and odd mode"))
+    elif kind == "Stripline":
+        if v["T"] >= v["B"]:
+            raise ValueError("the strip must be thinner than the ground spacing")
+        z0, g = TL.stripline(f, v["W"], v["B"], v["T"], v["Er"], v["TanD"], v["Cond"])
+        beta, alpha = g.imag, g.real
+        r.values.update(Z0=z0, eeff=v["Er"])
+        r.rows += [("Z0", f"{z0:.3f} ohm"), ("Effective permittivity", f"{v['Er']:.4f}")]
+        r.warnings.append("Z0 for zero strip thickness (the thickness only enters the loss).")
+    elif kind in ("Coplanar waveguide", "Grounded coplanar waveguide"):
+        backed = kind.startswith("Grounded")
+        z0, g = TL.cpw(f, v["W"], v["S"], v["H"], v["T"], v["Er"], v["TanD"], v["Cond"], backed)
+        beta, alpha = g.imag, g.real
+        r.values.update(Z0=z0, eeff=(beta * C0 / (2 * math.pi * f)) ** 2)
+        r.rows += [("Z0", f"{z0:.3f} ohm"), ("Effective permittivity", f"{r.values['eeff']:.4f}")]
+        if backed and v["W"] + 2 * v["S"] > 2 * v["H"]:
+            r.warnings.append("W + 2S larger than 2H: the line behaves more like a microstrip.")
+    elif kind == "Coaxial line":
+        if v["Di"] >= v["Do"]:
+            raise ValueError("the inner diameter must be smaller than the outer one")
+        z0, g = TL.coax(f, v["Di"], v["Do"], v["Er"], v["TanD"], v["Cond"])
+        beta, alpha = g.imag, g.real
+        fte11 = C0 / (math.pi * (v["Di"] + v["Do"]) / 2 * math.sqrt(v["Er"]))
+        r.values.update(Z0=z0, eeff=v["Er"], fc_te11=fte11)
+        r.rows += [("Z0", f"{z0:.3f} ohm"), ("TE11 cutoff (approx.)", _fmt_f(fte11))]
+        if f > fte11:
+            r.warnings.append("Above the TE11 cutoff: the line is no longer single mode.")
+    elif kind in ("Rectangular waveguide", "SIW"):
+        if kind == "SIW":
+            w, d, p = v["W"], v["D"], v["P"]
+            if not 0 < d < p:
+                raise ValueError("the via diameter must be smaller than the pitch")
+            a = siw_width(w, d, p)
+            b = v["H"]
+            r.values["W_eff"] = a
+            r.rows.append(("Effective width W_eff", _fmt_len(a)))
+        else:
+            a, b = v["A"], v["Bw"]
+        wg = _waveguide(f, a, b, v["Er"], v["TanD"], v["Cond"])
+        r.values.update(fc=wg["fc10"], fc20=wg["fc20"])
+        r.rows += [("TE10 cutoff", _fmt_f(wg["fc10"])), ("TE20 cutoff", _fmt_f(wg["fc20"]))]
+        if kind == "Rectangular waveguide":
+            r.rows.append(("TE01 cutoff", _fmt_f(wg["fc01"])))
+            single = min(wg["fc20"], wg["fc01"])
+        else:
+            single = wg["fc20"]       # TE01 does not exist in a thin SIW (b << a)
+        r.rows.append(("Recommended band", f"{_fmt_f(1.25 * wg['fc10'])} ... {_fmt_f(0.95 * single)}"))
+        if wg["beta"] == 0.0:
+            r.warnings.append("Below the TE10 cutoff: the mode does not propagate.")
+            r.rows.append(("Mode", "evanescent"))
+            r.values.update(Z0=math.nan, eeff=0.0)
+        else:
+            beta, alpha = wg["beta"], wg["alpha"]
+            r.values.update(Z0=wg["zte"], Z_PV=wg["zpv"], eeff=wg["eeff"])
+            r.rows += [("Wave impedance Z_TE", f"{wg['zte']:.2f} ohm"),
+                       ("Power-voltage Z_PV", f"{wg['zpv']:.2f} ohm"),
+                       ("Effective permittivity", f"{wg['eeff']:.4f}")]
+            if f > single:
+                r.warnings.append("Above the next cutoff: more than one mode propagates.")
+        if kind == "SIW":
+            lc = C0 / wg["fc10"]                                # TE10 cutoff wavelength (free space)
+            r.rows.append(("Rules p/d, p/lambda_c", f"{p / d:.2f} (≤ 2), {p / lc:.3f} (< 0.25)"))
+            if p > 2 * d:
+                r.warnings.append("p > 2d: the via fence leaks; make the vias larger or closer.")
+            if p >= 0.25 * lc:
+                r.warnings.append("p >= lambda_c/4: outside the validity of W_eff, radiation between the vias.")
+            if p < 1.25 * d:
+                r.warnings.append("p < 1.25 d: the vias nearly touch (hard to manufacture).")
+    else:
+        raise ValueError(f"unknown line type {kind}")
+    if beta:
+        lg = 2 * math.pi / beta
+        r.values.update(beta=beta, alpha=alpha, lambda_g=lg)
+        r.rows += [("Guided wavelength", _fmt_len(lg)), ("Quarter wave", _fmt_len(lg / 4)),
+                   ("Loss", f"{alpha * NP_TO_DB:.4g} dB/m = {alpha * NP_TO_DB / 1000:.4g} dB/mm")]
+        if length > 0:
+            deg = math.degrees(beta * length)
+            r.values.update(phase=deg)
+            r.rows += [("Electrical length", f"{deg:.2f} deg"),
+                       ("Loss of the length", f"{alpha * NP_TO_DB * length:.4g} dB"),
+                       ("Delay", f"{length * beta / (2 * math.pi * f) * 1e12:.4g} ps")]
+    return r
+
+
+def length_for(kind: str, v: dict[str, float], f: float, degrees: float) -> float:
+    """Physical length of `degrees` electrical length at f."""
+    r = analyze(kind, v, f)
+    beta = r.values.get("beta")
+    if not beta:
+        raise ValueError("the line does not propagate at this frequency")
+    return math.radians(degrees) / beta
+
+
+def _bisect(fn, x0: float, target: float) -> float:
+    """x > 0 with fn(x) = target, searched on a log scale from 1e-3 x0 to 1e3 x0 (fn monotonic there)."""
+    lo, hi = math.log(x0 * 1e-3), math.log(x0 * 1e3)
+
+    def g(t):
+        try:
+            return fn(math.exp(t)) - target
+        except (ValueError, ZeroDivisionError, OverflowError):
+            return math.nan
+    n = 120
+    ts = [lo + (hi - lo) * i / n for i in range(n + 1)]
+    gs = [g(t) for t in ts]
+    for (ta, ga), (tb, gb) in zip(zip(ts, gs), zip(ts[1:], gs[1:])):
+        if math.isfinite(ga) and math.isfinite(gb) and ga * gb <= 0:
+            for _ in range(80):
+                tm = (ta + tb) / 2
+                gm = g(tm)
+                if not math.isfinite(gm):
+                    break
+                if ga * gm <= 0:
+                    tb, gb = tm, gm
+                else:
+                    ta, ga = tm, gm
+            return math.exp((ta + tb) / 2)
+    raise ValueError("no dimension found that gives this value (out of the range of the model)")
+
+
+def synthesize(kind: str, v: dict[str, float], f: float, solve: str | tuple[str, str],
+               targets: dict[str, float]) -> dict[str, float]:
+    """The dimension(s) `solve` that give the targets, the other values kept. Single targets: Z0 (ohm) or fc
+    (Hz). Coupled microstrip: Z0e and Z0o together, solving W and S."""
+    t = TYPES[kind]
+    out = dict(v)
+    if kind == "Coupled microstrip":
+        ze_t, zo_t = targets["Z0e"], targets["Z0o"]
+        if not ze_t > zo_t > 0:
+            raise ValueError("Z0e must be larger than Z0o")
+        # alternate: S sets the coupling (Z0e/Z0o), W the level (sqrt(Z0e Z0o)); converges in a few rounds
+        for _ in range(60):
+            def ratio(s):
+                (ze, _), (zo, _) = TL.coupled_microstrip(f, out["W"], s, out["H"], out["T"], out["Er"], 0, 0)
+                return -(ze / zo)               # falls as S grows; negated to rise
+            out["S"] = _bisect(ratio, out["S"], -(ze_t / zo_t))
+
+            def level(w):
+                (ze, _), (zo, _) = TL.coupled_microstrip(f, w, out["S"], out["H"], out["T"], out["Er"], 0, 0)
+                return -math.sqrt(ze * zo)
+            w_new = _bisect(level, out["W"], -math.sqrt(ze_t * zo_t))
+            done = abs(w_new / out["W"] - 1) < 1e-7
+            out["W"] = w_new
+            if done:
+                break
+        return out
+    if solve not in t.solvable:
+        raise ValueError(f"{solve} cannot be synthesized for {kind}")
+    key, target = next(iter(targets.items()))
+
+    def fn(x):
+        vv = dict(out)
+        vv[solve] = x
+        if key == "fc":
+            if kind == "SIW":
+                return -siw_width(x, vv["D"], vv["P"])        # fc falls as the guide gets wider
+            return -x
+        return analyze(kind, vv, f).values[key]
+    if key == "fc":
+        a = C0 / (2 * target * math.sqrt(out["Er"]))           # TE10 width
+        if kind == "Rectangular waveguide":
+            out[solve] = a
+        else:
+            out[solve] = _bisect(fn, out[solve], -a)
+        return out
+    out[solve] = _bisect(fn, out[solve], target)
+    return out

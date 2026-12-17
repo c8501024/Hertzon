@@ -524,6 +524,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addAction("Design Wizard...", self.design_wizard)
         m.addAction("Phased Array Calculator...", self.phased_array)
+        m.addAction("Transmission Line Calculator...", self.line_calculator)
         m.addSeparator()
         m.addAction("Python Console", self.show_console)
         m.addAction("Run Script...", self.run_script)
@@ -7198,11 +7199,11 @@ class MainWindow(QMainWindow):
         self.msgs.add("info", f"{name}: integration line{f' of mode {mode}' if mode > 1 else ''} set by the solver")
 
     def _line_on_object(self, a, line: str) -> str:
-        """Integration line picked in the model (global) in the coordinates of its object, so that it moves
-        with the object."""
-        from ..model.objframe import to_object_coords
+        """Integration line picked in the model (global) in the coordinates of its object and anchored to the
+        sheet it lies on, so that it moves with the object and follows the sheet when a variable changes."""
+        from ..model.objframe import attach_points
         try:
-            return to_object_coords(self.des, a, line, self.doc.evaluator())
+            return attach_points(self.des, a, line, self.doc.evaluator())
         except Exception as e:  # noqa: BLE001
             self.msgs.add("warning", f"{a.name}: integration line kept in global coordinates ({e})")
             return line
@@ -7356,11 +7357,23 @@ class MainWindow(QMainWindow):
         self._close_reports()
         self.doc.set_design(r.main)
         names = ", ".join(d.name for d in r.designs)
-        self.msgs.add("info", f"Design Wizard: created {names} with the optimization {r.optimization}")
+        self.msgs.add("info", f"Design Wizard: created {names}"
+                      + (f" with the optimization {r.optimization}" if r.optimization else ""))
         for w in r.warnings:
             self.msgs.add("warning", f"{r.main}: {w}")
         if dlg.run:
             self.analyze_optimization(dlg.run)
+
+    def line_calculator(self) -> None:
+        """Tools > Transmission Line Calculator: impedance, effective permittivity, losses and synthesis of the
+        common lines and guides (SIW included). A calculator only; it stays open beside the window."""
+        dlg = getattr(self, "_line_calc", None)
+        if dlg is None:
+            from .line_calculator import LineCalculatorDialog
+            dlg = self._line_calc = LineCalculatorDialog(self)
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
 
     def phased_array(self) -> None:
         """Tools > Phased Array Calculator: a large panel from the scan sweep of a unit cell (or an ideal element)."""

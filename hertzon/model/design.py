@@ -541,4 +541,7 @@ def project_from_dict(d: dict) -> Project:
         for des in p.designs:
             migrate_global_points(des, des.evaluator(p))
             migrate_thicken_direction(des, des.evaluator(p))
+    from .objframe import anchor_lines
+    for des in p.designs:
+        anchor_lines(des, des.evaluator(p))         # integration lines follow their sheet
     return p
