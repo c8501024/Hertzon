@@ -86,7 +86,7 @@ TYPES: dict[str, LineType] = {t.name: t for t in (
               Param("H", "Substrate height H", "0.508mm")) + _SUB,
              ("fc",), ("W",),
              "Substrate integrated waveguide as the filled waveguide of width W_eff (Deslandes-Wu); leakage "
-             "between the vias is not included, so keep p <= 2d and p < lambda_c/4."),
+             "between the vias is not included, so keep p ≤ 2d and p < λc/4."),
 )}
 
 
@@ -171,7 +171,7 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0) -> Re
                    ("Coupling", f"{kc:.4f} ({20 * math.log10(max(kc, 1e-12)):.2f} dB)"),
                    ("eeff even / odd", f"{eee:.4f} / {eeo:.4f}")]
         beta, alpha = (ge.imag + go.imag) / 2, (ge.real + go.real) / 2
-        r.rows.append(("Below", "mean of even and odd mode"))
+        r.rows.append(("λg, loss, delay", "mean of even and odd mode"))
     elif kind == "Stripline":
         if v["T"] >= v["B"]:
             raise ValueError("the strip must be thinner than the ground spacing")
@@ -232,7 +232,7 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0) -> Re
                 r.warnings.append("Above the next cutoff: more than one mode propagates.")
         if kind == "SIW":
             lc = C0 / wg["fc10"]                                # TE10 cutoff wavelength (free space)
-            r.rows.append(("Rules p/d, p/lambda_c", f"{p / d:.2f} (<= 2), {p / lc:.3f} (< 0.25)"))
+            r.rows.append(("Rules p/d, p/lambda_c", f"{p / d:.2f} (≤ 2), {p / lc:.3f} (< 0.25)"))
             if p > 2 * d:
                 r.warnings.append("p > 2d: the via fence leaks; make the vias larger or closer.")
             if p >= 0.25 * lc:

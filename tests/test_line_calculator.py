@@ -64,9 +64,9 @@ def test_dialog_analyzes_and_synthesizes():
     from hertzon.gui.line_calculator import LineCalculatorDialog
     dlg = LineCalculatorDialog()
     for kind in LC.TYPES:
-        dlg.kind.setCurrentText(kind)
+        dlg.set_kind(kind)
         assert dlg.result is not None and dlg.result.rows, kind
-    dlg.kind.setCurrentText("Microstrip")
+    dlg.set_kind("Microstrip")
     dlg.fields["W"].setText("0.3mm")
     dlg.targets["Z0"].setText("50ohm")
     dlg._synthesize()
@@ -74,6 +74,6 @@ def test_dialog_analyzes_and_synthesizes():
     dlg.deg.setText("90deg")
     dlg._length()
     assert dlg.result.values["phase"] == pytest.approx(90, rel=1e-3)
-    dlg.kind.setCurrentText("SIW")
-    dlg.kind.setCurrentText("Microstrip")                   # the entries of a type are kept
+    dlg.set_kind("SIW")
+    dlg.set_kind("Microstrip")                   # the entries of a type are kept
     assert dlg.fields["W"].text().startswith("1.1")
