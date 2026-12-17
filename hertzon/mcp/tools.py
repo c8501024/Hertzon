@@ -1100,6 +1100,13 @@ def t_assign(args):
         if kind in schema.FACE_EXCITATIONS and name in d.all_names():
             name = d.unique_name(base + name)
     a = Assignment(name, kind, props, faces=faces, objects=objs, edges=edges)
+    from ..model.objframe import anchor_points, line_keys
+    ev = d.evaluator(ctx.proj)
+    for key in line_keys(a.props):            # a line given in numbers follows its sheet when a variable changes
+        try:
+            a.props[key] = anchor_points(d, a, a.props[key], ev)
+        except Exception:  # noqa: BLE001 - kept as given
+            pass
     lst.append(a)
     commit(ctx, f"assign {kind} {name}")
     out = {"name": name, "kind": kind}

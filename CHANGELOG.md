@@ -20,6 +20,14 @@ the GitHub release notes.
 - The wizard preview draws copied blocks where they are (moved, turned, mirrored).
 
 ### Fixed
+- **Integration lines follow their port sheet when a variable changes.** A line drawn in the 3D view or placed
+  automatically on a lumped port (or a wave port, any mode) was stored as plain numbers, so it stayed behind when
+  the sheet moved or changed size with a variable (the length of a microstrip feeding the port, the substrate
+  height), also in parametric sweeps, optimization and tuning. It is now written relative to the rectangle or box
+  the sheet is made from (Position + fraction of its size, e.g. `-w/2 + 0.5*w,L,0;-w/2 + 0.5*w,L,h`) and stays on
+  the same spot of the sheet. Lines in numbers in older projects and from the AI interface are converted the same
+  way when they lie on their sheet; lines typed as expressions are kept as they are. Lines that already lie away
+  from their sheet are left unchanged: draw them again once.
 - **Memory guard less cautious where it had no reason to be (#628).** Without an enabled sweep the guard no
   longer keeps the 15 % reserve of a sweep on the final mesh: a 4×4 patch array with all sweeps off stopped a pass
   early on it. And a refinement that continues from the stored mesh (MaximumPasses raised, Analyze again) learns
