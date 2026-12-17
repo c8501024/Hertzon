@@ -237,7 +237,8 @@ class ClaudeRunner(QObject):
         p.finished.connect(self._finished)
         self._buf, self._err = b"", b""
         self.proc = p
-        p.start(self.program, self.args_for(self.parser.session))
+        from .ai_agents import command                     # npm's claude.cmd needs cmd.exe
+        p.start(*command(self.program, self.args_for(self.parser.session)))
         if not p.waitForStarted(15000):
             self.proc = None
             self.event.emit(("error", f"Claude Code could not be started ({p.errorString()})"))
@@ -1358,8 +1359,9 @@ class ChatPanel(QWidget):
             return self._make_acp_runner(chat)
         program = self.program or claude_cli()
         if not program:
-            chat.note(f"Claude Code was not found. Install it ({SETUP_URL}), run claude once in a terminal and "
-                      "sign in there, then send the message again.", STATUS["error"][0])
+            chat.note(f"Claude Code was not found on this computer (neither on the PATH nor in the usual install "
+                      f"folders). Install it ({SETUP_URL}), run claude once in a terminal and sign in there, then "
+                      "send the message again.", STATUS["error"][0])
             chat.set_status("error")
             return None
         d = Path(os.environ.get("HERTZON_HOME") or (Path.home() / ".hertzon")) / "ai"
