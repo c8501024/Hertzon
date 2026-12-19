@@ -625,6 +625,8 @@ class Bridge:
         if ctx.errors:
             for n, e in ctx.errors.items():
                 warn(f"Object '{n}': {e}")
+        for n, w in ctx.warnings.items():
+            warn(f"Object '{n}': {w}")
         self.tess = K.tessellate(ctx, quality="normal")
         self.probe_bbox = K.model_bbox(ctx.built, self.design)
         # the far field surface of a scattering problem encloses the scatterers only: air or vacuum objects

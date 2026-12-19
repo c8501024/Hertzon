@@ -1016,6 +1016,8 @@ class ReportWindow(QWidget):
         self.traces.setContextMenuPolicy(Qt.CustomContextMenu)
         self.traces.customContextMenuRequested.connect(self._trace_menu)
         self.traces.itemDoubleClicked.connect(lambda *_: self.trace_properties())
+        # Delete (Edit > Delete of the main window) removes the selected traces while the list has the focus
+        self.traces.hz_delete = self._remove
         ll.addWidget(self.traces)
         exp = QPushButton("Export Data...")
         exp.clicked.connect(self.export)
@@ -1993,7 +1995,7 @@ class ReportWindow(QWidget):
         m.addAction("Edit Expression...", self.edit_trace)
         m.addAction("Change Solution...", self.trace_solution)
         m.addSeparator()
-        m.addAction("Delete", self._remove)
+        m.addAction("Delete\tDel", self._remove)
         m.exec(self.traces.mapToGlobal(pos))
 
     def edit_trace(self) -> None:

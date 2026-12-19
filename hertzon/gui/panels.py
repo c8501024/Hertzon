@@ -1174,8 +1174,11 @@ class SolutionDataDialog(QDialog):
             n = M.shape[0]
             table.setRowCount(n)
             table.setColumnCount(n)
-            hdr = [str(p.get("name", i + 1)) for i, p in enumerate(self._ports(d))] or [str(i + 1) for i in range(n)]
-            hdr = (hdr + [str(i + 1) for i in range(n)])[:n]
+            # one name per row of S, the same as in the list of ports below and the Gamma/Zo columns: the port
+            # (a port with several modes a name per mode, a terminal solution the terminals), #784
+            hdr = [nm for nm, _ in s_labels(self.st)]
+            if len(hdr) != n:
+                hdr = [str(i + 1) for i in range(n)]
             table.setHorizontalHeaderLabels(hdr)
             table.setVerticalHeaderLabels(hdr)
             for i in range(n):
@@ -1284,16 +1287,6 @@ class SolutionDataDialog(QDialog):
             lay.addWidget(QLabel(("Terminals: " if term else "Ports: ") + ", ".join(
                 f"{i + 1}: {n}" if term else f"{i + 1}: {n} ({k})" for i, (n, k) in enumerate(rows))))
         return w
-
-    def _ports(self, d) -> list:
-        import json
-        try:
-            p = d.get("ports")
-            if isinstance(p, np.ndarray):
-                p = json.loads(str(p))
-            return list(p or [])
-        except Exception:  # noqa: BLE001
-            return []
 
     # ---- mesh statistics -----------------------------------------------------------------------
     def _mesh(self) -> QWidget:

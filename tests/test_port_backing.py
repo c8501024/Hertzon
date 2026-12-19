@@ -98,8 +98,58 @@ def test_backing_of_a_face_uses_numbers():
     a.objects, a.faces = [], [FaceRef("Air", f)]
     b = PC.backing_plan(p, d, tess, a, "2mm")
     assert b.side_label == "-X"
-    assert b.props["Position"].startswith("-15-2mm,") and b.props["XSize"] == "2mm"
+    # the bare number gets the design unit: "-15-2mm" would be -15 m - 2 mm (#781)
+    assert b.props["Position"].startswith("-15mm-2mm,") and b.props["XSize"] == "2mm"
+    assert d.evaluator(p).point(b.props["Position"])[0] == pytest.approx(-0.017)
     assert [float(v) for v in (b.props["YSize"], b.props["ZSize"])] == pytest.approx([15.24, 12.192])
+
+
+def _built_bbox(p, d, name):
+    from hertzon.kernel import occ as K
+    K.ensure_gmsh("test_port_backing")
+    ctx = K.build_design(d, d.evaluator(p))
+    assert not ctx.errors, ctx.errors
+    return np.asarray(K._bbox(ctx.built[name])) * 1e3
+
+
+def test_backing_of_a_round_port_lies_behind_it():
+    """#781: a circular port (coax end) on the -Y side of the model, numbers from the bounding box: the box lies
+    right behind the port, not metres away."""
+    p = Project()
+    d = p.designs[0]
+    d.add_object("CreateCylinder", "Coax", material="Teflon (tm)", CenterPosition="0,-10,49", Axis="Y",
+                 Radius="2.05", Height="20")
+    d.add_object("CreateCircle", "PortFace", CenterPosition="0,-10,49", Axis="Y", Radius="2.05")
+    pr = schema.defaults(schema.EXCITATIONS["Wave Port"])
+    d.excitations.append(Assignment("P1", "Wave Port", pr, objects=["PortFace"]))
+    tess = _tess(p, d)
+    b = PC.backing_plan(p, d, tess, d.assignment("P1"), "0.4mm")
+    assert b.side_label == "-Y"
+    PC.add_backing(d, b)
+    bb = _built_bbox(p, d, "P1_Backing")
+    assert bb == pytest.approx([-2.05, -10.4, 46.95, 2.05, -10, 51.05], abs=5e-3)
+
+
+def test_backing_of_a_port_sheet_in_a_relative_coordinate_system():
+    """#781: the box follows the expressions of a port sheet drawn in a relative CS, in that CS."""
+    from hertzon.model.design import CoordSys
+    p, d = _microstrip()
+    cs = CoordSys("PortCS", "Relative", "Global")
+    cs.props.update(Origin="-Gx/2,0,0", XAxis="0,1,0", YPoint="0,0,1")     # local z = global x
+    d.coord_systems.append(cs)
+    o = d.obj("PortSheet1")
+    o.orientation = "PortCS"
+    o.history[0].props.clear()
+    o.history[0].props.update(Position="-5*hs,0,0", Axis="Z", XSize="10*hs", YSize="8*hs")
+    tess = _tess(p, d)
+    b = PC.backing_plan(p, d, tess, d.assignment("P1"))
+    assert b.side_label == "-X" and b.orientation == "PortCS"
+    assert b.props == {"Position": "-5*hs,0,0mm-1mm", "XSize": "10*hs", "YSize": "8*hs", "ZSize": "1mm"}
+    PC.add_backing(d, b)
+    assert _built_bbox(p, d, "P1_Backing") == pytest.approx([-16, -7.62, 0, -15, 7.62, 12.192], abs=1e-3)
+    # the other side: into the model, the sheet's position unchanged
+    f = PC.backing_plan(p, d, tess, d.assignment("P1"), "1mm", side=1)
+    assert f.props["Position"] == "-5*hs,0,0" and f.props["ZSize"] == "1mm"
 
 
 def test_solver_start_stops_on_an_interior_port(monkeypatch):
