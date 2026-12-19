@@ -26,6 +26,7 @@ from ..solver.ffquant import monostatic_rcs, farfield_quantities, antenna_parame
 from ..solver.ffquant import ANTENNA_QUANTITIES, ANTENNA_POWER, ANTENNA_PASSES, antenna_series, antenna_pass_series
 from ..solver.ffquant import antenna_values
 from ..solver.ffquant import RCS_PASSES, rcs_pass_series
+from ..solver import static_results as SR
 from ..solver.expressions import (network, split_trace, output_variables, _FUNCS, _ast_eval,  # noqa: F401
                                   eval_expr, eval_trace, with_pairs)
 
@@ -71,7 +72,7 @@ def ff_trace(tr: str) -> tuple[str, str]:
 # units of the report quantities (linear); dB of them is "dB", of an area "dBsm"
 _QTY_UNITS = {"S": "", "Y": "S", "Z": "Ω", "VSWR": "", "Zo": "Ω", "Zwave": "Ω", "Gamma": "1/m", "Freq": "Hz", "F": "Hz",
               "RadiatedPower": "W", "AcceptedPower": "W", "IncidentPower": "W", "MaxU": "W/sr",
-              "ThetaAtMax": "deg", "PhiAtMax": "deg"}
+              "ThetaAtMax": "deg", "PhiAtMax": "deg", "Energy": "J", "Power": "W", "Pass": ""}
 _QTY_UNITS.update({q: "V/m" if q.endswith("_E") or q.startswith("E_") else "A/m" for q in NF_QUANTITIES})
 _PREFIX_UNITS = (("rE", "V"), ("NearE", "V/m"), ("NearH", "A/m"), ("BistaticRCS", "m²"), ("MonostaticRCS", "m²"))
 
@@ -126,6 +127,8 @@ def trace_unit(doc, trace: str) -> str | None:
             fn, args = node.func.id, node.args
             if fn in ("S", "Y", "Z", "VSWR", "Zo", "Zwave", "Gamma"):
                 return _QTY_UNITS[fn]
+            if fn in SR.STATIC_UNITS and fn not in ("Energy", "Power"):
+                return SR.STATIC_UNITS[fn]          # C(T1,T1) [F], R(T2,T2) [Ω], V(Inner) [V] ...
             if fn == "GroupDelay":
                 return "s"
             if not args:
@@ -158,6 +161,11 @@ def with_unit(doc, trace: str) -> str:
     return f"{trace} [{u}]" if u else trace
 
 
+def _static_design(doc) -> bool:
+    from ..model import schema
+    return schema.is_static(doc.design)
+
+
 def is_fields_report(doc, report: Report) -> bool:
     """A Fields report (equations computed from the fields), also one made before reports had the flag."""
     if report.kind not in ("Rectangular", "Data Table"):
@@ -179,6 +187,7 @@ def solution_list(doc) -> list[str]:
             out.append(f"{s.name} : {sol}")
         if sols:
             out += [f"{s.name} : {x}" for x in adaptive_pass_solutions(st)]
+        out += [f"{s.name} : {x}" for x in SR.static_solutions(st)]
     return out
 
 
@@ -440,6 +449,7 @@ def family_solution_list(doc, name: str, kind: str = "Rectangular") -> list[str]
             else:
                 sols = [f"{s.name} : {x}" for x in st.solutions()]
                 sols += [f"{s.name} : {x}" for x in adaptive_pass_solutions(st)] if sols else []
+                sols += [f"{s.name} : {x}" for x in SR.static_solutions(st)]
             if sols:
                 out += sols
                 break
@@ -451,6 +461,8 @@ def load_solution(doc, solution: str, root=None) -> tuple[ResultStore, str, dict
     from ..solver.results import _safe
     setup, _, sol = [x.strip() for x in solution.partition(":")]
     st = ResultStore(result_dir(doc, setup) if root is None else root / _safe(setup))
+    if SR.is_static_result(st):         # electrostatic / DC conduction: C, Q, G, R, I, V, Energy, Power
+        return st, sol, with_pairs(SR.static_data(st, sol), doc.design)
     if sol.startswith("AdaptivePasses"):
         return st, sol, with_pairs(adaptive_pass_data(st, sol), doc.design)
     return st, sol, with_pairs(st.sparams(sol), doc.design)
@@ -462,6 +474,8 @@ def x_axis(data: dict) -> tuple[np.ndarray, str, float]:
         return data["freq"], "Pass", 1.0
     if data.get("xaxis") == "Variable":
         return data["freq"], data["xlabel"], 1.0
+    if "static" in data:                    # a static solution: one value, no frequency
+        return data["freq"], "DC", 1.0
     return data["freq"] / 1e9, "Freq [GHz]", 1e-9
 
 
@@ -932,6 +946,12 @@ class ReportWindow(QWidget):
                 report.solution = self.sol.currentText()
             self.cat.addItem("Equations")
             self.func.addItems(FUNCS + ["<none>"])
+        elif _static_design(doc):
+            # electrostatic / DC conduction: terminal matrices, charges or currents, energy or power, potentials
+            from ..model import schema
+            self.cat.addItems(list(SR.DC_CATEGORIES if schema.is_dc(doc.design) else SR.ES_CATEGORIES))
+            self.func.addItems(["<none>", "mag"])
+            self.cat.currentTextChanged.connect(self._fill_qty)
         else:
             self.cat.addItems(CATEGORIES)
             if report.kind in ("Rectangular", "Data Table"):
@@ -1339,7 +1359,8 @@ class ReportWindow(QWidget):
     def _show_numbering(self, cat: str) -> None:
         """The names behind the numbers (Terminals: 1 = P1_TraceP, ...) under the quantity, and as tool tips of
         the quantities."""
-        rows = [] if cat in ("Equations", "Gamma") else self._s_labels()
+        rows = [] if cat in ("Equations", "Gamma") or cat in SR.ES_CATEGORIES or cat in SR.DC_CATEGORIES \
+            else self._s_labels()
         names = {str(i + 1): n for i, (n, _) in enumerate(rows)}
         term = bool(rows) and rows[0][1] == "Terminal"
         self.numbering.setVisible(len(rows) > 1)
@@ -1377,8 +1398,15 @@ class ReportWindow(QWidget):
         self.func.blockSignals(False)
 
     def _fill_qty_items(self) -> None:
-        n = self._ports()
         cat = self.cat.currentText()
+        if cat in SR.ES_CATEGORIES or cat in SR.DC_CATEGORIES:
+            try:
+                _, _, data = load_solution(self.doc, self.sol.currentText())
+            except Exception:  # noqa: BLE001
+                data = None
+            self.qty.addItems(SR.static_quantities(data or {}, cat))
+            return
+        n = self._ports()
         if self.cat.findText("S Parameter") >= 0:       # the network categories (not antenna, fields, ...)
             self._fill_func_items(cat)
         if cat == "Equations":

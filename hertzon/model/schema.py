@@ -311,7 +311,8 @@ EXCITATIONS: dict[str, list[Prop]] = {
 }
 FACE_EXCITATIONS = {"Wave Port", "Lumped Port", "Floquet Port"}
 EXCITATION_COLORS = {"Wave Port": "#e74c3c", "Lumped Port": "#e67e22", "Floquet Port": "#c0392b",
-                     "Incident Plane Wave": "#f1c40f", "Voltage": "#e74c3c", "Charge": "#8e44ad"}
+                     "Incident Plane Wave": "#f1c40f", "Voltage": "#e74c3c", "Charge": "#8e44ad",
+                     "Current": "#d35400"}
 
 # --------------------------------------------------------------------------------------------
 # Electrostatic designs (SolutionType "Electrostatic"): their own boundaries and excitations instead of the
@@ -329,22 +330,41 @@ STATIC_EXCITATIONS: dict[str, list[Prop]] = {
                  help="Total charge. On a conductor (object): the conductor floats and carries this charge. On a "
                       "dielectric object: spread evenly over its volume. On faces: spread evenly over their area")],
 }
+# DC conduction: the potential V of div(sigma grad V) = 0 in the conducting materials; PEC bodies are electrodes
+# (equipotential), insulators carry no current.
+DC_EXCITATIONS: dict[str, list[Prop]] = {
+    "Voltage": [P("Voltage", "expr", "1V",
+                  help="Potential of the selected electrodes (objects) or faces. Each Voltage excitation is one "
+                       "terminal of the conductance and resistance matrices")],
+    "Current": [P("Current", "expr", "1A",
+                  help="Total current into the model. On faces: it enters evenly over their area. On an object: it "
+                       "is injected evenly into its volume; a PEC object with a current is a floating electrode")],
+}
+# every low-frequency excitation kind (the lookups by kind)
+ALL_STATIC_EXCITATIONS: dict[str, list[Prop]] = {**DC_EXCITATIONS, **STATIC_EXCITATIONS}
 STATIC_BOUNDARY_COLORS = {"Ground": "#2c3e50"}
 
 
 def is_static(design) -> bool:
-    """A design of the low-frequency (quasi-static) solution types: an electrostatic design."""
+    """A design of the low-frequency (quasi-static) solution types: electrostatic or DC conduction."""
     return getattr(design, "kind", "3d") == "3d" and \
         str(getattr(design, "settings", {}).get("SolutionType", "Modal")) in STATIC_TYPES
 
 
+def is_dc(design) -> bool:
+    """A DC conduction design (resistance, current density)."""
+    return is_static(design) and design.settings.get("SolutionType") == "DC Conduction"
+
+
 def boundary_table(design) -> dict[str, list[Prop]]:
-    """The boundaries a design can assign: the electrostatic ones or the high-frequency ones."""
+    """The boundaries a design can assign: the low-frequency ones or the high-frequency ones."""
     return STATIC_BOUNDARIES if is_static(design) else BOUNDARIES
 
 
 def excitation_table(design) -> dict[str, list[Prop]]:
-    """The excitations a design can assign: the electrostatic ones or the high-frequency ones."""
+    """The excitations a design can assign: DC conduction, electrostatic or high-frequency ones."""
+    if is_dc(design):
+        return DC_EXCITATIONS
     return STATIC_EXCITATIONS if is_static(design) else EXCITATIONS
 
 
@@ -354,7 +374,7 @@ def assignment_props(family: str, kind: str) -> list[Prop]:
     if family == "boundary":
         return BOUNDARIES.get(kind) if kind in BOUNDARIES else STATIC_BOUNDARIES[kind]
     if family == "excitation":
-        return EXCITATIONS.get(kind) if kind in EXCITATIONS else STATIC_EXCITATIONS[kind]
+        return EXCITATIONS.get(kind) if kind in EXCITATIONS else ALL_STATIC_EXCITATIONS[kind]
     return MESH_OPS[kind]
 
 # --------------------------------------------------------------------------------------------
@@ -682,7 +702,7 @@ INFINITE_SPHERE: list[Prop] = [
 ]
 
 SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Electrostatic")
-STATIC_TYPES = ("Electrostatic",)
+STATIC_TYPES = ("Electrostatic", "DC Conduction")
 # Design types of a project (Design.kind) and the solution types the start page lists for each. A type
 # whose flag is False is shown greyed out as "not implemented yet" and cannot be chosen.
 DESIGN_KINDS = {"3d": ("3D FEM", True), "circuit": ("Circuit", True)}
@@ -690,7 +710,7 @@ HIGH_FREQUENCY_TYPES = (("Modal", "Wave and lumped ports, S-parameters by mode",
                         ("Terminal", "Terminal voltages and currents, differential pairs", True),
                         ("Eigenmode", "Resonant frequencies and Q of cavities", True))
 LOW_FREQUENCY_TYPES = (("Electrostatic", "Capacitance matrix, potential, E and D field, charges", True),
-                       ("DC Conduction", "Resistance, current density, voltage drop", False),
+                       ("DC Conduction", "Resistance and conductance matrix, current density, voltage drop, losses", True),
                        ("Magnetostatic", "Inductance matrix, B field, forces", False),
                        ("Eddy Current", "Skin and proximity losses, coil Q", False))
 CIRCUIT_ANALYSES = (("Linear Network", "S-parameters over frequency; 3D designs as linked blocks", True),
@@ -736,11 +756,12 @@ STATIC_SETUP: list[Prop] = [
     P("Enabled", "bool", "True"),
     P("MaximumPasses", "int", "10", label="Maximum number of passes"),
     P("PercentError", "float", "1", label="Percent error (%)",
-      help="The passes stop when the stored energy and every capacitance change less than this between two "
-           "passes"),
-    P("SolveMatrix", "bool", "True", label="Capacitance matrix",
-      help="Solve once per Voltage excitation (1 V on it, 0 V on the others) for the capacitance matrix and "
-           "converge it too. Off: only the field of the excitations as set"),
+      help="The passes stop when the stored energy (DC conduction: the power) and every capacitance "
+           "(conductance) change less than this between two passes"),
+    P("SolveMatrix", "bool", "True", label="Terminal matrix",
+      help="Solve once per Voltage excitation (1 V on it, 0 V on the others) for the capacitance matrix (DC "
+           "conduction: the conductance and resistance matrices) and converge it too. Off: only the field of the "
+           "excitations as set"),
     P("PercentRefinement", "float", "30", label="Maximum refinement per pass (%)", tab="Options"),
     P("MaximumRefinement", "int", "1000000", label="Maximum number of tetrahedra", tab="Options"),
     P("MinimumPasses", "int", "2", label="Minimum number of passes", tab="Options"),

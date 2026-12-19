@@ -22,6 +22,7 @@ def sections() -> list[tuple[str, list]]:
     for fam, d in (("Boundary", schema.BOUNDARIES), ("Excitation", schema.EXCITATIONS),
                    ("Electrostatic Boundary", schema.STATIC_BOUNDARIES),
                    ("Electrostatic Excitation", schema.STATIC_EXCITATIONS),
+                   ("DC Conduction Excitation", schema.DC_EXCITATIONS),
                    ("Mesh Operation", schema.MESH_OPS), ("Geometry", schema.GEOMETRY)):
         for k, props in d.items():
             out.append((f"{fam}: {k}", props))

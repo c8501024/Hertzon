@@ -227,6 +227,9 @@ def eval_expr(data: dict, expr: str, outvars: dict[str, str] | None = None, _dep
     for k in range(len(data.get("diffpairs") or [])):
         names[f"Diff{k + 1}"] = _MixedPort("Diff", k)
         names[f"Comm{k + 1}"] = _MixedPort("Comm", k)
+    if "static" in data:                    # electrostatic / DC conduction quantities (static_results)
+        names.update(data["static"])
+        names["Pass"] = f
     if "antenna" in data:
         names.update(data["antenna"])
         names["Pass"] = f

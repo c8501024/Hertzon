@@ -187,7 +187,8 @@ Zienkiewicz-Zhu).
 - [ ] **4.1 Electrostatics and DC conduction (M–L).** Capacitance matrix, field strength and breakdown
   margin, resistance and current density in traces. *Needs 0.1, 0.2.* Electrostatics is in (solution type
   *Electrostatic*, solved with the scalar Poisson solver of EMerge, adaptive with hzAURA and a
-  Zienkiewicz-Zhu estimator on D); DC conduction is open.
+  Zienkiewicz-Zhu estimator on D), and DC conduction (solution type *DC Conduction*: conductance and
+  resistance matrix, current density, power) the same way.
 - [ ] **4.2 Magnetostatics (L).** Inductance matrix, force and torque (Maxwell stress tensor, virtual
   work), permanent magnets, nonlinear B-H curves. *Needs 4.1.*
 - [x] **4.3 Adaptive meshing for scalar problems (M).** Based on hzmesh or AURA. *Needs 4.1.* (hzAURA with the

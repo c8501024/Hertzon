@@ -259,7 +259,7 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             _check_touchstone(project, a, add)
         for k, v in a.props.items():
             p = next((p for p in schema.BOUNDARIES.get(a.kind, []) + schema.EXCITATIONS.get(a.kind, [])
-                      + schema.STATIC_BOUNDARIES.get(a.kind, []) + schema.STATIC_EXCITATIONS.get(a.kind, [])
+                      + schema.STATIC_BOUNDARIES.get(a.kind, []) + schema.ALL_STATIC_EXCITATIONS.get(a.kind, [])
                       if p.name == k), None)
             if p and p.type in ("length", "expr", "angle", "float") and str(v).strip() and ev.check(v):
                 add("Boundaries and Excitations", "error", f"'{a.name}'.{k}: {ev.check(v)}")
@@ -346,11 +346,26 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
         live = [a for a in design.boundaries + design.excitations if a.enabled]
         if not any(a.kind in ("Voltage", "Ground") for a in live):
             add("Boundaries and Excitations", "error",
-                "No Voltage or Ground: an electrostatic problem needs at least one conductor at a fixed potential")
+                "No Voltage or Ground: a static problem needs at least one conductor (electrode) at a fixed potential")
         for a in live:
-            if a.kind not in schema.STATIC_BOUNDARIES and a.kind not in schema.STATIC_EXCITATIONS:
+            if a.kind not in schema.STATIC_BOUNDARIES and a.kind not in schema.excitation_table(design):
                 add("Boundaries and Excitations", "warning",
-                    f"'{a.name}' ({a.kind}) is a high-frequency assignment; the electrostatic solver ignores it")
+                    f"'{a.name}' ({a.kind}) has no meaning in a {design.settings.get('SolutionType')} solution; "
+                    "the solver ignores it")
+        if schema.is_dc(design):
+            conducting = False
+            for o in design.live_objects():
+                try:
+                    mat = project.material(o.material)
+                    if not mat.pec and float(ev.value(mat.conductivity or "0")) > 0:
+                        conducting = True
+                        break
+                except Exception:  # noqa: BLE001
+                    continue
+            if not conducting:
+                add("Boundaries and Excitations", "error",
+                    "No conducting material: DC conduction needs an object of a material with a conductivity "
+                    "(PEC objects are electrodes, the current flows in the materials between them)")
     elif design.settings.get("SolutionType") != "Eigenmode":
         if not ports and not any(e.kind == "Incident Plane Wave" for e in design.excitations):
             add("Boundaries and Excitations", "error", "No excitations defined")

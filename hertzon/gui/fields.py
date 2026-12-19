@@ -12,11 +12,15 @@ QUANTITIES = ["Mag_E", "ComplexMag_E", "Vector_E", "Mag_H", "ComplexMag_H", "Vec
               "Mag_Jsurf", "ComplexMag_Jsurf", "Vector_Jsurf", "Mag_J", "ComplexMag_J", "Vector_J"]
 # field quantities of an electrostatic solution: the potential, E and the flux density D
 STATIC_QUANTITIES = ["Voltage", "Mag_E", "Vector_E", "Mag_D", "Vector_D"]
+# DC conduction: the potential, E and the current density J
+DC_QUANTITIES = ["Voltage", "Mag_E", "Vector_E", "Mag_J", "Vector_J"]
 
 
 def quantities(design) -> list[str]:
     """The field quantities Plot Fields offers for the design's solution type."""
     from ..model import schema
+    if schema.is_dc(design):
+        return DC_QUANTITIES
     return STATIC_QUANTITIES if schema.is_static(design) else QUANTITIES
 
 
@@ -25,7 +29,8 @@ def calc_expression(doc, quantity: str) -> str | None:
     expression of the design, or "=expression" for an unsaved one), else None."""
     if quantity.startswith("="):
         return quantity[1:]
-    if quantity in QUANTITIES or quantity in STATIC_QUANTITIES or quantity in ("Mesh", "RadiationField"):
+    if quantity in QUANTITIES or quantity in STATIC_QUANTITIES or quantity in DC_QUANTITIES or \
+            quantity in ("Mesh", "RadiationField"):
         return None
     for e in getattr(getattr(doc, "design", None), "field_exprs", None) or []:
         if e.name == quantity:
@@ -1134,13 +1139,15 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
             vec = np.zeros((len(vals), 3), complex)
             vec[:, 0] = vals
             signed = True
-    elif quantity == "Voltage" or quantity.endswith("_D"):
-        # electrostatic solution: real fields of excitation `port` (1: as set, 2...: 1 V on one Voltage excitation)
+    elif quantity == "Voltage" or quantity.endswith("_D") or (quantity.endswith("_J") and f"J_{freq_index}_{port}"
+                                                                in fields):
+        # static solution: real fields of excitation `port` (1: as set, 2...: 1 V on one Voltage excitation);
+        # D of an electrostatic, J of a DC conduction solution
         jsurf, vector, static = False, quantity.startswith("Vector"), True
-        which = "V" if quantity == "Voltage" else "D"
+        which = "V" if quantity == "Voltage" else quantity[-1]
         key = f"{which}_{freq_index}_{port}"
         if key not in fields:
-            raise RuntimeError(f"No {'potential' if which == 'V' else 'D field'} in this solution")
+            raise RuntimeError(f"No {'potential' if which == 'V' else which + ' field'} in this solution")
         if which == "V":
             vec = np.zeros((len(fields[key]), 3), complex)
             vec[:, 0] = np.asarray(fields[key], float)
@@ -1504,6 +1511,8 @@ def overlay_at(prep: dict, phase_deg: float = 0.0, log_scale: bool = False, vmin
     if prep.get("eigen"):    # an eigenvector has no amplitude of its own: the values are relative
         return meshes, (f"{quantity}  mode {freq_index + 1}  {fr / 1e9:.6g} GHz  phase {phase_deg:g} deg  "
                         f"max {hi:.4g} {ulabel} (relative amplitude){note}")
+    if prep.get("static"):   # electrostatic / DC conduction: no frequency, no phase
+        return meshes, f"{quantity}  {prep.get('excitation') or f'excitation {port}'}  DC  max {hi:.4g} {ulabel}{note}"
     return meshes, f"{quantity}  {prep.get('excitation') or f'port {port}'}  {fr / 1e9:.6g} GHz  phase {phase_deg:g} deg  max {hi:.4g} {ulabel}{note}"
 
 

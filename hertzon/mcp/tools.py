@@ -666,6 +666,7 @@ def t_get_schema(args):
         "operations": {k: v for k, v in schema.GEOMETRY.items() if k not in schema.CREATE_COMMANDS},
         "boundaries": schema.BOUNDARIES, "excitations": schema.EXCITATIONS,
         "static_boundaries": schema.STATIC_BOUNDARIES, "static_excitations": schema.STATIC_EXCITATIONS,
+        "dc_excitations": schema.DC_EXCITATIONS,
         "static_setup": {"Electrostatic Setup": schema.STATIC_SETUP},
         "mesh_operations": schema.MESH_OPS,
         "setup": {"Setup": schema.SETUP}, "eigen_setup": {"Eigen Setup": schema.EIGEN_SETUP},
@@ -1202,7 +1203,7 @@ def t_modify_assignment(args):
         a = d.assignment(args["name"])
     except KeyError:
         raise ToolError(f"No boundary, excitation or mesh operation named '{args['name']}'") from None
-    table = {**schema.BOUNDARIES, **schema.EXCITATIONS, **schema.STATIC_BOUNDARIES, **schema.STATIC_EXCITATIONS,
+    table = {**schema.BOUNDARIES, **schema.EXCITATIONS, **schema.STATIC_BOUNDARIES, **schema.ALL_STATIC_EXCITATIONS,
              **schema.MESH_OPS}
     if args.get("props"):
         a.props = _props_in(a.kind, table.get(a.kind, []), args["props"], a.props)
@@ -2949,7 +2950,8 @@ TOOLS = [
     Tool("get_schema", "Available kinds and their properties (type, default, choices, help).",
          _schema({"section": {"type": "string", "enum": ["geometry", "operations", "boundaries", "excitations",
                                                          "mesh_operations", "setup", "eigen_setup", "sweep",
-                                                         "static_boundaries", "static_excitations", "static_setup",
+                                                         "static_boundaries", "static_excitations", "dc_excitations",
+                                                         "static_setup",
                                                          "design_settings", "far_field_sphere", "coordinate_system",
                                                          "parametric", "optimization"]},
                   "kind": {"type": "string"}}, ["section"], False), t_get_schema, True),
