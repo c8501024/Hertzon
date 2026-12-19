@@ -474,7 +474,7 @@ def design_from_dict(d: dict) -> Design:
     des.mesh_ops = [_assign(a) for a in d.get("mesh_ops", [])]
     for s in d.get("setups", []):
         st = Setup(s["name"], eigen=s.get("eigen", False))
-        st.props = schema.defaults(schema.EIGEN_SETUP if st.eigen else schema.SETUP)
+        st.props = schema.defaults(schema.setup_props(des, st))
         saved = dict(s.get("props", {}))
         if "_BasisNames" not in saved and "BasisOrder" in saved:
             # older files: "Second Order" had 20 functions = today's "First Order"; complete spaces -> "Second Order"

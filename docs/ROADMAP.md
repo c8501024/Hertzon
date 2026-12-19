@@ -185,10 +185,13 @@ Hertzon. The local refinement (hzmesh, AURA) can be reused with a scalar error e
 Zienkiewicz-Zhu).
 
 - [ ] **4.1 Electrostatics and DC conduction (M–L).** Capacitance matrix, field strength and breakdown
-  margin, resistance and current density in traces. *Needs 0.1, 0.2.*
+  margin, resistance and current density in traces. *Needs 0.1, 0.2.* Electrostatics is in (solution type
+  *Electrostatic*, solved with the scalar Poisson solver of EMerge, adaptive with hzAURA and a
+  Zienkiewicz-Zhu estimator on D); DC conduction is open.
 - [ ] **4.2 Magnetostatics (L).** Inductance matrix, force and torque (Maxwell stress tensor, virtual
   work), permanent magnets, nonlinear B-H curves. *Needs 4.1.*
-- [ ] **4.3 Adaptive meshing for scalar problems (M).** Based on hzmesh or AURA. *Needs 4.1.*
+- [x] **4.3 Adaptive meshing for scalar problems (M).** Based on hzmesh or AURA. *Needs 4.1.* (hzAURA with the
+  energy-norm estimator, in the electrostatic solver.)
 - [ ] **4.4 Extraction into circuits (M).** RLGC parameters of lines and packages from 4.1 and 4.2 as
   components in the circuit design. *Needs 4.1, 4.2, 3.2.*
 

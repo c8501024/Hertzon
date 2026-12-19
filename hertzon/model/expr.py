@@ -22,6 +22,7 @@ OTHER_UNITS = {
     "V": 1.0, "mV": 1e-3, "uV": 1e-6, "kV": 1e3, "A": 1.0, "mA": 1e-3, "uA": 1e-6, "nA": 1e-9,
     "nH": 1e-9, "pH": 1e-12, "uH": 1e-6, "mH": 1e-3, "H": 1.0,
     "fF": 1e-15, "pF": 1e-12, "nF": 1e-9, "uF": 1e-6, "F": 1.0,
+    "fC": 1e-15, "pC": 1e-12, "nC": 1e-9, "uC": 1e-6, "mC": 1e-3, "C": 1.0,
     "S_per_m": 1.0, "siemens/m": 1.0, "W": 1.0, "mW": 1e-3, "s": 1.0, "ns": 1e-9, "ps": 1e-12,
 }
 ALL_UNITS: dict[str, float] = {**LENGTH_UNITS, **FREQ_UNITS, **ANGLE_UNITS, **OTHER_UNITS}

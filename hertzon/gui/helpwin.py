@@ -18,7 +18,10 @@ def sections() -> list[tuple[str, list]]:
            ("Solution Setup", schema.SETUP), ("Eigenmode Setup", schema.EIGEN_SETUP),
            ("Frequency Sweep", schema.SWEEP), ("Infinite Sphere", schema.INFINITE_SPHERE),
            ("Optimization", schema.OPTIMIZATION)]
+    out.append(("Electrostatic Setup", schema.STATIC_SETUP))
     for fam, d in (("Boundary", schema.BOUNDARIES), ("Excitation", schema.EXCITATIONS),
+                   ("Electrostatic Boundary", schema.STATIC_BOUNDARIES),
+                   ("Electrostatic Excitation", schema.STATIC_EXCITATIONS),
                    ("Mesh Operation", schema.MESH_OPS), ("Geometry", schema.GEOMETRY)):
         for k, props in d.items():
             out.append((f"{fam}: {k}", props))

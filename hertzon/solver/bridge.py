@@ -5484,7 +5484,10 @@ def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
         fills: list = []
         while True:
             try:
-                Bridge(proj, des, st, Path(out_dir), gap_fills=fills, rebuilds=rebuild).run()
+                cls = Bridge
+                if schema.is_static(des):
+                    from .static import StaticBridge as cls     # electrostatic design: its own solve
+                cls(proj, des, st, Path(out_dir), gap_fills=fills, rebuilds=rebuild).run()
                 break
             except MeshRetry as retry:
                 # a fresh model (the failed one holds the fragmented geometry) built with the workaround
