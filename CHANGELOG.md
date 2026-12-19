@@ -22,6 +22,15 @@ the GitHub release notes.
   not match LastAdaptive (e.g. the reactance of Z11 with de-embedded lumped ports). Every pass now keeps its
   post-processed S-parameters as well, and results of older versions get the post-processing when they are
   shown. Delta S, the mesh and the solved S-parameters are unchanged.
+- **PEC backing behind the port (#781).** A backing box on the negative side of a port got the position
+  `number-thickness` (e.g. `-10-0.4mm`), and a value without a unit next to one with a unit is read in metres, so
+  the box landed metres away. The value now gets the design unit (`-10mm-0.4mm`). A box behind a port sheet drawn
+  in a relative coordinate system is created in that coordinate system (it was made in the global one).
+- **Matrix Data names every row (#784).** The matrix named a row by its port and the remaining rows by number
+  (several modes, terminals); every row and column now has the name of the list of ports below it.
+- The Delete key removes the selected traces of a report (#784).
+- A Subtract of sheets that cuts nothing because a tool lies parallel to the sheet but off its plane (for example
+  in another coordinate system) says so in the messages, with the distance (#782).
 
 ## 0.4.20 (2026-12-17)
 

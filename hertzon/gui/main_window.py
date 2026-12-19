@@ -3831,6 +3831,11 @@ class MainWindow(QMainWindow):
 
     def delete_selection(self) -> None:
         focus = QApplication.focusWidget()
+        # a list in a tab that deletes its own entries (the traces of a report, #784): Delete there removes those
+        own = getattr(focus, "hz_delete", None)
+        if callable(own):
+            own()
+            return
         if focus is self.project_tree or (focus and self.project_tree.isAncestorOf(focus)):
             self._delete_project_items()
             return

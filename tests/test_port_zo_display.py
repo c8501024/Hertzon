@@ -85,6 +85,10 @@ def test_solution_data_lists_zo_and_gamma_of_the_port_modes(tmp_path):
     kind.setCurrentText("S")
     sol.setCurrentText("LastAdaptive")
     assert table.rowCount() == 2 and table.columnCount() == 2
+    # every row and column named like the list of ports (a name per mode), not the port name and a number (#784)
+    fsel.setCurrentIndex(1)
+    assert [table.horizontalHeaderItem(c).text() for c in range(2)] == ["WP1_M1", "WP1_M2"]
+    assert [table.verticalHeaderItem(r).text() for r in range(2)] == ["WP1_M1", "WP1_M2"]
     dlg.close()
 
 

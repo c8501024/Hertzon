@@ -435,6 +435,7 @@ class BuildContext:
     imports: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
     built: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
+    warnings: dict[str, str] = field(default_factory=dict)     # built, but probably not as meant
     stack: list[str] = field(default_factory=list)
 
 
@@ -1210,6 +1211,36 @@ def _circle_as_arcs(loop: list[int], other: list[int]) -> list[int] | None:
             for seq in seqs]
 
 
+def _sheet_cut_nothing(blank: list[tuple[int, int]], tools: dict[str, list[tuple[int, int]]],
+                       ctx: BuildContext) -> str:
+    """Why a Subtract left a sheet unchanged, for the sheets among the tools that lie parallel to it but off its
+    plane (they cut nothing, #782); "" when no tool does (a tool beside the sheet is no mistake)."""
+    o = _occ()
+    try:
+        n = _face_normal(blank)
+        c = np.asarray(o.getCenterOfMass(*blank[0]), float)
+    except Exception:  # noqa: BLE001
+        return ""
+    off = []
+    for name, dts in tools.items():
+        faces = [x for x in dts if x[0] == 2]
+        if not faces:
+            continue
+        try:
+            nt = _face_normal(faces[:1])
+        except Exception:  # noqa: BLE001
+            continue
+        if abs(float(n @ nt)) < 1 - 1e-6:
+            continue
+        dist = abs(float((np.asarray(o.getCenterOfMass(*faces[0]), float) - c) @ n))
+        if dist > 0:
+            off.append(f"'{name}' lies {dist / ctx.ev.unit_scale:.4g} {ctx.design.units} off it")
+    if not off:
+        return ""
+    return ("Subtract cut nothing from the sheet: a sheet only cuts a sheet in the same plane, and "
+            + ", ".join(off) + ". Check the position and the coordinate system of the tool.")
+
+
 def _apply(cmd: Command, dt: list[tuple[int, int]], ctx: BuildContext, owner: str) -> list[tuple[int, int]]:
     ev, p, o = ctx.ev, cmd.props, _occ()
     k = cmd.kind
@@ -1262,16 +1293,27 @@ def _apply(cmd: Command, dt: list[tuple[int, int]], ctx: BuildContext, owner: st
         return res
     if k in ("Unite", "Subtract", "Intersect"):
         tools: list[tuple[int, int]] = []
+        by_name: dict[str, list[tuple[int, int]]] = {}
         for tname in [t.strip() for t in p.get("Tools", "").split(",") if t.strip()]:
             if not ctx.design.has_obj(tname):
                 raise GeometryError(f"Tool object '{tname}' does not exist")
-            tools += _build_object(ctx.design.obj(tname), ctx)
+            by_name[tname] = _build_object(ctx.design.obj(tname), ctx)
+            tools += by_name[tname]
         if not tools:
             return dt
+        sheet = k == "Subtract" and bool(dt) and all(d == 2 for d, _ in dt)
+        area0 = sum(o.getMass(d, t) for d, t in dt) if sheet else 0.0
         if k == "Unite":
             out, _ = o.fuse(dt, tools)
         elif k == "Subtract":
-            out, _ = o.cut(dt, tools)
+            # a sheet keeps its tools until it is known whether they cut anything (to tell why not)
+            out, _ = o.cut(dt, tools, removeTool=not sheet)
+            if sheet:
+                if out and abs(sum(o.getMass(d, t) for d, t in out if d == 2) - area0) <= 1e-9 * area0:
+                    note = _sheet_cut_nothing([x for x in out if x[0] == 2], by_name, ctx)
+                    if note:
+                        ctx.warnings[owner] = note
+                o.remove([x for x in tools if x not in out], recursive=True)
         else:
             out, _ = o.intersect(dt, tools)
         top = max((d for d, _ in out), default=0)

@@ -54,6 +54,7 @@ class Backing:
     lo: np.ndarray
     hi: np.ndarray
     default_side: int
+    orientation: str = "Global"       # coordinate system of the box (that of the port sheet it follows)
 
     @property
     def side_label(self) -> str:
@@ -248,9 +249,47 @@ def _sheet(design: Design, a) -> GeoObject | None:
     return o
 
 
-def _minus(a: str, b: str) -> str:
+def _is_number(s: str) -> bool:
+    try:
+        float(s)
+        return True
+    except ValueError:
+        return False
+
+
+def _length_expr(ev, s: str, units: str) -> str:
+    """s as an expression with a length unit: a value without a unit is in design units, but next to a value
+    with a unit it would be read in metres (#781: ``-10-0.4mm`` is -10.0004 m)."""
+    if ev._eval(s)[1]:
+        return s
+    return f"{s}{units}" if _is_number(s) else f"({s})*1{units}"
+
+
+def _minus(a: str, b: str, ev=None, units: str = "") -> str:
+    """a - b of two lengths, with both in the same units when only one of them has a unit."""
+    if ev is not None and units:
+        ua, ub = ev._eval(a)[1], ev._eval(b)[1]
+        if ua != ub:
+            a, b = _length_expr(ev, a, units), _length_expr(ev, b, units)
     wrap = lambda s: s if s.replace(".", "").replace("_", "").isalnum() else f"({s})"
     return f"{a}-{wrap(b)}"
+
+
+def _sheet_frame(design: Design, o: GeoObject, ev, axis: int, side: int) -> tuple[int, int] | None:
+    """(axis, side) of the box behind the port in the coordinate system of the port sheet o, None when the
+    sheet's normal is not that axis there."""
+    from . import coordsys
+    try:
+        _, R = coordsys.frame(design, o.orientation or "Global", ev)
+    except (KeyError, ValueError):
+        return None
+    d = np.zeros(3)
+    d[axis] = side
+    dl = np.asarray(R, float).T @ d
+    la = int(np.argmax(np.abs(dl)))
+    if abs(dl[la]) < 1 - 1e-6 or o.history[0].props.get("Axis", "Z") != AXES[la]:
+        return None
+    return la, 1 if dl[la] > 0 else -1
 
 
 def backing_plan(project, design: Design, tess: dict, a, thickness: str | None = None,
@@ -275,26 +314,33 @@ def backing_plan(project, design: Design, tess: dict, a, thickness: str | None =
     lo, hi = pf.lo.copy(), pf.hi.copy()
     lo[axis], hi[axis] = (c, c + t) if side > 0 else (c - t, c)
     o = _sheet(design, a)
-    if o is not None and o.history[0].props.get("Axis", "Z") == AXES[axis]:
+    local = _sheet_frame(design, o, ev, axis, side) if o is not None else None
+    orientation = "Global"
+    if local is not None:
+        # the box follows the expressions of the port sheet, in the sheet's coordinate system
+        la, ls = local
         p = o.history[0].props
         pos = split_list(p.get("Position", "0,0,0"))
         sizes = [p.get(k, "1") for k in SIZE_KEYS]
-        if side < 0:
-            pos[axis] = _minus(pos[axis], thickness)
-        sizes[axis] = thickness
+        if ls < 0:
+            pos[la] = _minus(pos[la], thickness, ev, units)
+        sizes[la] = thickness
+        orientation = o.orientation or "Global"
     else:
         pos = [_fmt(v / scale) for v in lo]
         sizes = [_fmt((h - l) / scale) for l, h in zip(lo, hi)]
         sizes[axis] = thickness
         if side < 0:
-            pos[axis] = _minus(_fmt(c / scale), thickness)
+            pos[axis] = _minus(_fmt(c / scale), thickness, ev, units)
     props = {"Position": ",".join(pos), **dict(zip(SIZE_KEYS, sizes))}
-    return Backing(a.name, axis, side, thickness, props, lo, hi, dflt)
+    return Backing(a.name, axis, side, thickness, props, lo, hi, dflt, orientation)
 
 
 def add_backing(design: Design, plan: Backing, name: str | None = None) -> GeoObject:
-    """The PEC box of ``plan`` in the model."""
-    return design.add_object("CreateBox", name or f"{plan.port}_Backing", material="pec", **plan.props)
+    """The PEC box of ``plan`` in the model (in the coordinate system of the port sheet it follows)."""
+    o = design.add_object("CreateBox", name or f"{plan.port}_Backing", material="pec", **plan.props)
+    o.orientation = plan.orientation
+    return o
 
 
 def backed_by(project, design: Design, tess: dict, a) -> list[str]:

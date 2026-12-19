@@ -24,6 +24,7 @@ class CacheEntry:
     key: str
     tess: K.Tess | None
     error: str | None = None
+    warning: str | None = None          # built, but probably not as meant (a sheet Subtract that cut nothing)
 
 
 class Document(QObject):
@@ -46,6 +47,7 @@ class Document(QObject):
         self.design_caches: dict[str, tuple] = {}   # other designs stay built (keeps them open)
         self.tess: dict[str, K.Tess] = {}
         self.errors: dict[str, str] = {}
+        self.build_warnings: dict[str, str] = {}     # shown once in the messages, like the build errors
         self.last_build_time = 0.0
         self.display_quality = "normal"
 
@@ -234,7 +236,7 @@ class Document(QObject):
                 ctx = K.build_design(des, ev, names=build)
                 tess = K.tessellate(ctx, self.display_quality) if ctx.built else {}
                 for n in build:
-                    self.cache[n] = CacheEntry(keys[n], tess.get(n), ctx.errors.get(n))
+                    self.cache[n] = CacheEntry(keys[n], tess.get(n), ctx.errors.get(n), ctx.warnings.get(n))
                     if n in files and tess.get(n) is not None and not ctx.errors.get(n):
                         K.save_tess(files[n], tess[n])
             if regions:
@@ -270,6 +272,11 @@ class Document(QObject):
             if self.errors.get(n) != e:
                 self.message.emit("error", f"{n}: {e}")
         self.errors = new_errors
+        new_warnings = {n: e.warning for n, e in self.cache.items() if e.warning}
+        for n, w in new_warnings.items():
+            if self.build_warnings.get(n) != w:
+                self.message.emit("warning", f"{n}: {w}")
+        self.build_warnings = new_warnings
         self.last_build_time = time.time() - t0
         self.geometryChanged.emit()
 
