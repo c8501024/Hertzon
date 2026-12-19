@@ -790,7 +790,9 @@ class MainWindow(QMainWindow):
         g.large("Setup", "setup", self.add_setup, menu=[("Add Solution Setup...", self.add_setup),
                                                        ("Add Eigenmode Setup...", lambda: self.add_setup(eigen=True))])
         hf_rb = self._hf_ribbon = []           # high-frequency only (_sync_static_ui)
-        st_rb = self._static_ribbon = []       # electrostatic only
+        st_rb = self._static_ribbon = []       # electrostatic and DC conduction
+        es_only = self._es_only = []           # electrostatic only
+        dc_only = self._dc_only = []           # DC conduction only
         hf_rb.append(g.large("Sweep", "freq_sweep", self.add_sweep))
         g = pg.group("Boundaries")
         hf_rb.append(g)
@@ -803,14 +805,18 @@ class MainWindow(QMainWindow):
         g = pg.group("Boundaries")
         st_rb.append(g)
         g.large("Ground", "perfe", bnd("Ground"), tip="Ground: 0 V on the selected faces or objects (the "
-                                                    "reference of the capacitance matrix)")
+                                                    "reference of the capacitance or resistance matrix)")
         g = pg.group("Excitations")
         st_rb.append(g)
         g.large("Voltage", "lumpedport", exc("Voltage"),
                 tip="Voltage: the potential of the selected conductors (objects) or faces; each one is a terminal "
-                    "of the capacitance matrix")
-        g.large("Charge", "lumpedport", exc("Charge"),
-                tip="Charge: a total charge on the selected objects or faces; a conductor with a charge floats")
+                    "of the capacitance (or conductance) matrix")
+        es_only.append(g.large("Charge", "lumpedport", exc("Charge"),
+                               tip="Charge: a total charge on the selected objects or faces; a conductor with a "
+                                   "charge floats"))
+        dc_only.append(g.large("Current", "lumpedport", exc("Current"),
+                               tip="Current: a total current into the model through the selected faces (or "
+                                   "injected into the selected objects)"))
         g = pg.group("Excitations")
         hf_rb.append(g)
         g.large("Wave Port", "waveport", exc("Wave Port"))
@@ -916,6 +922,9 @@ class MainWindow(QMainWindow):
         g.small("Vector E", "field_vec", lambda: self.plot_fields("Vector_E"))
         hf_rb.append(g.small("Mag H", "field_h", lambda: self.plot_fields("Mag_H")))
         st_rb.append(g.small("Mag D", "field_h", lambda: self.plot_fields("Mag_D")))
+        es_only.append(st_rb[-1])
+        st_rb.append(g.small("Mag J", "field_h", lambda: self.plot_fields("Mag_J")))
+        dc_only.append(st_rb[-1])
         b = g.small("More", "field", menu=[])
         b.menu().aboutToShow.connect(lambda mm=b.menu(): self._fill_plot_fields(mm))
         hf_rb.append(g.small("Animate", "animate", self.toggle_animation))
@@ -1304,13 +1313,18 @@ class MainWindow(QMainWindow):
         """An electrostatic design shows its own boundaries, excitations and field quantities in the ribbon and
         the Simulation menu, without the high-frequency ones (ports, sweeps, far field, S-parameter results)."""
         static = schema.is_static(self.des)
-        if getattr(self, "_static_shown", None) is static:
+        dc = schema.is_dc(self.des)
+        if getattr(self, "_static_shown", None) == (static, dc):
             return
-        self._static_shown = static
+        self._static_shown = (static, dc)
         for w in getattr(self, "_hf_ribbon", []):
             (w.show_group if hasattr(w, "show_group") else w.setVisible)(not static)
         for w in getattr(self, "_static_ribbon", []):
             (w.show_group if hasattr(w, "show_group") else w.setVisible)(static)
+        for w in getattr(self, "_es_only", []):
+            w.setVisible(static and not dc)
+        for w in getattr(self, "_dc_only", []):
+            w.setVisible(dc)
         for a in getattr(self, "_hf_only", []):
             a.setVisible(not static)
         for i in getattr(self, "_hf_pages", []):
@@ -5712,11 +5726,13 @@ class MainWindow(QMainWindow):
                 a.setEnabled(False)
                 items.append(a)
             av = {}
-        elif schema.is_static(self.des):  # electrostatics: capacitance in Solution Data, fields as field plots
-            a = QAction("No reports for electrostatic solutions: see Solution Data (capacitance) and the "
-                        "field plots", m)
-            a.setEnabled(False)
-            items.append(a)
+        elif schema.is_static(self.des):
+            # electrostatic / DC conduction: terminal matrices, charges or currents, energy or power, potentials
+            # over the passes or over the variations of a parametric setup (Families)
+            sm = QMenu("Create Static Parameters Report", m)
+            sm.addAction("Rectangular Plot", lambda: self.create_report("Rectangular"))
+            sm.addAction("Data Table", lambda: self.create_report("Data Table"))
+            items.append(sm.menuAction())
             av = {}
         else:
             av = self.report_availability()
@@ -5808,6 +5824,18 @@ class MainWindow(QMainWindow):
         elif kind == "Near Field Line":
             traces = ["mag(ComplexMag_E)"]
             sol = next((s for s in sols if s.endswith("LastAdaptive")), sol)
+        elif schema.is_static(self.des):
+            # static: the first diagonal entry of the terminal matrix, else the energy or the power
+            dc = schema.is_dc(self.des)
+            terms = [e.name for e in self.des.excitations if e.enabled and e.kind == "Voltage"]
+            if terms and dc:
+                traces = [f"G({terms[0]},{terms[0]})"]
+            elif terms:
+                traces = [f"C({terms[0]},{terms[0]})"]
+            else:
+                traces = ["Power" if dc else "Energy"]
+            sol = next((s for s in sols if s.endswith("AdaptivePasses")), sol) if kind == "Rectangular" and \
+                not self.des.parametrics else next((s for s in sols if s.endswith("LastAdaptive")), sol)
         else:
             traces = [f"dB(S({i},1))" for i in range(1, max(1, n) + 1)][:4]
         prefix = {"Rectangular": "XY Plot", "Smith Chart": "Smith Chart", "Data Table": "Data Table",

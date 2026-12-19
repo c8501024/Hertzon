@@ -891,7 +891,9 @@ class SolutionDataDialog(QDialog):
         self.tabs.addTab(self._profile(), "Profile")
         self.tabs.addTab(self._convergence(), "Convergence")
         static = self.st.read_json("static.json") if self.st else None
-        if static:
+        if static and static.get("kind") == "DC Conduction":
+            self.tabs.addTab(self._dc(static), "Resistance")
+        elif static:
             self.tabs.addTab(self._static(static), "Capacitance")
         elif not schema.is_static(self.doc.design):
             self.tabs.addTab(self._matrix(), "Matrix Data")
@@ -1360,6 +1362,45 @@ class SolutionDataDialog(QDialog):
             holder.addWidget(QLabel(f"Stored energy: {energy:.6g} J"))
         unit.currentTextChanged.connect(lambda _t: fill())
         fill()
+        return w
+
+    def _dc(self, data: dict) -> QWidget:
+        """DC conduction solution: the conductance and resistance matrices of the Voltage excitations, their
+        currents, the potentials of the electrodes and the dissipated power."""
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        names = data.get("terminals") or []
+        G = data.get("conductance")
+        if G:
+            lay.addWidget(QLabel("Conductance matrix (S): row i is the current into each terminal with 1 V on "
+                                 "terminal i and 0 V on the others and on Ground"))
+            lay.addWidget(self._table([""] + names, [[n] + [f"{x:.6g}" for x in r] for n, r in zip(names, G)]))
+            R = data.get("resistance")
+            if R:
+                rn = data.get("resistance_terminals") or []
+                ref = data.get("resistance_reference", "Ground")
+                lay.addWidget(QLabel(f"Resistance matrix (Ohm), referred to {ref}: the inverse of the conductance "
+                                     "matrix (row i: the voltages with 1 A into terminal i, the others open)"))
+                lay.addWidget(self._table([""] + rn, [[n] + [f"{x:.6g}" for x in r] for n, r in zip(rn, R)]))
+            lay.addWidget(QLabel("Terminals with the excitations as set"))
+            lay.addWidget(self._table(["Terminal", "Voltage (V)", "Current (A)"],
+                                      [[n, f"{v:.6g}", f"{i:.6g}"] for n, v, i in
+                                       zip(names, data.get("voltages") or [], data.get("currents") or [])]))
+        else:
+            lay.addWidget(QLabel("No conductance matrix (no Voltage excitation, or the matrix switched off in the "
+                                 "setup)"))
+        pots = data.get("conductor_potentials") or {}
+        if pots:
+            lay.addWidget(QLabel("Electrodes (mean potential of the solution as set)"))
+            lay.addWidget(self._table(["Electrode", "Potential (V)"], [[k, f"{v:.6g}"] for k, v in pots.items()]))
+        src = data.get("source_potentials") or {}
+        if src:
+            cur = data.get("currents_assigned") or {}
+            lay.addWidget(QLabel("Current excitations (mean potential where the current enters)"))
+            lay.addWidget(self._table(["Excitation", "Current (A)", "Potential (V)"],
+                                      [[k, f"{cur.get(k, 0.0):.6g}", f"{v:.6g}"] for k, v in src.items()]))
+        lay.addWidget(QLabel(f"Dissipated power: {data.get('power', 0.0):.6g} W"))
+        lay.addStretch(1)
         return w
 
     def _eigen(self, eig) -> QWidget:

@@ -6,6 +6,16 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **DC conduction designs.** Start page > 3D FEM > Low frequency > DC Conduction, or Simulation > Solution Type.
+  Excitations *Voltage* (a terminal) and *Current* (a current into the model through faces or into an object),
+  boundary *Ground*. PEC bodies are electrodes, the current flows in the materials with a conductivity, insulators
+  carry none. Results in Solution Data > Resistance: conductance and resistance matrix (to Ground, else to the
+  first terminal), terminal currents, electrode potentials, the potential where a Current excitation enters, and
+  the dissipated power; field plots of Voltage, E and the current density J.
+- **Reports and parametric sweeps of static quantities.** Results > Create Static Parameters Report (Rectangular
+  Plot, Data Table) with C(i,j), Q(i), Energy (electrostatic) or G(i,j), R(i,j), I(i), Power (DC conduction) and
+  V(conductor), over the adaptive passes or, with Families, over the variables of a parametric setup. The
+  Calculations of a parametric setup take the same expressions.
 - **Electrostatic designs (low frequency, first stage).** Start page > 3D FEM > Low frequency > Electrostatic, or
   Simulation > Solution Type. The same modeler, project tree and menus as the high-frequency designs, without
   ports, sweeps, far fields and S-parameter results. Boundary *Ground* (0 V), excitations *Voltage* (a terminal of

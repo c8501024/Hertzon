@@ -1,4 +1,4 @@
-"""Electrostatic solution of a 3D design (SolutionType "Electrostatic").
+"""Electrostatic and DC conduction solutions of a 3D design (SolutionType "Electrostatic", "DC Conduction").
 
 The potential V solves div(eps grad V) = -rho. EMerge's heat conduction module solves the same equation,
 div(k grad T) = -q, with second order Lagrange elements: the thermal conductivity k is the relative permittivity
@@ -16,6 +16,12 @@ C_ij = e0 * integral of er grad(V_i) . grad(V_j) over the dielectrics (the Galer
 Adaptive passes refine the tetrahedra with the largest error of the flux density D (the difference to its
 average at the mesh nodes, Zienkiewicz-Zhu) until the energy and the capacitances change less than the percent
 error between two passes.
+
+DC conduction solves div(sigma grad V) = 0 the same way: k is the conductivity, PEC bodies are electrodes
+(equipotential, k = COND_CONTRAST times the largest conductivity), insulators get k = INSULATOR_RATIO times it
+(no current to speak of). A Current excitation injects a current (heat source = current density). The conductance
+matrix G_ij = integral of sigma grad(V_i) . grad(V_j) over the conducting materials, the power the integral of
+sigma |grad V|^2; the resistance matrix is the inverse of G (with a Ground; else referred to the first terminal).
 """
 from __future__ import annotations
 
@@ -35,6 +41,7 @@ from .lazy_fields import TET10_EDGES, field_layout
 EPS0 = 8.8541878128e-12
 COND_CONTRAST = 1e6            # permittivity of a floating conductor over the largest one of the model
 STATIC_CONDUCTOR_LIMIT = 1.0   # S/m: a material conducting more is a conductor (equipotential) in electrostatics
+INSULATOR_RATIO = 1e-9      # DC conduction: conductivity of an insulator over the largest one of the model
 AURA = "hzAURA (EMerge)"
 INITIAL_DIVISIONS = 20         # initial mesh: elements of the model objects at most their largest extent / 20
 MESH_FREQUENCY = 1e6           # EMerge asks for a frequency before it meshes; the static solve does not use it
@@ -119,9 +126,42 @@ class StaticBridge(Bridge):
     k_conductor: float = 1e6
 
     # ---- model ------------------------------------------------------------------------------
+    @property
+    def dc(self) -> bool:
+        return schema.is_dc(self.design)
+
+    def electrode(self, mat) -> bool:
+        """An equipotential body: a conductor in electrostatics, a PEC body in DC conduction."""
+        return bool(getattr(mat, "pec", False)) if self.dc else static_conductor(mat)
+
+    def conductivity(self, mat) -> float:
+        try:
+            return max(0.0, float(np.real(self.ev.value(mat.conductivity or "0"))))
+        except Exception:  # noqa: BLE001
+            return 0.0
+
+    def largest_conductivity(self) -> float:
+        best = 0.0
+        for o in self.design.live_objects():
+            if not o.model:
+                continue
+            try:
+                mat = self.project.material(o.material)
+            except Exception:  # noqa: BLE001
+                continue
+            if not getattr(mat, "pec", False):
+                best = max(best, self.conductivity(mat))
+        return best
+
     def em_material(self, name: str):
         em = self.em
         mat = self.project.material(name)
+        if self.dc:
+            if self.electrode(mat):
+                k = self.k_conductor
+            else:
+                k = max(self.conductivity(mat), self.k_insulator)
+            return em.Material(er=1.0, cond_thermal=k, color=mat.color, name=mat.name)
         if static_conductor(mat):
             return em.Material(er=1.0, cond_thermal=self.k_conductor, color=mat.color, name=mat.name)
         er = self.static_permittivity(mat)
@@ -166,7 +206,8 @@ class StaticBridge(Bridge):
         margin = self.ev.length(pad) if pad.strip() else max(xmax - xmin, ymax - ymin, zmax - zmin)
         W, D, H = xmax - xmin + 2 * margin, ymax - ymin + 2 * margin, zmax - zmin + 2 * margin
         box = em.geo.Box(W, D, H, position=(xmin - margin, ymin - margin, zmin - margin))
-        box.set_material(em.Material(er=1.0, cond_thermal=1.0, name="air")).background()
+        k_air = self.k_insulator if self.dc else 1.0
+        box.set_material(em.Material(er=1.0, cond_thermal=k_air, name="air")).background()
         self.region_geo = box
         self.open_kind = "Open"
         info(f"Auto open: air box padded by {margin * 1e3:.4g} mm")
@@ -199,7 +240,16 @@ class StaticBridge(Bridge):
         info(f"Using {threads} core(s)")
         m.set_physics(False, True)
         self.probe()
-        self.k_conductor = COND_CONTRAST * self.largest_permittivity()
+        if self.dc:
+            sig = self.largest_conductivity()
+            if sig <= 0:
+                raise RuntimeError("A DC conduction solution needs a conducting material (conductivity > 0) that is "
+                                   "not PEC: no current can flow")
+            self.k_conductor = COND_CONTRAST * sig
+            self.k_insulator = INSULATOR_RATIO * sig
+        else:
+            self.k_conductor = COND_CONTRAST * self.largest_permittivity()
+            self.k_insulator = 0.0
         self.build_model()
         self.step("Geometry", t)
         t = time.time()
@@ -248,8 +298,9 @@ class StaticBridge(Bridge):
             if g is None or getattr(g, "dim", 0) != 3 or o.history[0].kind == "CreateRegion":
                 continue
             try:
-                if static_conductor(self.project.material(o.material)):
-                    continue        # no field inside: its faces are sized by the dielectrics around it
+                mat = self.project.material(o.material)
+                if self.electrode(mat) or (self.dc and self.conductivity(mat) <= 0):
+                    continue        # no field (no current) inside: its faces are sized by the regions around it
             except Exception:  # noqa: BLE001
                 pass
             self.m.mesher.set_domain_size(g, h)
@@ -277,9 +328,11 @@ class StaticBridge(Bridge):
         self.charges: list[dict] = []       # Charge excitations: name, value, bcs, volume tags, face tags, measure
         self.grounds: list[str] = []
         for e in self.design.excitations:
-            if not e.enabled or e.kind not in schema.STATIC_EXCITATIONS:
-                if e.enabled and e.kind not in schema.STATIC_EXCITATIONS:
-                    warn(f"{e.name}: a {e.kind} has no meaning in an electrostatic solution; skipped")
+            table = schema.excitation_table(self.design)
+            if not e.enabled or e.kind not in table:
+                if e.enabled and e.kind not in table:
+                    warn(f"{e.name}: a {e.kind} has no meaning in a{'' if self.dc else 'n'} {self.kind_name} "
+                         "solution; skipped")
                 continue
             vols, tags = self._volumes_and_faces(e)
             if not vols and not tags:
@@ -294,7 +347,7 @@ class StaticBridge(Bridge):
                                        "vol_tags": [int(t) for g in vols for t in g.tags]})
                 info(f"Voltage '{e.name}': {v:.6g} V on {len(vols)} solid(s) and {len(tags)} face(s)")
             else:
-                q = float(np.real(ev.value(e.props.get("Charge", "0") or "0")))
+                q = float(np.real(ev.value(e.props.get(self.source_prop, "0") or "0")))
                 vtags = [int(t) for g in vols for t in g.tags]
                 volume = sum(gmsh.model.occ.getMass(3, t) for t in vtags)
                 area = sum(gmsh.model.occ.getMass(2, t) for t in tags)
@@ -305,12 +358,14 @@ class StaticBridge(Bridge):
                     bcs.append(("face", hc.bc.HeatFluxBoundary(em.FaceSelection(tags), 0.0), area))
                 self.charges.append({"name": e.name, "value": q, "bcs": bcs, "vol_tags": vtags, "face_tags": tags,
                                      "volume": volume, "area": area})
-                info(f"Charge '{e.name}': {q:.6g} C over {volume * 1e9:.4g} mm^3 and {area * 1e6:.4g} mm^2")
+                info(f"{e.kind} '{e.name}': {q:.6g} {'A' if self.dc else 'C'} over {volume * 1e9:.4g} mm^3 and "
+                     f"{area * 1e6:.4g} mm^2")
         for b in self.design.boundaries:
             if not b.enabled:
                 continue
             if b.kind not in schema.STATIC_BOUNDARIES:
-                warn(f"{b.name}: a {b.kind} boundary has no meaning in an electrostatic solution; skipped")
+                warn(f"{b.name}: a {b.kind} boundary has no meaning in a{'' if self.dc else 'n'} {self.kind_name} "
+                     "solution; skipped")
                 continue
             vols, tags = self._volumes_and_faces(b)
             for g in vols:
@@ -321,7 +376,8 @@ class StaticBridge(Bridge):
                 self.grounds.append(b.name)
                 info(f"Ground '{b.name}': 0 V on {len(vols)} solid(s) and {len(tags)} face(s)")
         if not self.terminals and not self.grounds:
-            raise RuntimeError("An electrostatic solution needs at least one Voltage excitation or Ground boundary: "
+            raise RuntimeError(f"A{'' if self.dc else 'n'} {self.kind_name} solution needs at least one Voltage "
+                               "excitation or Ground boundary: "
                                "without a fixed potential the potential is not defined")
 
     def set_sources(self, volts: list[float], with_charges: bool) -> None:
@@ -334,7 +390,7 @@ class StaticBridge(Bridge):
                 # charge density over e0 (the permittivities of the solve are relative); an excitation on solids
                 # and on faces gives each part an equal share of its charge
                 share = c["value"] / len(c["bcs"]) if with_charges else 0.0
-                dens = share / (EPS0 * meas) if meas > 0 else 0.0
+                dens = share / (self.scale * meas) if meas > 0 else 0.0
                 bc.qm = dens
 
     # ---- solve ------------------------------------------------------------------------------
@@ -389,14 +445,17 @@ class StaticBridge(Bridge):
         pts = np.concatenate([gauss, P], axis=1)                # Gauss points, then the corners
         sols = units + [field]
         grads = [gradients(self.basis, s, pts) for s in sols]
-        diel = ~cond
+        diel = self.active_mask(cond)
         E = energy_matrix([g[:, :, :4] for g in grads], self.k, vol, diel)
-        res = {"tets": int(m.mesh.n_tets), "time": t_solve, "energy": 0.5 * EPS0 * float(E[-1, -1])}
+        # electrostatics: stored energy 1/2 integral of D.E; DC conduction: dissipated power integral of J.E
+        res = {"tets": int(m.mesh.n_tets), "time": t_solve,
+               "energy": (1.0 if self.dc else 0.5) * self.scale * float(E[-1, -1])}
         if matrix:
-            C = EPS0 * E[:n, :n]
+            C = self.scale * E[:n, :n]
             res["C"] = C
             res["Q"] = C @ np.asarray(volts) - self.induced(units, P)
         res["potentials"] = self.conductor_potentials(field, P)
+        res["source_potentials"] = {c["name"]: self.source_means(c, [field], P)[0] for c in self.charges}
         errs = [flux_error(g[:, :, 4:], self.k, vol, tets, nodes.shape[1], diel) for g in grads]
         errs = [e / e.max() for e in errs if e.max() > 0]
         res["error"] = np.max(errs, axis=0) if errs else np.zeros(len(vol))
@@ -408,6 +467,27 @@ class StaticBridge(Bridge):
         maxp = max(1, int(self.setup.props.get("MaximumPasses", "10") or 10))
         return 12 + 80 * (step - 1 + frac) / maxp
 
+    @property
+    def scale(self) -> float:
+        """k of the solve times this is the material coefficient: e0 (relative permittivities) or 1 (S/m)."""
+        return 1.0 if self.dc else EPS0
+
+    @property
+    def kind_name(self) -> str:
+        return "DC conduction" if self.dc else "electrostatic"
+
+    @property
+    def source_prop(self) -> str:
+        return "Current" if self.dc else "Charge"
+
+    def active_mask(self, cond: np.ndarray) -> np.ndarray:
+        """The tetrahedra with a field that counts: the dielectrics (electrostatics) or the conducting materials
+        (DC conduction; the insulators carry no current)."""
+        act = ~cond
+        if self.dc:
+            act &= self.k > 10 * self.k_insulator
+        return act
+
     def conductor_mask(self) -> np.ndarray:
         """The tetrahedra of conductors (fixed potential or floating): no field inside."""
         m = self.m
@@ -418,35 +498,40 @@ class StaticBridge(Bridge):
                 mask[np.asarray(m.mesh.get_tetrahedra(t["vol_tags"]), int)] = True
         return mask
 
-    def induced(self, units: list, P: np.ndarray) -> np.ndarray:
-        """The charge the Charge excitations induce on each grounded terminal (Green's reciprocity): minus the
-        integral of the charge density times the unit potential of the terminal."""
-        out = np.zeros(len(units))
-        if not self.charges:
-            return out
+    def source_means(self, c: dict, sols: list, P: np.ndarray) -> list[float]:
+        """The mean of each solution over the volume and faces of a Charge (Current) excitation, each part weighted
+        by its share of the source."""
         m = self.m
+        out = np.zeros(len(sols))
+        parts = [(kind, meas) for kind, _bc, meas in c["bcs"] if meas > 0]
+        for kind, meas in parts:
+            if kind == "vol":
+                ids = np.asarray(m.mesh.get_tetrahedra(c["vol_tags"]), int)
+                pts = np.einsum("qk,dkn->dqn", GAUSS4, P[:, :, ids])
+                _, vol, _ = tet_geometry(np.asarray(m.mesh.nodes), np.asarray(m.mesh.tets)[:, ids])
+                for i, u in enumerate(sols):
+                    out[i] += float((values_in(self.basis, u, pts, ids).mean(1) * vol).sum()) / meas / len(parts)
+            else:
+                tri_ids = np.asarray(m.mesh.get_triangles(c["face_tags"]), int)
+                tris = np.asarray(m.mesh.tris)[:, tri_ids]
+                X = np.asarray(m.mesh.nodes)[:, tris]                       # (3, 3, M)
+                area = 0.5 * np.linalg.norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0], axis=0), axis=0)
+                mid = np.stack([(X[:, 0] + X[:, 1]) / 2, (X[:, 1] + X[:, 2]) / 2, (X[:, 0] + X[:, 2]) / 2], 1)
+                xs, ys, zs = (mid[i].T.ravel() for i in range(3))
+                t2t = np.asarray(m.mesh.tri_to_tet)[:, tri_ids]
+                owner = np.where(t2t[0] >= 0, t2t[0], t2t[1])           # a tetrahedron on either side of the face
+                mapping = np.repeat(owner.astype(np.int64), 3)
+                for i, u in enumerate(sols):
+                    v = np.real(np.asarray(self.basis.interpolate(u, xs, ys, zs, mapping, usenan=False)))
+                    out[i] += float((v.reshape(-1, 3).mean(1) * area).sum()) / meas / len(parts)
+        return out.tolist()
+
+    def induced(self, units: list, P: np.ndarray) -> np.ndarray:
+        """The charge (current) the Charge (Current) excitations induce on each grounded terminal (Green's
+        reciprocity): minus the integral of the source density times the unit potential of the terminal."""
+        out = np.zeros(len(units))
         for c in self.charges:
-            for kind, _bc, meas in c["bcs"]:
-                if meas <= 0:
-                    continue
-                share = c["value"] / len(c["bcs"])
-                if kind == "vol":
-                    ids = np.asarray(m.mesh.get_tetrahedra(c["vol_tags"]), int)
-                    pts = np.einsum("qk,dkn->dqn", GAUSS4, P[:, :, ids])
-                    _, vol, _ = tet_geometry(np.asarray(m.mesh.nodes), np.asarray(m.mesh.tets)[:, ids])
-                    for i, u in enumerate(units):
-                        mean = float((values_in(self.basis, u, pts, ids).mean(1) * vol).sum()) / meas
-                        out[i] += share * mean
-                else:
-                    tris = np.asarray(m.mesh.tris)[:, np.asarray(m.mesh.get_triangles(c["face_tags"]), int)]
-                    X = np.asarray(m.mesh.nodes)[:, tris]                       # (3, 3, M)
-                    area = 0.5 * np.linalg.norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0], axis=0), axis=0)
-                    mid = np.stack([(X[:, 0] + X[:, 1]) / 2, (X[:, 1] + X[:, 2]) / 2, (X[:, 0] + X[:, 2]) / 2], 1)
-                    xs, ys, zs = (mid[i].T.ravel() for i in range(3))
-                    for i, u in enumerate(units):
-                        v = np.real(np.asarray(self.basis.interpolate(u, xs, ys, zs, None, usenan=False)))
-                        mean = float((v.reshape(-1, 3).mean(1) * area).sum()) / meas
-                        out[i] += share * mean
+            out += c["value"] * np.asarray(self.source_means(c, units, P))
         return out
 
     def conductor_potentials(self, field: np.ndarray, P: np.ndarray) -> dict:
@@ -458,7 +543,7 @@ class StaticBridge(Bridge):
             if g is None or getattr(g, "dim", 0) != 3 or not o.model:
                 continue
             try:
-                if not static_conductor(self.project.material(o.material)):
+                if not self.electrode(self.project.material(o.material)):
                     continue
                 ids = np.asarray(m.mesh.get_tetrahedra(list(g.tags)), int)
             except Exception:  # noqa: BLE001
@@ -503,13 +588,16 @@ class StaticBridge(Bridge):
                 passed = passed + 1 if row["passed"] else 0
             if "C" in res:
                 row["C"] = res["C"].tolist()
+                row["Q"] = np.asarray(res["Q"]).tolist()
+            row["potentials"] = res.get("potentials", {})
+            row["source_potentials"] = res.get("source_potentials", {})
             passes.append(row)
             msg = f"Pass {step}: {res['tets']} tetrahedra, energy {res['energy']:.6g} J"
             if "delta_s" in row:
                 msg += f", change {100 * row['delta_s']:.3g} %"
             info(msg)
             self.store.write_json("convergence.json", self._convergence(passes, False, tol, names))
-            emit("pass", **{k: v for k, v in row.items() if k != "C"})
+            emit("pass", **{k: v for k, v in row.items() if k not in ("C", "Q", "potentials", "source_potentials")})
             prev = res
             if passed >= min_conv and step >= max(2, minp):
                 converged = True
@@ -559,8 +647,29 @@ class StaticBridge(Bridge):
     def save_static(self, res: dict, names: list[str]) -> None:
         """static.json: the capacitance matrix, the charges and potentials of the terminals, the energy."""
         out = {"terminals": names, "voltages": [t["value"] for t in self.terminals],
-               "grounds": self.grounds, "charges_assigned": {c["name"]: c["value"] for c in self.charges},
-               "energy": res["energy"], "conductor_potentials": res.get("potentials", {})}
+               "grounds": self.grounds, "conductor_potentials": res.get("potentials", {})}
+        if self.dc:
+            out.update({"kind": "DC Conduction", "power": res["energy"],
+                        "currents_assigned": {c["name"]: c["value"] for c in self.charges},
+                        "source_potentials": res.get("source_potentials", {})})
+            if "C" in res:
+                G = np.asarray(res["C"])
+                out["conductance"] = G.tolist()
+                out["currents"] = np.asarray(res["Q"]).tolist()
+                out.update(resistance_matrix(G, bool(self.grounds), names))
+            self.store.write_json("static.json", out)
+            if "C" in res:
+                info("Conductance matrix (S): " + "; ".join(
+                    f"{a}: " + ", ".join(f"{x:.6g}" for x in row) for a, row in zip(names, G)))
+                if "resistance" in out:
+                    info("Resistance matrix (Ohm): " + "; ".join(
+                        f"{a}: " + ", ".join(f"{x:.6g}" for x in row)
+                        for a, row in zip(out["resistance_terminals"], out["resistance"])))
+            info(f"Dissipated power {res['energy']:.6g} W")
+            return
+        out.update({"kind": "Electrostatic", "energy": res["energy"],
+                    "charges_assigned": {c["name"]: c["value"] for c in self.charges},
+                    "source_potentials": res.get("source_potentials", {})})
         if "C" in res:
             out["capacitance"] = np.asarray(res["C"]).tolist()
             out["charges"] = np.asarray(res["Q"]).tolist()
@@ -584,7 +693,8 @@ class StaticBridge(Bridge):
             P = np.concatenate([P, np.stack([(P[:, i] + P[:, j]) / 2 for i, j in TET10_EDGES], axis=1)], axis=1)
         npt = P.shape[1]
         cond = self.conductor_mask()
-        eps = (EPS0 * self.k)[:, None, None]
+        eps = (self.scale * self.k * self.active_mask(cond))[:, None, None]
+        flux = "J" if self.dc else "D"
         out = {"tet4" if npt == 4 else "tet10": np.array([1]), "layout": field_layout(npt), "freq_0": np.array([0.0])}
         for k, s in enumerate(sols):
             g = gradients(self.basis, s, P)                        # (3, N, npt)
@@ -594,7 +704,7 @@ class StaticBridge(Bridge):
             Dv = Ev * eps
             num = k + 1
             out[f"E_0_{num}"] = Ev.reshape(-1, 3).astype(np.complex64)
-            out[f"D_0_{num}"] = Dv.reshape(-1, 3).astype(np.complex64)
+            out[f"{flux}_0_{num}"] = Dv.reshape(-1, 3).astype(np.complex64)
             out[f"V_0_{num}"] = v.reshape(-1).astype(np.float32)
         self.store.save_npz("fields_LastAdaptive.npz", **out)
         (self.store.folder / "solution_LastAdaptive.npz").unlink(missing_ok=True)
@@ -602,7 +712,28 @@ class StaticBridge(Bridge):
         rows += [{"number": k + 2, "name": n, "label": f"1 V on {n}", "kind": "Static"}
                  for k, n in enumerate(names) if res.get("units")]
         self.store.write_json("field_sources.json", rows)
-        info("Fields saved (potential, E and D)")
+        info(f"Fields saved (potential, E and {flux})")
+
+
+def resistance_matrix(G: np.ndarray, grounded: bool, names: list[str]) -> dict:
+    """The resistance matrix of the terminals: the inverse of the conductance matrix when a Ground is the reference,
+    else (G singular: the currents add up to zero) referred to the first terminal (its row and column removed)."""
+    n = len(names)
+    if n == 0:
+        return {}
+    if grounded:
+        idx = list(range(n))
+    elif n >= 2:
+        idx = list(range(1, n))
+    else:
+        return {}
+    try:
+        R = np.linalg.inv(G[np.ix_(idx, idx)])
+    except np.linalg.LinAlgError:
+        return {}
+    out = {"resistance": R.tolist(), "resistance_terminals": [names[i] for i in idx],
+           "resistance_reference": "Ground" if grounded else names[0]}
+    return out
 
 
 def values_in(basis, T: np.ndarray, pts: np.ndarray, ids: np.ndarray) -> np.ndarray:

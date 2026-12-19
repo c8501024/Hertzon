@@ -514,7 +514,9 @@ class ParametricRun:
             name = calc_name(c)
             try:
                 setup, _, sol = [x.strip() for x in str(c.get("solution", "")).partition(":")]
-                data = ResultStore(folder / _safe(setup)).sparams(sol)
+                from .static_results import is_static_result, static_data
+                st = ResultStore(folder / _safe(setup))
+                data = static_data(st, sol) if is_static_result(st) else st.sparams(sol)
                 if data is None:
                     raise RuntimeError(f"no solution '{c.get('solution')}'")
                 from .expressions import with_pairs
