@@ -949,7 +949,8 @@ class ReportWindow(QWidget):
         elif _static_design(doc):
             # electrostatic / DC conduction: terminal matrices, charges or currents, energy or power, potentials
             from ..model import schema
-            self.cat.addItems(list(SR.DC_CATEGORIES if schema.is_dc(doc.design) else SR.ES_CATEGORIES))
+            self.cat.addItems(list(SR.DC_CATEGORIES if schema.is_dc(doc.design) else SR.MS_CATEGORIES
+                                   if schema.is_magnetostatic(doc.design) else SR.ES_CATEGORIES))
             self.func.addItems(["<none>", "mag"])
             self.cat.currentTextChanged.connect(self._fill_qty)
         else:
@@ -1362,6 +1363,7 @@ class ReportWindow(QWidget):
         """The names behind the numbers (Terminals: 1 = P1_TraceP, ...) under the quantity, and as tool tips of
         the quantities."""
         rows = [] if cat in ("Equations", "Gamma") or cat in SR.ES_CATEGORIES or cat in SR.DC_CATEGORIES \
+            or cat in SR.MS_CATEGORIES \
             else self._s_labels()
         names = {str(i + 1): n for i, (n, _) in enumerate(rows)}
         term = bool(rows) and rows[0][1] == "Terminal"
@@ -1401,7 +1403,7 @@ class ReportWindow(QWidget):
 
     def _fill_qty_items(self) -> None:
         cat = self.cat.currentText()
-        if cat in SR.ES_CATEGORIES or cat in SR.DC_CATEGORIES:
+        if cat in SR.ES_CATEGORIES or cat in SR.DC_CATEGORIES or cat in SR.MS_CATEGORIES:
             try:
                 _, _, data = load_solution(self.doc, self.sol.currentText())
             except Exception:  # noqa: BLE001

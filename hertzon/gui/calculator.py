@@ -1081,7 +1081,7 @@ class EquationsTab(QWidget):
             return f"'{name}' is an object of the model"
         if name in env.cs_names:
             return f"'{name}' is a coordinate system"
-        if name in F.QUANTITIES or name in F.STATIC_QUANTITIES or name in F.DC_QUANTITIES:
+        if name in F.QUANTITIES or name in F.STATIC_QUANTITIES or name in F.DC_QUANTITIES or name in F.MS_QUANTITIES:
             return f"'{name}' is a built-in field plot quantity"
         if name != self.current and any(e.name == name for e in self.doc.design.field_exprs):
             return f"An expression named '{name}' exists already"

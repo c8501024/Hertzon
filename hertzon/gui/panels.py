@@ -233,9 +233,10 @@ class PropertiesPanel(QWidget):
             self._grid("General", schema.CIRCUIT_SETUP, vals, ch)
             return
         if schema.is_static(des):
-            vals = {**schema.defaults(schema.STATIC_SETUP), **vals}
-            for tab in dict.fromkeys(p.tab for p in schema.STATIC_SETUP):
-                self._grid(tab, [p for p in schema.STATIC_SETUP if p.tab == tab], vals, ch)
+            sp = schema.static_setup(des)
+            vals = {**schema.defaults(sp), **vals}
+            for tab in dict.fromkeys(p.tab for p in sp):
+                self._grid(tab, [p for p in sp if p.tab == tab], vals, ch)
             return
         props = schema.EIGEN_SETUP if s.eigen else schema.SETUP
         pw = not des.ports() and any(e.kind == "Incident Plane Wave" and e.enabled for e in des.excitations)
@@ -893,6 +894,8 @@ class SolutionDataDialog(QDialog):
         static = self.st.read_json("static.json") if self.st else None
         if static and static.get("kind") == "DC Conduction":
             self.tabs.addTab(self._dc(static), "Resistance")
+        elif static and static.get("kind") == "Magnetostatic":
+            self.tabs.addTab(self._inductance(static), "Inductance")
         elif static:
             self.tabs.addTab(self._static(static), "Capacitance")
         elif not schema.is_static(self.doc.design):
@@ -1394,6 +1397,60 @@ class SolutionDataDialog(QDialog):
                                       [[k, f"{cur.get(k, 0.0):.6g}", f"{v:.6g}"] for k, v in src.items()]))
         lay.addWidget(QLabel(f"Dissipated power: {data.get('power', 0.0):.6g} W"))
         lay.addStretch(1)
+        return w
+
+    def _inductance(self, data: dict) -> QWidget:
+        """Magnetostatic solution: the inductance matrix and the coupling coefficients of the coils, their flux
+        linkages and DC resistances, the magnetic energy."""
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        names = data.get("coils") or []
+        unit = QComboBox()
+        unit.addItems(["nH", "uH", "mH", "H"])
+        unit.setCurrentText("uH")
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Inductance unit:"))
+        row.addWidget(unit)
+        row.addStretch(1)
+        lay.addLayout(row)
+        holder = QVBoxLayout()
+        lay.addLayout(holder)
+
+        def fill():
+            while holder.count():
+                it = holder.takeAt(0)
+                if it.widget() is not None:
+                    it.widget().deleteLater()
+            f = {"nH": 1e9, "uH": 1e6, "mH": 1e3, "H": 1.0}[unit.currentText()]
+            L = np.asarray(data.get("inductance") or [], float)
+            if names and L.size:
+                holder.addWidget(QLabel(f"Inductance matrix ({unit.currentText()}): row i is the flux linkage of "
+                                        "each coil with 1 A per turn in coil i and no current in the others"))
+                holder.addWidget(self._table([""] + names, [[n] + [f"{f * x:.6g}" for x in r]
+                                                            for n, r in zip(names, L)]))
+                if len(names) > 1:
+                    d = np.sqrt(np.abs(np.outer(np.diag(L), np.diag(L)))) + 1e-300
+                    holder.addWidget(QLabel("Coupling coefficients k = L(i,j) / sqrt(L(i,i) L(j,j))"))
+                    holder.addWidget(self._table([""] + names, [[n] + [f"{x:.4g}" for x in r]
+                                                                for n, r in zip(names, L / d)]))
+                rdc = data.get("resistance_dc") or [None] * len(names)
+                holder.addWidget(QLabel("Coils with the excitations as set"))
+                holder.addWidget(self._table(
+                    ["Coil", "Current per turn (A)", "Turns", "Flux linkage (Wb)", "DC resistance (Ohm)"],
+                    [[n, f"{i:.6g}", str(t), f"{p:.6g}", "no conducting material" if r is None else f"{r:.6g}"]
+                     for n, i, t, p, r in zip(names, data.get("currents") or [], data.get("turns") or [],
+                                              data.get("flux_linkage") or [], rdc)]))
+            else:
+                holder.addWidget(QLabel("No inductance matrix (no Coil excitation)"))
+            mags = data.get("magnets") or []
+            if mags:
+                holder.addWidget(QLabel("Permanent magnets"))
+                holder.addWidget(self._table(["Magnet", "Remanence Br (T)"],
+                                             [[m["name"], ", ".join(f"{x:.4g}" for x in m["remanence"])]
+                                              for m in mags]))
+            holder.addWidget(QLabel(f"Magnetic energy: {data.get('energy', 0.0):.6g} J"))
+        unit.currentTextChanged.connect(lambda _t: fill())
+        fill()
         return w
 
     def _eigen(self, eig) -> QWidget:

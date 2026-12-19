@@ -190,7 +190,10 @@ Zienkiewicz-Zhu).
   Zienkiewicz-Zhu estimator on D), and DC conduction (solution type *DC Conduction*: conductance and
   resistance matrix, current density, power) the same way.
 - [ ] **4.2 Magnetostatics (L).** Inductance matrix, force and torque (Maxwell stress tensor, virtual
-  work), permanent magnets, nonlinear B-H curves. *Needs 4.1.*
+  work), permanent magnets, nonlinear B-H curves. *Needs 4.1.* Linear magnetostatics is in (solution type
+  *Magnetostatic*, EMerge's vector potential module: coils around an axis or between two terminal faces,
+  permanent magnets, iron as a material permeability, inductance matrix, flux linkage, DC resistance, adaptive
+  with hzAURA and a Zienkiewicz-Zhu estimator on H). Still open: force and torque, nonlinear B-H curves.
 - [x] **4.3 Adaptive meshing for scalar problems (M).** Based on hzmesh or AURA. *Needs 4.1.* (hzAURA with the
   energy-norm estimator, in the electrostatic solver.)
 - [ ] **4.4 Extraction into circuits (M).** RLGC parameters of lines and packages from 4.1 and 4.2 as

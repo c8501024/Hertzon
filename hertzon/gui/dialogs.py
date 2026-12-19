@@ -399,11 +399,15 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", back
 def edit_setup(parent, doc, s: Setup) -> bool:
     des = doc.design
     if schema.is_static(des):
-        dlg = NamedPropsDialog(f"{doc.design.settings.get('SolutionType')} Solution Setup", s.name, schema.STATIC_SETUP, s.props, doc.evaluator(),
+        dlg = NamedPropsDialog(f"{doc.design.settings.get('SolutionType')} Solution Setup", s.name, schema.static_setup(des), s.props, doc.evaluator(),
                                parent=parent,
-                               info="Adaptive mesh refinement: the mesh is refined where the error of the flux "
-                                    "density D is largest until the stored energy and every capacitance change "
-                                    "less than the percent error between two passes.")
+                               info=("Adaptive mesh refinement: the mesh is refined where the error of the field H "
+                                     "is largest until the magnetic energy and every inductance change less than "
+                                     "the percent error between two passes.") if schema.is_magnetostatic(des) else
+                               ("Adaptive mesh refinement: the mesh is refined where the error of the flux "
+                                "density D (DC conduction: the current density J) is largest until the stored "
+                                "energy (the power) and every capacitance (conductance) change less than the "
+                                "percent error between two passes."))
         if dlg.exec() != QDialog.Accepted:
             return False
         s.name = dlg.name or s.name
@@ -1187,8 +1191,7 @@ class SolutionTypeDialog(QDialog):
         g = QVBoxLayout(grp)
         for t in schema.STATIC_TYPES:
             rb = QRadioButton(t)
-            rb.setToolTip("Potential, E and D field, capacitance matrix and charges (Voltage and Charge "
-                          "excitations, Ground boundaries)")
+            rb.setToolTip(dict((n, d) for n, d, _ in schema.LOW_FREQUENCY_TYPES).get(t, ""))
             self.radios[t] = rb
             g.addWidget(rb)
         lay.addWidget(grp)
