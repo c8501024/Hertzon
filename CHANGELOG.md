@@ -6,6 +6,16 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Magnetostatic designs.** Start page > 3D FEM > Low frequency > Magnetostatic, or Simulation > Solution Type.
+  Excitations *Coil* (current per turn and number of turns; assigned to an object it is a winding around an axis,
+  assigned to two faces of one object the current enters at the first and leaves at the second) and *Permanent
+  Magnet* (remanence Br and direction; the recoil permeability is the material's), boundaries *Magnetic Symmetry*
+  (flux normal to the faces) and *Magnetic Insulation* (flux along the faces, as on the outer faces). Iron is a
+  material with a permeability (linear). Adaptive passes (hzAURA) until the energy and the inductances change less
+  than *Percent error*. Results in Solution Data > Inductance: inductance matrix, coupling coefficients, flux
+  linkage and DC resistance of every coil, magnetic energy; reports of L(i,j), Coupling(i,j), Psi(i), Rdc(i) and
+  Energy over the passes or a parametric sweep; field plots of B, H, A and J for the excitations as set and for
+  1 A per turn in each coil. Needs EMerge with its magnetostatic module (the pin moves to it).
 - **DC conduction designs.** Start page > 3D FEM > Low frequency > DC Conduction, or Simulation > Solution Type.
   Excitations *Voltage* (a terminal) and *Current* (a current into the model through faces or into an object),
   boundary *Ground*. PEC bodies are electrodes, the current flows in the materials with a conductivity, insulators

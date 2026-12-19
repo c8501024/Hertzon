@@ -793,6 +793,8 @@ class MainWindow(QMainWindow):
         st_rb = self._static_ribbon = []       # electrostatic and DC conduction
         es_only = self._es_only = []           # electrostatic only
         dc_only = self._dc_only = []           # DC conduction only
+        ms_rb = self._ms_ribbon = []           # magnetostatic only
+        no_ms = self._no_ms = []               # every solution type but magnetostatic (E field plots)
         hf_rb.append(g.large("Sweep", "freq_sweep", self.add_sweep))
         g = pg.group("Boundaries")
         hf_rb.append(g)
@@ -817,6 +819,21 @@ class MainWindow(QMainWindow):
         dc_only.append(g.large("Current", "lumpedport", exc("Current"),
                                tip="Current: a total current into the model through the selected faces (or "
                                    "injected into the selected objects)"))
+        g = pg.group("Boundaries")
+        ms_rb.append(g)
+        g.large("Symmetry", "boundary", bnd("Magnetic Symmetry"),
+                tip="Magnetic Symmetry: the flux crosses the selected faces at right angles (tangential H = 0), "
+                    "as on the mid plane of a magnet or between two equal coils with the same current")
+        g.large("Insulation", "perfe", bnd("Magnetic Insulation"),
+                tip="Magnetic Insulation: the flux runs along the selected faces (normal B = 0); the outer faces of "
+                    "the model are insulating anyway")
+        g = pg.group("Excitations")
+        ms_rb.append(g)
+        g.large("Coil", "lumpedport", exc("Coil"),
+                tip="Coil: the selected object carries a DC current (current per turn times the number of turns), "
+                    "around an axis or between two terminal faces; each Coil is a terminal of the inductance matrix")
+        g.large("Magnet", "waveport", exc("Permanent Magnet"),
+                tip="Permanent Magnet: the selected object is magnetised with the remanence Br in the given direction")
         g = pg.group("Excitations")
         hf_rb.append(g)
         g.large("Wave Port", "waveport", exc("Wave Port"))
@@ -918,8 +935,11 @@ class MainWindow(QMainWindow):
         g = pg.group("Fields")
         st_rb.append(g.large("Voltage", "field", lambda: self.plot_fields("Voltage"),
                              tip="Plot the electric potential V"))
-        g.large("Mag E", "field", lambda: self.plot_fields("Mag_E"))
-        g.small("Vector E", "field_vec", lambda: self.plot_fields("Vector_E"))
+        no_ms.append(g.large("Mag E", "field", lambda: self.plot_fields("Mag_E")))
+        no_ms.append(g.small("Vector E", "field_vec", lambda: self.plot_fields("Vector_E")))
+        ms_rb.append(g.large("Mag B", "field", lambda: self.plot_fields("Mag_B"), tip="Plot the flux density |B|"))
+        ms_rb.append(g.small("Vector B", "field_vec", lambda: self.plot_fields("Vector_B")))
+        ms_rb.append(g.small("Mag H", "field_h", lambda: self.plot_fields("Mag_H")))
         hf_rb.append(g.small("Mag H", "field_h", lambda: self.plot_fields("Mag_H")))
         st_rb.append(g.small("Mag D", "field_h", lambda: self.plot_fields("Mag_D")))
         es_only.append(st_rb[-1])
@@ -1314,15 +1334,20 @@ class MainWindow(QMainWindow):
         the Simulation menu, without the high-frequency ones (ports, sweeps, far field, S-parameter results)."""
         static = schema.is_static(self.des)
         dc = schema.is_dc(self.des)
-        if getattr(self, "_static_shown", None) == (static, dc):
+        ms = schema.is_magnetostatic(self.des)
+        if getattr(self, "_static_shown", None) == (static, dc, ms):
             return
-        self._static_shown = (static, dc)
+        self._static_shown = (static, dc, ms)
         for w in getattr(self, "_hf_ribbon", []):
             (w.show_group if hasattr(w, "show_group") else w.setVisible)(not static)
         for w in getattr(self, "_static_ribbon", []):
-            (w.show_group if hasattr(w, "show_group") else w.setVisible)(static)
+            (w.show_group if hasattr(w, "show_group") else w.setVisible)(static and not ms)
+        for w in getattr(self, "_ms_ribbon", []):
+            (w.show_group if hasattr(w, "show_group") else w.setVisible)(ms)
+        for w in getattr(self, "_no_ms", []):
+            w.setVisible(not ms)
         for w in getattr(self, "_es_only", []):
-            w.setVisible(static and not dc)
+            w.setVisible(static and not dc and not ms)
         for w in getattr(self, "_dc_only", []):
             w.setVisible(dc)
         for a in getattr(self, "_hf_only", []):
@@ -2316,7 +2341,7 @@ class MainWindow(QMainWindow):
             if c.kind == "circuit":
                 p.designs[0].setups.append(circuit_setup())
             elif schema.is_static(p.designs[0]):
-                p.designs[0].setups.append(Setup("Setup1", props=schema.defaults(schema.STATIC_SETUP)))
+                p.designs[0].setups.append(Setup("Setup1", props=schema.defaults(schema.static_setup(p.designs[0]))))
         self.set_project(p)
         if c.action == "template":
             before = list(p.designs)
@@ -4559,7 +4584,7 @@ class MainWindow(QMainWindow):
         eigen = eigen and not static
         s = Setup(self.des.unique_name("Setup1"), eigen=eigen)
         if static:
-            s.props = schema.defaults(schema.STATIC_SETUP)
+            s.props = schema.defaults(schema.static_setup(self.des))
             s.props["Solver"] = self.settings.value("hpc/default_solver", "Auto")
         elif eigen:
             s.props = schema.defaults(schema.EIGEN_SETUP)
@@ -5832,8 +5857,13 @@ class MainWindow(QMainWindow):
         elif schema.is_static(self.des):
             # static: the first diagonal entry of the terminal matrix, else the energy or the power
             dc = schema.is_dc(self.des)
-            terms = [e.name for e in self.des.excitations if e.enabled and e.kind == "Voltage"]
-            if terms and dc:
+            ms = schema.is_magnetostatic(self.des)
+            terms = [e.name for e in self.des.excitations if e.enabled and e.kind == ("Coil" if ms else "Voltage")]
+            if terms and ms:
+                traces = [f"L({terms[0]},{terms[0]})"]
+            elif ms:
+                traces = ["Energy"]
+            elif terms and dc:
                 traces = [f"G({terms[0]},{terms[0]})"]
             elif terms:
                 traces = [f"C({terms[0]},{terms[0]})"]
@@ -7415,7 +7445,7 @@ class MainWindow(QMainWindow):
         if c.kind == "circuit":
             d.setups.append(circuit_setup())
         elif schema.is_static(d):
-            d.setups.append(Setup("Setup1", props=schema.defaults(schema.STATIC_SETUP)))
+            d.setups.append(Setup("Setup1", props=schema.defaults(schema.static_setup(d))))
         self.doc.checkpoint()
         self.doc.project.designs.append(d)
         self.doc.commit("all", geometry=False)

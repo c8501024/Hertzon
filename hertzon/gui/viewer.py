@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt, Signal, QPoint
 from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout
 
 from .doc import Document, Pick
-from ..model.schema import BOUNDARY_COLORS, EXCITATION_COLORS, STATIC_BOUNDARY_COLORS
+from ..model.schema import BOUNDARY_COLORS, EXCITATION_COLORS, STATIC_BOUNDARY_COLORS, MS_BOUNDARY_COLORS
 from ..model.materials import normalize_color
 from ..model.arcs import angular_arc
 
@@ -2071,7 +2071,7 @@ class ModelerView(QWidget):
             self._top_layer().RemoveActor(act)
         self.assignment_top_actors = []
         self._shown = (list(assignments), kind_colors)
-        colors = {**BOUNDARY_COLORS, **STATIC_BOUNDARY_COLORS, **EXCITATION_COLORS, **(kind_colors or {})}
+        colors = {**BOUNDARY_COLORS, **STATIC_BOUNDARY_COLORS, **MS_BOUNDARY_COLORS, **EXCITATION_COLORS, **(kind_colors or {})}
         for a in assignments:
             color = colors.get(a.kind, "#ff00ff")
             refs = [(f.obj, f.face) for f in a.faces] + [(o, -1) for o in a.objects]

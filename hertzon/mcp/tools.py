@@ -668,6 +668,8 @@ def t_get_schema(args):
         "static_boundaries": schema.STATIC_BOUNDARIES, "static_excitations": schema.STATIC_EXCITATIONS,
         "dc_excitations": schema.DC_EXCITATIONS,
         "static_setup": {"Electrostatic Setup": schema.STATIC_SETUP},
+        "magnetostatic_boundaries": schema.MS_BOUNDARIES, "magnetostatic_excitations": schema.MS_EXCITATIONS,
+        "magnetostatic_setup": {"Magnetostatic Setup": schema.MS_SETUP},
         "mesh_operations": schema.MESH_OPS,
         "setup": {"Setup": schema.SETUP}, "eigen_setup": {"Eigen Setup": schema.EIGEN_SETUP},
         "sweep": {"Sweep": schema.SWEEP}, "design_settings": {"Design": schema.DESIGN_SETTINGS},
@@ -1204,7 +1206,7 @@ def t_modify_assignment(args):
     except KeyError:
         raise ToolError(f"No boundary, excitation or mesh operation named '{args['name']}'") from None
     table = {**schema.BOUNDARIES, **schema.EXCITATIONS, **schema.STATIC_BOUNDARIES, **schema.ALL_STATIC_EXCITATIONS,
-             **schema.MESH_OPS}
+             **schema.MS_BOUNDARIES, **schema.MS_EXCITATIONS, **schema.MESH_OPS}
     if args.get("props"):
         a.props = _props_in(a.kind, table.get(a.kind, []), args["props"], a.props)
     if "objects" in args:
@@ -2652,7 +2654,7 @@ def t_render_image(args):
     for a in d.excitations + d.boundaries:
         if not args.get("show_assignments", True):
             break
-        col = {**schema.BOUNDARY_COLORS, **schema.STATIC_BOUNDARY_COLORS, **schema.EXCITATION_COLORS}.get(a.kind, "#ff0000")
+        col = {**schema.BOUNDARY_COLORS, **schema.STATIC_BOUNDARY_COLORS, **schema.MS_BOUNDARY_COLORS, **schema.EXCITATION_COLORS}.get(a.kind, "#ff0000")
         for f in a.faces:
             t = tess.get(f.obj)
             if t is None or f.face < 0:
@@ -2951,7 +2953,8 @@ TOOLS = [
          _schema({"section": {"type": "string", "enum": ["geometry", "operations", "boundaries", "excitations",
                                                          "mesh_operations", "setup", "eigen_setup", "sweep",
                                                          "static_boundaries", "static_excitations", "dc_excitations",
-                                                         "static_setup",
+                                                         "static_setup", "magnetostatic_boundaries", "magnetostatic_excitations",
+                                                         "magnetostatic_setup",
                                                          "design_settings", "far_field_sphere", "coordinate_system",
                                                          "parametric", "optimization"]},
                   "kind": {"type": "string"}}, ["section"], False), t_get_schema, True),
