@@ -311,7 +311,51 @@ EXCITATIONS: dict[str, list[Prop]] = {
 }
 FACE_EXCITATIONS = {"Wave Port", "Lumped Port", "Floquet Port"}
 EXCITATION_COLORS = {"Wave Port": "#e74c3c", "Lumped Port": "#e67e22", "Floquet Port": "#c0392b",
-                     "Incident Plane Wave": "#f1c40f"}
+                     "Incident Plane Wave": "#f1c40f", "Voltage": "#e74c3c", "Charge": "#8e44ad"}
+
+# --------------------------------------------------------------------------------------------
+# Electrostatic designs (SolutionType "Electrostatic"): their own boundaries and excitations instead of the
+# high-frequency ones. The field is the potential V of div(eps grad V) = -rho, with eps = e0 * er of the
+# materials; a conductor is an equipotential body.
+# --------------------------------------------------------------------------------------------
+STATIC_BOUNDARIES: dict[str, list[Prop]] = {
+    "Ground": [],
+}
+STATIC_EXCITATIONS: dict[str, list[Prop]] = {
+    "Voltage": [P("Voltage", "expr", "1V",
+                  help="Potential of the selected conductors (objects) or faces. Each Voltage excitation is one "
+                       "terminal of the capacitance matrix")],
+    "Charge": [P("Charge", "expr", "1pC",
+                 help="Total charge. On a conductor (object): the conductor floats and carries this charge. On a "
+                      "dielectric object: spread evenly over its volume. On faces: spread evenly over their area")],
+}
+STATIC_BOUNDARY_COLORS = {"Ground": "#2c3e50"}
+
+
+def is_static(design) -> bool:
+    """A design of the low-frequency (quasi-static) solution types: an electrostatic design."""
+    return getattr(design, "kind", "3d") == "3d" and \
+        str(getattr(design, "settings", {}).get("SolutionType", "Modal")) in STATIC_TYPES
+
+
+def boundary_table(design) -> dict[str, list[Prop]]:
+    """The boundaries a design can assign: the electrostatic ones or the high-frequency ones."""
+    return STATIC_BOUNDARIES if is_static(design) else BOUNDARIES
+
+
+def excitation_table(design) -> dict[str, list[Prop]]:
+    """The excitations a design can assign: the electrostatic ones or the high-frequency ones."""
+    return STATIC_EXCITATIONS if is_static(design) else EXCITATIONS
+
+
+def assignment_props(family: str, kind: str) -> list[Prop]:
+    """The properties of a boundary ("boundary"), excitation ("excitation") or mesh operation ("mesh" or
+    "meshop") of any solution type."""
+    if family == "boundary":
+        return BOUNDARIES.get(kind) if kind in BOUNDARIES else STATIC_BOUNDARIES[kind]
+    if family == "excitation":
+        return EXCITATIONS.get(kind) if kind in EXCITATIONS else STATIC_EXCITATIONS[kind]
+    return MESH_OPS[kind]
 
 # --------------------------------------------------------------------------------------------
 # Mesh operations
@@ -637,14 +681,15 @@ INFINITE_SPHERE: list[Prop] = [
     P("ThetaStart", "angle", "0deg"), P("ThetaStop", "angle", "180deg"), P("ThetaStep", "angle", "10deg"),
 ]
 
-SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode")
+SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Electrostatic")
+STATIC_TYPES = ("Electrostatic",)
 # Design types of a project (Design.kind) and the solution types the start page lists for each. A type
 # whose flag is False is shown greyed out as "not implemented yet" and cannot be chosen.
 DESIGN_KINDS = {"3d": ("3D FEM", True), "circuit": ("Circuit", True)}
 HIGH_FREQUENCY_TYPES = (("Modal", "Wave and lumped ports, S-parameters by mode", True),
                         ("Terminal", "Terminal voltages and currents, differential pairs", True),
                         ("Eigenmode", "Resonant frequencies and Q of cavities", True))
-LOW_FREQUENCY_TYPES = (("Electrostatic", "Capacitance matrix, E field, breakdown margin", False),
+LOW_FREQUENCY_TYPES = (("Electrostatic", "Capacitance matrix, potential, E and D field, charges", True),
                        ("DC Conduction", "Resistance, current density, voltage drop", False),
                        ("Magnetostatic", "Inductance matrix, B field, forces", False),
                        ("Eddy Current", "Skin and proximity losses, coil Q", False))
@@ -685,6 +730,37 @@ def frequency_list(text: str) -> list[str]:
 def material_override(design) -> bool:
     """design setting "Material override": a metal overrides a dielectric where solids overlap."""
     return str(design.settings.get("MaterialOverride", "True")) == "True"
+
+# Setup of an electrostatic design: adaptive passes on the energy of the solution (hertzon/solver/static.py)
+STATIC_SETUP: list[Prop] = [
+    P("Enabled", "bool", "True"),
+    P("MaximumPasses", "int", "10", label="Maximum number of passes"),
+    P("PercentError", "float", "1", label="Percent error (%)",
+      help="The passes stop when the stored energy and every capacitance change less than this between two "
+           "passes"),
+    P("SolveMatrix", "bool", "True", label="Capacitance matrix",
+      help="Solve once per Voltage excitation (1 V on it, 0 V on the others) for the capacitance matrix and "
+           "converge it too. Off: only the field of the excitations as set"),
+    P("PercentRefinement", "float", "30", label="Maximum refinement per pass (%)", tab="Options"),
+    P("MaximumRefinement", "int", "1000000", label="Maximum number of tetrahedra", tab="Options"),
+    P("MinimumPasses", "int", "2", label="Minimum number of passes", tab="Options"),
+    P("MinimumConvergedPasses", "int", "1", label="Minimum converged passes", tab="Options"),
+    P("Solver", "choice", "Auto", label="Matrix solver", tab="Options", choices=SOLVERS),
+    P("RefinementMethod", "choice", "hzAURA (EMerge)", label="Mesh refinement", tab="Advanced",
+      choices=("hzAURA (EMerge)", "Remesh (stable, experimental)")),
+    P("GrowthRate", "float", "1.6", label="Mesh growth rate", tab="Advanced",
+      visible_if=("RefinementMethod", "Remesh (stable, experimental)")),
+    P("SaveFields", "bool", "True", label="Save fields", tab="Advanced"),
+    P("Threads", "int", "0", label="Solver cores (0 = Tools > Options)", tab="Advanced"),
+]
+
+
+def setup_props(design, setup) -> list[Prop]:
+    """The properties of a setup: electrostatic, eigenmode or driven."""
+    if is_static(design):
+        return STATIC_SETUP
+    return EIGEN_SETUP if setup.eigen else SETUP
+
 
 EIGEN_SETUP: list[Prop] = [
     P("MinimumFrequency", "freq", "2GHz"), P("NumberOfModes", "int", "3"),

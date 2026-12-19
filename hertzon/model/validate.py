@@ -259,6 +259,7 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             _check_touchstone(project, a, add)
         for k, v in a.props.items():
             p = next((p for p in schema.BOUNDARIES.get(a.kind, []) + schema.EXCITATIONS.get(a.kind, [])
+                      + schema.STATIC_BOUNDARIES.get(a.kind, []) + schema.STATIC_EXCITATIONS.get(a.kind, [])
                       if p.name == k), None)
             if p and p.type in ("length", "expr", "angle", "float") and str(v).strip() and ev.check(v):
                 add("Boundaries and Excitations", "error", f"'{a.name}'.{k}: {ev.check(v)}")
@@ -340,7 +341,17 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             nums.append(ev.integer(e.props["PortNumber"]))
         except ExprError:
             pass
-    if design.settings.get("SolutionType") != "Eigenmode":
+    static = schema.is_static(design)
+    if static:
+        live = [a for a in design.boundaries + design.excitations if a.enabled]
+        if not any(a.kind in ("Voltage", "Ground") for a in live):
+            add("Boundaries and Excitations", "error",
+                "No Voltage or Ground: an electrostatic problem needs at least one conductor at a fixed potential")
+        for a in live:
+            if a.kind not in schema.STATIC_BOUNDARIES and a.kind not in schema.STATIC_EXCITATIONS:
+                add("Boundaries and Excitations", "warning",
+                    f"'{a.name}' ({a.kind}) is a high-frequency assignment; the electrostatic solver ignores it")
+    elif design.settings.get("SolutionType") != "Eigenmode":
         if not ports and not any(e.kind == "Incident Plane Wave" for e in design.excitations):
             add("Boundaries and Excitations", "error", "No excitations defined")
         if sorted(nums) != list(range(1, len(nums) + 1)):
@@ -355,7 +366,10 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             add("Boundaries and Excitations", "error", interior_message(name, design))
     open_bc = design.settings.get("AutoOpen", "Off") != "Off" or any(
         b.kind in ("Radiation", "PML") for b in design.boundaries)
-    if not open_bc:
+    if static:
+        if not open_bc:
+            add("Boundaries and Excitations", "ok", "Outer faces without an assignment: no normal flux (D·n = 0)")
+    elif not open_bc:
         add("Boundaries and Excitations", "ok", "Outer boundary is Perfect E (closed problem)")
     if not any(c.level == "error" for c in out if c.category == "Boundaries and Excitations"):
         add("Boundaries and Excitations", "ok", f"{len(design.boundaries)} boundaries, {len(design.excitations)} excitations")

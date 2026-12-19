@@ -5,6 +5,16 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Electrostatic designs (low frequency, first stage).** Start page > 3D FEM > Low frequency > Electrostatic, or
+  Simulation > Solution Type. The same modeler, project tree and menus as the high-frequency designs, without
+  ports, sweeps, far fields and S-parameter results. Boundary *Ground* (0 V), excitations *Voltage* (a terminal of
+  the capacitance matrix) and *Charge* (a floating conductor with a total charge); metals are equipotential
+  conductors, the rest is dielectric with its static permittivity. Adaptive passes (hzAURA) until the stored energy
+  and the capacitances change less than *Percent error*. Results: capacitance matrix, charges, conductor potentials
+  and energy in Solution Data > Capacitance, and field plots of Voltage, E and D for the excitations as set and for
+  1 V on each terminal.
+
 ### Fixed
 - **AdaptivePasses with the port post-processing (#778).** The AdaptivePasses solution showed the S-parameters
   of every pass as the solver gave them, before the port post-processing that LastAdaptive and the sweeps get

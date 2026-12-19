@@ -205,7 +205,7 @@ class PropertiesPanel(QWidget):
         except KeyError:
             return
         self.target = (family, name)
-        props = {"boundary": schema.BOUNDARIES, "excitation": schema.EXCITATIONS, "meshop": schema.MESH_OPS}[family][a.kind]
+        props = schema.assignment_props(family, a.kind)
         self.title.setText(f"{a.name} ({a.kind})")
         vals = dict(a.props)
 
@@ -231,6 +231,11 @@ class PropertiesPanel(QWidget):
         if getattr(des, "kind", "3d") == "circuit":
             vals = {**schema.defaults(schema.CIRCUIT_SETUP), **vals}
             self._grid("General", schema.CIRCUIT_SETUP, vals, ch)
+            return
+        if schema.is_static(des):
+            vals = {**schema.defaults(schema.STATIC_SETUP), **vals}
+            for tab in dict.fromkeys(p.tab for p in schema.STATIC_SETUP):
+                self._grid(tab, [p for p in schema.STATIC_SETUP if p.tab == tab], vals, ch)
             return
         props = schema.EIGEN_SETUP if s.eigen else schema.SETUP
         pw = not des.ports() and any(e.kind == "Incident Plane Wave" and e.enabled for e in des.excitations)
@@ -885,7 +890,11 @@ class SolutionDataDialog(QDialog):
             wdg.deleteLater()
         self.tabs.addTab(self._profile(), "Profile")
         self.tabs.addTab(self._convergence(), "Convergence")
-        self.tabs.addTab(self._matrix(), "Matrix Data")
+        static = self.st.read_json("static.json") if self.st else None
+        if static:
+            self.tabs.addTab(self._static(static), "Capacitance")
+        elif not schema.is_static(self.doc.design):
+            self.tabs.addTab(self._matrix(), "Matrix Data")
         self.tabs.addTab(self._mesh(), "Mesh Statistics")
         eig = self.st.read_json("eigenmodes.json") if self.st else None
         if eig:
@@ -1304,6 +1313,53 @@ class SolutionDataDialog(QDialog):
                 rows.append([o["object"], o.get("tets", "")] + [""] * 7)
         lay.addWidget(self._table(["Name", "Num Tets", "Min edge length", "Max edge length", "RMS edge length",
                                    "Min tet vol", "Max tet vol", "Mean tet vol", "Std Devn (vol)"], rows))
+        return w
+
+    def _static(self, data: dict) -> QWidget:
+        """Electrostatic solution: the capacitance matrix of the Voltage excitations (induction coefficients: C_ij < 0 off
+        the diagonal), their charges, the potentials of the conductors and the stored energy."""
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        names = data.get("terminals") or []
+        unit = QComboBox()
+        unit.addItems(["pF", "fF", "nF", "F"])
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Capacitance unit:"))
+        row.addWidget(unit)
+        row.addStretch(1)
+        lay.addLayout(row)
+        holder = QVBoxLayout()
+        lay.addLayout(holder)
+        energy = data.get("energy", 0.0)
+
+        def fill():
+            while holder.count():
+                it = holder.takeAt(0)
+                if it.widget() is not None:
+                    it.widget().deleteLater()
+            f = {"pF": 1e12, "fF": 1e15, "nF": 1e9, "F": 1.0}[unit.currentText()]
+            C = data.get("capacitance")
+            if C:
+                holder.addWidget(QLabel(f"Capacitance matrix ({unit.currentText()}): row i is the "
+                                        "charge on each terminal over its voltage with 1 V on terminal i and 0 V on "
+                                        "the others and on Ground"))
+                holder.addWidget(self._table([""] + names, [[n] + [f"{f * x:.6g}" for x in r]
+                                                            for n, r in zip(names, C)]))
+                Q = data.get("charges") or []
+                holder.addWidget(QLabel("Terminals with the excitations as set"))
+                holder.addWidget(self._table(["Terminal", "Voltage (V)", "Charge (C)"],
+                                             [[n, f"{v:.6g}", f"{q:.6g}"] for n, v, q in
+                                              zip(names, data.get("voltages") or [], Q)]))
+            else:
+                holder.addWidget(QLabel("No capacitance matrix (no Voltage excitation, or Capacitance matrix "
+                                        "switched off in the setup)"))
+            pots = data.get("conductor_potentials") or {}
+            if pots:
+                holder.addWidget(QLabel("Conductors (mean potential of the solution as set)"))
+                holder.addWidget(self._table(["Conductor", "Potential (V)"], [[k, f"{v:.6g}"] for k, v in pots.items()]))
+            holder.addWidget(QLabel(f"Stored energy: {energy:.6g} J"))
+        unit.currentTextChanged.connect(lambda _t: fill())
+        fill()
         return w
 
     def _eigen(self, eig) -> QWidget:

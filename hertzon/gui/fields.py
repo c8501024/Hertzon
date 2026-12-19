@@ -10,6 +10,14 @@ from .doc import result_dir
 
 QUANTITIES = ["Mag_E", "ComplexMag_E", "Vector_E", "Mag_H", "ComplexMag_H", "Vector_H",
               "Mag_Jsurf", "ComplexMag_Jsurf", "Vector_Jsurf", "Mag_J", "ComplexMag_J", "Vector_J"]
+# field quantities of an electrostatic solution: the potential, E and the flux density D
+STATIC_QUANTITIES = ["Voltage", "Mag_E", "Vector_E", "Mag_D", "Vector_D"]
+
+
+def quantities(design) -> list[str]:
+    """The field quantities Plot Fields offers for the design's solution type."""
+    from ..model import schema
+    return STATIC_QUANTITIES if schema.is_static(design) else QUANTITIES
 
 
 def calc_expression(doc, quantity: str) -> str | None:
@@ -17,7 +25,7 @@ def calc_expression(doc, quantity: str) -> str | None:
     expression of the design, or "=expression" for an unsaved one), else None."""
     if quantity.startswith("="):
         return quantity[1:]
-    if quantity in QUANTITIES or quantity in ("Mesh", "RadiationField"):
+    if quantity in QUANTITIES or quantity in STATIC_QUANTITIES or quantity in ("Mesh", "RadiationField"):
         return None
     for e in getattr(getattr(doc, "design", None), "field_exprs", None) or []:
         if e.name == quantity:
@@ -29,6 +37,10 @@ def base_unit(quantity: str) -> str:
     """Unit of a field quantity: E in V/m, H and the surface current Jsurf in A/m, the volume current J in A/m^2."""
     if quantity.endswith("_E"):
         return "V/m"
+    if quantity == "Voltage":
+        return "V"
+    if quantity.endswith("_D"):
+        return "C/m^2"
     return "A/m^2" if quantity.endswith("_J") else "A/m"
 
 _cache: dict[str, pv.UnstructuredGrid] = {}
@@ -302,6 +314,9 @@ def source_vector(doc, st, fields: dict, grid, which: str, fi: int, port: int,
     or incident field."""
     from ..model import sources as SRC, planewave
     pmap = st.read_json("field_sources.json", None) or st.read_json("ports.json", []) or []
+    if any(p.get("kind") == "Static" for p in pmap):
+        # electrostatic solution: each excitation's field is stored as it is (no sources, no phase)
+        return fields[f"{which}_{fi}_{port}"].astype(np.complex128)
     srcs = SRC.get(doc.design, SRC.field_names(st))
     pw = next((p for p in pmap if p.get("kind") == "Incident Plane Wave"), None)
     key = f"{which}_{fi}_{port}"
@@ -1119,6 +1134,19 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
             vec = np.zeros((len(vals), 3), complex)
             vec[:, 0] = vals
             signed = True
+    elif quantity == "Voltage" or quantity.endswith("_D"):
+        # electrostatic solution: real fields of excitation `port` (1: as set, 2...: 1 V on one Voltage excitation)
+        jsurf, vector, static = False, quantity.startswith("Vector"), True
+        which = "V" if quantity == "Voltage" else "D"
+        key = f"{which}_{freq_index}_{port}"
+        if key not in fields:
+            raise RuntimeError(f"No {'potential' if which == 'V' else 'D field'} in this solution")
+        if which == "V":
+            vec = np.zeros((len(fields[key]), 3), complex)
+            vec[:, 0] = np.asarray(fields[key], float)
+            signed = True
+        else:
+            vec = np.asarray(fields[key]).astype(np.complex128)
     else:
         jsurf = "Jsurf" in quantity
         vector = quantity.startswith("Vector")
@@ -1127,6 +1155,8 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
         if key not in fields:
             raise RuntimeError(f"No {which} field for port {port} at frequency index {freq_index}")
         vec = source_vector(doc, st, fields, grid, which, freq_index, port, solution)
+        from ..model import schema
+        static = schema.is_static(doc.design)      # a static E field does not turn with the phase
         if quantity.endswith("_J"):
             vec = vec * _conductivity(doc, grid, float(fields[f"freq_{freq_index}"][0]))[:, None]
     work = grid.copy(deep=False)
