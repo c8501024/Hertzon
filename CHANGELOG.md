@@ -15,6 +15,14 @@ the GitHub release notes.
   and energy in Solution Data > Capacitance, and field plots of Voltage, E and D for the excitations as set and for
   1 V on each terminal.
 
+### Fixed
+- **AdaptivePasses with the port post-processing (#778).** The AdaptivePasses solution showed the S-parameters
+  of every pass as the solver gave them, before the port post-processing that LastAdaptive and the sweeps get
+  (de-embedded lumped port parasitics and line, wave-port de-embedding, renormalization), so the last pass did
+  not match LastAdaptive (e.g. the reactance of Z11 with de-embedded lumped ports). Every pass now keeps its
+  post-processed S-parameters as well, and results of older versions get the post-processing when they are
+  shown. Delta S, the mesh and the solved S-parameters are unchanged.
+
 ## 0.4.20 (2026-12-17)
 
 ### Added

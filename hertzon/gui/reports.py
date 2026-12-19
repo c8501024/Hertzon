@@ -204,14 +204,20 @@ def adaptive_pass_data(st: ResultStore, sol: str) -> dict | None:
     if "@" in sol:
         target = sol.split("@")[1].strip().lower().replace("ghz", "")
         k = min(range(len(fa)), key=lambda i: abs(fa[i] / 1e9 - float(target)))
-    S = []
-    for p in passes:
-        flat = np.asarray(p["S"][min(k, len(p["S"]) - 1)], float)
-        v = flat[:, 0] + 1j * flat[:, 1]
-        n = int(round(np.sqrt(len(v))))
-        S.append(v.reshape(n, n))
     last = st.sparams("LastAdaptive")
     z0 = last["z0"] if last is not None else np.array([50.0])
+    S = []
+    for p in passes:
+        # the S-parameters after the port post-processing, like LastAdaptive (#778): stored with the pass, for
+        # older results applied here to the solver's S of the pass
+        key = "S_ports" if p.get("S_ports") else "S"
+        flat = np.asarray(p[key][min(k, len(p[key]) - 1)], float)
+        v = flat[:, 0] + 1j * flat[:, 1]
+        n = int(round(np.sqrt(len(v))))
+        Sk = v.reshape(n, n)
+        if key == "S" and last is not None:
+            Sk = _pass_postprocess(st, p, last, Sk, fa, k)
+        S.append(Sk)
     x = np.array([p["pass"] for p in passes], float)
     out = {"freq": x, "S": np.array(S), "z0": z0, "solved": x, "ports": last["ports"] if last is not None else [],
            "xaxis": "Pass", "adaptive_freq": fa[k]}
@@ -226,6 +232,24 @@ def adaptive_pass_data(st: ResultStore, sol: str) -> dict | None:
     if last is not None and last.get("terminals"):
         out["terminals"] = last["terminals"]
     return out
+
+
+def _pass_postprocess(st: ResultStore, p: dict, last: dict, Sk: np.ndarray, fa: list, k: int) -> np.ndarray:
+    """Port post-processing of LastAdaptive applied to the solver S of a pass stored without it (#778)."""
+    from ..solver.results import pass_postprocess
+    try:
+        ports = st.read_json("ports.json", None) or last.get("ports") or []
+        gamma = None
+        for g in (p.get("gamma"), last.get("gamma")):
+            if g is None or not len(g):
+                continue
+            g = np.asarray(g[min(k, len(g) - 1)])
+            gamma = g[:, 0] + 1j * g[:, 1] if g.ndim == 2 and g.shape[-1] == 2 and not np.iscomplexobj(g) else g
+            break
+        return pass_postprocess(Sk, fa[k], ports, last["z0"], terminals=last.get("terminals"), gamma=gamma,
+                                z0_solver=last.get("z0_solver"))
+    except Exception:  # noqa: BLE001  (a result the post-processing cannot read: the solver's S as before)
+        return Sk
 
 
 def _ff_solutions(st: ResultStore, setup: str) -> list[str]:
