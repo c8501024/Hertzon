@@ -3442,7 +3442,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         _save_pass_results(out, fa, Ss, z0, passes, max_ds)
         if key:
             _save_amr_state(out, key, _amr(m), ratio, passes, fa, m)
-        emit("pass", **{k: v for k, v in row.items() if k != "S"})
+        emit("pass", **{k: v for k, v in row.items() if k not in ("S", "S_ports")})
         t_pass = time.time()
         if passed >= min_conv and step >= min_passes:
             converged = True
@@ -4594,6 +4594,10 @@ def _save_pass_results(out: Path, fa: list[float], Ss: list, z0, passes: list, m
         S = np.array(Ss)
         z_solver = solver_reference(z0, ports)
         S, z = postprocess_ports(np.asarray(fa, float), S, z0, ports)
+        if passes:
+            # the pass as LastAdaptive shows it (port post-processing), for the AdaptivePasses solution (#778);
+            # "S" stays the solver's S-parameters, on which Delta S is judged
+            passes[-1]["S_ports"] = [[[float(v.real), float(v.imag)] for v in Sk.ravel()] for Sk in S]
         gamma, zo = port_data(fa)
         store.save_sparams("LastAdaptive", np.asarray(fa, float), S, z, ports, gamma=gamma, zo=zo,
                            zwave=wave_impedance(fa, gamma) if TERMINALS is None else None,

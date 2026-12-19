@@ -595,6 +595,35 @@ def deembed_lumped_terminals(S: np.ndarray, freq, zref, rows: list) -> np.ndarra
     return s_from_z(Z, zr)
 
 
+def pass_postprocess(S, f: float, ports: list, z0, terminals: list | None = None, gamma=None,
+                     z0_solver=None) -> np.ndarray:
+    """The port post-processing of LastAdaptive (bridge.postprocess_ports: wave-port de-embedding, lumped port
+    parasitics and line, renormalization) applied to the solver S-matrix (n x n) of one adaptive pass at the
+    frequency f. For results stored before the passes kept their post-processed S ("S_ports"), so that the
+    AdaptivePasses solution shows what LastAdaptive shows (#778). ports: ports.json, z0 and terminals: those of
+    LastAdaptive, gamma: the propagation constant per row at f (wave-port de-embedding), z0_solver: the
+    solver's impedances when LastAdaptive is renormalized."""
+    S = np.asarray(S, complex)[None]
+    n = S.shape[1]
+    fr = np.array([float(f)])
+    if terminals:
+        by_number = {q.get("number"): q for q in ports}
+        rows = []
+        for t in sorted(terminals, key=lambda t: t["number"]):
+            q = by_number.get(t["number"]) or {}
+            rows += [q if q.get("kind") == "Lumped Port" else {}] * len(t["terminals"])
+        if any(lumped_deembeds(q) for q in rows):
+            S = deembed_lumped_terminals(S, fr, z0, rows)
+        return S[0]
+    rows = port_entries(ports)[:n]
+    beta = None
+    if any(q.get("deembed") for q in rows) and gamma is not None:
+        g = np.asarray(gamma, complex).ravel()
+        if len(g) == n:
+            beta = (g / 1j)[None]
+    return deembed_renormalize(S, z0_solver if z0_solver is not None else z0, rows, beta, freq=fr)[0][0]
+
+
 def power_rows(ports: list, n: int) -> np.ndarray:
     """Rows of S whose renormalization impedance (renorm_ohm of port_entries) is complex: power waves there.
     A port that is not renormalized keeps its own impedance (also a complex Zo) and its old waves."""

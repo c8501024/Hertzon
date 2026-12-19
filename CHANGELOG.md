@@ -3,6 +3,16 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- **AdaptivePasses with the port post-processing (#778).** The AdaptivePasses solution showed the S-parameters
+  of every pass as the solver gave them, before the port post-processing that LastAdaptive and the sweeps get
+  (de-embedded lumped port parasitics and line, wave-port de-embedding, renormalization), so the last pass did
+  not match LastAdaptive (e.g. the reactance of Z11 with de-embedded lumped ports). Every pass now keeps its
+  post-processed S-parameters as well, and results of older versions get the post-processing when they are
+  shown. Delta S, the mesh and the solved S-parameters are unchanged.
+
 ## 0.4.20 (2026-12-17)
 
 ### Added
