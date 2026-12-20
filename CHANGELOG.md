@@ -39,6 +39,9 @@ the GitHub release notes.
 - **gmsh below 5 for now.** gmsh 5.0.0 (December 2026) gives a degenerate initial mesh on macOS for a plain
   rectangular waveguide (one tetrahedron without volume, the solve then gives NaN). Installs stay on gmsh 4.15 until
   gmsh 5 is checked.
+- **Classic 3D Delaunay also under gmsh 5.** gmsh 5 meshes volumes with a new parallel Delaunay by default, which
+  leaves tetrahedra without volume on thin substrates and plain waveguides (the patch antennas on 0.1 and 0.25 mm
+  stopped with NaN in the first pass). Hertzon now always meshes volumes with the classic Delaunay of gmsh 4.
 - **AdaptivePasses with the port post-processing (#778).** The AdaptivePasses solution showed the S-parameters
   of every pass as the solver gave them, before the port post-processing that LastAdaptive and the sweeps get
   (de-embedded lumped port parasitics and line, wave-port de-embedding, renormalization), so the last pass did
