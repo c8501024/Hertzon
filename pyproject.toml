@@ -19,7 +19,7 @@ dependencies = [
     "emerge @ git+https://github.com/FennisRobert/EMerge@76a5203f1122dbf3c944fd66568b4d228620f670 ; (sys_platform == 'darwin' and platform_machine != 'arm64') or (sys_platform == 'win32' and platform_machine != 'AMD64') or (sys_platform == 'linux' and platform_machine != 'x86_64')",
     # gmsh 4.13 and 4.14 fail on some faces of the showcase example, and after such a failure later meshes of
     # the same session come out empty (4.13 stays locked: "I'm busy! Ask me that later"). EMerge allows 4.13.
-    "gmsh>=4.15",
+    "gmsh>=4.15,<5",
     "numba>=0.60",                # Hertzon's own kernels (curved elements, refinement size field); EMerge 3 no longer needs it
     "PySide6>=6.5",
     "pyvista>=0.43",
