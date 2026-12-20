@@ -33,9 +33,9 @@ def test_start_page_offers_only_what_is_built(tmp_path):
     dlg = StartPageDialog(None, "new", s, recent=[str(tmp_path / "a.hzn")], examples=[Path("x/PatchAntenna.hzn")])
     assert dlg.kind() == "3d" and dlg.solution_type() == "Modal"
     assert dlg.cards["circuit"].isEnabled()
-    for name in ("Modal", "Terminal", "Eigenmode", "Electrostatic", "DC Conduction"):
+    for name in ("Modal", "Terminal", "Eigenmode", "Electrostatic", "DC Conduction", "Magnetostatic"):
         assert dlg.type_radio[name].isEnabled()
-    for name in ("Magnetostatic", "Eddy Current"):
+    for name in ("Eddy Current",):
         assert not dlg.type_radio[name].isEnabled()
     assert dlg.recent.count() == 1 and dlg.examples.count() == 1 and dlg.templates.count() == 3
     dlg.type_radio["Eigenmode"].setChecked(True)

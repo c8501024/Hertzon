@@ -205,7 +205,7 @@ class ProjectTree(QTreeWidget):
                 self._item(g, f"Auto Open ({des.settings.get('AutoOpen')}, {des.settings.get('AutoOpenBoundary', 'Auto')})",
                            ("autoopen",), color_icon("#27ae60"))
             for b in des.boundaries:
-                col = (schema.STATIC_BOUNDARY_COLORS if static else BOUNDARY_COLORS).get(b.kind, "#888")
+                col = ({**schema.STATIC_BOUNDARY_COLORS, **schema.MS_BOUNDARY_COLORS} if static else BOUNDARY_COLORS).get(b.kind, "#888")
                 it = self._item(g, b.name, ("boundary", b.name), color_icon(col))
                 if not b.enabled:
                     it.setForeground(0, QBrush(QColor("#999")))

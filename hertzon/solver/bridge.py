@@ -5491,7 +5491,9 @@ def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
         while True:
             try:
                 cls = Bridge
-                if schema.is_static(des):
+                if schema.is_magnetostatic(des):
+                    from .magnetostatic import MagnetostaticBridge as cls     # coils, magnets, inductances
+                elif schema.is_static(des):
                     from .static import StaticBridge as cls     # electrostatic design: its own solve
                 cls(proj, des, st, Path(out_dir), gap_fills=fills, rebuilds=rebuild).run()
                 break

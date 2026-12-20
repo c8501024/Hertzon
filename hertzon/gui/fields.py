@@ -14,6 +14,8 @@ QUANTITIES = ["Mag_E", "ComplexMag_E", "Vector_E", "Mag_H", "ComplexMag_H", "Vec
 STATIC_QUANTITIES = ["Voltage", "Mag_E", "Vector_E", "Mag_D", "Vector_D"]
 # DC conduction: the potential, E and the current density J
 DC_QUANTITIES = ["Voltage", "Mag_E", "Vector_E", "Mag_J", "Vector_J"]
+# magnetostatics: the flux density B, the field H, the vector potential A and the current density J of the coils
+MS_QUANTITIES = ["Mag_B", "Vector_B", "Mag_H", "Vector_H", "Mag_A", "Vector_A", "Mag_J", "Vector_J"]
 
 
 def quantities(design) -> list[str]:
@@ -21,6 +23,8 @@ def quantities(design) -> list[str]:
     from ..model import schema
     if schema.is_dc(design):
         return DC_QUANTITIES
+    if schema.is_magnetostatic(design):
+        return MS_QUANTITIES
     return STATIC_QUANTITIES if schema.is_static(design) else QUANTITIES
 
 
@@ -30,6 +34,7 @@ def calc_expression(doc, quantity: str) -> str | None:
     if quantity.startswith("="):
         return quantity[1:]
     if quantity in QUANTITIES or quantity in STATIC_QUANTITIES or quantity in DC_QUANTITIES or \
+            quantity in MS_QUANTITIES or \
             quantity in ("Mesh", "RadiationField"):
         return None
     for e in getattr(getattr(doc, "design", None), "field_exprs", None) or []:
@@ -46,6 +51,10 @@ def base_unit(quantity: str) -> str:
         return "V"
     if quantity.endswith("_D"):
         return "C/m^2"
+    if quantity.endswith("_B"):
+        return "T"
+    if quantity.endswith("_A"):
+        return "Wb/m"
     return "A/m^2" if quantity.endswith("_J") else "A/m"
 
 _cache: dict[str, pv.UnstructuredGrid] = {}
@@ -394,7 +403,8 @@ def load_grid(st: ResultStore, sol: str) -> tuple[pv.UnstructuredGrid, dict]:
     if key not in _cache:
         nodes, tets = m["nodes"], m["tets"]
         npt = 10 if "tet10" in f else (4 if "tet4" in f else 0)
-        if npt and len(f[next(k for k in f if k.startswith("E_"))]) != npt * len(tets):
+        # E of a high-frequency, electrostatic or DC solution, B of a magnetostatic one
+        if npt and len(f[next(k for k in f if k.startswith(("E_", "B_")))]) != npt * len(tets):
             raise RuntimeError("Field data does not match the saved mesh (the solve is still writing); try again")
         if npt:
             C = nodes[tets]                                            # (N, 4, 3)
@@ -1040,7 +1050,7 @@ def frequencies(fields: dict) -> list[float]:
 
 
 def ports(fields: dict) -> list[int]:
-    return sorted({int(k.split("_")[2]) for k in fields if k.startswith("E_")})
+    return sorted({int(k.split("_")[2]) for k in fields if k.startswith(("E_", "B_")) and k.count("_") == 2})
 
 
 def _refined(cad: pv.PolyData, mesh) -> pv.PolyData:
@@ -1139,10 +1149,13 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
             vec = np.zeros((len(vals), 3), complex)
             vec[:, 0] = vals
             signed = True
-    elif quantity == "Voltage" or quantity.endswith("_D") or (quantity.endswith("_J") and f"J_{freq_index}_{port}"
-                                                                in fields):
-        # static solution: real fields of excitation `port` (1: as set, 2...: 1 V on one Voltage excitation);
-        # D of an electrostatic, J of a DC conduction solution
+    elif quantity == "Voltage" or quantity.endswith(("_D", "_B", "_A")) or \
+            (quantity.endswith(("_J", "_H")) and f"{quantity[-1]}_{freq_index}_{port}" in fields
+             and f"B_{freq_index}_{port}" in fields) or \
+            (quantity.endswith("_J") and f"J_{freq_index}_{port}" in fields):
+        # static solution: real fields of excitation `port` (1: as set, 2...: 1 V on one Voltage excitation, or
+        # 1 A per turn in one coil); D of an electrostatic, J of a DC conduction, B, H, A and J of a magnetostatic
+        # solution
         jsurf, vector, static = False, quantity.startswith("Vector"), True
         which = "V" if quantity == "Voltage" else quantity[-1]
         key = f"{which}_{freq_index}_{port}"
@@ -1511,7 +1524,7 @@ def overlay_at(prep: dict, phase_deg: float = 0.0, log_scale: bool = False, vmin
     if prep.get("eigen"):    # an eigenvector has no amplitude of its own: the values are relative
         return meshes, (f"{quantity}  mode {freq_index + 1}  {fr / 1e9:.6g} GHz  phase {phase_deg:g} deg  "
                         f"max {hi:.4g} {ulabel} (relative amplitude){note}")
-    if prep.get("static"):   # electrostatic / DC conduction: no frequency, no phase
+    if prep.get("static"):   # electrostatic / DC conduction / magnetostatic: no frequency, no phase
         return meshes, f"{quantity}  {prep.get('excitation') or f'excitation {port}'}  DC  max {hi:.4g} {ulabel}{note}"
     return meshes, f"{quantity}  {prep.get('excitation') or f'port {port}'}  {fr / 1e9:.6g} GHz  phase {phase_deg:g} deg  max {hi:.4g} {ulabel}{note}"
 

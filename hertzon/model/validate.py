@@ -260,6 +260,7 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
         for k, v in a.props.items():
             p = next((p for p in schema.BOUNDARIES.get(a.kind, []) + schema.EXCITATIONS.get(a.kind, [])
                       + schema.STATIC_BOUNDARIES.get(a.kind, []) + schema.ALL_STATIC_EXCITATIONS.get(a.kind, [])
+                      + schema.MS_BOUNDARIES.get(a.kind, []) + schema.MS_EXCITATIONS.get(a.kind, [])
                       if p.name == k), None)
             if p and p.type in ("length", "expr", "angle", "float") and str(v).strip() and ev.check(v):
                 add("Boundaries and Excitations", "error", f"'{a.name}'.{k}: {ev.check(v)}")
@@ -342,7 +343,26 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
         except ExprError:
             pass
     static = schema.is_static(design)
-    if static:
+    magnetic = schema.is_magnetostatic(design)
+    if magnetic:
+        live = [a for a in design.boundaries + design.excitations if a.enabled]
+        if not any(a.kind in schema.MS_EXCITATIONS for a in live):
+            add("Boundaries and Excitations", "error",
+                "No Coil or Permanent Magnet: a magnetostatic problem needs a source of the field")
+        for a in live:
+            if a.kind not in schema.MS_BOUNDARIES and a.kind not in schema.MS_EXCITATIONS:
+                add("Boundaries and Excitations", "warning",
+                    f"'{a.name}' ({a.kind}) has no meaning in a Magnetostatic solution; the solver ignores it")
+            elif a.kind in schema.MS_EXCITATIONS and a.faces:
+                owners = {f.obj for f in a.faces}
+                if a.kind == "Permanent Magnet":
+                    add("Boundaries and Excitations", "error",
+                        f"'{a.name}': a Permanent Magnet is assigned to objects, not to faces")
+                elif len(a.faces) != 2 or len(owners) != 1 or a.objects:
+                    add("Boundaries and Excitations", "error",
+                        f"'{a.name}': a Coil on faces needs exactly two faces of one object (the terminals where "
+                        "the current enters and leaves); assign it to the object for a winding around an axis")
+    elif static:
         live = [a for a in design.boundaries + design.excitations if a.enabled]
         if not any(a.kind in ("Voltage", "Ground") for a in live):
             add("Boundaries and Excitations", "error",
@@ -381,7 +401,9 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             add("Boundaries and Excitations", "error", interior_message(name, design))
     open_bc = design.settings.get("AutoOpen", "Off") != "Off" or any(
         b.kind in ("Radiation", "PML") for b in design.boundaries)
-    if static:
+    if magnetic:
+        add("Boundaries and Excitations", "ok", "Outer faces without an assignment: the flux runs along them (B·n = 0)")
+    elif static:
         if not open_bc:
             add("Boundaries and Excitations", "ok", "Outer faces without an assignment: no normal flux (D·n = 0)")
     elif not open_bc:

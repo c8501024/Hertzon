@@ -312,7 +312,7 @@ EXCITATIONS: dict[str, list[Prop]] = {
 FACE_EXCITATIONS = {"Wave Port", "Lumped Port", "Floquet Port"}
 EXCITATION_COLORS = {"Wave Port": "#e74c3c", "Lumped Port": "#e67e22", "Floquet Port": "#c0392b",
                      "Incident Plane Wave": "#f1c40f", "Voltage": "#e74c3c", "Charge": "#8e44ad",
-                     "Current": "#d35400"}
+                     "Current": "#d35400", "Coil": "#d18b4a", "Permanent Magnet": "#c94ad1"}
 
 # --------------------------------------------------------------------------------------------
 # Electrostatic designs (SolutionType "Electrostatic"): their own boundaries and excitations instead of the
@@ -343,10 +343,35 @@ DC_EXCITATIONS: dict[str, list[Prop]] = {
 # every low-frequency excitation kind (the lookups by kind)
 ALL_STATIC_EXCITATIONS: dict[str, list[Prop]] = {**DC_EXCITATIONS, **STATIC_EXCITATIONS}
 STATIC_BOUNDARY_COLORS = {"Ground": "#2c3e50"}
+# Magnetostatics (SolutionType "Magnetostatic"): the vector potential A of curl(nu curl A) = J + curl(nu Br), with
+# nu = 1 / (mu0 mur) of the materials (iron: the permeability of its material). The outer faces of the model are
+# flux parallel (n x A = 0) unless a Magnetic Symmetry boundary is assigned there.
+MS_BOUNDARIES: dict[str, list[Prop]] = {
+    "Magnetic Symmetry": [],
+    "Magnetic Insulation": [],
+}
+MS_EXCITATIONS: dict[str, list[Prop]] = {
+    "Coil": [P("Current", "expr", "1A", label="Current per turn",
+               help="DC current of one turn. Each Coil is one terminal of the inductance matrix"),
+             P("Turns", "int", "1", label="Number of turns",
+               help="The coil object is a homogenised winding: the current through its cross section is turns times "
+                    "the current per turn"),
+             P("AxisOrigin", "point", "0,0,0", label="Axis origin",
+               help="Coil assigned to an object: a closed winding, the current flows around this axis (right hand "
+                    "rule). Coil assigned to two faces of one object: the current enters at the first face and "
+                    "leaves at the second (terminals on the outer boundary of the model, as for leads), the axis "
+                    "is not used"),
+             P("AxisDirection", "vector", "0,0,1", label="Axis direction")],
+    "Permanent Magnet": [P("Remanence", "expr", "1.2", label="Remanence Br (T)",
+                           help="Remanent flux density of the magnet. The recoil permeability is the permeability "
+                                "of the object's material (about 1.05 for NdFeB)"),
+                         P("Direction", "vector", "0,0,1", label="Magnetization direction")],
+}
+MS_BOUNDARY_COLORS = {"Magnetic Symmetry": "#7f8c8d", "Magnetic Insulation": "#2c3e50"}
 
 
 def is_static(design) -> bool:
-    """A design of the low-frequency (quasi-static) solution types: electrostatic or DC conduction."""
+    """A design of the low-frequency (static) solution types: electrostatic, DC conduction or magnetostatic."""
     return getattr(design, "kind", "3d") == "3d" and \
         str(getattr(design, "settings", {}).get("SolutionType", "Modal")) in STATIC_TYPES
 
@@ -356,8 +381,15 @@ def is_dc(design) -> bool:
     return is_static(design) and design.settings.get("SolutionType") == "DC Conduction"
 
 
+def is_magnetostatic(design) -> bool:
+    """A magnetostatic design (inductance matrix, B and H field)."""
+    return is_static(design) and design.settings.get("SolutionType") == "Magnetostatic"
+
+
 def boundary_table(design) -> dict[str, list[Prop]]:
     """The boundaries a design can assign: the low-frequency ones or the high-frequency ones."""
+    if is_magnetostatic(design):
+        return MS_BOUNDARIES
     return STATIC_BOUNDARIES if is_static(design) else BOUNDARIES
 
 
@@ -365,6 +397,8 @@ def excitation_table(design) -> dict[str, list[Prop]]:
     """The excitations a design can assign: DC conduction, electrostatic or high-frequency ones."""
     if is_dc(design):
         return DC_EXCITATIONS
+    if is_magnetostatic(design):
+        return MS_EXCITATIONS
     return STATIC_EXCITATIONS if is_static(design) else EXCITATIONS
 
 
@@ -372,9 +406,9 @@ def assignment_props(family: str, kind: str) -> list[Prop]:
     """The properties of a boundary ("boundary"), excitation ("excitation") or mesh operation ("mesh" or
     "meshop") of any solution type."""
     if family == "boundary":
-        return BOUNDARIES.get(kind) if kind in BOUNDARIES else STATIC_BOUNDARIES[kind]
+        return BOUNDARIES.get(kind) if kind in BOUNDARIES else {**STATIC_BOUNDARIES, **MS_BOUNDARIES}[kind]
     if family == "excitation":
-        return EXCITATIONS.get(kind) if kind in EXCITATIONS else ALL_STATIC_EXCITATIONS[kind]
+        return EXCITATIONS.get(kind) if kind in EXCITATIONS else {**ALL_STATIC_EXCITATIONS, **MS_EXCITATIONS}[kind]
     return MESH_OPS[kind]
 
 # --------------------------------------------------------------------------------------------
@@ -702,7 +736,7 @@ INFINITE_SPHERE: list[Prop] = [
 ]
 
 SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Electrostatic")
-STATIC_TYPES = ("Electrostatic", "DC Conduction")
+STATIC_TYPES = ("Electrostatic", "DC Conduction", "Magnetostatic")
 # Design types of a project (Design.kind) and the solution types the start page lists for each. A type
 # whose flag is False is shown greyed out as "not implemented yet" and cannot be chosen.
 DESIGN_KINDS = {"3d": ("3D FEM", True), "circuit": ("Circuit", True)}
@@ -711,7 +745,7 @@ HIGH_FREQUENCY_TYPES = (("Modal", "Wave and lumped ports, S-parameters by mode",
                         ("Eigenmode", "Resonant frequencies and Q of cavities", True))
 LOW_FREQUENCY_TYPES = (("Electrostatic", "Capacitance matrix, potential, E and D field, charges", True),
                        ("DC Conduction", "Resistance and conductance matrix, current density, voltage drop, losses", True),
-                       ("Magnetostatic", "Inductance matrix, B field, forces", False),
+                       ("Magnetostatic", "Inductance matrix, coils and permanent magnets, B and H field", True),
                        ("Eddy Current", "Skin and proximity losses, coil Q", False))
 CIRCUIT_ANALYSES = (("Linear Network", "S-parameters over frequency; 3D designs as linked blocks", True),
                     ("Transient", "Time signals, eye diagram, TDR", False),
@@ -775,9 +809,24 @@ STATIC_SETUP: list[Prop] = [
     P("Threads", "int", "0", label="Solver cores (0 = Tools > Options)", tab="Advanced"),
 ]
 
+# Setup of a magnetostatic design (hertzon/solver/magnetostatic.py): one solve per pass gives the field of every coil
+# and of the magnets, so there is no matrix switch
+MS_SETUP: list[Prop] = [p if p.name != "PercentError" else
+                        P("PercentError", "float", "1", label="Percent error (%)",
+                          help="The passes stop when the magnetic energy and every inductance change less than this "
+                               "between two passes")
+                        for p in STATIC_SETUP if p.name != "SolveMatrix"]
+
+
+def static_setup(design) -> list[Prop]:
+    """The setup properties of a low-frequency design."""
+    return MS_SETUP if is_magnetostatic(design) else STATIC_SETUP
+
 
 def setup_props(design, setup) -> list[Prop]:
-    """The properties of a setup: electrostatic, eigenmode or driven."""
+    """The properties of a setup: magnetostatic, electrostatic, eigenmode or driven."""
+    if is_magnetostatic(design):
+        return MS_SETUP
     if is_static(design):
         return STATIC_SETUP
     return EIGEN_SETUP if setup.eigen else SETUP

@@ -206,8 +206,7 @@ class StaticBridge(Bridge):
         margin = self.ev.length(pad) if pad.strip() else max(xmax - xmin, ymax - ymin, zmax - zmin)
         W, D, H = xmax - xmin + 2 * margin, ymax - ymin + 2 * margin, zmax - zmin + 2 * margin
         box = em.geo.Box(W, D, H, position=(xmin - margin, ymin - margin, zmin - margin))
-        k_air = self.k_insulator if self.dc else 1.0
-        box.set_material(em.Material(er=1.0, cond_thermal=k_air, name="air")).background()
+        box.set_material(self.air_material()).background()
         self.region_geo = box
         self.open_kind = "Open"
         info(f"Auto open: air box padded by {margin * 1e3:.4g} mm")
@@ -238,18 +237,9 @@ class StaticBridge(Bridge):
             pass
         os.environ["RAYON_NUM_THREADS"] = str(threads)
         info(f"Using {threads} core(s)")
-        m.set_physics(False, True)
+        self.activate_physics(m)
         self.probe()
-        if self.dc:
-            sig = self.largest_conductivity()
-            if sig <= 0:
-                raise RuntimeError("A DC conduction solution needs a conducting material (conductivity > 0) that is "
-                                   "not PEC: no current can flow")
-            self.k_conductor = COND_CONTRAST * sig
-            self.k_insulator = INSULATOR_RATIO * sig
-        else:
-            self.k_conductor = COND_CONTRAST * self.largest_permittivity()
-            self.k_insulator = 0.0
+        self.set_contrast()
         self.build_model()
         self.step("Geometry", t)
         t = time.time()
@@ -284,6 +274,28 @@ class StaticBridge(Bridge):
         if bad:
             warn(f"The initial mesh has defects ({bad}); the first solve may fail")
         self.step("Initial meshing", t)
+
+    def activate_physics(self, m) -> None:
+        """EMerge's heat conduction module solves the potential."""
+        m.set_physics(False, True)
+
+    def set_contrast(self) -> None:
+        """The coefficient of the equipotential bodies (and of the insulators in DC conduction)."""
+        if self.dc:
+            sig = self.largest_conductivity()
+            if sig <= 0:
+                raise RuntimeError("A DC conduction solution needs a conducting material (conductivity > 0) that is "
+                                   "not PEC: no current can flow")
+            self.k_conductor = COND_CONTRAST * sig
+            self.k_insulator = INSULATOR_RATIO * sig
+        else:
+            self.k_conductor = COND_CONTRAST * self.largest_permittivity()
+            self.k_insulator = 0.0
+
+    def air_material(self):
+        """The material of the Auto Open air box."""
+        k_air = self.k_insulator if self.dc else 1.0
+        return self.em.Material(er=1.0, cond_thermal=k_air, name="air")
 
     def initial_sizes(self) -> None:
         """Elements of the model objects (not of the region around them) at most 1/INITIAL_DIVISIONS of the model's
