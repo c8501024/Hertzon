@@ -363,6 +363,10 @@ class Bridge:
         # gmsh meshes differently on every run when it uses several threads (the order in which
         # surfaces/volumes finish changes); one thread gives reproducible meshes and pass times
         gmsh.option.setNumber("General.NumThreads", 1)
+        # gmsh 5 made its new parallel Delaunay ("pdel3d", 11) the default 3D algorithm; on thin substrates
+        # and plain waveguides it leaves tetrahedra without volume that reseeding and optimising don't
+        # remove (NaN in the error estimate). The classic Delaunay (1) is the default of gmsh 4.
+        gmsh.option.setNumber("Mesh.Algorithm3D", 1)
         try:
             import numba
             numba.set_num_threads(min(threads, numba.config.NUMBA_NUM_THREADS))
