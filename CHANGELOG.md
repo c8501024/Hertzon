@@ -26,6 +26,9 @@ the GitHub release notes.
   1 V on each terminal.
 
 ### Fixed
+- **gmsh below 5 for now.** gmsh 5.0.0 (December 2026) gives a degenerate initial mesh on macOS for a plain
+  rectangular waveguide (one tetrahedron without volume, the solve then gives NaN). Installs stay on gmsh 4.15 until
+  gmsh 5 is checked.
 - **AdaptivePasses with the port post-processing (#778).** The AdaptivePasses solution showed the S-parameters
   of every pass as the solver gave them, before the port post-processing that LastAdaptive and the sweeps get
   (de-embedded lumped port parasitics and line, wave-port de-embedding, renormalization), so the last pass did
