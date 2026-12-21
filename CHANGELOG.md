@@ -5,6 +5,8 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.21 (2026-12-21)
+
 ### Added
 - **Experimental marking of the low-frequency solution types.** Electrostatic, DC Conduction and Magnetostatic
   carry an orange exclamation mark and "Experimental" on the start page (New Project, Insert Design) and in
@@ -59,6 +61,8 @@ the GitHub release notes.
 - **Matrix Data names every row (#784).** The matrix named a row by its port and the remaining rows by number
   (several modes, terminals); every row and column now has the name of the list of ports below it.
 - The Delete key removes the selected traces of a report (#784).
+- The pulsing busy symbol next to the mouse pointer no longer shows over other programs: it is drawn only while
+  Hertzon is the active application and the pointer is over one of its windows.
 - A Subtract of sheets that cuts nothing because a tool lies parallel to the sheet but off its plane (for example
   in another coordinate system) says so in the messages, with the distance (#782).
 
