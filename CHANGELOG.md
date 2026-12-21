@@ -15,7 +15,8 @@ the GitHub release notes.
   plots (Mag_Jsurf, ComplexMag_Jsurf, Vector_Jsurf) and far fields on an infinite sphere (pattern,
   directivity, gain, efficiency). Ports may point in any horizontal direction (for example the ports around a
   lens). Tuning solves the design again for every slider position. With the setup option *E and H fields*
-  Plot Fields also shows E and H in and above the board. See docs/PLANAR_MOM.md.
+  Plot Fields also shows E and H in and above the board. The solver uses the symmetry of the matrix for fill
+  and solve. See docs/PLANAR_MOM.md.
 
 ## 0.4.21 (2026-12-21)
 
