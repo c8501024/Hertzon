@@ -4581,11 +4581,13 @@ class MainWindow(QMainWindow):
 
     def add_setup(self, eigen: bool = False) -> None:
         static = schema.is_static(self.des)
-        eigen = eigen and not static
+        eigen = eigen and not static and not schema.is_planar(self.des)
         s = Setup(self.des.unique_name("Setup1"), eigen=eigen)
         if static:
             s.props = schema.defaults(schema.static_setup(self.des))
             s.props["Solver"] = self.settings.value("hpc/default_solver", "Auto")
+        elif schema.is_planar(self.des):
+            s.props = schema.defaults(schema.PLANAR_SETUP)
         elif eigen:
             s.props = schema.defaults(schema.EIGEN_SETUP)
         else:

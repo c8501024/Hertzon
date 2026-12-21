@@ -5,6 +5,15 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Planar MoM designs (experimental).** A third full-wave option for layered boards: Start page > 3D FEM >
+  High frequency > Planar MoM, or Simulation > Solution Type. The 3D model of a board (dielectric layers, metal faces, ground planes,
+  vias, lumped or wave ports) is read as a layered stack and solved with the 2.5D method of moments of
+  [hertzon-mom](https://github.com/c8501024/hertzon-mom): a filter sweep takes seconds instead of minutes.
+  Validate lists what the planar solver does not use (air box, board outline) and what stops it (half planes,
+  lumped elements, dielectric bodies). Results are S-parameters and Touchstone files; field plots and far
+  fields come later. See docs/PLANAR_MOM.md.
+
 ## 0.4.21 (2026-12-21)
 
 ### Added
