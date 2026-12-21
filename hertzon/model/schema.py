@@ -311,7 +311,105 @@ EXCITATIONS: dict[str, list[Prop]] = {
 }
 FACE_EXCITATIONS = {"Wave Port", "Lumped Port", "Floquet Port"}
 EXCITATION_COLORS = {"Wave Port": "#e74c3c", "Lumped Port": "#e67e22", "Floquet Port": "#c0392b",
-                     "Incident Plane Wave": "#f1c40f"}
+                     "Incident Plane Wave": "#f1c40f", "Voltage": "#e74c3c", "Charge": "#8e44ad",
+                     "Current": "#d35400", "Coil": "#d18b4a", "Permanent Magnet": "#c94ad1"}
+
+# --------------------------------------------------------------------------------------------
+# Electrostatic designs (SolutionType "Electrostatic"): their own boundaries and excitations instead of the
+# high-frequency ones. The field is the potential V of div(eps grad V) = -rho, with eps = e0 * er of the
+# materials; a conductor is an equipotential body.
+# --------------------------------------------------------------------------------------------
+STATIC_BOUNDARIES: dict[str, list[Prop]] = {
+    "Ground": [],
+}
+STATIC_EXCITATIONS: dict[str, list[Prop]] = {
+    "Voltage": [P("Voltage", "expr", "1V",
+                  help="Potential of the selected conductors (objects) or faces. Each Voltage excitation is one "
+                       "terminal of the capacitance matrix")],
+    "Charge": [P("Charge", "expr", "1pC",
+                 help="Total charge. On a conductor (object): the conductor floats and carries this charge. On a "
+                      "dielectric object: spread evenly over its volume. On faces: spread evenly over their area")],
+}
+# DC conduction: the potential V of div(sigma grad V) = 0 in the conducting materials; PEC bodies are electrodes
+# (equipotential), insulators carry no current.
+DC_EXCITATIONS: dict[str, list[Prop]] = {
+    "Voltage": [P("Voltage", "expr", "1V",
+                  help="Potential of the selected electrodes (objects) or faces. Each Voltage excitation is one "
+                       "terminal of the conductance and resistance matrices")],
+    "Current": [P("Current", "expr", "1A",
+                  help="Total current into the model. On faces: it enters evenly over their area. On an object: it "
+                       "is injected evenly into its volume; a PEC object with a current is a floating electrode")],
+}
+# every low-frequency excitation kind (the lookups by kind)
+ALL_STATIC_EXCITATIONS: dict[str, list[Prop]] = {**DC_EXCITATIONS, **STATIC_EXCITATIONS}
+STATIC_BOUNDARY_COLORS = {"Ground": "#2c3e50"}
+# Magnetostatics (SolutionType "Magnetostatic"): the vector potential A of curl(nu curl A) = J + curl(nu Br), with
+# nu = 1 / (mu0 mur) of the materials (iron: the permeability of its material). The outer faces of the model are
+# flux parallel (n x A = 0) unless a Magnetic Symmetry boundary is assigned there.
+MS_BOUNDARIES: dict[str, list[Prop]] = {
+    "Magnetic Symmetry": [],
+    "Magnetic Insulation": [],
+}
+MS_EXCITATIONS: dict[str, list[Prop]] = {
+    "Coil": [P("Current", "expr", "1A", label="Current per turn",
+               help="DC current of one turn. Each Coil is one terminal of the inductance matrix"),
+             P("Turns", "int", "1", label="Number of turns",
+               help="The coil object is a homogenised winding: the current through its cross section is turns times "
+                    "the current per turn"),
+             P("AxisOrigin", "point", "0,0,0", label="Axis origin",
+               help="Coil assigned to an object: a closed winding, the current flows around this axis (right hand "
+                    "rule). Coil assigned to two faces of one object: the current enters at the first face and "
+                    "leaves at the second (terminals on the outer boundary of the model, as for leads), the axis "
+                    "is not used"),
+             P("AxisDirection", "vector", "0,0,1", label="Axis direction")],
+    "Permanent Magnet": [P("Remanence", "expr", "1.2", label="Remanence Br (T)",
+                           help="Remanent flux density of the magnet. The recoil permeability is the permeability "
+                                "of the object's material (about 1.05 for NdFeB)"),
+                         P("Direction", "vector", "0,0,1", label="Magnetization direction")],
+}
+MS_BOUNDARY_COLORS = {"Magnetic Symmetry": "#7f8c8d", "Magnetic Insulation": "#2c3e50"}
+
+
+def is_static(design) -> bool:
+    """A design of the low-frequency (static) solution types: electrostatic, DC conduction or magnetostatic."""
+    return getattr(design, "kind", "3d") == "3d" and \
+        str(getattr(design, "settings", {}).get("SolutionType", "Modal")) in STATIC_TYPES
+
+
+def is_dc(design) -> bool:
+    """A DC conduction design (resistance, current density)."""
+    return is_static(design) and design.settings.get("SolutionType") == "DC Conduction"
+
+
+def is_magnetostatic(design) -> bool:
+    """A magnetostatic design (inductance matrix, B and H field)."""
+    return is_static(design) and design.settings.get("SolutionType") == "Magnetostatic"
+
+
+def boundary_table(design) -> dict[str, list[Prop]]:
+    """The boundaries a design can assign: the low-frequency ones or the high-frequency ones."""
+    if is_magnetostatic(design):
+        return MS_BOUNDARIES
+    return STATIC_BOUNDARIES if is_static(design) else BOUNDARIES
+
+
+def excitation_table(design) -> dict[str, list[Prop]]:
+    """The excitations a design can assign: DC conduction, electrostatic or high-frequency ones."""
+    if is_dc(design):
+        return DC_EXCITATIONS
+    if is_magnetostatic(design):
+        return MS_EXCITATIONS
+    return STATIC_EXCITATIONS if is_static(design) else EXCITATIONS
+
+
+def assignment_props(family: str, kind: str) -> list[Prop]:
+    """The properties of a boundary ("boundary"), excitation ("excitation") or mesh operation ("mesh" or
+    "meshop") of any solution type."""
+    if family == "boundary":
+        return BOUNDARIES.get(kind) if kind in BOUNDARIES else {**STATIC_BOUNDARIES, **MS_BOUNDARIES}[kind]
+    if family == "excitation":
+        return EXCITATIONS.get(kind) if kind in EXCITATIONS else {**ALL_STATIC_EXCITATIONS, **MS_EXCITATIONS}[kind]
+    return MESH_OPS[kind]
 
 # --------------------------------------------------------------------------------------------
 # Mesh operations
@@ -637,16 +735,20 @@ INFINITE_SPHERE: list[Prop] = [
     P("ThetaStart", "angle", "0deg"), P("ThetaStop", "angle", "180deg"), P("ThetaStep", "angle", "10deg"),
 ]
 
-SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode")
+SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Electrostatic")
+STATIC_TYPES = ("Electrostatic", "DC Conduction", "Magnetostatic")
+# Solution types that are new and not yet validated as broadly as the full-wave ones: wherever a solution type is
+# chosen, the GUI marks them with an orange exclamation mark and "Experimental".
+EXPERIMENTAL_TYPES = STATIC_TYPES
 # Design types of a project (Design.kind) and the solution types the start page lists for each. A type
 # whose flag is False is shown greyed out as "not implemented yet" and cannot be chosen.
 DESIGN_KINDS = {"3d": ("3D FEM", True), "circuit": ("Circuit", True)}
 HIGH_FREQUENCY_TYPES = (("Modal", "Wave and lumped ports, S-parameters by mode", True),
                         ("Terminal", "Terminal voltages and currents, differential pairs", True),
                         ("Eigenmode", "Resonant frequencies and Q of cavities", True))
-LOW_FREQUENCY_TYPES = (("Electrostatic", "Capacitance matrix, E field, breakdown margin", False),
-                       ("DC Conduction", "Resistance, current density, voltage drop", False),
-                       ("Magnetostatic", "Inductance matrix, B field, forces", False),
+LOW_FREQUENCY_TYPES = (("Electrostatic", "Capacitance matrix, potential, E and D field, charges", True),
+                       ("DC Conduction", "Resistance and conductance matrix, current density, voltage drop, losses", True),
+                       ("Magnetostatic", "Inductance matrix, coils and permanent magnets, B and H field", True),
                        ("Eddy Current", "Skin and proximity losses, coil Q", False))
 CIRCUIT_ANALYSES = (("Linear Network", "S-parameters over frequency; 3D designs as linked blocks", True),
                     ("Transient", "Time signals, eye diagram, TDR", False),
@@ -685,6 +787,53 @@ def frequency_list(text: str) -> list[str]:
 def material_override(design) -> bool:
     """design setting "Material override": a metal overrides a dielectric where solids overlap."""
     return str(design.settings.get("MaterialOverride", "True")) == "True"
+
+# Setup of an electrostatic design: adaptive passes on the energy of the solution (hertzon/solver/static.py)
+STATIC_SETUP: list[Prop] = [
+    P("Enabled", "bool", "True"),
+    P("MaximumPasses", "int", "10", label="Maximum number of passes"),
+    P("PercentError", "float", "1", label="Percent error (%)",
+      help="The passes stop when the stored energy (DC conduction: the power) and every capacitance "
+           "(conductance) change less than this between two passes"),
+    P("SolveMatrix", "bool", "True", label="Terminal matrix",
+      help="Solve once per Voltage excitation (1 V on it, 0 V on the others) for the capacitance matrix (DC "
+           "conduction: the conductance and resistance matrices) and converge it too. Off: only the field of the "
+           "excitations as set"),
+    P("PercentRefinement", "float", "30", label="Maximum refinement per pass (%)", tab="Options"),
+    P("MaximumRefinement", "int", "1000000", label="Maximum number of tetrahedra", tab="Options"),
+    P("MinimumPasses", "int", "2", label="Minimum number of passes", tab="Options"),
+    P("MinimumConvergedPasses", "int", "1", label="Minimum converged passes", tab="Options"),
+    P("Solver", "choice", "Auto", label="Matrix solver", tab="Options", choices=SOLVERS),
+    P("RefinementMethod", "choice", "hzAURA (EMerge)", label="Mesh refinement", tab="Advanced",
+      choices=("hzAURA (EMerge)", "Remesh (stable, experimental)")),
+    P("GrowthRate", "float", "1.6", label="Mesh growth rate", tab="Advanced",
+      visible_if=("RefinementMethod", "Remesh (stable, experimental)")),
+    P("SaveFields", "bool", "True", label="Save fields", tab="Advanced"),
+    P("Threads", "int", "0", label="Solver cores (0 = Tools > Options)", tab="Advanced"),
+]
+
+# Setup of a magnetostatic design (hertzon/solver/magnetostatic.py): one solve per pass gives the field of every coil
+# and of the magnets, so there is no matrix switch
+MS_SETUP: list[Prop] = [p if p.name != "PercentError" else
+                        P("PercentError", "float", "1", label="Percent error (%)",
+                          help="The passes stop when the magnetic energy and every inductance change less than this "
+                               "between two passes")
+                        for p in STATIC_SETUP if p.name != "SolveMatrix"]
+
+
+def static_setup(design) -> list[Prop]:
+    """The setup properties of a low-frequency design."""
+    return MS_SETUP if is_magnetostatic(design) else STATIC_SETUP
+
+
+def setup_props(design, setup) -> list[Prop]:
+    """The properties of a setup: magnetostatic, electrostatic, eigenmode or driven."""
+    if is_magnetostatic(design):
+        return MS_SETUP
+    if is_static(design):
+        return STATIC_SETUP
+    return EIGEN_SETUP if setup.eigen else SETUP
+
 
 EIGEN_SETUP: list[Prop] = [
     P("MinimumFrequency", "freq", "2GHz"), P("NumberOfModes", "int", "3"),

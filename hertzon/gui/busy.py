@@ -4,6 +4,10 @@ they wait in the queue, then the symbol is an application-modal window (transpar
 blocked windows below), so Qt drops them. Nothing happens behind the user's back when the work is done. No event
 filter on the whole application: PySide can crash in one (#547, tests/test_columns.py).
 
+The symbol is drawn only while the user is in Hertzon: Hertzon is the active application and the pointer is over one of
+its windows. Busy work in the background (a rebuild asked for by the AI link, a timer) or a pointer over another program
+shows nothing there; the window stays open but empty, so Hertzon's windows still take no input meanwhile.
+
 Used for the rebuild of the model after an edit (a changed variable, a new object): before it ran in the window's
 thread, and a large model froze the window ("not responding") until the geometry was built.
 
@@ -20,6 +24,16 @@ from pathlib import Path
 from PySide6.QtCore import QEventLoop, QPoint, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QWidget
+
+
+def in_hertzon(pos: QPoint | None = None, own: QWidget | None = None) -> bool:
+    """The user is in Hertzon now: it is the active application and the mouse pointer (``pos``, global) is over one
+    of its visible windows (``own``, the symbol itself, does not count)."""
+    app = QApplication.instance()
+    if app is None or app.applicationState() != Qt.ApplicationActive:
+        return False
+    pos = QCursor.pos() if pos is None else pos
+    return any(w is not own and w.isVisible() and w.frameGeometry().contains(pos) for w in app.topLevelWidgets())
 
 #: work shorter than this shows no symbol (an edit of a small model stays as quiet as before)
 SHOW_AFTER = 0.3
@@ -45,6 +59,7 @@ class PulseBadge(QWidget):
         self.box = int(SIZE * 1.6)
         self.setFixedSize(self.box, self.box)
         self.t0 = time.perf_counter()
+        self.visible_here = True        # drawn: the user is in Hertzon (in_hertzon); else the window stays empty
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
 
@@ -62,12 +77,16 @@ class PulseBadge(QWidget):
         return ((time.perf_counter() - self.t0) / PULSE) % 1.0
 
     def tick(self) -> None:
-        p = QCursor.pos() + OFFSET - QPoint((self.box - SIZE) // 2, (self.box - SIZE) // 2)
+        cur = QCursor.pos()
+        self.visible_here = in_hertzon(cur, self)
+        p = cur + OFFSET - QPoint((self.box - SIZE) // 2, (self.box - SIZE) // 2)
         if self.pos() != p:
             self.move(p)
         self.update()
 
     def paintEvent(self, _ev) -> None:  # noqa: N802 - Qt name
+        if not self.visible_here:       # in another program or over no Hertzon window: nothing to see
+            return
         ph = self.phase()
         beat = 0.5 - 0.5 * math.cos(2 * math.pi * ph)          # 0 .. 1 .. 0 over one pulse
         c = self.box / 2

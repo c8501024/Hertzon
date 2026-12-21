@@ -102,6 +102,13 @@ class Group(QFrame):
         b.setCheckable(checkable)
         return b
 
+    def show_group(self, on: bool) -> None:
+        """Show or hide the group with the separator in front of it."""
+        self.setVisible(on)
+        sep = getattr(self, "separator", None)
+        if sep is not None:
+            sep.setVisible(on)
+
     def large(self, text: str, ic: str, slot=None, menu=None, tip: str | None = None) -> QToolButton:
         self._col = None
         b = self._button(text, ic, slot, menu, True, tip)
@@ -150,12 +157,14 @@ class Page(QWidget):
         return QSize(self.lay.minimumSize().width(), 0)
 
     def group(self, title: str) -> Group:
+        sep = None
         if self.lay.count() > 1:
             sep = QFrame()
             sep.setObjectName("RibbonSep")
             sep.setFrameShape(QFrame.VLine)
             self.lay.insertWidget(self.lay.count() - 1, sep)
         g = Group(title, self)
+        g.separator = sep          # hidden with the group (Group.show_group)
         self.lay.insertWidget(self.lay.count() - 1, g)
         return g
 

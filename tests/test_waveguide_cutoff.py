@@ -291,3 +291,16 @@ def test_solve_order_announces_the_next_group_when_the_last_one_is_solved(capfd)
     assert "Sweep 'S': solving 3 GHz" in out and "same time" not in out
     order.solved()
     assert capfd.readouterr().out == ""
+
+
+def test_initial_mesh_uses_the_classic_delaunay_and_has_no_flat_tetrahedra(tmp_path):
+    """gmsh 5 made its parallel Delaunay the default 3D algorithm; it leaves tetrahedra without volume in this
+    plain guide (and on thin substrates). Hertzon meshes volumes with the classic Delaunay of gmsh 4."""
+    p, d, st = _guide("10GHz")
+    import emerge as em
+    import gmsh
+    with em.Simulation("t_alg3d", save_file=False) as m:
+        br = B.Bridge(p, d, st, tmp_path)
+        br.prepare(m)
+        assert gmsh.option.getNumber("Mesh.Algorithm3D") == 1
+        assert B.mesh_defects(m) == ""

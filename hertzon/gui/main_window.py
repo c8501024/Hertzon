@@ -467,18 +467,26 @@ class MainWindow(QMainWindow):
         self.a_editnew.toggled.connect(self._toggle_edit_new)
 
         m = mb.addMenu("&Simulation")
+        hf = self._hf_only = []           # shown for high-frequency designs only (_sync_static_ui)
         m.addAction("Solution Type...", self.solution_type)
         m.addSeparator()
+
+        def refill(menu, family):
+            """Assign menus list the boundaries / excitations of the open design's solution type."""
+            menu.clear()
+            table = schema.boundary_table(self.des) if family == "boundary" else schema.excitation_table(self.des)
+            for k in table:
+                menu.addAction(k, lambda _=False, k=k, f=family: self.assign(f, k))
         bm = m.addMenu("Boundaries")
         ba = bm.addMenu("Assign")
-        for k in schema.BOUNDARIES:
-            ba.addAction(k, lambda _=False, k=k: self.assign("boundary", k))
+        ba.aboutToShow.connect(lambda ba=ba: refill(ba, "boundary"))
+        refill(ba, "boundary")
         bm.addAction("Delete All", lambda: self.delete_all("boundary"))
         em = m.addMenu("Excitations")
         ea = em.addMenu("Assign")
-        for k in schema.EXCITATIONS:
-            ea.addAction(k, lambda _=False, k=k: self.assign("excitation", k))
-        em.addAction("Edit Sources...", self.edit_sources)
+        ea.aboutToShow.connect(lambda ea=ea: refill(ea, "excitation"))
+        refill(ea, "excitation")
+        hf.append(em.addAction("Edit Sources...", self.edit_sources))
         em.addAction("Delete All", lambda: self.delete_all("excitation"))
         mm = m.addMenu("Mesh")
         ma = mm.addMenu("Assign Mesh Operation")
@@ -488,31 +496,32 @@ class MainWindow(QMainWindow):
         mm.addAction("Plot Mesh on Auto Open Region", self.plot_mesh_auto_open)
         an = m.addMenu("Analysis Setup")
         an.addAction("Add Solution Setup...", self.add_setup)
-        an.addAction("Add Eigenmode Setup...", lambda: self.add_setup(eigen=True))
-        an.addAction("Add Frequency Sweep...", self.add_sweep)
+        hf.append(an.addAction("Add Eigenmode Setup...", lambda: self.add_setup(eigen=True)))
+        hf.append(an.addAction("Add Frequency Sweep...", self.add_sweep))
         rad = m.addMenu("Radiation")
         rad.addAction("Insert Far Field Setup > Infinite Sphere...", self.add_sphere)
+        hf.append(rad.menuAction())
         m.addSeparator()
         m.addAction(self.a_validate)
         m.addAction(self.a_analyze)
         m.addSeparator()
         rs = m.addMenu("Results")
         rs.aboutToShow.connect(lambda rs=rs: self._fill_results_menu(rs))
-        rs.addAction("Overlay 3D Pattern on Model", lambda: self.overlay_pattern())
+        hf.append(rs.addAction("Overlay 3D Pattern on Model", lambda: self.overlay_pattern()))
         rs.addAction("Solution Data...", self.solution_data)
-        rs.addAction("Export Touchstone...", self.export_touchstone)
+        hf.append(rs.addAction("Export Touchstone...", self.export_touchstone))
         fm = m.addMenu("Fields")
         pf = fm.addMenu("Plot Fields")
-        for q in F.QUANTITIES:
-            pf.addAction(q, lambda _=False, q=q: self.plot_fields(q))
+        pf.aboutToShow.connect(lambda pf=pf: self._fill_plot_fields(pf))
         fm.addAction("Fields Calculator...", lambda: self.fields_calculator())
-        fm.addAction("Animate Last Field Plot", self.toggle_animation)
-        fm.addAction("Export Animation as GIF...", self.export_animation_gif)
+        hf.append(fm.addAction("Animate Last Field Plot", self.toggle_animation))
+        hf.append(fm.addAction("Export Animation as GIF...", self.export_animation_gif))
         fm.addAction("Clear Field Overlays", self.clear_overlays)
         om = m.addMenu("Optimization")
         om.addAction("Add Parametric...", self.add_parametric)
         om.addAction("Add Optimization...", self.add_optimization)
         om.addAction("Derivative Tuning...", lambda: self.derivative_tuning())
+        hf.append(om.menuAction())
         m.addSeparator()
         m.addAction("Design Properties...", lambda: self.edit_variables(False))
 
@@ -780,15 +789,53 @@ class MainWindow(QMainWindow):
         g = pg.group("Setup")
         g.large("Setup", "setup", self.add_setup, menu=[("Add Solution Setup...", self.add_setup),
                                                        ("Add Eigenmode Setup...", lambda: self.add_setup(eigen=True))])
-        g.large("Sweep", "freq_sweep", self.add_sweep)
+        hf_rb = self._hf_ribbon = []           # high-frequency only (_sync_static_ui)
+        st_rb = self._static_ribbon = []       # electrostatic and DC conduction
+        es_only = self._es_only = []           # electrostatic only
+        dc_only = self._dc_only = []           # DC conduction only
+        ms_rb = self._ms_ribbon = []           # magnetostatic only
+        no_ms = self._no_ms = []               # every solution type but magnetostatic (E field plots)
+        hf_rb.append(g.large("Sweep", "freq_sweep", self.add_sweep))
         g = pg.group("Boundaries")
+        hf_rb.append(g)
         g.small("Radiation", "radiation", bnd("Radiation"))
         g.small("PML", "pml", bnd("PML"))
         g.small("Perfect E", "perfe", bnd("Perfect E"))
         g.small("Finite Cond.", "boundary", bnd("Finite Conductivity"))
         g.small("Auto Open", "auto_open", self.solution_type, tip="Auto Open (Radiation / PML / Filter)")
         g.small("More", "boundary", menu=[(k, bnd(k)) for k in schema.BOUNDARIES])
+        g = pg.group("Boundaries")
+        st_rb.append(g)
+        g.large("Ground", "perfe", bnd("Ground"), tip="Ground: 0 V on the selected faces or objects (the "
+                                                    "reference of the capacitance or resistance matrix)")
         g = pg.group("Excitations")
+        st_rb.append(g)
+        g.large("Voltage", "lumpedport", exc("Voltage"),
+                tip="Voltage: the potential of the selected conductors (objects) or faces; each one is a terminal "
+                    "of the capacitance (or conductance) matrix")
+        es_only.append(g.large("Charge", "lumpedport", exc("Charge"),
+                               tip="Charge: a total charge on the selected objects or faces; a conductor with a "
+                                   "charge floats"))
+        dc_only.append(g.large("Current", "lumpedport", exc("Current"),
+                               tip="Current: a total current into the model through the selected faces (or "
+                                   "injected into the selected objects)"))
+        g = pg.group("Boundaries")
+        ms_rb.append(g)
+        g.large("Symmetry", "boundary", bnd("Magnetic Symmetry"),
+                tip="Magnetic Symmetry: the flux crosses the selected faces at right angles (tangential H = 0), "
+                    "as on the mid plane of a magnet or between two equal coils with the same current")
+        g.large("Insulation", "perfe", bnd("Magnetic Insulation"),
+                tip="Magnetic Insulation: the flux runs along the selected faces (normal B = 0); the outer faces of "
+                    "the model are insulating anyway")
+        g = pg.group("Excitations")
+        ms_rb.append(g)
+        g.large("Coil", "lumpedport", exc("Coil"),
+                tip="Coil: the selected object carries a DC current (current per turn times the number of turns), "
+                    "around an axis or between two terminal faces; each Coil is a terminal of the inductance matrix")
+        g.large("Magnet", "waveport", exc("Permanent Magnet"),
+                tip="Permanent Magnet: the selected object is magnetised with the remanence Br in the given direction")
+        g = pg.group("Excitations")
+        hf_rb.append(g)
         g.large("Wave Port", "waveport", exc("Wave Port"))
         g.small("Lumped Port", "lumpedport", exc("Lumped Port"))
         g.small("More", "waveport", menu=[(k, exc(k)) for k in schema.EXCITATIONS])
@@ -798,8 +845,10 @@ class MainWindow(QMainWindow):
         g.large("Mesh Ops", "mesh", menu=[(k, (lambda k=k: self.assign("mesh", k))) for k in schema.MESH_OPS])
         g.large("Plot Mesh", "plot_mesh", lambda: self.plot_mesh())
         g = pg.group("Radiation")
+        hf_rb.append(g)
         g.large("Far Field", "farfield", self.add_sphere, tip="Insert Far Field Setup > Infinite Sphere")
         g = pg.group("Circuit")
+        hf_rb.append(g)
         g.large("Create Circuit", "design", self.circuit_from_3d,
                 tip="A new circuit design recognized from this planar microstrip design: lines, stubs, coupled "
                     "lines, tees, corners, steps, gaps, vias, lumped parts and ports, every dimension the 3D "
@@ -814,6 +863,7 @@ class MainWindow(QMainWindow):
         self._variation_group(pg)
 
         # ---- Lumped Elements ---------------------------------------------------------------
+        self._hf_pages = [rb.count()]          # ribbon tabs of high-frequency designs only
         pg = rb.page("Lumped Elements")
         g = pg.group("Components")
 
@@ -838,6 +888,7 @@ class MainWindow(QMainWindow):
 
         # ---- Connectors ---------------------------------------------------------------------
         from ..model import connectors as CN
+        self._hf_pages.append(rb.count())
         pg = rb.page("Connectors")
         g = pg.group("Edge Launch")
         g.large("Real Connector", "waveport", lambda: self.connector_at_port(),
@@ -869,6 +920,7 @@ class MainWindow(QMainWindow):
         pg = rb.page("Results")
         self._variation_group(pg)
         g = pg.group("Reports")
+        hf_rb.append(g)
         b = g.large("Create Report", "rect_plot", None, menu=[])
         rm = b.menu() or QMenu(b)
         b.setMenu(rm)
@@ -876,16 +928,26 @@ class MainWindow(QMainWindow):
         rm.aboutToShow.connect(lambda rm=rm: self._fill_report_menu(rm))
         g = pg.group("Solution Data")
         g.large("Solution Data", "soldata", lambda: self.solution_data())
-        g.large("Tuning", "variables", lambda: self.derivative_tuning(),
-                tip="Derivative Tuning: move design variables with sliders and see the S-parameters follow live")
-        g.large("Touchstone", "export", lambda: self.export_touchstone())
+        hf_rb.append(g.large("Tuning", "variables", lambda: self.derivative_tuning(),
+                             tip="Derivative Tuning: move design variables with sliders and see the S-parameters "
+                                 "follow live"))
+        hf_rb.append(g.large("Touchstone", "export", lambda: self.export_touchstone()))
         g = pg.group("Fields")
-        g.large("Mag E", "field", lambda: self.plot_fields("Mag_E"))
-        g.small("Vector E", "field_vec", lambda: self.plot_fields("Vector_E"))
-        g.small("Mag H", "field_h", lambda: self.plot_fields("Mag_H"))
+        st_rb.append(g.large("Voltage", "field", lambda: self.plot_fields("Voltage"),
+                             tip="Plot the electric potential V"))
+        no_ms.append(g.large("Mag E", "field", lambda: self.plot_fields("Mag_E")))
+        no_ms.append(g.small("Vector E", "field_vec", lambda: self.plot_fields("Vector_E")))
+        ms_rb.append(g.large("Mag B", "field", lambda: self.plot_fields("Mag_B"), tip="Plot the flux density |B|"))
+        ms_rb.append(g.small("Vector B", "field_vec", lambda: self.plot_fields("Vector_B")))
+        ms_rb.append(g.small("Mag H", "field_h", lambda: self.plot_fields("Mag_H")))
+        hf_rb.append(g.small("Mag H", "field_h", lambda: self.plot_fields("Mag_H")))
+        st_rb.append(g.small("Mag D", "field_h", lambda: self.plot_fields("Mag_D")))
+        es_only.append(st_rb[-1])
+        st_rb.append(g.small("Mag J", "field_h", lambda: self.plot_fields("Mag_J")))
+        dc_only.append(st_rb[-1])
         b = g.small("More", "field", menu=[])
         b.menu().aboutToShow.connect(lambda mm=b.menu(): self._fill_plot_fields(mm))
-        g.small("Animate", "animate", self.toggle_animation)
+        hf_rb.append(g.small("Animate", "animate", self.toggle_animation))
         g.small("Modify Plot", "variables", lambda: self._on_current_plot(self.modify_field_plot))
         g.small("Attributes", "options", lambda: self._on_current_plot(self.field_plot_attributes))
         g.small("Clear", "clear", self.clear_overlays)
@@ -893,6 +955,7 @@ class MainWindow(QMainWindow):
         g.large("Calculator", "calculator", lambda: self.fields_calculator(),
                 tip="Fields Calculator: equations of E, H and J in the Equations tab")
         rb.setCurrentIndex(2)
+        self._sync_static_ui()
 
     def _desktop_page(self, rb, circuit: bool) -> None:
         """The Desktop page of the 3D and the circuit ribbon: project, edit, design, import/export and the tools
@@ -1255,6 +1318,7 @@ class MainWindow(QMainWindow):
         if self._ribbon_circuit_action.isVisible() != circ:
             self._ribbon_circuit_action.setVisible(circ)
             self._ribbon_3d_action.setVisible(not circ)
+        self._sync_static_ui()
         if circ:
             from ..model.circuit import AUTO
             self._auto_junctions.setChecked(self.des.settings.get(AUTO, "True") != "False")
@@ -1264,6 +1328,35 @@ class MainWindow(QMainWindow):
                 self.board_editor.rebuild()
             else:
                 self.circuit.rebuild()
+
+    def _sync_static_ui(self) -> None:
+        """An electrostatic design shows its own boundaries, excitations and field quantities in the ribbon and
+        the Simulation menu, without the high-frequency ones (ports, sweeps, far field, S-parameter results)."""
+        static = schema.is_static(self.des)
+        dc = schema.is_dc(self.des)
+        ms = schema.is_magnetostatic(self.des)
+        if getattr(self, "_static_shown", None) == (static, dc, ms):
+            return
+        self._static_shown = (static, dc, ms)
+        for w in getattr(self, "_hf_ribbon", []):
+            (w.show_group if hasattr(w, "show_group") else w.setVisible)(not static)
+        for w in getattr(self, "_static_ribbon", []):
+            (w.show_group if hasattr(w, "show_group") else w.setVisible)(static and not ms)
+        for w in getattr(self, "_ms_ribbon", []):
+            (w.show_group if hasattr(w, "show_group") else w.setVisible)(ms)
+        for w in getattr(self, "_no_ms", []):
+            w.setVisible(not ms)
+        for w in getattr(self, "_es_only", []):
+            w.setVisible(static and not dc and not ms)
+        for w in getattr(self, "_dc_only", []):
+            w.setVisible(dc)
+        for a in getattr(self, "_hf_only", []):
+            a.setVisible(not static)
+        for i in getattr(self, "_hf_pages", []):
+            try:
+                self.ribbon.setTabVisible(i, not static)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _editor_switch(self, pg) -> None:
         """Circuit ribbon: the group that switches tab 0 between the schematic and its board (both checkable,
@@ -2247,6 +2340,8 @@ class MainWindow(QMainWindow):
             p.designs[0].settings["SolutionType"] = c.solution_type
             if c.kind == "circuit":
                 p.designs[0].setups.append(circuit_setup())
+            elif schema.is_static(p.designs[0]):
+                p.designs[0].setups.append(Setup("Setup1", props=schema.defaults(schema.static_setup(p.designs[0]))))
         self.set_project(p)
         if c.action == "template":
             before = list(p.designs)
@@ -3775,6 +3870,11 @@ class MainWindow(QMainWindow):
 
     def delete_selection(self) -> None:
         focus = QApplication.focusWidget()
+        # a list in a tab that deletes its own entries (the traces of a report, #784): Delete there removes those
+        own = getattr(focus, "hz_delete", None)
+        if callable(own):
+            own()
+            return
         if focus is self.project_tree or (focus and self.project_tree.isAncestorOf(focus)):
             self._delete_project_items()
             return
@@ -4352,8 +4452,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Assign", "Inside selection needs objects (press O).")
             return
         lists = {"boundary": self.des.boundaries, "excitation": self.des.excitations, "mesh": self.des.mesh_ops}
-        table = {"boundary": schema.BOUNDARIES, "excitation": schema.EXCITATIONS, "mesh": schema.MESH_OPS}[family]
-        props = schema.defaults(table[kind])
+        props = schema.defaults(schema.assignment_props(family, kind))
         if family == "excitation" and "PortNumber" in props:
             num = self.des.next_port_number()
             props["PortNumber"] = str(num)
@@ -4481,8 +4580,13 @@ class MainWindow(QMainWindow):
         self.doc.commit("boundaries", geometry=False)
 
     def add_setup(self, eigen: bool = False) -> None:
+        static = schema.is_static(self.des)
+        eigen = eigen and not static
         s = Setup(self.des.unique_name("Setup1"), eigen=eigen)
-        if eigen:
+        if static:
+            s.props = schema.defaults(schema.static_setup(self.des))
+            s.props["Solver"] = self.settings.value("hpc/default_solver", "Auto")
+        elif eigen:
             s.props = schema.defaults(schema.EIGEN_SETUP)
         else:
             s.props["Solver"] = self.settings.value("hpc/default_solver", "Auto")
@@ -5652,6 +5756,14 @@ class MainWindow(QMainWindow):
                 a.setEnabled(False)
                 items.append(a)
             av = {}
+        elif schema.is_static(self.des):
+            # electrostatic / DC conduction: terminal matrices, charges or currents, energy or power, potentials
+            # over the passes or over the variations of a parametric setup (Families)
+            sm = QMenu("Create Static Parameters Report", m)
+            sm.addAction("Rectangular Plot", lambda: self.create_report("Rectangular"))
+            sm.addAction("Data Table", lambda: self.create_report("Data Table"))
+            items.append(sm.menuAction())
+            av = {}
         else:
             av = self.report_availability()
 
@@ -5742,6 +5854,23 @@ class MainWindow(QMainWindow):
         elif kind == "Near Field Line":
             traces = ["mag(ComplexMag_E)"]
             sol = next((s for s in sols if s.endswith("LastAdaptive")), sol)
+        elif schema.is_static(self.des):
+            # static: the first diagonal entry of the terminal matrix, else the energy or the power
+            dc = schema.is_dc(self.des)
+            ms = schema.is_magnetostatic(self.des)
+            terms = [e.name for e in self.des.excitations if e.enabled and e.kind == ("Coil" if ms else "Voltage")]
+            if terms and ms:
+                traces = [f"L({terms[0]},{terms[0]})"]
+            elif ms:
+                traces = ["Energy"]
+            elif terms and dc:
+                traces = [f"G({terms[0]},{terms[0]})"]
+            elif terms:
+                traces = [f"C({terms[0]},{terms[0]})"]
+            else:
+                traces = ["Power" if dc else "Energy"]
+            sol = next((s for s in sols if s.endswith("AdaptivePasses")), sol) if kind == "Rectangular" and \
+                not self.des.parametrics else next((s for s in sols if s.endswith("LastAdaptive")), sol)
         else:
             traces = [f"dB(S({i},1))" for i in range(1, max(1, n) + 1)][:4]
         prefix = {"Rectangular": "XY Plot", "Smith Chart": "Smith Chart", "Data Table": "Data Table",
@@ -6685,16 +6814,17 @@ class MainWindow(QMainWindow):
             g = data[1]
             if g == "Boundaries":
                 sub = m.addMenu("Assign")
-                for k in schema.BOUNDARIES:
+                for k in schema.boundary_table(self.des):
                     sub.addAction(k, lambda _=False, k=k: self.assign("boundary", k))
                 m.addAction("Auto Open / Solution Type...", self.solution_type)
                 m.addAction("Delete All", lambda: self.delete_all("boundary"))
             elif g == "Excitations":
                 sub = m.addMenu("Assign")
-                for k in schema.EXCITATIONS:
+                for k in schema.excitation_table(self.des):
                     sub.addAction(k, lambda _=False, k=k: self.assign("excitation", k))
-                m.addAction("Edit Sources...", self.edit_sources)
-                m.addAction("Differential Pairs...", self.differential_pairs)
+                if not schema.is_static(self.des):
+                    m.addAction("Edit Sources...", self.edit_sources)
+                    m.addAction("Differential Pairs...", self.differential_pairs)
                 m.addAction("Delete All", lambda: self.delete_all("excitation"))
             elif g == "Mesh":
                 sub = m.addMenu("Assign Mesh Operation")
@@ -6708,7 +6838,8 @@ class MainWindow(QMainWindow):
                 m.addAction("Analyze All", self.analyze_all)
             elif g == "Analysis":
                 m.addAction("Add Solution Setup...", self.add_setup)
-                m.addAction("Add Eigenmode Setup...", lambda: self.add_setup(True))
+                if not schema.is_static(self.des):
+                    m.addAction("Add Eigenmode Setup...", lambda: self.add_setup(True))
                 m.addAction("Analyze All", self.analyze_all)
             elif g == "Results":
                 self._fill_report_menu(m)
@@ -6719,8 +6850,9 @@ class MainWindow(QMainWindow):
                         sd.addAction(su.name, lambda _=False, n=su.name: self.solution_data(n))
                 elif self.des.setups:
                     m.addAction("Solution Data...", lambda: self.solution_data(self.des.setups[0].name))
-                m.addAction("Export S-Parameters (Touchstone)...", self.export_touchstone)
-                m.addAction("Derivative Tuning...", lambda: self.derivative_tuning())
+                if not schema.is_static(self.des):
+                    m.addAction("Export S-Parameters (Touchstone)...", self.export_touchstone)
+                    m.addAction("Derivative Tuning...", lambda: self.derivative_tuning())
                 m.addSeparator()
                 m.addAction("Clean Up Solutions...", self.clean_up_solutions)
             elif g == "Equations":
@@ -6787,12 +6919,15 @@ class MainWindow(QMainWindow):
             m.addAction("Analyze", lambda: self.analyze([data[1]]))
             m.addAction("Delete", self._delete_project_items)
         elif kind == "setup":
+            static = schema.is_static(self.des)
             m.addAction("Properties...", lambda: self._project_activated(data))
-            m.addAction("Add Frequency Sweep...", lambda: self.add_sweep(data[1]))
+            if not static:
+                m.addAction("Add Frequency Sweep...", lambda: self.add_sweep(data[1]))
             m.addAction("Analyze", lambda: self.analyze([data[1]]))
             m.addAction("Generate Mesh", lambda: self.generate_mesh([data[1]]))
             m.addAction("Solution Data...", lambda: self.solution_data(data[1]))
-            m.addAction("Derivative Tuning...", lambda: self.derivative_tuning(data[1], "LastAdaptive"))
+            if not static:
+                m.addAction("Derivative Tuning...", lambda: self.derivative_tuning(data[1], "LastAdaptive"))
             m.addAction("Clean Up Solutions...", lambda: self.clean_up_solutions([data[1]]))
             m.addAction("Copy", lambda: self._copy_setup(data[1]))
             m.addAction("Delete", self._delete_project_items)
@@ -7309,6 +7444,8 @@ class MainWindow(QMainWindow):
         d.settings["SolutionType"] = c.solution_type
         if c.kind == "circuit":
             d.setups.append(circuit_setup())
+        elif schema.is_static(d):
+            d.setups.append(Setup("Setup1", props=schema.defaults(schema.static_setup(d))))
         self.doc.checkpoint()
         self.doc.project.designs.append(d)
         self.doc.commit("all", geometry=False)
@@ -7758,7 +7895,7 @@ class MainWindow(QMainWindow):
 
     def _fill_plot_fields(self, pf: QMenu) -> None:
         pf.clear()
-        for q in F.QUANTITIES:
+        for q in F.quantities(self.des):
             pf.addAction(q, lambda _=False, q=q: self.plot_fields(q))
         eq = pf.addMenu("Equations")
         from .calc_bridge import expression_kinds
@@ -7781,10 +7918,10 @@ class MainWindow(QMainWindow):
                 m.addAction(self.a_material)
                 m.setToolTipsVisible(True)
             b = m.addMenu("Assign Boundary")
-            for k in schema.BOUNDARIES:
+            for k in schema.boundary_table(self.des):
                 b.addAction(k, lambda _=False, k=k: self.assign("boundary", k))
             e = m.addMenu("Assign Excitation")
-            for k in schema.EXCITATIONS:
+            for k in schema.excitation_table(self.des):
                 e.addAction(k, lambda _=False, k=k: self.assign("excitation", k))
             me = m.addMenu("Assign Mesh Operation")
             for k in schema.MESH_OPS:
@@ -7848,10 +7985,10 @@ class MainWindow(QMainWindow):
             m.addAction("Delete", self.delete_selection)
             self._group_actions(m)
             b = m.addMenu("Assign Boundary")
-            for k in schema.BOUNDARIES:
+            for k in schema.boundary_table(self.des):
                 b.addAction(k, lambda _=False, k=k: self.assign("boundary", k))
             e = m.addMenu("Assign Excitation")
-            for k in schema.EXCITATIONS:
+            for k in schema.excitation_table(self.des):
                 e.addAction(k, lambda _=False, k=k: self.assign("excitation", k))
         elif data and data[0] == "objgroup":
             name = data[1]

@@ -10,6 +10,22 @@ from .doc import result_dir
 
 QUANTITIES = ["Mag_E", "ComplexMag_E", "Vector_E", "Mag_H", "ComplexMag_H", "Vector_H",
               "Mag_Jsurf", "ComplexMag_Jsurf", "Vector_Jsurf", "Mag_J", "ComplexMag_J", "Vector_J"]
+# field quantities of an electrostatic solution: the potential, E and the flux density D
+STATIC_QUANTITIES = ["Voltage", "Mag_E", "Vector_E", "Mag_D", "Vector_D"]
+# DC conduction: the potential, E and the current density J
+DC_QUANTITIES = ["Voltage", "Mag_E", "Vector_E", "Mag_J", "Vector_J"]
+# magnetostatics: the flux density B, the field H, the vector potential A and the current density J of the coils
+MS_QUANTITIES = ["Mag_B", "Vector_B", "Mag_H", "Vector_H", "Mag_A", "Vector_A", "Mag_J", "Vector_J"]
+
+
+def quantities(design) -> list[str]:
+    """The field quantities Plot Fields offers for the design's solution type."""
+    from ..model import schema
+    if schema.is_dc(design):
+        return DC_QUANTITIES
+    if schema.is_magnetostatic(design):
+        return MS_QUANTITIES
+    return STATIC_QUANTITIES if schema.is_static(design) else QUANTITIES
 
 
 def calc_expression(doc, quantity: str) -> str | None:
@@ -17,7 +33,9 @@ def calc_expression(doc, quantity: str) -> str | None:
     expression of the design, or "=expression" for an unsaved one), else None."""
     if quantity.startswith("="):
         return quantity[1:]
-    if quantity in QUANTITIES or quantity in ("Mesh", "RadiationField"):
+    if quantity in QUANTITIES or quantity in STATIC_QUANTITIES or quantity in DC_QUANTITIES or \
+            quantity in MS_QUANTITIES or \
+            quantity in ("Mesh", "RadiationField"):
         return None
     for e in getattr(getattr(doc, "design", None), "field_exprs", None) or []:
         if e.name == quantity:
@@ -29,6 +47,14 @@ def base_unit(quantity: str) -> str:
     """Unit of a field quantity: E in V/m, H and the surface current Jsurf in A/m, the volume current J in A/m^2."""
     if quantity.endswith("_E"):
         return "V/m"
+    if quantity == "Voltage":
+        return "V"
+    if quantity.endswith("_D"):
+        return "C/m^2"
+    if quantity.endswith("_B"):
+        return "T"
+    if quantity.endswith("_A"):
+        return "Wb/m"
     return "A/m^2" if quantity.endswith("_J") else "A/m"
 
 _cache: dict[str, pv.UnstructuredGrid] = {}
@@ -302,6 +328,9 @@ def source_vector(doc, st, fields: dict, grid, which: str, fi: int, port: int,
     or incident field."""
     from ..model import sources as SRC, planewave
     pmap = st.read_json("field_sources.json", None) or st.read_json("ports.json", []) or []
+    if any(p.get("kind") == "Static" for p in pmap):
+        # electrostatic solution: each excitation's field is stored as it is (no sources, no phase)
+        return fields[f"{which}_{fi}_{port}"].astype(np.complex128)
     srcs = SRC.get(doc.design, SRC.field_names(st))
     pw = next((p for p in pmap if p.get("kind") == "Incident Plane Wave"), None)
     key = f"{which}_{fi}_{port}"
@@ -374,7 +403,8 @@ def load_grid(st: ResultStore, sol: str) -> tuple[pv.UnstructuredGrid, dict]:
     if key not in _cache:
         nodes, tets = m["nodes"], m["tets"]
         npt = 10 if "tet10" in f else (4 if "tet4" in f else 0)
-        if npt and len(f[next(k for k in f if k.startswith("E_"))]) != npt * len(tets):
+        # E of a high-frequency, electrostatic or DC solution, B of a magnetostatic one
+        if npt and len(f[next(k for k in f if k.startswith(("E_", "B_")))]) != npt * len(tets):
             raise RuntimeError("Field data does not match the saved mesh (the solve is still writing); try again")
         if npt:
             C = nodes[tets]                                            # (N, 4, 3)
@@ -1020,7 +1050,7 @@ def frequencies(fields: dict) -> list[float]:
 
 
 def ports(fields: dict) -> list[int]:
-    return sorted({int(k.split("_")[2]) for k in fields if k.startswith("E_")})
+    return sorted({int(k.split("_")[2]) for k in fields if k.startswith(("E_", "B_")) and k.count("_") == 2})
 
 
 def _refined(cad: pv.PolyData, mesh) -> pv.PolyData:
@@ -1119,6 +1149,24 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
             vec = np.zeros((len(vals), 3), complex)
             vec[:, 0] = vals
             signed = True
+    elif quantity == "Voltage" or quantity.endswith(("_D", "_B", "_A")) or \
+            (quantity.endswith(("_J", "_H")) and f"{quantity[-1]}_{freq_index}_{port}" in fields
+             and f"B_{freq_index}_{port}" in fields) or \
+            (quantity.endswith("_J") and f"J_{freq_index}_{port}" in fields):
+        # static solution: real fields of excitation `port` (1: as set, 2...: 1 V on one Voltage excitation, or
+        # 1 A per turn in one coil); D of an electrostatic, J of a DC conduction, B, H, A and J of a magnetostatic
+        # solution
+        jsurf, vector, static = False, quantity.startswith("Vector"), True
+        which = "V" if quantity == "Voltage" else quantity[-1]
+        key = f"{which}_{freq_index}_{port}"
+        if key not in fields:
+            raise RuntimeError(f"No {'potential' if which == 'V' else which + ' field'} in this solution")
+        if which == "V":
+            vec = np.zeros((len(fields[key]), 3), complex)
+            vec[:, 0] = np.asarray(fields[key], float)
+            signed = True
+        else:
+            vec = np.asarray(fields[key]).astype(np.complex128)
     else:
         jsurf = "Jsurf" in quantity
         vector = quantity.startswith("Vector")
@@ -1127,6 +1175,8 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
         if key not in fields:
             raise RuntimeError(f"No {which} field for port {port} at frequency index {freq_index}")
         vec = source_vector(doc, st, fields, grid, which, freq_index, port, solution)
+        from ..model import schema
+        static = schema.is_static(doc.design)      # a static E field does not turn with the phase
         if quantity.endswith("_J"):
             vec = vec * _conductivity(doc, grid, float(fields[f"freq_{freq_index}"][0]))[:, None]
     work = grid.copy(deep=False)
@@ -1474,6 +1524,8 @@ def overlay_at(prep: dict, phase_deg: float = 0.0, log_scale: bool = False, vmin
     if prep.get("eigen"):    # an eigenvector has no amplitude of its own: the values are relative
         return meshes, (f"{quantity}  mode {freq_index + 1}  {fr / 1e9:.6g} GHz  phase {phase_deg:g} deg  "
                         f"max {hi:.4g} {ulabel} (relative amplitude){note}")
+    if prep.get("static"):   # electrostatic / DC conduction / magnetostatic: no frequency, no phase
+        return meshes, f"{quantity}  {prep.get('excitation') or f'excitation {port}'}  DC  max {hi:.4g} {ulabel}{note}"
     return meshes, f"{quantity}  {prep.get('excitation') or f'port {port}'}  {fr / 1e9:.6g} GHz  phase {phase_deg:g} deg  max {hi:.4g} {ulabel}{note}"
 
 

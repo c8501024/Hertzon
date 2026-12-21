@@ -665,6 +665,11 @@ def t_get_schema(args):
         "geometry": {k: v for k, v in schema.GEOMETRY.items() if k in schema.CREATE_COMMANDS},
         "operations": {k: v for k, v in schema.GEOMETRY.items() if k not in schema.CREATE_COMMANDS},
         "boundaries": schema.BOUNDARIES, "excitations": schema.EXCITATIONS,
+        "static_boundaries": schema.STATIC_BOUNDARIES, "static_excitations": schema.STATIC_EXCITATIONS,
+        "dc_excitations": schema.DC_EXCITATIONS,
+        "static_setup": {"Electrostatic Setup": schema.STATIC_SETUP},
+        "magnetostatic_boundaries": schema.MS_BOUNDARIES, "magnetostatic_excitations": schema.MS_EXCITATIONS,
+        "magnetostatic_setup": {"Magnetostatic Setup": schema.MS_SETUP},
         "mesh_operations": schema.MESH_OPS,
         "setup": {"Setup": schema.SETUP}, "eigen_setup": {"Eigen Setup": schema.EIGEN_SETUP},
         "sweep": {"Sweep": schema.SWEEP}, "design_settings": {"Design": schema.DESIGN_SETTINGS},
@@ -1072,6 +1077,10 @@ def t_assign(args):
     if cat not in _CATS:
         raise ToolError(f"category must be one of {sorted(_CATS)}")
     attr, table = _CATS[cat]
+    if cat == "boundary":
+        table = schema.boundary_table(d)
+    elif cat == "excitation":
+        table = schema.excitation_table(d)
     kind = args["kind"]
     if kind not in table:
         raise ToolError(f"Unknown {cat} kind '{kind}'; kinds: {list(table)}")
@@ -1196,7 +1205,8 @@ def t_modify_assignment(args):
         a = d.assignment(args["name"])
     except KeyError:
         raise ToolError(f"No boundary, excitation or mesh operation named '{args['name']}'") from None
-    table = {**schema.BOUNDARIES, **schema.EXCITATIONS, **schema.MESH_OPS}
+    table = {**schema.BOUNDARIES, **schema.EXCITATIONS, **schema.STATIC_BOUNDARIES, **schema.ALL_STATIC_EXCITATIONS,
+             **schema.MS_BOUNDARIES, **schema.MS_EXCITATIONS, **schema.MESH_OPS}
     if args.get("props"):
         a.props = _props_in(a.kind, table.get(a.kind, []), args["props"], a.props)
     if "objects" in args:
@@ -1225,12 +1235,12 @@ def t_set_setup(args):
     s = next((x for x in d.setups if x.name == name), None)
     created = s is None
     if created:
-        eigen = bool(args.get("eigen")) or d.settings.get("SolutionType") == "Eigenmode"
+        eigen = (bool(args.get("eigen")) or d.settings.get("SolutionType") == "Eigenmode") and not schema.is_static(d)
         s = Setup(name, eigen=eigen)
-        if eigen:
-            s.props = schema.defaults(schema.EIGEN_SETUP)
+        if eigen or schema.is_static(d):
+            s.props = schema.defaults(schema.setup_props(d, s))
         d.setups.append(s)
-    plist = schema.EIGEN_SETUP if s.eigen else schema.SETUP
+    plist = schema.setup_props(d, s)
     s.props = _props_in("Setup", plist + [schema.P("_BasisNames", "text")], args.get("props"), s.props)
     notes = {}
     for sw in args.get("sweeps") or []:
@@ -1602,9 +1612,10 @@ def t_set_report(args):
 
 
 def t_set_field_plot(args):
-    from ..gui.fields import ATTR_DEFAULTS, QUANTITIES
+    from ..gui.fields import ATTR_DEFAULTS, quantities
     ctx = load(args)
     d = ctx.des
+    QUANTITIES = quantities(d)
     name = args.get("name")
     fp = next((x for x in d.field_plots if x.name == name), None) if name else None
     created = fp is None
@@ -2643,7 +2654,7 @@ def t_render_image(args):
     for a in d.excitations + d.boundaries:
         if not args.get("show_assignments", True):
             break
-        col = {**schema.BOUNDARY_COLORS, **schema.EXCITATION_COLORS}.get(a.kind, "#ff0000")
+        col = {**schema.BOUNDARY_COLORS, **schema.STATIC_BOUNDARY_COLORS, **schema.MS_BOUNDARY_COLORS, **schema.EXCITATION_COLORS}.get(a.kind, "#ff0000")
         for f in a.faces:
             t = tess.get(f.obj)
             if t is None or f.face < 0:
@@ -2941,6 +2952,9 @@ TOOLS = [
     Tool("get_schema", "Available kinds and their properties (type, default, choices, help).",
          _schema({"section": {"type": "string", "enum": ["geometry", "operations", "boundaries", "excitations",
                                                          "mesh_operations", "setup", "eigen_setup", "sweep",
+                                                         "static_boundaries", "static_excitations", "dc_excitations",
+                                                         "static_setup", "magnetostatic_boundaries", "magnetostatic_excitations",
+                                                         "magnetostatic_setup",
                                                          "design_settings", "far_field_sphere", "coordinate_system",
                                                          "parametric", "optimization"]},
                   "kind": {"type": "string"}}, ["section"], False), t_get_schema, True),

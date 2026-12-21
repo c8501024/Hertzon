@@ -363,6 +363,10 @@ class Bridge:
         # gmsh meshes differently on every run when it uses several threads (the order in which
         # surfaces/volumes finish changes); one thread gives reproducible meshes and pass times
         gmsh.option.setNumber("General.NumThreads", 1)
+        # gmsh 5 made its new parallel Delaunay ("pdel3d", 11) the default 3D algorithm; on thin substrates
+        # and plain waveguides it leaves tetrahedra without volume that reseeding and optimising don't
+        # remove (NaN in the error estimate). The classic Delaunay (1) is the default of gmsh 4.
+        gmsh.option.setNumber("Mesh.Algorithm3D", 1)
         try:
             import numba
             numba.set_num_threads(min(threads, numba.config.NUMBA_NUM_THREADS))
@@ -625,6 +629,8 @@ class Bridge:
         if ctx.errors:
             for n, e in ctx.errors.items():
                 warn(f"Object '{n}': {e}")
+        for n, w in ctx.warnings.items():
+            warn(f"Object '{n}': {w}")
         self.tess = K.tessellate(ctx, quality="normal")
         self.probe_bbox = K.model_bbox(ctx.built, self.design)
         # the far field surface of a scattering problem encloses the scatterers only: air or vacuum objects
@@ -3442,7 +3448,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         _save_pass_results(out, fa, Ss, z0, passes, max_ds)
         if key:
             _save_amr_state(out, key, _amr(m), ratio, passes, fa, m)
-        emit("pass", **{k: v for k, v in row.items() if k != "S"})
+        emit("pass", **{k: v for k, v in row.items() if k not in ("S", "S_ports")})
         t_pass = time.time()
         if passed >= min_conv and step >= min_passes:
             converged = True
@@ -4594,6 +4600,10 @@ def _save_pass_results(out: Path, fa: list[float], Ss: list, z0, passes: list, m
         S = np.array(Ss)
         z_solver = solver_reference(z0, ports)
         S, z = postprocess_ports(np.asarray(fa, float), S, z0, ports)
+        if passes:
+            # the pass as LastAdaptive shows it (port post-processing), for the AdaptivePasses solution (#778);
+            # "S" stays the solver's S-parameters, on which Delta S is judged
+            passes[-1]["S_ports"] = [[[float(v.real), float(v.imag)] for v in Sk.ravel()] for Sk in S]
         gamma, zo = port_data(fa)
         store.save_sparams("LastAdaptive", np.asarray(fa, float), S, z, ports, gamma=gamma, zo=zo,
                            zwave=wave_impedance(fa, gamma) if TERMINALS is None else None,
@@ -5484,7 +5494,12 @@ def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
         fills: list = []
         while True:
             try:
-                Bridge(proj, des, st, Path(out_dir), gap_fills=fills, rebuilds=rebuild).run()
+                cls = Bridge
+                if schema.is_magnetostatic(des):
+                    from .magnetostatic import MagnetostaticBridge as cls     # coils, magnets, inductances
+                elif schema.is_static(des):
+                    from .static import StaticBridge as cls     # electrostatic design: its own solve
+                cls(proj, des, st, Path(out_dir), gap_fills=fills, rebuilds=rebuild).run()
                 break
             except MeshRetry as retry:
                 # a fresh model (the failed one holds the fragmented geometry) built with the workaround

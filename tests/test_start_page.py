@@ -33,9 +33,9 @@ def test_start_page_offers_only_what_is_built(tmp_path):
     dlg = StartPageDialog(None, "new", s, recent=[str(tmp_path / "a.hzn")], examples=[Path("x/PatchAntenna.hzn")])
     assert dlg.kind() == "3d" and dlg.solution_type() == "Modal"
     assert dlg.cards["circuit"].isEnabled()
-    for name in ("Modal", "Terminal", "Eigenmode"):
+    for name in ("Modal", "Terminal", "Eigenmode", "Electrostatic", "DC Conduction", "Magnetostatic"):
         assert dlg.type_radio[name].isEnabled()
-    for name in ("Electrostatic", "DC Conduction", "Magnetostatic", "Eddy Current"):
+    for name in ("Eddy Current",):
         assert not dlg.type_radio[name].isEnabled()
     assert dlg.recent.count() == 1 and dlg.examples.count() == 1 and dlg.templates.count() == 3
     dlg.type_radio["Eigenmode"].setChecked(True)
@@ -59,3 +59,36 @@ def test_start_page_lists_and_insert_mode(tmp_path):
     ins = StartPageDialog(None, "insert", default_name="Design3")
     assert ins.side.isHidden() and ins.startup.isHidden() and ins.empty_btn.isHidden()
     assert ins.name.text() == "Design3" and ins.create_btn.text() == "Insert"
+
+
+def test_static_types_are_marked_experimental():
+    _app()
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QWidget
+    from hertzon.gui.dialogs import SolutionTypeDialog
+    from hertzon.gui.start_page import EXPERIMENTAL, StartPageDialog
+    from hertzon.model import schema
+    assert set(schema.EXPERIMENTAL_TYPES) == {"Electrostatic", "DC Conduction", "Magnetostatic"}
+
+    def badged(rb):
+        return rb.parentWidget().findChild(QWidget, "ExperimentalBadge", Qt.FindDirectChildrenOnly) is not None
+
+    dlg = StartPageDialog(None, "new")
+    for name, rb in dlg.type_radio.items():
+        assert badged(rb) == (name in schema.EXPERIMENTAL_TYPES), name
+        assert (EXPERIMENTAL in rb.toolTip()) == (name in schema.EXPERIMENTAL_TYPES), name
+    dlg.type_radio["Magnetostatic"].setChecked(True)
+    assert dlg.solution_type() == "Magnetostatic"
+
+    class _Doc:
+        class design:
+            settings = {"SolutionType": "DC Conduction"}
+
+        @staticmethod
+        def evaluator():
+            from hertzon.model.expr import Evaluator
+            return Evaluator({})
+    sd = SolutionTypeDialog(_Doc())
+    for name, rb in sd.radios.items():
+        assert badged(rb) == (name in schema.EXPERIMENTAL_TYPES), name
+    assert sd.result()["SolutionType"] == "DC Conduction"

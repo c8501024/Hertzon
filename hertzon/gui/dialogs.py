@@ -316,7 +316,7 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", back
     """Properties dialog of a boundary, excitation or mesh operation; tab: the tab it opens on (the Modes
     tab when it opens again after New Line...). A wave port's PEC Backing tab appends the box to create or the
     closing of the air region to ``backing`` (the caller applies it with MainWindow._add_backing)."""
-    props = {"boundary": schema.BOUNDARIES, "excitation": schema.EXCITATIONS, "mesh": schema.MESH_OPS}[family][a.kind]
+    props = schema.assignment_props(family, a.kind)
     sel = ", ".join([f"{f.obj}{'' if f.face < 0 else f' face {f.face}'}" for f in a.faces] + a.objects)
     info = f"<b>{a.kind}</b> on: {sel or '(nothing)'}"
     if family == "boundary" and a.kind in schema.UNSUPPORTED_BOUNDARIES:
@@ -397,8 +397,23 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", back
 
 
 def edit_setup(parent, doc, s: Setup) -> bool:
-    props = schema.EIGEN_SETUP if s.eigen else schema.SETUP
     des = doc.design
+    if schema.is_static(des):
+        dlg = NamedPropsDialog(f"{doc.design.settings.get('SolutionType')} Solution Setup", s.name, schema.static_setup(des), s.props, doc.evaluator(),
+                               parent=parent,
+                               info=("Adaptive mesh refinement: the mesh is refined where the error of the field H "
+                                     "is largest until the magnetic energy and every inductance change less than "
+                                     "the percent error between two passes.") if schema.is_magnetostatic(des) else
+                               ("Adaptive mesh refinement: the mesh is refined where the error of the flux "
+                                "density D (DC conduction: the current density J) is largest until the stored "
+                                "energy (the power) and every capacitance (conductance) change less than the "
+                                "percent error between two passes."))
+        if dlg.exec() != QDialog.Accepted:
+            return False
+        s.name = dlg.name or s.name
+        s.props = {**s.props, **dlg.values}
+        return True
+    props = schema.EIGEN_SETUP if s.eigen else schema.SETUP
     pw = not des.ports() and any(e.kind == "Incident Plane Wave" and e.enabled for e in des.excitations)
     drop = ({"MaximumDeltaS", "DeltaSQuantity", "UseMatrixConvergence", "MaxDeltaMag", "MaxDeltaPhase", "UsePowerBalance",
                  "MaxPowerBalance", "MaxDeltaEfficiency"} if pw
@@ -1172,6 +1187,15 @@ class SolutionTypeDialog(QDialog):
         rb = QRadioButton("Eigenmode")
         self.radios["Eigenmode"] = rb
         lay.addWidget(rb)
+        grp = QGroupBox("Low frequency")
+        g = QVBoxLayout(grp)
+        from .start_page import experimental_row
+        for t in schema.STATIC_TYPES:
+            rb = QRadioButton(t)
+            rb.setToolTip(dict((n, d) for n, d, _ in schema.LOW_FREQUENCY_TYPES).get(t, ""))
+            self.radios[t] = rb
+            g.addWidget(experimental_row(rb) if t in schema.EXPERIMENTAL_TYPES else rb)
+        lay.addWidget(grp)
         self.radios.get(self.values.get("SolutionType", "Modal"), self.radios["Modal"]).setChecked(True)
         box = QGroupBox("Auto Open")
         bl = QVBoxLayout(box)

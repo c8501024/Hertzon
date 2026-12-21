@@ -1,6 +1,8 @@
 """Project Manager tree and the modeler history tree."""
 from __future__ import annotations
 
+from ..model import schema
+
 import json
 
 from PySide6.QtCore import QMimeData, Qt, Signal
@@ -196,13 +198,15 @@ class ProjectTree(QTreeWidget):
             if circuit:
                 self._circuit_children(dn, des)
                 continue
+            static = schema.is_static(des)
             self._item(dn, "Model", ("model",))
             g = self._item(dn, "Boundaries", ("group", "Boundaries"))
             if des.settings.get("AutoOpen", "Off") != "Off":
                 self._item(g, f"Auto Open ({des.settings.get('AutoOpen')}, {des.settings.get('AutoOpenBoundary', 'Auto')})",
                            ("autoopen",), color_icon("#27ae60"))
             for b in des.boundaries:
-                it = self._item(g, b.name, ("boundary", b.name), color_icon(BOUNDARY_COLORS.get(b.kind, "#888")))
+                col = ({**schema.STATIC_BOUNDARY_COLORS, **schema.MS_BOUNDARY_COLORS} if static else BOUNDARY_COLORS).get(b.kind, "#888")
+                it = self._item(g, b.name, ("boundary", b.name), color_icon(col))
                 if not b.enabled:
                     it.setForeground(0, QBrush(QColor("#999")))
             g = self._item(dn, "Excitations", ("group", "Excitations"))
@@ -249,6 +253,7 @@ class ProjectTree(QTreeWidget):
                     if sw.props.get("Enabled", "True") != "True":
                         it.setForeground(0, QBrush(QColor("#999")))
             g = self._item(dn, "Optimization", ("group", "Optimization"))
+            g.setHidden(static)          # parametric and optimization goals work on S-parameter reports
             from ..solver.parametric import design_variations, variation_label, current_values
             try:
                 solved = design_variations(self.doc.project, des)
@@ -296,6 +301,7 @@ class ProjectTree(QTreeWidget):
             for fp in des.field_plots:
                 self._item(g, fp.name, ("fieldplot", fp.name))
             g = self._item(dn, "Radiation", ("group", "Radiation"))
+            g.setHidden(static)          # an electrostatic field has no far field
             for sp in des.spheres:
                 self._item(g, sp.name, ("sphere", sp.name))
         defs = self._item(root, "Definitions", ("group", "Definitions"))

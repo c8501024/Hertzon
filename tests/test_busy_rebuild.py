@@ -64,8 +64,10 @@ def test_an_error_of_the_work_reaches_the_caller(app):
         BusyRunner()(boom)
 
 
-def test_the_symbol_pulses(app):
+def test_the_symbol_pulses(app, monkeypatch):
+    from hertzon.gui import busy
     from hertzon.gui.busy import PulseBadge
+    monkeypatch.setattr(busy, "in_hertzon", lambda *a: True)
     b = PulseBadge()
     b.start()
     b.t0 -= 0.3
@@ -74,6 +76,31 @@ def test_the_symbol_pulses(app):
     img2 = b.grab().toImage()
     b.stop()
     assert img1 != img2 and not b.isVisible()
+
+
+def test_the_symbol_shows_only_in_hertzon(app, monkeypatch):
+    """Busy in the background or with the pointer over another program: the symbol window stays (Hertzon takes no
+    input meanwhile) but draws nothing; back in Hertzon it pulses again."""
+    from hertzon.gui import busy
+    from hertzon.gui.busy import PulseBadge
+    here = {"v": False}
+    monkeypatch.setattr(busy, "in_hertzon", lambda *a: here["v"])
+    b = PulseBadge()
+    b.start()
+    assert b.isVisible() and not b.visible_here
+    empty = b.grab().toImage()
+    here["v"] = True
+    b.tick()
+    full = b.grab().toImage()
+    b.stop()
+    assert b.visible_here and empty != full
+
+
+def test_in_hertzon_needs_the_active_application(app):
+    from PySide6.QtCore import Qt
+    from hertzon.gui.busy import in_hertzon
+    if app.applicationState() != Qt.ApplicationActive:
+        assert not in_hertzon()
 
 
 def test_a_rebuild_asked_for_during_a_rebuild_follows_it(app):

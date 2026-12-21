@@ -28,7 +28,7 @@ class FieldPlotDialog(QDialog):
         if fp is not None:
             f.addRow("Name", self.name)
         self.qty = QComboBox()
-        self.qty.addItems(F.QUANTITIES)
+        self.qty.addItems(F.quantities(win.doc.design))
         exprs = [e.name for e in getattr(win.doc.design, "field_exprs", None) or []]
         if exprs:
             self.qty.insertSeparator(self.qty.count())
@@ -163,6 +163,10 @@ class FieldPlotDialog(QDialog):
             # the solver stores the frequencies in the order it solved them (a fast or parallel sweep: not ascending);
             # the list shows them by frequency, each entry keeps the index of its stored field. Modes stay in order.
             order = range(len(freqs)) if eigen else sorted(range(len(freqs)), key=lambda i: freqs[i])
+            from ..model import schema
+            if schema.is_static(self.win.doc.design):
+                freqs, order = [], []
+                self.freq.addItem("Static (DC)", 0)          # one solution, no frequency
             for i in order:
                 self.freq.addItem((f"Mode {i + 1}: " if eigen else "") + f"{freqs[i] / 1e9:.6g} GHz", i)
         except Exception:  # noqa: BLE001

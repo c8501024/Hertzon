@@ -259,6 +259,8 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             _check_touchstone(project, a, add)
         for k, v in a.props.items():
             p = next((p for p in schema.BOUNDARIES.get(a.kind, []) + schema.EXCITATIONS.get(a.kind, [])
+                      + schema.STATIC_BOUNDARIES.get(a.kind, []) + schema.ALL_STATIC_EXCITATIONS.get(a.kind, [])
+                      + schema.MS_BOUNDARIES.get(a.kind, []) + schema.MS_EXCITATIONS.get(a.kind, [])
                       if p.name == k), None)
             if p and p.type in ("length", "expr", "angle", "float") and str(v).strip() and ev.check(v):
                 add("Boundaries and Excitations", "error", f"'{a.name}'.{k}: {ev.check(v)}")
@@ -340,7 +342,51 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             nums.append(ev.integer(e.props["PortNumber"]))
         except ExprError:
             pass
-    if design.settings.get("SolutionType") != "Eigenmode":
+    static = schema.is_static(design)
+    magnetic = schema.is_magnetostatic(design)
+    if magnetic:
+        live = [a for a in design.boundaries + design.excitations if a.enabled]
+        if not any(a.kind in schema.MS_EXCITATIONS for a in live):
+            add("Boundaries and Excitations", "error",
+                "No Coil or Permanent Magnet: a magnetostatic problem needs a source of the field")
+        for a in live:
+            if a.kind not in schema.MS_BOUNDARIES and a.kind not in schema.MS_EXCITATIONS:
+                add("Boundaries and Excitations", "warning",
+                    f"'{a.name}' ({a.kind}) has no meaning in a Magnetostatic solution; the solver ignores it")
+            elif a.kind in schema.MS_EXCITATIONS and a.faces:
+                owners = {f.obj for f in a.faces}
+                if a.kind == "Permanent Magnet":
+                    add("Boundaries and Excitations", "error",
+                        f"'{a.name}': a Permanent Magnet is assigned to objects, not to faces")
+                elif len(a.faces) != 2 or len(owners) != 1 or a.objects:
+                    add("Boundaries and Excitations", "error",
+                        f"'{a.name}': a Coil on faces needs exactly two faces of one object (the terminals where "
+                        "the current enters and leaves); assign it to the object for a winding around an axis")
+    elif static:
+        live = [a for a in design.boundaries + design.excitations if a.enabled]
+        if not any(a.kind in ("Voltage", "Ground") for a in live):
+            add("Boundaries and Excitations", "error",
+                "No Voltage or Ground: a static problem needs at least one conductor (electrode) at a fixed potential")
+        for a in live:
+            if a.kind not in schema.STATIC_BOUNDARIES and a.kind not in schema.excitation_table(design):
+                add("Boundaries and Excitations", "warning",
+                    f"'{a.name}' ({a.kind}) has no meaning in a {design.settings.get('SolutionType')} solution; "
+                    "the solver ignores it")
+        if schema.is_dc(design):
+            conducting = False
+            for o in design.live_objects():
+                try:
+                    mat = project.material(o.material)
+                    if not mat.pec and float(ev.value(mat.conductivity or "0")) > 0:
+                        conducting = True
+                        break
+                except Exception:  # noqa: BLE001
+                    continue
+            if not conducting:
+                add("Boundaries and Excitations", "error",
+                    "No conducting material: DC conduction needs an object of a material with a conductivity "
+                    "(PEC objects are electrodes, the current flows in the materials between them)")
+    elif design.settings.get("SolutionType") != "Eigenmode":
         if not ports and not any(e.kind == "Incident Plane Wave" for e in design.excitations):
             add("Boundaries and Excitations", "error", "No excitations defined")
         if sorted(nums) != list(range(1, len(nums) + 1)):
@@ -355,7 +401,12 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             add("Boundaries and Excitations", "error", interior_message(name, design))
     open_bc = design.settings.get("AutoOpen", "Off") != "Off" or any(
         b.kind in ("Radiation", "PML") for b in design.boundaries)
-    if not open_bc:
+    if magnetic:
+        add("Boundaries and Excitations", "ok", "Outer faces without an assignment: the flux runs along them (B·n = 0)")
+    elif static:
+        if not open_bc:
+            add("Boundaries and Excitations", "ok", "Outer faces without an assignment: no normal flux (D·n = 0)")
+    elif not open_bc:
         add("Boundaries and Excitations", "ok", "Outer boundary is Perfect E (closed problem)")
     if not any(c.level == "error" for c in out if c.category == "Boundaries and Excitations"):
         add("Boundaries and Excitations", "ok", f"{len(design.boundaries)} boundaries, {len(design.excitations)} excitations")

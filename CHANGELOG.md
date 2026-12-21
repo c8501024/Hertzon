@@ -3,6 +3,69 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+## 0.4.21 (2026-12-21)
+
+### Added
+- **Experimental marking of the low-frequency solution types.** Electrostatic, DC Conduction and Magnetostatic
+  carry an orange exclamation mark and "Experimental" on the start page (New Project, Insert Design) and in
+  Simulation > Solution Type; the tooltip explains that their results are not yet validated as broadly as the
+  high-frequency solution types.
+- **Magnetostatic designs.** Start page > 3D FEM > Low frequency > Magnetostatic, or Simulation > Solution Type.
+  Excitations *Coil* (current per turn and number of turns; assigned to an object it is a winding around an axis,
+  assigned to two faces of one object the current enters at the first and leaves at the second) and *Permanent
+  Magnet* (remanence Br and direction; the recoil permeability is the material's), boundaries *Magnetic Symmetry*
+  (flux normal to the faces) and *Magnetic Insulation* (flux along the faces, as on the outer faces). Iron is a
+  material with a permeability (linear). Adaptive passes (hzAURA) until the energy and the inductances change less
+  than *Percent error*. Results in Solution Data > Inductance: inductance matrix, coupling coefficients, flux
+  linkage and DC resistance of every coil, magnetic energy; reports of L(i,j), Coupling(i,j), Psi(i), Rdc(i) and
+  Energy over the passes or a parametric sweep; field plots of B, H, A and J for the excitations as set and for
+  1 A per turn in each coil. Needs EMerge with its magnetostatic module (the pin moves to it).
+- **DC conduction designs.** Start page > 3D FEM > Low frequency > DC Conduction, or Simulation > Solution Type.
+  Excitations *Voltage* (a terminal) and *Current* (a current into the model through faces or into an object),
+  boundary *Ground*. PEC bodies are electrodes, the current flows in the materials with a conductivity, insulators
+  carry none. Results in Solution Data > Resistance: conductance and resistance matrix (to Ground, else to the
+  first terminal), terminal currents, electrode potentials, the potential where a Current excitation enters, and
+  the dissipated power; field plots of Voltage, E and the current density J.
+- **Reports and parametric sweeps of static quantities.** Results > Create Static Parameters Report (Rectangular
+  Plot, Data Table) with C(i,j), Q(i), Energy (electrostatic) or G(i,j), R(i,j), I(i), Power (DC conduction) and
+  V(conductor), over the adaptive passes or, with Families, over the variables of a parametric setup. The
+  Calculations of a parametric setup take the same expressions.
+- **Electrostatic designs (low frequency, first stage).** Start page > 3D FEM > Low frequency > Electrostatic, or
+  Simulation > Solution Type. The same modeler, project tree and menus as the high-frequency designs, without
+  ports, sweeps, far fields and S-parameter results. Boundary *Ground* (0 V), excitations *Voltage* (a terminal of
+  the capacitance matrix) and *Charge* (a floating conductor with a total charge); metals are equipotential
+  conductors, the rest is dielectric with its static permittivity. Adaptive passes (hzAURA) until the stored energy
+  and the capacitances change less than *Percent error*. Results: capacitance matrix, charges, conductor potentials
+  and energy in Solution Data > Capacitance, and field plots of Voltage, E and D for the excitations as set and for
+  1 V on each terminal.
+
+### Fixed
+- **gmsh below 5 for now.** gmsh 5.0.0 (December 2026) gives a degenerate initial mesh on macOS for a plain
+  rectangular waveguide (one tetrahedron without volume, the solve then gives NaN). Installs stay on gmsh 4.15 until
+  gmsh 5 is checked.
+- **Classic 3D Delaunay also under gmsh 5.** gmsh 5 meshes volumes with a new parallel Delaunay by default, which
+  leaves tetrahedra without volume on thin substrates and plain waveguides (the patch antennas on 0.1 and 0.25 mm
+  stopped with NaN in the first pass). Hertzon now always meshes volumes with the classic Delaunay of gmsh 4.
+- **AdaptivePasses with the port post-processing (#778).** The AdaptivePasses solution showed the S-parameters
+  of every pass as the solver gave them, before the port post-processing that LastAdaptive and the sweeps get
+  (de-embedded lumped port parasitics and line, wave-port de-embedding, renormalization), so the last pass did
+  not match LastAdaptive (e.g. the reactance of Z11 with de-embedded lumped ports). Every pass now keeps its
+  post-processed S-parameters as well, and results of older versions get the post-processing when they are
+  shown. Delta S, the mesh and the solved S-parameters are unchanged.
+- **PEC backing behind the port (#781).** A backing box on the negative side of a port got the position
+  `number-thickness` (e.g. `-10-0.4mm`), and a value without a unit next to one with a unit is read in metres, so
+  the box landed metres away. The value now gets the design unit (`-10mm-0.4mm`). A box behind a port sheet drawn
+  in a relative coordinate system is created in that coordinate system (it was made in the global one).
+- **Matrix Data names every row (#784).** The matrix named a row by its port and the remaining rows by number
+  (several modes, terminals); every row and column now has the name of the list of ports below it.
+- The Delete key removes the selected traces of a report (#784).
+- The pulsing busy symbol next to the mouse pointer no longer shows over other programs: it is drawn only while
+  Hertzon is the active application and the pointer is over one of its windows.
+- A Subtract of sheets that cuts nothing because a tool lies parallel to the sheet but off its plane (for example
+  in another coordinate system) says so in the messages, with the distance (#782).
+
 ## 0.4.20 (2026-12-17)
 
 ### Added
