@@ -24,16 +24,13 @@ log as not used.
 """
 from __future__ import annotations
 
-import json
 import math
-import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
-from ..model import schema
 from ..model.materials import debye, djordjevic_sarkar, is_conductor
 
 METAL_BOUNDARIES = ("Perfect E", "Finite Conductivity")
@@ -128,7 +125,7 @@ def _curve_points(c: int, tol: float) -> np.ndarray:
 def face_polygon(f: int, tol: float):
     """A flat horizontal face of the gmsh model as a shapely geometry (holes and arcs included)."""
     import gmsh
-    from shapely.geometry import LineString, Point
+    from shapely.geometry import LineString
     from shapely.ops import polygonize, unary_union
     lines = []
     z = None
@@ -524,7 +521,6 @@ class Extractor:
         return out
 
     def ports(self, model: PlanarModel) -> list[dict]:
-        import gmsh
         from shapely.geometry import LineString, Point, box
         ev = self.ev
         out = []
@@ -760,7 +756,7 @@ class PlanarRun:
         self.store.write_json("profile.json", self.profile)
 
     def run(self) -> None:
-        from .bridge import emit, info, warn, solver_threads, hard_exit, _mark_compiled
+        from .bridge import emit, info, solver_threads, hard_exit, _mark_compiled
         from .keys import model_key, setup_key
         from .results import running_status
         keys = {"model_key": model_key(self.project, self.design, self.setup), "setup_key": setup_key(self.setup)}
