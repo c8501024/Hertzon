@@ -19,8 +19,10 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 import urllib.parse
 import urllib.request
@@ -136,9 +138,14 @@ def collect_lock_wheels(target: dict, extras: list[str], dest: Path) -> list[str
         by_version[(canonicalize_name(p["name"]), p["version"])] = p
         for w in p.get("wheels", []):
             by_url[w["url"]] = w
+        if "url" in p.get("source", {}) and "sdist" in p:
+            by_url[p["source"]["url"]] = {"url": p["source"]["url"], "hash": p["sdist"].get("hash", ""), "sdist": True}
     tags = supported_tags(target)
     pins = []
     for name, ver in requirements(target, extras):
+        if ver.startswith(("http://", "https://")) and by_url.get(ver, {}).get("sdist"):
+            pins.append(f"{name}=={build_wheel(by_url[ver], dest)}")   # pure-Python source archive (hertzon-mom)
+            continue
         if ver.startswith(("http://", "https://")):
             w = by_url.get(ver)
             if w is None:
@@ -155,6 +162,22 @@ def collect_lock_wheels(target: dict, extras: list[str], dest: Path) -> list[str
         fetch(w["url"], dest / fname, digest)
         pins.append(f"{name}=={parse_wheel_filename(fname)[1]}")
     return pins
+
+
+def build_wheel(src: dict, dest: Path) -> str:
+    """Builds the wheel of a pinned source archive of uv.lock into dest and returns its version.
+
+    Only for pure-Python packages (one py3-none-any wheel serves every platform)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        arc = Path(tmp) / "source.zip"
+        fetch(src["url"], arc, src.get("hash", "").removeprefix("sha256:") or None)
+        out = Path(tmp) / "dist"
+        subprocess.run(["uv", "build", "--wheel", "--out-dir", str(out), str(arc)], check=True)
+        wheels = list(out.glob("*.whl"))
+        if len(wheels) != 1 or not wheels[0].name.endswith("-py3-none-any.whl"):
+            raise SystemExit(f"{src['url']} did not build one pure-Python wheel: {[w.name for w in wheels]}")
+        shutil.copy2(wheels[0], dest / wheels[0].name)
+        return parse_wheel_filename(wheels[0].name)[1]
 
 
 def pypi_wheel(name: str, tags: list, version: str | None = None) -> dict:

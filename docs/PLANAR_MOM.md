@@ -6,8 +6,29 @@ between circuit simulation (analytic models, milliseconds) and 3D FEM (whole str
 filters, couplers, feed networks and patch antennas are computed with full electromagnetic coupling in
 seconds.
 
-**Status:** research prototype, not yet part of the Hertzon application. The solver runs as a Python
-package and from the command line.
+**Status:** experimental. In Hertzon it is the solution type *Planar MoM* (see below); it also runs as a
+Python package and from the command line.
+
+## In Hertzon: the Planar MoM solution type
+
+Start page > 3D FEM > High frequency > Planar MoM, or Simulation > Solution Type > Planar MoM on an existing
+3D design.
+The 3D model stays as it is; at the start of an analysis Hertzon reads it as a layered board:
+
+- **Layers**: the dielectric boxes stacked in z (one material per layer, no gaps). The board is laterally
+  infinite; the outline of the boxes, an air box, Radiation and PML boundaries are not used.
+- **Metal**: horizontal faces with a Perfect E or Finite Conductivity boundary (traces, patches, inner
+  planes). A face that covers the whole board is a ground plane; the bottom one is required.
+- **Vias**: conductor cylinders between two metal levels, to a trace or to a ground plane.
+- **Ports**: a Lumped Port on a vertical face from a trace down to the plane below, or a Wave Port crossing one
+  line; the line must leave the port on one side and point along x or y. The reference impedance is the
+  port impedance (Lumped Port) or the renormalisation impedance (Wave Port).
+
+What the planar solver cannot represent (half planes, lumped elements, dielectric bodies that are not
+layers, anisotropic materials, de-embedding) stops the analysis with a list; Simulation > Validate shows the
+same list before the solve. The setup has the solution frequency, the mesh level (*Fast* or *Accurate*,
+which refines between coupled lines) and the sweeps; results are S-parameters, port impedances and
+Touchstone files as for the 3D designs. Field plots and far fields of planar designs are not available yet.
 
 ## What it computes
 

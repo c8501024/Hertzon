@@ -1,0 +1,230 @@
+"""Planar designs (SolutionType "Planar MoM"): the 3D model read as a layered board, the checks that stop what the
+2.5D method of moments cannot model, and solves on lines with a known answer."""
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from hertzon.model import schema
+from hertzon.model.design import Assignment, Project, Setup, Sweep
+
+pytest.importorskip("hertzon_mom")
+pytest.importorskip("shapely")
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+
+
+def _copper(name: str, objs: list[str]) -> Assignment:
+    return Assignment(name, "Finite Conductivity", schema.defaults(schema.BOUNDARIES["Finite Conductivity"]),
+                      objects=objs)
+
+
+def _port(name: str, num: int, obj: str, line: str) -> Assignment:
+    props = schema.defaults(schema.EXCITATIONS["Lumped Port"])
+    props.update(PortNumber=str(num), IntegrationLine=line)
+    return Assignment(name, "Lumped Port", props, objects=[obj])
+
+
+def _microstrip(w="1.1mm", h="0.508mm", er="3.66", length="30mm"):
+    """A through line on one layer with lumped ports at both ends (the layout of examples/Microstrip.hzn)."""
+    p = Project()
+    d = p.designs[0]
+    d.settings["SolutionType"] = "Planar MoM"
+    d.variables.update(w=w, h=h, L=length, W="20mm")
+    from hertzon.model.materials import Material
+    p.materials.append(Material(name="sub", permittivity=er, loss_tangent="0"))
+    d.add_object("CreateBox", "Substrate", material="sub", Position="-W/2,0,0", XSize="W", YSize="L", ZSize="h")
+    d.add_object("CreateRectangle", "Ground", Position="-W/2,0,0", Axis="Z", XSize="W", YSize="L")
+    d.add_object("CreateRectangle", "Trace", Position="-w/2,0,h", Axis="Z", XSize="w", YSize="L")
+    d.add_object("CreateRectangle", "P1", Position="-w/2,0,0", Axis="Y", XSize="w", ZSize="h")
+    d.add_object("CreateRectangle", "P2", Position="-w/2,L,0", Axis="Y", XSize="w", ZSize="h")
+    d.boundaries.append(Assignment("Gnd", "Perfect E", {}, objects=["Ground"]))
+    d.boundaries.append(Assignment("Cu", "Perfect E", {}, objects=["Trace"]))
+    d.excitations += [_port("1", 1, "P1", "0,0,0;0,0,h"), _port("2", 2, "P2", "0,L,0;0,L,h")]
+    st = Setup("Setup1", props=schema.defaults(schema.PLANAR_SETUP))
+    st.props["Frequency"] = "3GHz"
+    sw = Sweep("Sweep")
+    sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start="1GHz", Stop="5GHz", Count="21")
+    st.sweeps.append(sw)
+    d.setups.append(st)
+    return p, d
+
+
+def test_schema_helpers():
+    p, d = _microstrip()
+    assert schema.is_planar(d) and not schema.is_static(d)
+    assert "Planar MoM" in schema.SOLUTION_TYPES and "Planar MoM" in schema.EXPERIMENTAL_TYPES
+    assert schema.setup_props(d, d.setups[0]) is schema.PLANAR_SETUP
+    assert schema.boundary_table(d) is schema.BOUNDARIES
+    d.settings["SolutionType"] = "Modal"
+    assert not schema.is_planar(d)
+
+
+def test_extract_microstrip():
+    from hertzon.solver.planar import extract
+    p, d = _microstrip()
+    m = extract(p, d, d.evaluator(p), 3e9)
+    assert m.z == pytest.approx([0.0, 0.508e-3])
+    assert m.planes == [0] and list(m.metal) == [1]
+    assert m.metal[1].area == pytest.approx(1.1e-3 * 30e-3, rel=1e-6)
+    assert m.sigma is None
+    a, b = m.ports
+    assert a["ref"] == pytest.approx((0.0, 0.0), abs=1e-9) and a["dir"] == pytest.approx((0.0, -1.0))
+    assert b["ref"] == pytest.approx((0.0, 0.03), abs=1e-9) and b["dir"] == pytest.approx((0.0, 1.0))
+    assert a["width"] == pytest.approx(1.1e-3) and a["zref"] == 50.0
+    geo = m.geometry()
+    assert geo["layers"][0]["interface"] == 1 and geo["ports"][1]["dir"] == pytest.approx([0.0, 1.0])
+
+
+def test_unsupported_parts_stop_the_solve():
+    from hertzon.solver.planar import PlanarError, check_design, extract
+    # a ground that covers half the board
+    p, d = _microstrip()
+    d.obj("Ground").history[0].props["XSize"] = "W/2"
+    d.add_object("CreateBox", "Below", material="air", Position="-W/2,0,-2mm", XSize="W", YSize="L", ZSize="2mm")
+    with pytest.raises(PlanarError, match="covers only 50 %"):
+        extract(p, d, d.evaluator(p), 3e9)
+    # a lumped element on the line
+    p, d = _microstrip()
+    d.boundaries.append(Assignment("C1", "Lumped RLC", schema.defaults(schema.BOUNDARIES["Lumped RLC"]),
+                                   objects=["P1"]))
+    msgs = check_design(p, d)
+    assert any(lv == "error" and "Lumped RLC" in m for lv, m in msgs)
+    # a port in the middle of the line (metal on both sides)
+    p, d = _microstrip()
+    d.obj("P1").history[0].props["Position"] = "-w/2,L/2,0"
+    with pytest.raises(PlanarError, match="metal on one side only"):
+        extract(p, d, d.evaluator(p), 3e9)
+
+
+def test_outer_boundary_under_the_board_is_the_ground():
+    """Without a ground sheet the underside of the substrate is the outer boundary, Perfect E by default."""
+    from hertzon.solver.planar import PlanarError, extract
+    p, d = _microstrip()
+    d.objects = [o for o in d.objects if o.name != "Ground"]
+    d.boundaries = [b for b in d.boundaries if b.name != "Gnd"]
+    m = extract(p, d, d.evaluator(p), 3e9)
+    assert m.planes == [0] and any("outer boundary" in n for n in m.notes)
+    # an air box below the board: the outer boundary is not under the board, no ground
+    d.add_object("CreateBox", "Below", material="air", Position="-W/2,0,-2mm", XSize="W", YSize="L", ZSize="2mm")
+    with pytest.raises(PlanarError, match="needs a ground plane"):
+        extract(p, d, d.evaluator(p), 3e9)
+
+
+def test_validation_lists_what_is_not_used():
+    from hertzon.model.validate import validate
+    p, d = _microstrip()
+    d.settings["AutoOpen"] = "Auto Open"
+    checks = validate(p, d)
+    assert not [c for c in checks if c.level == "error"], [c.message for c in checks if c.level == "error"]
+    assert any("Auto Open not used" in c.message for c in checks)
+    assert any("infinite in x and y" in c.message for c in checks)
+
+
+def test_matched_line(tmp_path):
+    """A lossless 50-ohm-ish line: |S11| small, |S21| = 1, phase of S21 = -beta L with eps_eff of the line."""
+    from hertzon.solver.planar import PlanarRun
+    p, d = _microstrip()
+    PlanarRun(p, d, d.setups[0], tmp_path).run()
+    assert json.loads((tmp_path / "status.json").read_text())["state"] == "done"
+    r = np.load(tmp_path / "sparams_Sweep.npz")
+    f, S = r["freq"], r["S"]
+    assert len(f) == 21 and S.shape == (21, 2, 2)
+    assert np.all(np.abs(S[:, 0, 0]) < 0.12)
+    assert np.allclose(np.abs(S[:, 0, 0]) ** 2 + np.abs(S[:, 1, 0]) ** 2, 1.0, atol=2e-3)
+    assert np.allclose(S[:, 1, 0], S[:, 0, 1], atol=1e-6)
+    # eps_eff of 1.1 mm on 0.508 mm, er 3.66 (Hammerstad-Jensen 2.85 static, a little more with dispersion)
+    ph = np.unwrap(np.angle(S[:, 1, 0]))
+    beta = -np.polyfit(2 * np.pi * f, ph, 1)[0] * 299792458.0 / 0.03
+    assert beta ** 2 == pytest.approx(2.85, rel=0.02)
+    last = np.load(tmp_path / "sparams_LastAdaptive.npz")
+    assert last["freq"] == pytest.approx([3e9])
+    conv = json.loads((tmp_path / "convergence.json").read_text())
+    assert conv["planar"] and conv["converged"]
+    ports = json.loads((tmp_path / "ports.json").read_text())
+    assert [q["name"] for q in ports] == ["1", "2"]
+    assert (tmp_path / "Sweep.s2p").exists()
+
+
+def test_hairpin_example_reads():
+    """The hairpin example switched to Planar MoM reads as one copper layer with two side ports."""
+    from hertzon.solver.planar import extract
+    p = Project.load(EXAMPLES / "HairpinFilter.hzn")
+    d = p.design("Hairpin_N3")
+    d.settings["SolutionType"] = "Planar MoM"
+    m = extract(p, d, d.evaluator(p), 2.45e9)
+    assert len(m.layers) == 1 and m.layers[0]["er"] == pytest.approx(3.66)
+    assert m.sigma == pytest.approx(5.8e7)
+    assert [q["dir"] for q in m.ports] == [pytest.approx((-1.0, 0.0)), pytest.approx((1.0, 0.0))]
+
+
+def _stripline():
+    """Stripline (two layers, top cover) with an open stub and a stub shorted through a via to the bottom ground:
+    the case the stand-alone solver was checked on against FEM with wave ports (open-stub notch -1.1 %)."""
+    from hertzon.model.materials import Material
+    p = Project()
+    d = p.designs[0]
+    d.settings["SolutionType"] = "Planar MoM"
+    d.variables.update(h="0.508mm", L="40mm", ws="0.55mm", W="40mm")
+    p.materials.append(Material(name="ro", permittivity="3.66", loss_tangent="0.0037"))
+    d.add_object("CreateBox", "Sub1", material="ro", Position="0,-W/2,0", XSize="L", YSize="W", ZSize="h")
+    d.add_object("CreateBox", "Sub2", material="ro", Position="0,-W/2,h", XSize="L", YSize="W", ZSize="h")
+    d.add_object("CreateRectangle", "Ground", Position="0,-W/2,0", Axis="Z", XSize="L", YSize="W")
+    d.add_object("CreateRectangle", "Cover", Position="0,-W/2,2*h", Axis="Z", XSize="L", YSize="W")
+    d.add_object("CreateRectangle", "Line", Position="0,-ws/2,h", Axis="Z", XSize="L", YSize="ws")
+    d.add_object("CreateRectangle", "Open", Position="L/2-ws/2,ws/2,h", Axis="Z", XSize="ws", YSize="8mm")
+    d.add_object("CreateRectangle", "Short", Position="L/4-ws/2,-ws/2-10mm,h", Axis="Z", XSize="ws", YSize="10mm")
+    d.add_object("CreateCircle", "Pad", CenterPosition="L/4,-ws/2-10mm,h", Axis="Z", Radius="0.6mm")
+    d.add_object("CreateCylinder", "Via", material="pec", CenterPosition="L/4,-ws/2-10mm,0", Axis="Z",
+                 Radius="0.2mm", Height="h")
+    d.add_object("CreateRectangle", "P1", Position="0,-ws/2,0", Axis="X", YSize="ws", ZSize="h")
+    d.add_object("CreateRectangle", "P2", Position="L,-ws/2,0", Axis="X", YSize="ws", ZSize="h")
+    d.boundaries.append(Assignment("Gnd", "Perfect E", {}, objects=["Ground", "Cover"]))
+    d.boundaries.append(Assignment("Cu", "Perfect E", {}, objects=["Line", "Open", "Short", "Pad"]))
+    d.excitations += [_port("1", 1, "P1", "0,0,0;0,0,h"), _port("2", 2, "P2", "L,0,0;L,0,h")]
+    st = Setup("Setup1", props=schema.defaults(schema.PLANAR_SETUP))
+    st.props["Frequency"] = "4.8GHz"
+    sw = Sweep("Sweep")
+    sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start="4.5GHz", Stop="5.1GHz", Count="61")
+    st.sweeps.append(sw)
+    d.setups.append(st)
+    return p, d
+
+
+def test_stripline_with_via(tmp_path):
+    from hertzon.solver.planar import PlanarRun, extract
+    p, d = _stripline()
+    m = extract(p, d, d.evaluator(p), 4.8e9)
+    assert m.planes == [0, 2] and list(m.metal) == [1]
+    (v,) = m.vias
+    assert v["from"] == 1 and v["to"] is None
+    assert v["r"] == pytest.approx(0.2e-3, rel=1e-6) and (v["x"], v["y"]) == pytest.approx((0.01, -0.010275))
+    PlanarRun(p, d, d.setups[0], tmp_path).run()
+    r = np.load(tmp_path / "sparams_Sweep.npz")
+    s21 = np.abs(r["S"][:, 1, 0])
+    # open-stub notch: 4.80-4.83 GHz in the stand-alone solver (fast / fine mesh), FEM with wave ports 4.877 GHz
+    assert r["freq"][np.argmin(s21)] == pytest.approx(4.81e9, rel=0.01)
+    # the via radiates into the parallel-plate mode: about 15 % of the power is gone (FEM 0.83-0.89)
+    P = np.abs(r["S"][:, 0, 0]) ** 2 + s21 ** 2
+    assert 0.78 < P.min() and P.max() < 0.92
+
+
+def test_reports_read_planar_results(tmp_path):
+    """The results of a planar solve go where the window looks for them: solution list, S-parameter report."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from hertzon.gui.doc import Document, result_dir
+    from hertzon.gui.reports import ReportWindow, solution_list
+    from hertzon.model.design import Report
+    from hertzon.solver.planar import PlanarRun
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    p, d = _microstrip()
+    p.save(tmp_path / "p.hzn")
+    doc = Document(p)
+    PlanarRun(p, d, d.setups[0], result_dir(doc, "Setup1")).run()
+    assert "Setup1 : Sweep" in solution_list(doc) and "Setup1 : LastAdaptive" in solution_list(doc)
+    w = ReportWindow(doc, Report("S", "Rectangular Plot", "Setup1 : Sweep", ["dB(S(2,1))", "dB(S(1,1))"]))
+    x, y = w._trace_xy("dB(S(2,1))")
+    assert len(x) == 21 and np.all(np.asarray(y) > -0.1)
