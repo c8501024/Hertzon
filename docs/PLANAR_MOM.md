@@ -14,6 +14,7 @@ package and from the command line.
 - One metal layer on a grounded dielectric substrate, with conductor and dielectric loss
 - Edge ports with the reference plane at the board edge, S-parameters renormalised to 50 Ω
 - A whole frequency sweep from a few full solutions (reduced-basis method)
+- Radiation pattern, directivity, gain and radiation efficiency over the infinite ground plane
 - Optional GPU acceleration (CUDA) for large layouts
 
 The substrate and the ground plane are laterally infinite, and enclosures or dielectric bodies are outside
@@ -38,7 +39,8 @@ The longer MoM times are for the `accurate` mesh level, which refines along narr
 
 An inset-fed patch for 2.45 GHz on 1.6 mm FR4. The patch size comes from the transmission-line model, and
 the solver then sweeps the inset depth. Each of the six designs is a full-wave sweep and takes 2–3 s. The
-best inset (9 mm) reaches −20 dB at 2.450 GHz.
+best inset (9 mm) reaches −20 dB at 2.450 GHz, with 6.4 dBi directivity, 2.3 dBi gain and 40 % radiation
+efficiency (the FR4 loss dominates).
 
 ![Patch antenna: inset depth sweep](screenshots/mom_patch_antenna.png)
 
