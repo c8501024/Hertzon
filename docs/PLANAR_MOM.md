@@ -33,6 +33,12 @@ Touchstone files as for the 3D designs.
 - **Field plots**: Plot Fields offers the surface current on the metal (*Mag_Jsurf*, *ComplexMag_Jsurf*,
   *Vector_Jsurf*) at the solution frequency, with the port excitations of Edit Sources (1 W incident into
   each driven port, the other ports matched).
+- **E and H fields** (setup option *E and H fields*, off by default): Plot Fields also shows Mag_E,
+  ComplexMag_E, Vector_E and the same for H on cut planes, faces and objects, in the layers and above the board,
+  at the solution frequency. They are computed from the currents and charges on the metal with the Green's
+  functions of the layered board (on a matched microstrip the power through a cross-section is 1 W within
+  4 %). They take a few seconds per port; close to metal edges the grid limits the detail, and via currents
+  are not included.
 - **Far field**: an infinite sphere gives the radiation pattern, directivity, gain and radiation efficiency
   over the laterally infinite board (the lower half space is shielded by the ground plane). A board covered
   by a top ground plane does not radiate.

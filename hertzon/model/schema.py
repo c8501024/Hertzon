@@ -857,6 +857,9 @@ PLANAR_SETUP: list[Prop] = [
     P("MeshLevel", "choice", "Fast", label="Mesh", choices=("Fast", "Accurate"),
       help="Fast: cells of about a third of the narrowest line. Accurate: finer cells along narrow gaps between "
            "lines (coupled lines, filters), about twice the unknowns"),
+    P("SaveFields", "bool", "False", label="E and H fields",
+      help="Also compute E and H in and above the board at the solution frequency for Plot Fields (Mag_E, "
+           "Vector_H ...). Takes extra time and memory for every port; the surface current is always saved"),
     P("Threads", "int", "0", label="Solver cores (0 = Tools > Options)", tab="Advanced"),
 ]
 

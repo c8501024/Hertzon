@@ -14,7 +14,8 @@ the GitHub release notes.
   lumped elements, dielectric bodies). Results are S-parameters and Touchstone files, surface-current field
   plots (Mag_Jsurf, ComplexMag_Jsurf, Vector_Jsurf) and far fields on an infinite sphere (pattern,
   directivity, gain, efficiency). Ports may point in any horizontal direction (for example the ports around a
-  lens). Tuning solves the design again for every slider position. See docs/PLANAR_MOM.md.
+  lens). Tuning solves the design again for every slider position. With the setup option *E and H fields*
+  Plot Fields also shows E and H in and above the board. See docs/PLANAR_MOM.md.
 
 ## 0.4.21 (2026-12-21)
 
