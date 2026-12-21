@@ -334,3 +334,33 @@ def test_planar_tuning_solves_each_slider_position(tmp_path):
     with pytest.raises(RuntimeError):
         m.sweep_variable(0, 0, [0.0], [0.0])
     panel.close()
+
+
+def test_e_and_h_fields_are_optional(tmp_path):
+    """The setup option 'E and H fields': off, only the surface current is saved; on, Plot Fields shows E and H in
+    and above the board. 1 W on a 50 ohm line: E under the strip is about V / h = 10 V / 0.508 mm."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from hertzon.gui import fields as F
+    from hertzon.gui.doc import Document, result_dir
+    from hertzon.solver.planar import PlanarRun
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    p, d = _microstrip()
+    d.setups[0].sweeps[0].props["Enabled"] = "False"
+    p.save(tmp_path / "p.hzn")
+    doc = Document(p)
+    PlanarRun(p, d, d.setups[0], result_dir(doc, "Setup1")).run()
+    with pytest.raises(RuntimeError, match="E and H fields"):
+        F.prepare_overlay(doc, None, "ComplexMag_E", "Setup1 : LastAdaptive", 0, 1, plane="XY@0.25")
+    d.setups[0].props["SaveFields"] = "True"
+    PlanarRun(p, d, d.setups[0], result_dir(doc, "Setup1")).run()
+    assert "Mag_E" in F.quantities(d) and "Vector_H" in F.quantities(d)
+    prep = F.prepare_overlay(doc, None, "ComplexMag_E", "Setup1 : LastAdaptive", 0, 1, plane="XY@0.25")
+    s = prep["sampled"][0]
+    assert s.points[:, 2] == pytest.approx(0.25e-3)
+    mid = np.argmin(np.hypot(s.points[:, 0], s.points[:, 1] - 15e-3))
+    assert 15e3 < s.point_data["cmag"][mid] < 26e3
+    meshes, _ = F.overlay_at(F.prepare_overlay(doc, None, "Vector_H", "Setup1 : LastAdaptive", 0, 1,
+                                               plane="ZX@15"))
+    assert len(meshes) and meshes[0][0].n_points > 0

@@ -17,7 +17,8 @@ DC_QUANTITIES = ["Voltage", "Mag_E", "Vector_E", "Mag_J", "Vector_J"]
 # magnetostatics: the flux density B, the field H, the vector potential A and the current density J of the coils
 MS_QUANTITIES = ["Mag_B", "Vector_B", "Mag_H", "Vector_H", "Mag_A", "Vector_A", "Mag_J", "Vector_J"]
 # a planar (MoM) solution has the surface current on the metal only
-PLANAR_QUANTITIES = ["Mag_Jsurf", "ComplexMag_Jsurf", "Vector_Jsurf"]
+PLANAR_QUANTITIES = ["Mag_Jsurf", "ComplexMag_Jsurf", "Vector_Jsurf", "Mag_E", "ComplexMag_E", "Vector_E",
+                     "Mag_H", "ComplexMag_H", "Vector_H"]
 
 
 def quantities(design) -> list[str]:
@@ -1135,10 +1136,14 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
     spacing_m = at["ArrowSpacing"] * LENGTH_UNITS.get(doc.design.units, 1e-3) if at["ArrowSpacing"] > 0 else 0.0
     st, sol = store_for(doc, solution)
     pf = st.npz(f"fields_{sol}.npz") if (st.folder / f"fields_{sol}.npz").exists() else None
-    if pf is not None and "planar" in pf:
+    planar = pf is not None and "planar" in pf
+    if planar and "Jsurf" in quantity:
         return planar_overlay(doc, st, pf, quantity, freq_index, port, at, spacing_m)
-    grid, fields = load_grid(st, sol)
+    grid, fields = planar_grid(st, sol, pf) if planar else load_grid(st, sol)
     calc = calc_expression(doc, quantity)
+    if planar and calc is not None:
+        raise RuntimeError("The Fields Calculator works on 3D FEM solutions; a planar solution plots Mag_E, "
+                           "Vector_H ... and the surface current")
     unit, signed, static = base_unit(quantity), False, False
     if calc is not None:
         # a named expression of the Fields Calculator, evaluated at every field node of the solution
@@ -1246,6 +1251,8 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
         return cad
 
     note = "" if tet4 else "  (old result format: analyze again for an element-accurate plot)"
+    if planar:
+        note = "  (planar solution: E and H on a grid in and above the board)"
     line_cells = plot_line_cells(view, objects, faces, plane)
     for f in faces or []:
         a = view.actors.get(f.obj)
@@ -1324,6 +1331,26 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
                 excitation=excitation_text(st, port),
                 eigen=bool(st.read_json("eigenmodes.json")),
                 vector=vector, unit=unit, signed=signed, static=static)
+
+
+def planar_grid(st: ResultStore, sol: str, pf: dict) -> tuple[pv.RectilinearGrid, dict]:
+    """The E and H fields of a planar solution (saved with the setup option "E and H fields") as a grid with the
+    port fields flattened like those of a 3D solution, so the plots of a 3D solution work on it."""
+    if "grid_x" not in pf:
+        raise RuntimeError("No E and H fields in this planar solution: check 'E and H fields' in the setup and "
+                           "analyze again (the surface current, Mag_Jsurf ..., is always there)")
+    key = _grid_key(st, sol) + "|planar"
+    if key not in _cache:
+        x, y, z = (np.asarray(pf[k], float) for k in ("grid_x", "grid_y", "grid_z"))
+        grid = pv.RectilinearGrid(x, y, z)
+        grid.field_data["npt"] = np.array([0])
+        f = {k: v for k, v in pf.items() if not k.startswith(("E_", "H_"))}
+        for k, v in pf.items():
+            if k.startswith(("E_", "H_")):      # (3, z, y, x): VTK points run x fastest, then y, then z
+                f[k] = np.moveaxis(np.asarray(v), 0, -1).reshape(-1, 3)
+        _cache.clear()
+        _cache[key] = (grid, None, f)
+    return _cache[key][0], _cache[key][2]
 
 
 def planar_overlay(doc, st, fields: dict, quantity: str, freq_index: int, port: int, at: dict,

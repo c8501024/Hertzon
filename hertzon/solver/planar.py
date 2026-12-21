@@ -57,6 +57,7 @@ class PlanarModel:
     vias: list[dict] = field(default_factory=list)
     ports: list[dict] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)      # what is not used, for the log
+    outline: tuple | None = None                # (xmin, ymin, xmax, ymax) of the dielectric layers
 
     def geometry(self) -> dict:
         """hertzon-mom geometry (stack format)."""
@@ -366,6 +367,7 @@ class Extractor:
                               "circuit")
         model = PlanarModel(z=list(z), layers=layers, planes=planes, metal=metal,
                             metal_names={i: sorted(names.get(i, ())) for i in metal})
+        model.outline = tuple(float(v) for v in footprint.bounds)
         model.sigma = self.conductivity(sig, planes, names)
         model.vias = self.check_vias(vias, model)
         model.ports = self.ports(model)
@@ -722,7 +724,7 @@ def planar_frequencies(setup, ev) -> tuple[float, list[tuple[str, np.ndarray]]]:
 
 
 def solve_model(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "Fast", log=None,
-                threads: int = 0, with_fields: bool = False) -> dict:
+                threads: int = 0, with_fields: bool = False, volume: bool = False) -> dict:
     """Mesh and solve: S at the solution frequency and over every sweep. Returns
     {'LastAdaptive': (f, S, zc), sweep name: (f, S, zc), 'unknowns': N, 'times': {...}}."""
     from hertzon_mom import Model, rb_sweep
@@ -750,7 +752,7 @@ def solve_model(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
     out["times"]["single"] = time.time() - t
     if with_fields:
         t = time.time()
-        out["fields"] = port_fields(m, model, f0, X)
+        out["fields"] = port_fields(m, model, f0, X, volume)
         out["times"]["fields"] = time.time() - t
     for name, fr in sweeps:
         t = time.time()
@@ -771,9 +773,31 @@ def solve_model(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
     return out
 
 
-def port_fields(m, model: PlanarModel, f0: float, X) -> dict:
+def field_grid(model: PlanarModel, cells: int = 80) -> tuple[tuple, np.ndarray]:
+    """Window (xmin, ymin, xmax, ymax) and heights (in the stack, z = 0 at the bottom ground) of the E and H grid:
+    the board outline; six heights in every layer, just inside its faces and between, and twelve above the board
+    up to half its size (none above a top ground plane)."""
+    if model.outline is None:
+        from shapely.ops import unary_union
+        b = unary_union(list(model.metal.values())).bounds
+        m = 0.1 * max(b[2] - b[0], b[3] - b[1])
+        model.outline = (b[0] - m, b[1] - m, b[2] + m, b[3] + m)
+    x0, y0, x1, y1 = model.outline
+    L = max(x1 - x0, y1 - y0)
+    zs = np.asarray(model.z, float) - model.z[0]
+    hs = []
+    for a, b in zip(zs[:-1], zs[1:]):
+        hs += list(a + (b - a) * np.linspace(0.02, 0.98, 6))
+    if len(model.z) - 1 not in model.planes:
+        T = zs[-1]
+        hs += list(zs[-1] + np.geomspace(0.02 * T, max(0.5 * L, 3 * T), 12))
+    return (x0, y0, x1, y1), np.array(hs)
+
+
+def port_fields(m, model: PlanarModel, f0: float, X, volume: bool = False) -> dict:
     """Surface currents and far field samples of every port at f0, each port driven with 1 W incident and the
-    others terminated in their line impedance (hertzon_mom.currents): {port number: {...}}."""
+    others terminated in their line impedance (hertzon_mom.currents): {port number: {...}}. volume: also E and H
+    on a grid in and above the board (hertzon_mom.nearfield)."""
     from hertzon_mom.currents import surface_currents
     from hertzon_mom.farfield import far_field_samples, far_field_from_samples
     out = {}
@@ -796,6 +820,14 @@ def port_fields(m, model: PlanarModel, f0: float, X) -> dict:
             U = (abs(Et) ** 2 + abs(Ep) ** 2) / (2 * ETA0)
             prad = float(np.trapezoid(np.trapezoid(U * np.sin(th)[:, None], ph, axis=1), th))
         out[int(p["number"])] = {"layers": layers, "samples": smp, "P_accepted": pacc, "P_radiated": prad}
+        if volume:
+            from hertzon_mom.nearfield import near_fields
+            win, hs = field_grid(model)
+            L = max(win[2] - win[0], win[3] - win[1])
+            wmin = min(q["width"] for q in model.ports)
+            nf = near_fields(m, x, f0, hs, bounds=win, cell=min(L / 80, max(L / 200, wmin / 4)))
+            out[int(p["number"])]["volume"] = {"x": nf["x"], "y": nf["y"], "z": nf["z"] + model.z[0],
+                                               "E": nf["E"].astype(np.complex64), "H": nf["H"].astype(np.complex64)}
     return out
 
 
@@ -815,6 +847,10 @@ def save_port_fields(store, label: str, f0: float, fields: dict, geometry: dict)
             J = np.zeros((len(cur["J"]), 3), np.complex128)
             J[:, :2] = cur["J"]
             fo[f"Jsurf_0_{num}_{li}"] = J
+        if "volume" in d:
+            v = d["volume"]
+            fo.update(grid_x=v["x"], grid_y=v["y"], grid_z=v["z"])
+            fo[f"E_0_{num}"], fo[f"H_0_{num}"] = v["E"], v["H"]
     store.save_npz(f"fields_{label}.npz", **fo)
     if not all(d["samples"] for d in fields.values()):
         (store.folder / f"huygens_{label}.npz").unlink(missing_ok=True)
@@ -911,11 +947,15 @@ class PlanarRun:
         emit("progress", value=10, text="Planar solve")
         level = self.setup.props.get("MeshLevel", "Fast")
         t = time.time()
-        res = solve_model(model, f0, sweeps, level, log=info, threads=threads, with_fields=True)
+        volume = self.setup.props.get("SaveFields", "False") == "True"
+        if volume:
+            info("E and H fields in and above the board will be computed at the solution frequency")
+        res = solve_model(model, f0, sweeps, level, log=info, threads=threads, with_fields=True, volume=volume)
         n = res["unknowns"]
         t2 = time.time()
         save_port_fields(self.store, "LastAdaptive", f0, res["fields"], model.geometry())
-        info(f"Surface currents and far field data at {f0 / 1e9:.6g} GHz computed in "
+        what = "Surface currents, E and H fields" if volume else "Surface currents"
+        info(f"{what} and far field data at {f0 / 1e9:.6g} GHz computed in "
              f"{res['times']['fields']:.1f} s")
         self.step("Fields", t2)
         for name in ["LastAdaptive"] + [s for s, _ in sweeps]:
