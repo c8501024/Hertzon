@@ -21,14 +21,23 @@ The 3D model stays as it is; at the start of an analysis Hertzon reads it as a l
   planes). A face that covers the whole board is a ground plane; the bottom one is required.
 - **Vias**: conductor cylinders between two metal levels, to a trace or to a ground plane.
 - **Ports**: a Lumped Port on a vertical face from a trace down to the plane below, or a Wave Port crossing one
-  line; the line must leave the port on one side and point along x or y. The reference impedance is the
+  line; the line must leave the port on one side, in any horizontal direction. The reference impedance is the
   port impedance (Lumped Port) or the renormalisation impedance (Wave Port).
 
 What the planar solver cannot represent (half planes, lumped elements, dielectric bodies that are not
 layers, anisotropic materials, de-embedding) stops the analysis with a list; Simulation > Validate shows the
 same list before the solve. The setup has the solution frequency, the mesh level (*Fast* or *Accurate*,
 which refines between coupled lines) and the sweeps; results are S-parameters, port impedances and
-Touchstone files as for the 3D designs. Field plots and far fields of planar designs are not available yet.
+Touchstone files as for the 3D designs.
+
+- **Field plots**: Plot Fields offers the surface current on the metal (*Mag_Jsurf*, *ComplexMag_Jsurf*,
+  *Vector_Jsurf*) at the solution frequency, with the port excitations of Edit Sources (1 W incident into
+  each driven port, the other ports matched).
+- **Far field**: an infinite sphere gives the radiation pattern, directivity, gain and radiation efficiency
+  over the laterally infinite board (the lower half space is shielded by the ground plane). A board covered
+  by a top ground plane does not radiate.
+- **Tuning**: Derivative Tuning on a planar design is *Start Tuning*: every slider position solves the
+  design again (seconds), and the reports on the tuned solution draw the result over the solved curves.
 
 ## What it computes
 

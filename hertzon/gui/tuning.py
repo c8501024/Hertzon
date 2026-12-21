@@ -4,6 +4,9 @@ The tuning model of a sweep (hertzon.solver.tuning) is computed once by the solv
 adaptive mesh of the setup; moving a slider then only evaluates the small reduced model. The slider panel
 (a dock) holds the state (TuningState); every open report on the tuned solution draws the tuned curves over
 the solved ones (dashed), with all its quantities, markers and exports.
+
+A planar design (method of moments) is solved in seconds: its sliders solve the design again at every new
+position (hertzon.solver.planar_tune, one short process per point) instead of a derivative model.
 """
 from __future__ import annotations
 
@@ -163,6 +166,8 @@ class TuningPanel(QWidget):
         lay.addLayout(bl)
 
         self._pending = ""
+        self._proc = None                               # planar: the process solving the current point
+        self._proc_dp = None
         self._timer = QTimer(self)                      # coalesce slider moves into one update
         self._timer.setSingleShot(True)
         self._timer.setInterval(15)
@@ -244,8 +249,17 @@ class TuningPanel(QWidget):
         return tuning_path(results_dir(doc.project.path, doc.design_name, self.setup.currentText()),
                            self.sweep_name())
 
+    def _planar(self) -> bool:
+        from ..model import schema
+        return schema.is_planar(self.win.des)
+
     def load(self) -> None:
         from ..solver.tuning import TuningModel, ADAPTIVE
+        if self._planar():
+            self._load_planar()
+            return
+        self.b_compute.setText("Compute Derivatives")
+        self._timer.setInterval(15)
         self.points.setEnabled(self.sweep_name() != ADAPTIVE)
         p = self._path()
         self.model = None
@@ -302,6 +316,9 @@ class TuningPanel(QWidget):
         if problem:
             QMessageBox.information(self, "Derivative Tuning", problem)
             return
+        if self._planar():
+            self._start_planar(names)
+            return
         key = self.win.compute_tuning(self.setup.currentText(), self.sweep_name(), names, self.points.value())
         if key:
             self._pending = key
@@ -337,6 +354,88 @@ class TuningPanel(QWidget):
             self.load()
         else:
             self.info.setText("Computing the derivatives failed; the message window says why.")
+
+    # ---- planar: every slider position solved -----------------------------------------------------
+    def _load_planar(self) -> None:
+        self.b_compute.setText("Start Tuning")
+        self.b_compute.setToolTip("Tune the checked variables: every slider change solves the planar design "
+                                  "again (a few seconds each)")
+        self.points.setEnabled(False)
+        m = self.model
+        self._timer.setInterval(400)                    # a solve per position: wait until the slider rests
+        if m is None or not getattr(m, "planar", False) or m.setup != self.setup.currentText() \
+                or m.sweep != self.sweep_name():
+            self.model = None
+            self.info.setText("Check the variables to tune and click Start Tuning: every slider change solves "
+                              "the planar design again.")
+            self._fill_vars(self._checked())
+        self._build_sliders()
+        self.state.set_model(self.model, self.solution())
+        self._show_hint()
+
+    def _start_planar(self, names: list[str]) -> None:
+        from ..solver.planar_tune import PlanarTuning
+        try:
+            self.model = PlanarTuning(self.win.doc.project, self.win.des, self.setup.currentText(),
+                                      self.sweep_name(), names)
+        except Exception as e:  # noqa: BLE001
+            self.model = None
+            self.info.setText(f"The planar design cannot be tuned: {e}")
+            return
+        at = (f"{len(self.model.freq)} frequencies" if len(self.model.freq) > 1
+              else f"{self.model.freq[0] / 1e9:.6g} GHz")
+        self.info.setText(f"Tuning {', '.join(names)} at {at}: every slider change solves the design again.")
+        self._fill_vars(names)
+        self._build_sliders()
+        self.state.set_model(self.model, self.solution())
+        self._show_hint()
+
+    def _solve_planar(self, dp) -> None:
+        """Solve the planar design at the offsets dp in a process; the reports follow when it is done."""
+        import json
+        import sys
+        import tempfile
+        from PySide6.QtCore import QProcess
+        self._kill_planar()
+        m = self.model
+        tmp = Path(tempfile.mkdtemp(prefix="hertzon-tune-"))
+        (tmp / "values.json").write_text(json.dumps(m.values_at(dp)), encoding="utf-8")
+        out = tmp / "out.npz"
+        proc = QProcess(self)
+        proc.setProcessChannelMode(QProcess.MergedChannels)
+        self._proc, self._proc_dp = proc, np.array(dp, float)
+
+        def done(code, _status, p=proc, d=np.array(dp, float)) -> None:
+            if p is not self._proc:
+                return
+            self._proc = None
+            log = bytes(p.readAll()).decode("utf-8", "replace").strip()
+            if code == 0 and out.exists():
+                m.store(d, out)
+                if np.allclose(d, self.offsets()):
+                    self.info.setText(f"Solved in {m.last_time:.1f} s ({m.unknowns} unknowns, "
+                                      f"{len(m.freq)} frequencies).")
+                    self._send(d)
+                else:
+                    self._publish()
+            else:
+                last = log.splitlines()[-1] if log else f"exit code {code}"
+                self.info.setText(f"The planar design cannot be solved with these values: {last}")
+        proc.finished.connect(done)
+        proc.start(sys.executable, ["-m", "hertzon.solver.planar_tune", str(self.win.doc.project.path),
+                                    self.win.des.name, m.setup, m.sweep, str(tmp / "values.json"), str(out)])
+        self.info.setText("Solving the planar design with the slider values...")
+
+    def _kill_planar(self) -> None:
+        p, self._proc = self._proc, None
+        if p is not None:
+            p.kill()
+            p.waitForFinished(2000)
+
+    def _send(self, dp) -> None:
+        texts = [f"{r['name']} = {fmt_value(r['spin'].value(), r['unit'])}" for r, d in zip(self.rows, dp) if d]
+        self.state.set_offsets(dp, texts)
+        self._show_hint()
 
     # ---- sliders -------------------------------------------------------------------------------
     def _build_sliders(self) -> None:
@@ -401,6 +500,14 @@ class TuningPanel(QWidget):
 
     def _publish(self) -> None:
         dp = self.offsets()
+        m = self.model
+        if getattr(m, "planar", False):
+            if not np.any(dp) or m.solved(dp):
+                self._kill_planar()
+                self._send(dp)
+            elif self._proc is None or not np.allclose(self._proc_dp, dp):
+                self._solve_planar(dp)
+            return
         self._warn(dp)
         texts = [f"{r['name']} = {fmt_value(r['spin'].value(), r['unit'])}" for r, d in zip(self.rows, dp) if d]
         self.state.set_offsets(dp, texts)
@@ -424,6 +531,7 @@ class TuningPanel(QWidget):
         self.win.apply_variables(vals, "derivative tuning")
 
     def closeEvent(self, e) -> None:  # noqa: N802
+        self._kill_planar()
         self.state.set_model(None, "")
         try:
             self.win.solver.finished.disconnect(self._solver_finished)

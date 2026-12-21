@@ -16,6 +16,8 @@ STATIC_QUANTITIES = ["Voltage", "Mag_E", "Vector_E", "Mag_D", "Vector_D"]
 DC_QUANTITIES = ["Voltage", "Mag_E", "Vector_E", "Mag_J", "Vector_J"]
 # magnetostatics: the flux density B, the field H, the vector potential A and the current density J of the coils
 MS_QUANTITIES = ["Mag_B", "Vector_B", "Mag_H", "Vector_H", "Mag_A", "Vector_A", "Mag_J", "Vector_J"]
+# a planar (MoM) solution has the surface current on the metal only
+PLANAR_QUANTITIES = ["Mag_Jsurf", "ComplexMag_Jsurf", "Vector_Jsurf"]
 
 
 def quantities(design) -> list[str]:
@@ -25,6 +27,8 @@ def quantities(design) -> list[str]:
         return DC_QUANTITIES
     if schema.is_magnetostatic(design):
         return MS_QUANTITIES
+    if schema.is_planar(design):
+        return PLANAR_QUANTITIES
     return STATIC_QUANTITIES if schema.is_static(design) else QUANTITIES
 
 
@@ -1130,6 +1134,9 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
     from ..model.expr import LENGTH_UNITS
     spacing_m = at["ArrowSpacing"] * LENGTH_UNITS.get(doc.design.units, 1e-3) if at["ArrowSpacing"] > 0 else 0.0
     st, sol = store_for(doc, solution)
+    pf = st.npz(f"fields_{sol}.npz") if (st.folder / f"fields_{sol}.npz").exists() else None
+    if pf is not None and "planar" in pf:
+        return planar_overlay(doc, st, pf, quantity, freq_index, port, at, spacing_m)
     grid, fields = load_grid(st, sol)
     calc = calc_expression(doc, quantity)
     unit, signed, static = base_unit(quantity), False, False
@@ -1317,6 +1324,58 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
                 excitation=excitation_text(st, port),
                 eigen=bool(st.read_json("eigenmodes.json")),
                 vector=vector, unit=unit, signed=signed, static=static)
+
+
+def planar_overlay(doc, st, fields: dict, quantity: str, freq_index: int, port: int, at: dict,
+                   spacing_m: float) -> dict:
+    """prepare_overlay of a planar (MoM) solution: the surface current on the metal of every layer, one value per
+    triangle (constant on the RWG triangles), for the excitation set in Edit Sources or one port with 1 W."""
+    from ..model import sources as SRC
+    if "Jsurf" not in quantity:
+        raise RuntimeError("A planar solution has the surface current on the metal: plot Mag_Jsurf, "
+                           "ComplexMag_Jsurf or Vector_Jsurf")
+    pmap = st.read_json("ports.json", []) or []
+    srcs = SRC.get(doc.design, SRC.field_names(st))
+    if srcs is None:
+        weights = {port: 1.0}
+    else:
+        weights = {int(p["number"]): np.sqrt(s["mag"]) * np.exp(1j * np.radians(s["phase"]))
+                   for p in pmap if (s := srcs.get(p.get("name"))) and s["mag"]}
+    sampled, shared = [], []
+    li = 0
+    while f"nodes_{li}" in fields:
+        nodes, tris = fields[f"nodes_{li}"], fields[f"tris_{li}"]
+        J = np.zeros((len(tris), 3), complex)
+        for n, w in weights.items():
+            key = f"Jsurf_{freq_index}_{n}_{li}"
+            if key in fields:
+                J = J + w * fields[key]
+        pts = nodes[tris].reshape(-1, 3)
+        cells = np.hstack([np.full((len(tris), 1), 3), np.arange(3 * len(tris)).reshape(-1, 3)]).ravel()
+        poly = pv.PolyData(pts, cells)
+        Jp = np.repeat(J, 3, axis=0)
+        poly.point_data["re"] = np.real(Jp)
+        poly.point_data["qu"] = np.real(1j * Jp)
+        poly.point_data["cmag"] = np.sqrt((np.abs(Jp) ** 2).sum(axis=1))
+        poly.point_data["Normals"] = np.tile([0.0, 0.0, 1.0], (len(pts), 1))
+        inv = None
+        if at["PlotType"] != "Flat Shaded":
+            key = np.round(pts / (1e-9 + 1e-7 * float(np.ptp(pts, axis=0).max())))
+            _, inv = np.unique(key, axis=0, return_inverse=True)
+            inv = inv.ravel()
+        sampled.append(poly)
+        shared.append(inv)
+        li += 1
+    if not sampled:
+        raise RuntimeError("No surface current saved for this solution: analyze again")
+    work = sampled[0] if len(sampled) == 1 else sampled[0].merge(sampled[1:])
+    one = len(weights) == 1 and port in weights
+    return dict(at=at, quantity=quantity, jsurf=True, work=work, sampled=sampled, shared=shared, arrows={},
+                spacing_m=spacing_m, note="  (planar solution: surface current on the metal)",
+                freq_index=freq_index, port=port, freqs=frequencies(fields),
+                excitation=excitation_text(st, port) if one else "the excitation of Edit Sources",
+                eigen=False, vector=quantity.startswith("Vector"), unit=base_unit(quantity), signed=False,
+                static=False)
 
 
 def _at_phase(base: pv.DataSet, c: float, s: float) -> pv.DataSet:

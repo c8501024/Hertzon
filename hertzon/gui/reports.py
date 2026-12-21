@@ -3191,6 +3191,9 @@ class ReportWindow(QWidget):
         from .tuning import tuning_state
         ts = tuning_state(self.doc)
         m = ts.model
+        if getattr(m, "planar", False):
+            raise RuntimeError("tuning of a planar design gives the S-parameters only: Apply to Design and analyze "
+                               "for the antenna parameters of the tuned design")
         if m is None or m.ff is None:
             raise RuntimeError("the tuning model has no far field (computed without a radiation boundary or by an "
                                "older version): click Compute Derivatives again")
@@ -3217,6 +3220,9 @@ class ReportWindow(QWidget):
         self._ff_tuned_note = ""
         if m is None:
             pass
+        elif getattr(m, "planar", False):
+            self._ff_tuned_note = ("Tuning of a planar design gives the S-parameters only: the pattern is the one of "
+                                   "the solved design (Apply to Design and analyze for the tuned one).")
         elif m.ff is None:
             self._ff_tuned_note = ("The tuning model has no far field (it was computed without a radiation boundary "
                                    "or by an older version): click Compute Derivatives again.")

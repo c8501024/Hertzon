@@ -228,3 +228,109 @@ def test_reports_read_planar_results(tmp_path):
     w = ReportWindow(doc, Report("S", "Rectangular Plot", "Setup1 : Sweep", ["dB(S(2,1))", "dB(S(1,1))"]))
     x, y = w._trace_xy("dB(S(2,1))")
     assert len(x) == 21 and np.all(np.asarray(y) > -0.1)
+
+
+def test_surface_current_plot(tmp_path):
+    """Plot Fields of a planar solution: the surface current on the metal (1 W into port 1)."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from hertzon.gui import fields as F
+    from hertzon.gui.doc import Document, result_dir
+    from hertzon.solver.planar import PlanarRun
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    p, d = _microstrip()
+    d.setups[0].sweeps[0].props["Enabled"] = "False"
+    p.save(tmp_path / "p.hzn")
+    doc = Document(p)
+    PlanarRun(p, d, d.setups[0], result_dir(doc, "Setup1")).run()
+    assert F.quantities(d) == F.PLANAR_QUANTITIES
+    assert "Setup1 : LastAdaptive" in F.field_solutions(doc)
+    prep = F.prepare_overlay(doc, None, "ComplexMag_Jsurf", "Setup1 : LastAdaptive", 0, 1)
+    s = prep["sampled"][0]
+    assert s.points[:, 2] == pytest.approx(0.508e-3)          # on the trace
+    meshes, info = F.overlay_at(prep)
+    vals = np.concatenate([m.point_data["ComplexMag_Jsurf"] for m, _ in meshes])
+    # 1 W into 50 ohm: I = 0.2 A on a 1.1 mm trace, J ~ I / w = 180 A/m on average (more at the edges)
+    assert 100 < np.median(vals) < 400
+    vec, _ = F.overlay_at(F.prepare_overlay(doc, None, "Vector_Jsurf", "Setup1 : LastAdaptive", 0, 1))
+    assert len(vec) and vec[0][0].n_points > 0
+
+
+def test_patch_far_field(tmp_path):
+    """Far field of a planar patch (examples/PatchAntenna.hzn): the infinite sphere is evaluated from the stored
+    current samples; directivity and efficiency as the standalone solver gives them."""
+    from hertzon.gui.doc import Document, result_dir
+    from hertzon.solver.farfield_post import farfield
+    from hertzon.solver.ffquant import excited_quantities
+    from hertzon.solver.planar import PlanarRun
+    from hertzon.solver.results import ResultStore
+    p = Project.load(EXAMPLES / "PatchAntenna.hzn")
+    d = p.design("Patch245")
+    d.settings["SolutionType"] = "Planar MoM"
+    for sw in d.setups[0].sweeps:
+        sw.props["Enabled"] = "False"
+    p.designs = [d]
+    p.save(tmp_path / "p.hzn")
+    doc = Document(p)
+    out = result_dir(doc, "Setup1")
+    PlanarRun(p, d, d.setups[0], out).run()
+    st = ResultStore(out)
+    ff = farfield(st, d, d.spheres[0].name, "LastAdaptive")
+    q = excited_quantities(st, d, ff, "LastAdaptive", 0)
+    D = 10 * np.log10(q["DirTotal"].max())
+    assert 6.0 < D < 7.0                       # 6.4 dBi; 3D FEM with its finite board: 6.6 dBi
+    assert 0.3 < q["_eff"][0] < 0.55           # FR4 and surface waves: 41 % (3D FEM 48 %)
+    th = ff["theta"]
+    assert np.all(np.abs(ff["E_0_1"][:, th > np.pi / 2 + 1e-6]) == 0)    # nothing below the ground plane
+
+
+def test_planar_tuning_solves_each_slider_position(tmp_path):
+    """Tuning of a planar design: a slider position is solved in its own process (planar_tune), the panel
+    hands the solved S-parameters to the reports."""
+    import os
+    import sys
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QEventLoop, QObject, QTimer, Signal
+    from PySide6.QtWidgets import QApplication, QWidget
+    from hertzon.gui.doc import Document
+    from hertzon.gui.tuning import TuningPanel
+    from hertzon.solver import planar_tune as PT
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    p, d = _microstrip()
+    p.save(tmp_path / "p.hzn")
+    # the process: a wider trace has a lower impedance than 50 ohm, so it reflects more
+    vals = tmp_path / "v.json"
+    vals.write_text(json.dumps({"w": "3mm"}))
+    assert PT.main([str(tmp_path / "p.hzn"), d.name, "Setup1", PT.ADAPTIVE, str(vals), str(tmp_path / "o.npz")]) == 0
+    with np.load(tmp_path / "o.npz") as z:
+        assert z["S"].shape == (1, 2, 2) and abs(z["S"][0, 0, 0]) > 0.1
+        S3 = z["S"][0, 0, 0]
+
+    class Solver(QObject):
+        finished = Signal(str, bool)
+
+    class Win(QWidget):
+        pass
+    win = Win()
+    win.doc, win.des, win.solver, win.report_tabs = Document(p), d, Solver(), {}
+    panel = TuningPanel(win, "Setup1", PT.ADAPTIVE)
+    assert panel.b_compute.text() == "Start Tuning"
+    panel._start_planar(["w"])
+    m = panel.model
+    assert m.planar and m.values[0] == pytest.approx(1.1) and m.units == ["mm"]
+    row = panel.rows[0]
+    row["spin"].setValue(1.6)                       # the slider range: the solved value +-50 %
+    panel._publish()
+    assert panel._proc is not None and sys.executable
+    loop = QEventLoop()
+    panel._proc.finished.connect(lambda *_: QTimer.singleShot(0, loop.quit))
+    QTimer.singleShot(120000, loop.quit)
+    loop.exec()
+    assert m.solved(panel.offsets()), panel.info.text()
+    assert panel.state.active("Setup1 : LastAdaptive")
+    data = panel.state.data(None)
+    assert 0.02 < abs(data["S"][0, 0, 0]) < abs(S3) and data["ports"][0]["number"] == 1
+    with pytest.raises(RuntimeError):
+        m.sweep_variable(0, 0, [0.0], [0.0])
+    panel.close()
