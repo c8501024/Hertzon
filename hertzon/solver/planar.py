@@ -13,7 +13,7 @@ The 3D model is read as a layered board, and only what the planar solver compute
   conductor bodies there (a copper box: its outline, the thickness is left out).
 - Vias: vertical conductor cylinders from a metal layer to another one or to the ground plane below it.
 - Ports: Lumped Ports (a vertical sheet from the plane below up to the end of a line) and Wave Ports (a vertical
-  face that a single line ends on) along x or y. The solver adds a feed line outside the port and refers the
+  face that a single line ends on), in any horizontal direction. The solver adds a feed line outside the port and refers the
   S-parameters to the port plane. A lumped port is referred to its impedance, a wave port to the impedance of
   its line (or the renormalization impedance).
 
@@ -24,6 +24,7 @@ log as not used.
 """
 from __future__ import annotations
 
+import json
 import math
 import time
 from dataclasses import dataclass, field
@@ -146,6 +147,34 @@ def face_polygon(f: int, tol: float):
         if inside:
             keep.append(poly)
     return unary_union(keep).buffer(0)
+
+
+def _plan_points(faces) -> np.ndarray:
+    """(x, y) of the vertices of faces."""
+    import gmsh
+    vs = {abs(t) for _, t in gmsh.model.getBoundary([(2, f) for f in faces], combined=False, oriented=False,
+                                                   recursive=True)}
+    return np.array([gmsh.model.getValue(0, v, [])[:2] for v in sorted(vs)])
+
+
+def _plan_segment(faces) -> tuple[np.ndarray, np.ndarray]:
+    """End points of the trace of vertical faces in the plan (the two vertices farthest apart)."""
+    P = _plan_points(faces)
+    if len(P) < 2:
+        return np.zeros(2), np.zeros(2)
+    D = np.linalg.norm(P[:, None] - P[None], axis=2)
+    i, j = np.unravel_index(np.argmax(D), D.shape)
+    a, b = P[i], P[j]
+    # a fixed orientation (independent of the vertex order): from smaller to larger x, else y
+    return (a, b) if (a[0], a[1]) <= (b[0], b[1]) else (b, a)
+
+
+def _plan_spread(faces, A, B) -> float:
+    """Largest distance of the faces' vertices from the line A-B in the plan (0 for a vertical plane face)."""
+    P = _plan_points(faces)
+    u = (B - A) / max(np.hypot(*(B - A)), 1e-30)
+    q = P - A
+    return float(np.max(np.abs(q[:, 0] * u[1] - q[:, 1] * u[0]))) if len(P) else 0.0
 
 
 def is_horizontal(f: int, tol: float) -> tuple[bool, float]:
@@ -521,7 +550,7 @@ class Extractor:
         return out
 
     def ports(self, model: PlanarModel) -> list[dict]:
-        from shapely.geometry import LineString, Point, box
+        from shapely.geometry import LineString, Point, Polygon
         ev = self.ev
         out = []
         for e in self.design.ports():
@@ -533,13 +562,16 @@ class Extractor:
                 self.errors.append(f"Port '{e.name}' has no faces")
                 continue
             b = _bbox([(2, f) for f in faces])
-            ext = b[3:] - b[:3]
-            if ext[0] > self.tol and ext[1] > self.tol:
-                self.errors.append(f"Port '{e.name}': the port face must be vertical and normal to x or y")
+            # the port face is vertical; its trace in the plan is a segment A-B in any direction
+            A, B = _plan_segment(faces)
+            L = float(np.hypot(*(B - A)))
+            if b[5] - b[2] <= self.tol or L <= self.tol or _plan_spread(faces, A, B) > 10 * self.tol:
+                self.errors.append(f"Port '{e.name}': the port face must be a vertical rectangle")
                 continue
-            nx = ext[0] <= self.tol                 # face normal along x
-            ax = "X" if nx else "Y"
-            c = 0.5 * (b[:3] + b[3:])
+            u = (B - A) / L                           # along the port face
+            n = np.array([u[1], -u[0]])               # its horizontal normal
+            ax = "X" if abs(n[0]) >= abs(n[1]) else "Y"
+            c = np.r_[0.5 * (A + B), 0.5 * (b[2] + b[5])]
             if e.kind == "Lumped Port":
                 k = int(np.argmin([abs(b[5] - zz) for zz in self.z]))
                 if abs(self.z[k] - b[5]) > 1e-9 + self.tol or k not in model.metal:
@@ -550,14 +582,14 @@ class Extractor:
                     self.errors.append(f"Port '{e.name}': a lumped port must reach from the ground plane below "
                                        f"(z = {self._mm(self.z[below])}) up to the line")
                     continue
-                w = float(ext[1] if nx else ext[0])
-                ref = (c[0], c[1])
+                w = L
+                ref = (float(c[0]), float(c[1]))
             else:
                 hits = []
                 for k, g in model.metal.items():
                     if not (b[2] - self.tol <= self.z[k] <= b[5] + self.tol):
                         continue
-                    seg = LineString([(c[0], b[1]), (c[0], b[4])] if nx else [(b[0], c[1]), (b[3], c[1])])
+                    seg = LineString([tuple(A), tuple(B)])
                     cut = g.buffer(self.tol * 10).intersection(seg)
                     for part in (cut.geoms if hasattr(cut, "geoms") else [cut]):
                         if part.length > 10 * self.tol:
@@ -570,7 +602,6 @@ class Extractor:
                 w = float(part.length - 20 * self.tol)
                 ref = (part.centroid.x, part.centroid.y)
             # the metal must be on one side only: the solver's feed line goes out on the other
-            n = np.array([1.0, 0.0]) if nx else np.array([0.0, 1.0])
             g = model.metal[k]
             probe = 0.25 * max(w, 1e-6)
             side = [g.buffer(self.tol).contains(Point(ref[0] + s * probe * n[0], ref[1] + s * probe * n[1]))
@@ -580,10 +611,8 @@ class Extractor:
                 continue
             d = -n if side[0] else n
             # no other metal in front of the port (the solver's feed line runs there)
-            tip = np.array(ref) + d * 3 * w
-            lo = np.minimum(np.array(ref) - (1 - abs(d)) * w, tip - (1 - abs(d)) * w)
-            hi = np.maximum(np.array(ref) + (1 - abs(d)) * w, tip + (1 - abs(d)) * w)
-            feed = box(lo[0], lo[1], hi[0], hi[1])
+            r0, t = np.array(ref), np.array([-d[1], d[0]])
+            feed = Polygon([r0 - t * w, r0 + t * w, r0 + t * w + d * 3 * w, r0 - t * w + d * 3 * w])
             front = feed.difference(Point(ref).buffer(self.tol * 10))
             if g.intersection(front).area > 1e-6 * w * w:
                 self.errors.append(f"Port '{e.name}': metal in front of the port; the line must end at the port with "
@@ -693,7 +722,7 @@ def planar_frequencies(setup, ev) -> tuple[float, list[tuple[str, np.ndarray]]]:
 
 
 def solve_model(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "Fast", log=None,
-                threads: int = 0) -> dict:
+                threads: int = 0, with_fields: bool = False) -> dict:
     """Mesh and solve: S at the solution frequency and over every sweep. Returns
     {'LastAdaptive': (f, S, zc), sweep name: (f, S, zc), 'unknowns': N, 'times': {...}}."""
     from hertzon_mom import Model, rb_sweep
@@ -719,6 +748,10 @@ def solve_model(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
     zc = m.port_zc(f0, gam)
     out["LastAdaptive"] = (np.array([f0]), refer(S, zc)[None], zc[None])
     out["times"]["single"] = time.time() - t
+    if with_fields:
+        t = time.time()
+        out["fields"] = port_fields(m, model, f0, X)
+        out["times"]["fields"] = time.time() - t
     for name, fr in sweeps:
         t = time.time()
         if len(fr) == 1 or fr.max() - fr.min() < 1e-6 * fr.max():
@@ -736,6 +769,98 @@ def solve_model(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
             log(f"Sweep '{name}': {len(snaps)} full solves for {len(f)} frequencies")
         out["times"][name] = time.time() - t
     return out
+
+
+def port_fields(m, model: PlanarModel, f0: float, X) -> dict:
+    """Surface currents and far field samples of every port at f0, each port driven with 1 W incident and the
+    others terminated in their line impedance (hertzon_mom.currents): {port number: {...}}."""
+    from hertzon_mom.currents import surface_currents
+    from hertzon_mom.farfield import far_field_samples, far_field_from_samples
+    out = {}
+    radiates = not m.stack.covered
+    for k, p in enumerate(model.ports):
+        layers = []
+        for li, s_if in enumerate(m.layer_if):
+            cur = surface_currents(m, f0, port=k, X=X, layer=li)
+            if len(cur["tris"]):
+                layers.append((float(model.z[int(s_if)]), cur))
+        x, b, zc = m.port_drive(X, k)
+        x = x * np.sqrt(2.0 / zc[k])                                   # 1 W incident
+        pacc = float(1.0 - np.sum(zc * abs(b) ** 2) / zc[k])
+        smp, prad = [], 0.0
+        if radiates:
+            smp = far_field_samples(m, x)
+            th = np.linspace(0, np.pi / 2, 61); ph = np.linspace(0, 2 * np.pi, 121)
+            T, P = np.meshgrid(th, ph, indexing="ij")
+            Et, Ep = far_field_from_samples(m.stack, smp, f0, T, P)
+            U = (abs(Et) ** 2 + abs(Ep) ** 2) / (2 * ETA0)
+            prad = float(np.trapezoid(np.trapezoid(U * np.sin(th)[:, None], ph, axis=1), th))
+        out[int(p["number"])] = {"layers": layers, "samples": smp, "P_accepted": pacc, "P_radiated": prad}
+    return out
+
+
+ETA0 = 376.730313668
+
+
+def save_port_fields(store, label: str, f0: float, fields: dict, geometry: dict) -> None:
+    """fields_<label>.npz (surface current per metal layer and port, for Plot Fields) and, when the board
+    radiates, huygens_<label>.npz with the far field current samples (farfield_post evaluates the infinite
+    spheres from it, sphere_fields)."""
+    fo = {"planar": np.array([1]), "freq_0": np.array([f0])}
+    for num, d in fields.items():
+        for li, (z, cur) in enumerate(d["layers"]):
+            if f"nodes_{li}" not in fo:
+                fo[f"nodes_{li}"] = np.column_stack([cur["nodes"], np.full(len(cur["nodes"]), z)])
+                fo[f"tris_{li}"] = np.asarray(cur["tris"], np.int64)
+            J = np.zeros((len(cur["J"]), 3), np.complex128)
+            J[:, :2] = cur["J"]
+            fo[f"Jsurf_0_{num}_{li}"] = J
+    store.save_npz(f"fields_{label}.npz", **fo)
+    if not all(d["samples"] for d in fields.values()):
+        (store.folder / f"huygens_{label}.npz").unlink(missing_ok=True)
+        return
+    ho = {"planar": np.array([1]), "stamp": np.array([int(time.time() * 1000) % 2 ** 31]),
+          "freq_0": np.array([f0]),
+          "stack": np.array([json.dumps({"stack": geometry["stack"], "planes": geometry.get("planes", [])})])}
+    for num, d in fields.items():
+        ho[f"Prad_0_{num}"] = np.array([d["P_radiated"]])
+        ho[f"Pacc_0_{num}"] = np.array([d["P_accepted"]])
+        for i, smp in enumerate(d["samples"]):
+            ho[f"pts_0_{num}_{i}"] = smp["pts"]
+            ho[f"w_0_{num}_{i}"] = smp["w"]
+            ho[f"J_0_{num}_{i}"] = smp["J"]
+            ho[f"if_0_{num}_{i}"] = np.array([smp["interface"]])
+    store.save_npz(f"huygens_{label}.npz", **ho)
+
+
+def sphere_fields(huy: dict, res: dict, shape: tuple, Tg: np.ndarray, Pg: np.ndarray, R=None) -> dict:
+    """The far field file content of an infinite sphere of a planar solution: E (3, theta, phi) in cartesian
+    components (r e^{jkr} normalized) of every port, from the stored current samples; zero below the ground
+    plane."""
+    from hertzon_mom.farfield import far_field_from_samples
+    from hertzon_mom.stack import Stack
+    sd = json.loads(str(huy["stack"][0]))
+    stack = Stack(sd["stack"], planes=sd.get("planes", ()))
+    res["gnd"] = np.array([2, 0.0, 1.0])
+    ports = sorted({int(k.split("_")[2]) for k in huy if k.startswith("Prad_")})
+    for k in sorted({key.split("_")[1] for key in huy if key.startswith("freq_")}):
+        f = float(huy[f"freq_{k}"][0])
+        for num in ports:
+            smp = []
+            i = 0
+            while f"pts_{k}_{num}_{i}" in huy:
+                smp.append({"pts": huy[f"pts_{k}_{num}_{i}"], "w": huy[f"w_{k}_{num}_{i}"],
+                            "J": huy[f"J_{k}_{num}_{i}"], "interface": int(huy[f"if_{k}_{num}_{i}"][0])})
+                i += 1
+            Et, Ep = far_field_from_samples(stack, smp, f, Tg, Pg)
+            st, ct, sp, cp = np.sin(Tg), np.cos(Tg), np.sin(Pg), np.cos(Pg)
+            E = np.stack([Et * ct * cp - Ep * sp, Et * ct * sp + Ep * cp, -Et * st])
+            if R is not None:
+                E = R.T @ E
+            res[f"E_{k}_{num}"] = E.reshape((3,) + tuple(shape))
+            res[f"Prad_{k}_{num}"] = huy[f"Prad_{k}_{num}"]
+        res[f"freq_{k}"] = np.array([f])
+    return res
 
 
 class PlanarRun:
@@ -786,8 +911,13 @@ class PlanarRun:
         emit("progress", value=10, text="Planar solve")
         level = self.setup.props.get("MeshLevel", "Fast")
         t = time.time()
-        res = solve_model(model, f0, sweeps, level, log=info, threads=threads)
+        res = solve_model(model, f0, sweeps, level, log=info, threads=threads, with_fields=True)
         n = res["unknowns"]
+        t2 = time.time()
+        save_port_fields(self.store, "LastAdaptive", f0, res["fields"], model.geometry())
+        info(f"Surface currents and far field data at {f0 / 1e9:.6g} GHz computed in "
+             f"{res['times']['fields']:.1f} s")
+        self.step("Fields", t2)
         for name in ["LastAdaptive"] + [s for s, _ in sweeps]:
             f, S, zc = res[name]
             z0 = np.array([p["zref"] if p["zref"] is not None else float(np.mean(zc[:, k].real))
