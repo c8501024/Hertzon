@@ -6,6 +6,10 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Experimental marking of the low-frequency solution types.** Electrostatic, DC Conduction and Magnetostatic
+  carry an orange exclamation mark and "Experimental" on the start page (New Project, Insert Design) and in
+  Simulation > Solution Type; the tooltip explains that their results are not yet validated as broadly as the
+  high-frequency solution types.
 - **Magnetostatic designs.** Start page > 3D FEM > Low frequency > Magnetostatic, or Simulation > Solution Type.
   Excitations *Coil* (current per turn and number of turns; assigned to an object it is a winding around an axis,
   assigned to two faces of one object the current enters at the first and leaves at the second) and *Permanent

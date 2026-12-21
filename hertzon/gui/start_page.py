@@ -1,7 +1,8 @@
 """Start page: File > New (and at program start) asks what to simulate, 3D FEM or Circuit, and the solution
 type. Project > Insert Design shows the same choice without the recent projects and examples, because a
 project can hold 3D and circuit designs side by side. Types that are not built yet are shown greyed out with
-"not implemented yet" and cannot be chosen."""
+"not implemented yet" and cannot be chosen. New types that work but are not yet validated as broadly as the
+full-wave ones (schema.EXPERIMENTAL_TYPES) carry an orange exclamation mark and "Experimental"."""
 from __future__ import annotations
 
 import re
@@ -9,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
                                QRadioButton, QSizePolicy, QVBoxLayout, QWidget)
@@ -20,6 +21,10 @@ from .theme import GOLD, GOLD_BG, INK, LINE, MUTED
 
 OFF = "#a8adb8"
 NOT_YET = "not implemented yet"
+EXPERIMENTAL = "Experimental"
+EXPERIMENTAL_COLOR = "#e48a1a"
+EXPERIMENTAL_TIP = ("Experimental: this solution type is new. Results are not yet validated as broadly as the "
+                    "high-frequency solution types; please check them and report problems.")
 SHOW_AT_STARTUP = "startpage/show_at_startup"
 UNITS = ("um", "mm", "cm", "m", "mil", "in")
 
@@ -131,6 +136,57 @@ class TypeCard(QAbstractButton):
         p.end()
 
 
+def experimental_pixmap(size: int = 16, ratio: float = 2.0) -> QPixmap:
+    """Orange filled circle with a white exclamation mark (the "Experimental" symbol)."""
+    pm = QPixmap(round(size * ratio), round(size * ratio))
+    pm.setDevicePixelRatio(ratio)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(EXPERIMENTAL_COLOR))
+    p.drawEllipse(QRectF(0.5, 0.5, size - 1, size - 1))
+    f = QFont()
+    f.setBold(True)
+    f.setPixelSize(round(size * 0.75))
+    p.setFont(f)
+    p.setPen(QColor("#ffffff"))
+    p.drawText(QRectF(0, 0, size, size), Qt.AlignCenter, "!")
+    p.end()
+    return pm
+
+
+def experimental_badge(parent=None) -> QWidget:
+    """The orange exclamation mark followed by "Experimental", with an explaining tooltip."""
+    w = QWidget(parent)
+    w.setObjectName("ExperimentalBadge")
+    lay = QHBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(4)
+    icon = QLabel()
+    icon.setPixmap(experimental_pixmap(14, max(2.0, w.devicePixelRatioF())))
+    text = QLabel(EXPERIMENTAL)
+    text.setStyleSheet(f"color: {EXPERIMENTAL_COLOR}; font-weight: 600;")
+    lay.addWidget(icon)
+    lay.addWidget(text)
+    w.setToolTip(EXPERIMENTAL_TIP)
+    w.setAccessibleName(EXPERIMENTAL)
+    return w
+
+
+def experimental_row(rb: QAbstractButton) -> QWidget:
+    """rb with the Experimental badge to its right."""
+    row = QWidget()
+    h = QHBoxLayout(row)
+    h.setContentsMargins(0, 0, 0, 0)
+    h.setSpacing(8)
+    h.addWidget(rb)
+    h.addWidget(experimental_badge())
+    h.addStretch(1)
+    rb.setToolTip("\n\n".join(t for t in (rb.toolTip(), EXPERIMENTAL_TIP) if t))
+    return row
+
+
 def _option(name: str, text: str, available: bool) -> tuple[QWidget, QRadioButton]:
     w = QWidget()
     lay = QVBoxLayout(w)
@@ -145,7 +201,11 @@ def _option(name: str, text: str, available: bool) -> tuple[QWidget, QRadioButto
     lab = QLabel(text)
     lab.setStyleSheet(f"color: {MUTED if available else OFF}; margin-left: 22px;")
     lab.setWordWrap(True)
-    lay.addWidget(rb)
+    if available and name in schema.EXPERIMENTAL_TYPES:
+        rb.setAccessibleName(f"{name} ({EXPERIMENTAL})")
+        lay.addWidget(experimental_row(rb))
+    else:
+        lay.addWidget(rb)
     lay.addWidget(lab)
     if not available:
         w.setToolTip(f"{name}: {NOT_YET}")

@@ -1189,11 +1189,12 @@ class SolutionTypeDialog(QDialog):
         lay.addWidget(rb)
         grp = QGroupBox("Low frequency")
         g = QVBoxLayout(grp)
+        from .start_page import experimental_row
         for t in schema.STATIC_TYPES:
             rb = QRadioButton(t)
             rb.setToolTip(dict((n, d) for n, d, _ in schema.LOW_FREQUENCY_TYPES).get(t, ""))
             self.radios[t] = rb
-            g.addWidget(rb)
+            g.addWidget(experimental_row(rb) if t in schema.EXPERIMENTAL_TYPES else rb)
         lay.addWidget(grp)
         self.radios.get(self.values.get("SolutionType", "Modal"), self.radios["Modal"]).setChecked(True)
         box = QGroupBox("Auto Open")

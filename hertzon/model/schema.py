@@ -737,6 +737,9 @@ INFINITE_SPHERE: list[Prop] = [
 
 SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Electrostatic")
 STATIC_TYPES = ("Electrostatic", "DC Conduction", "Magnetostatic")
+# Solution types that are new and not yet validated as broadly as the full-wave ones: wherever a solution type is
+# chosen, the GUI marks them with an orange exclamation mark and "Experimental".
+EXPERIMENTAL_TYPES = STATIC_TYPES
 # Design types of a project (Design.kind) and the solution types the start page lists for each. A type
 # whose flag is False is shown greyed out as "not implemented yet" and cannot be chosen.
 DESIGN_KINDS = {"3d": ("3D FEM", True), "circuit": ("Circuit", True)}
