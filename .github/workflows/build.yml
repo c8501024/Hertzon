@@ -217,6 +217,15 @@ jobs:
           $cfg
           if (-not ($cfg -match ('^home = ' + [regex]::Escape("$env:RUNNER_TEMP\Hertzon\.python\")))) { throw '.venv does not use the Python in .python' }
           if (-not ($cfg -match '^version = 3\.13')) { throw 'pyvenv.cfg has no "version = 3.13" line for Hertzon.exe' }
+      - name: Planar MoM check (hertzon-mom with numba solves a through line)
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $py = "$env:RUNNER_TEMP\Hertzon\.venv\Scripts\python.exe"
+          Push-Location $env:RUNNER_TEMP
+          & $py -m hertzon.solver.planar_tune --check "$env:RUNNER_TEMP\Hertzon\examples\Microstrip.hzn"
+          if ($LASTEXITCODE -ne 0) { throw 'planar check failed' }
+          Pop-Location
       - name: Update over the latest release (its .venv may come from a Python of the computer; SPARTA is kept)
         timeout-minutes: 40
         shell: pwsh
@@ -307,6 +316,12 @@ jobs:
           win.show(); app.processEvents(); win.close()
           print("main window ok")
           PY
+      - name: Planar MoM check (hertzon-mom with numba solves a through line)
+        timeout-minutes: 15
+        run: |
+          DEST="$HOME/Library/Application Support/Hertzon"
+          cd "$RUNNER_TEMP"
+          "$DEST/.venv/bin/python" -m hertzon.solver.planar_tune --check "$DEST/examples/Microstrip.hzn"
       - name: Open the Fields Calculator in the macOS window system (#547)
         timeout-minutes: 15
         run: |

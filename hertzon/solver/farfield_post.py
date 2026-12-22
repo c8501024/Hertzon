@@ -113,6 +113,10 @@ def compute_sphere(huy: dict, props: dict, ev, design=None, plane_wave=None, pro
         rl = np.stack([np.sin(Tg) * np.cos(Pg), np.sin(Tg) * np.sin(Pg), np.cos(Tg)])
         rg = R @ rl
         Tg, Pg = np.arccos(np.clip(rg[2], -1, 1)), np.arctan2(rg[1], rg[0])
+    if "planar" in huy:
+        # a planar design: the far field of the stored current samples over the layered board (planar.py)
+        from .planar import sphere_fields
+        return sphere_fields(huy, res, T.shape, Tg, Pg, R)
     vis, wns = huy["vis"], huy["wns"]
     planes = symmetry_planes(huy)
     scale = (0.5 ** len(planes)) ** 0.5     # 1 W into the full structure instead of into the simulated part

@@ -5,6 +5,19 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Planar MoM designs (experimental).** A third full-wave option for layered boards: Start page > 3D FEM >
+  High frequency > Planar MoM, or Simulation > Solution Type. The 3D model of a board (dielectric layers, metal faces, ground planes,
+  vias, lumped or wave ports) is read as a layered stack and solved with the 2.5D method of moments of
+  [hertzon-mom](https://github.com/c8501024/hertzon-mom): a filter sweep takes seconds instead of minutes.
+  Validate lists what the planar solver does not use (air box, board outline) and what stops it (half planes,
+  lumped elements, dielectric bodies). Results are S-parameters and Touchstone files, surface-current field
+  plots (Mag_Jsurf, ComplexMag_Jsurf, Vector_Jsurf) and far fields on an infinite sphere (pattern,
+  directivity, gain, efficiency). Ports may point in any horizontal direction (for example the ports around a
+  lens). Tuning solves the design again for every slider position. With the setup option *E and H fields*
+  Plot Fields also shows E and H in and above the board. The solver uses the symmetry of the matrix for fill
+  and solve. See docs/PLANAR_MOM.md.
+
 ### Fixed
 - **Every solve stopped at the start after the update to 0.4.21 on some Windows installations** ("AttributeError:
   'NoneType' object has no attribute 'split'", exit 1). The update had left an empty metadata folder of the

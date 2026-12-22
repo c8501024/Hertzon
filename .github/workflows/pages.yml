@@ -2,8 +2,8 @@
 # Needs Settings > Pages > Source: "GitHub Actions" once. Screenshots and the splash come from the repo,
 # so the site has no copies of its own.
 # The branch overview (c8501024/branch-overview-action) is built into /branches/ on every run.
-# Besides the triggers below, branch-overview.yml starts this workflow when dev, main or a pull request
-# changes, so the overview stays current.
+# Besides the triggers below, branch-overview.yml starts this workflow when dev or main changes;
+# changes of pull requests show up with the hourly run.
 name: Website
 
 on:
@@ -12,7 +12,7 @@ on:
     paths: ["site/**", "docs/**", "claude-plugin/README.md", "CHANGELOG.md", "hertzon/gui/splash.jpg", ".github/workflows/pages.yml"]
   workflow_dispatch:
   schedule:
-    - cron: "17 * * * *"   # hourly, catches what no event reports (e.g. check results on pull requests)
+    - cron: "17 * * * *"   # hourly, catches what no event reports (e.g. changes and check results of pull requests)
 
 permissions:
   contents: read

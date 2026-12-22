@@ -398,6 +398,17 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", back
 
 def edit_setup(parent, doc, s: Setup) -> bool:
     des = doc.design
+    if schema.is_planar(des):
+        dlg = NamedPropsDialog("Planar Solution Setup", s.name, schema.PLANAR_SETUP, s.props, doc.evaluator(),
+                               parent=parent,
+                               info="The planar solver (2.5D method of moments) meshes the metal of the layers once "
+                                    "and solves the solution frequency and the sweeps on that mesh. There are no "
+                                    "adaptive passes; 'Accurate' refines the mesh along narrow gaps.")
+        if dlg.exec() != QDialog.Accepted:
+            return False
+        s.name = dlg.name or s.name
+        s.props = {**s.props, **dlg.values}
+        return True
     if schema.is_static(des):
         dlg = NamedPropsDialog(f"{doc.design.settings.get('SolutionType')} Solution Setup", s.name, schema.static_setup(des), s.props, doc.evaluator(),
                                parent=parent,
@@ -1187,15 +1198,25 @@ class SolutionTypeDialog(QDialog):
         rb = QRadioButton("Eigenmode")
         self.radios["Eigenmode"] = rb
         lay.addWidget(rb)
+        from .start_page import experimental_row
+        for t in schema.PLANAR_TYPES:
+            rb = QRadioButton(t)
+            rb.setToolTip(dict((n, d) for n, d, _ in schema.HIGH_FREQUENCY_TYPES).get(t, ""))
+            self.radios[t] = rb
+            lay.addWidget(experimental_row(rb) if t in schema.EXPERIMENTAL_TYPES else rb)
         grp = QGroupBox("Low frequency")
         g = QVBoxLayout(grp)
-        from .start_page import experimental_row
         for t in schema.STATIC_TYPES:
             rb = QRadioButton(t)
             rb.setToolTip(dict((n, d) for n, d, _ in schema.LOW_FREQUENCY_TYPES).get(t, ""))
             self.radios[t] = rb
             g.addWidget(experimental_row(rb) if t in schema.EXPERIMENTAL_TYPES else rb)
         lay.addWidget(grp)
+        # one choice: the badged radios sit in rows of their own, where Qt's auto-exclusivity does not reach
+        from PySide6.QtWidgets import QButtonGroup
+        self.group = QButtonGroup(self)
+        for rb in self.radios.values():
+            self.group.addButton(rb)
         self.radios.get(self.values.get("SolutionType", "Modal"), self.radios["Modal"]).setChecked(True)
         box = QGroupBox("Auto Open")
         bl = QVBoxLayout(box)

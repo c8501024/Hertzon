@@ -5494,6 +5494,10 @@ def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
         _PROGRESS["file"].unlink(missing_ok=True)          # not the phase of an earlier run
         rebuild: list = []
         fills: list = []
+        if schema.is_planar(des):
+            from .planar import PlanarRun     # layered board: 2.5D method of moments (hertzon-mom)
+            PlanarRun(proj, des, st, Path(out_dir)).run()
+            return 0
         while True:
             try:
                 cls = Bridge
