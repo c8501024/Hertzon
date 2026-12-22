@@ -40,7 +40,19 @@ SOLVE_TOOLS = {"run_simulation", "get_status", "compute_tuning"}
 # "Hertzon tools only": Claude Code's built-in tools that stay; everything else (shell, file writing, web) is off
 READ_TOOLS = ["Read", "Glob", "Grep", "Skill", "Agent", "TodoWrite", "ToolSearch"]
 ACCESS = [("hertzon", "Hertzon tools only"), ("full", "Full access")]
-MODELS = [("", "Default model"), ("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku", "Haiku")]
+# Claude models of a new chat: the aliases follow the newest model of a family, the versions stay fixed.
+# "Other model …" takes any model name that Claude Code accepts (newer models, opus[1m] ...).
+MODELS = [("", "Default model"), ("opus", "Opus (newest)"), ("sonnet", "Sonnet (newest)"),
+          ("haiku", "Haiku (newest)"), ("claude-fable-5-2", "Fable 5.2"), ("claude-opus-5-6", "Opus 5.6"),
+          ("claude-opus-5-5", "Opus 5.5"), ("claude-opus-5", "Opus 5"), ("claude-sonnet-5-6", "Sonnet 5.6"),
+          ("claude-sonnet-5-5", "Sonnet 5.5"), ("claude-haiku-5-5", "Haiku 5.5")]
+OTHER_MODEL = "__other__"         # the entry "Other model …" (never passed to Claude Code)
+CUSTOM_MODELS = "ai/chat_custom_models"
+
+
+def model_label(key: str) -> str:
+    """The name of a model in the chat: its title in MODELS, else the name typed under "Other model …"."""
+    return dict(MODELS).get(key, key)
 
 
 def chat_enabled(settings) -> bool:
@@ -1035,8 +1047,7 @@ class ChatPanel(QWidget):
         r.addWidget(self.access)
         r.addStretch(1)
         self.model = FlatCombo()
-        for key, text in MODELS:
-            self.model.addItem(text, key)
+        self._fill_models()
         self.model.setStyleSheet(combo_css)
         self.model.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.model.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
@@ -1051,13 +1062,13 @@ class ChatPanel(QWidget):
         v.addWidget(foot)
         s = self.win.settings
         self.access.setCurrentIndex(max(0, self.access.findData(s.value("ai/chat_access", "hertzon"))))
-        self.model.setCurrentIndex(max(0, self.model.findData(s.value("ai/chat_model", ""))))
+        self._select_model(s.value("ai/chat_model", ""))
         self.fill_agents()
         for b in (self.agent_box, self.access, self.model):
             self._hug(b)
             b.currentIndexChanged.connect(lambda _=0, b=b: self._hug(b))
         self.access.currentIndexChanged.connect(self._combo_changed)
-        self.model.currentIndexChanged.connect(self._combo_changed)
+        self.model.currentIndexChanged.connect(self._model_changed)
         self.agent_box.currentIndexChanged.connect(self._combo_changed)
         self._busy_button(False)
 
@@ -1082,6 +1093,52 @@ class ChatPanel(QWidget):
         self.agent_box.setCurrentIndex(max(0, self.agent_box.findData(cur)))
         self.agent_box.blockSignals(False)
         self._hug(self.agent_box)
+
+    def _custom_models(self) -> list[str]:
+        v = self.win.settings.value(CUSTOM_MODELS, [])
+        v = [v] if isinstance(v, str) else list(v or [])
+        return [m for m in v if m and m not in dict(MODELS)]
+
+    def _fill_models(self) -> None:
+        """MODELS, the names typed earlier under "Other model …", and "Other model …" itself."""
+        self.model.blockSignals(True)
+        self.model.clear()
+        for key, text in MODELS:
+            self.model.addItem(text, key)
+        for key in self._custom_models():
+            self.model.addItem(key, key)
+        self.model.addItem("Other model …", OTHER_MODEL)
+        self.model.setItemData(self.model.count() - 1, "Type the name of any model Claude Code accepts, "
+                               "e.g. claude-opus-5-6 or opus[1m]", Qt.ToolTipRole)
+        self.model.blockSignals(False)
+
+    def _select_model(self, key: str) -> None:
+        """Show a model in the combo; a name not in the list yet is added (a chat saved with a typed name)."""
+        key = key or ""
+        if self.model.findData(key) < 0:
+            self.model.blockSignals(True)
+            self.model.insertItem(self.model.count() - 1, key, key)
+            self.model.blockSignals(False)
+        self.model.blockSignals(True)
+        self.model.setCurrentIndex(max(0, self.model.findData(key)))
+        self.model.blockSignals(False)
+        self._hug(self.model)
+
+    def _model_changed(self) -> None:
+        if self.model.currentData() == OTHER_MODEL:
+            prev = self.win.settings.value("ai/chat_model", "")
+            name, ok = QInputDialog.getText(self, "Other model", "Name of the Claude model (as for claude --model, "
+                                            "e.g. claude-opus-5-6, opus[1m]):", text=prev or "")
+            name = re.sub(r"\s+", "", name or "")
+            if not ok or not name or not re.fullmatch(r"[A-Za-z0-9._:\[\]@/-]{1,100}", name):
+                self._select_model(prev)
+                return
+            if name not in dict(MODELS):
+                customs = [m for m in self._custom_models() if m != name] + [name]
+                self.win.settings.setValue(CUSTOM_MODELS, customs[-8:])
+                self._fill_models()
+            self._select_model(name)
+        self._combo_changed()
 
     def agent_key(self) -> str:
         return self.agent_box.currentData() or "claude"
@@ -1164,7 +1221,7 @@ class ChatPanel(QWidget):
         self.dot.setStyleSheet(f"background:{color}; border-radius:4px; margin:3px;")
         self.head_title.setText(c.title if c else "New chat")
         claude = c is None or c.agent == "claude"
-        model = dict(MODELS).get(c.model, "") if c and c.model and claude else ""
+        model = model_label(c.model) if c and c.model and claude else ""
         who = "Claude" if c is None else c.agent_short
         self.head_sub.setText(f"{who}{' ' + model if model else ''} · {text}")
         self._busy_button(st in ("working", "solving", "waiting"))

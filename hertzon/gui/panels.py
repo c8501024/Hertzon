@@ -232,8 +232,8 @@ class PropertiesPanel(QWidget):
             vals = {**schema.defaults(schema.CIRCUIT_SETUP), **vals}
             self._grid("General", schema.CIRCUIT_SETUP, vals, ch)
             return
-        if schema.is_static(des):
-            sp = schema.static_setup(des)
+        if schema.is_static(des) or schema.is_planar(des):
+            sp = schema.PLANAR_SETUP if schema.is_planar(des) else schema.static_setup(des)
             vals = {**schema.defaults(sp), **vals}
             for tab in dict.fromkeys(p.tab for p in sp):
                 self._grid(tab, [p for p in sp if p.tab == tab], vals, ch)

@@ -41,6 +41,8 @@ def test_every_package_of_uv_lock_has_a_wheel_for_each_system():
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     by_version = {(canonicalize_name(p["name"]), p["version"]): p for p in lock["package"]}
     urls = {w["url"] for p in lock["package"] for w in p.get("wheels", [])}
+    # pinned source archives of pure-Python packages (hertzon-mom): offline_wheels.build_wheel builds their wheel
+    archives = {p["source"]["url"] for p in lock["package"] if "url" in p.get("source", {}) and "sdist" in p}
     for system, extras in (("win", ["test"]), ("linux", []), ("macos", [])):
         t = O.TARGETS[system]
         reqs = O.requirements(t, extras)
@@ -50,6 +52,6 @@ def test_every_package_of_uv_lock_has_a_wheel_for_each_system():
         assert ("emerge-aasds" in names) == (system == "macos")
         for name, ver in reqs:
             if ver.startswith("https://"):
-                assert ver in urls and ver.endswith(".whl"), name
+                assert (ver in urls and ver.endswith(".whl")) or ver in archives, name
             else:
                 assert O.best_wheel(by_version[(name, ver)].get("wheels", []), O.supported_tags(t)), (system, name)

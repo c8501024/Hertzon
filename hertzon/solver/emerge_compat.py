@@ -15,13 +15,20 @@ import numpy as np
 
 
 def emerge_version() -> tuple[int, ...]:
+    v = None
     try:
-        from importlib.metadata import version
+        from ..pkgmeta import version
         v = version("emerge")
     except Exception:  # noqa: BLE001
-        import emerge
-        v = getattr(emerge, "__version__", "0")
+        pass
+    if not v:
+        try:
+            import emerge
+            v = getattr(emerge, "__version__", None)
+        except Exception:  # noqa: BLE001
+            pass
     out = []
+    v = str(v or "0")
     for part in v.split("."):
         num = "".join(ch for ch in part if ch.isdigit()) if part[:1].isdigit() else ""
         if not num:

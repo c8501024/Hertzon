@@ -11,3 +11,8 @@
   slower (beyond about 10 % noise), needs more memory or gets less accurate is never accepted as the price of
   something else without the maintainer's explicit approval. `tests/test_mesh_gate.py` checks the initial mesh
   sizes in CI; update its baselines only after that approval.
+- The 2.5D method of moments behind the "Planar MoM" solution type lives in its own repository,
+  [hertzon-mom](https://github.com/c8501024/hertzon-mom). Every change to the MoM itself (meshing, Green's
+  functions, ports, sweeps, fields, far field) is made there, with its tests, and Hertzon then moves its pin
+  (the commit archive of `hertzon-mom` in `pyproject.toml`, then `uv lock`). Hertzon only translates designs
+  and results (`hertzon/solver/planar.py`); no MoM code and no patches of hertzon-mom inside Hertzon.

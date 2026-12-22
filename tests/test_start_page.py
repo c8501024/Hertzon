@@ -33,7 +33,7 @@ def test_start_page_offers_only_what_is_built(tmp_path):
     dlg = StartPageDialog(None, "new", s, recent=[str(tmp_path / "a.hzn")], examples=[Path("x/PatchAntenna.hzn")])
     assert dlg.kind() == "3d" and dlg.solution_type() == "Modal"
     assert dlg.cards["circuit"].isEnabled()
-    for name in ("Modal", "Terminal", "Eigenmode", "Electrostatic", "DC Conduction", "Magnetostatic"):
+    for name in ("Modal", "Terminal", "Eigenmode", "Planar MoM", "Electrostatic", "DC Conduction", "Magnetostatic"):
         assert dlg.type_radio[name].isEnabled()
     for name in ("Eddy Current",):
         assert not dlg.type_radio[name].isEnabled()
@@ -68,7 +68,7 @@ def test_static_types_are_marked_experimental():
     from hertzon.gui.dialogs import SolutionTypeDialog
     from hertzon.gui.start_page import EXPERIMENTAL, StartPageDialog
     from hertzon.model import schema
-    assert set(schema.EXPERIMENTAL_TYPES) == {"Electrostatic", "DC Conduction", "Magnetostatic"}
+    assert set(schema.EXPERIMENTAL_TYPES) == {"Electrostatic", "DC Conduction", "Magnetostatic", "Planar MoM"}
 
     def badged(rb):
         return rb.parentWidget().findChild(QWidget, "ExperimentalBadge", Qt.FindDirectChildrenOnly) is not None
@@ -92,3 +92,5 @@ def test_static_types_are_marked_experimental():
     for name, rb in sd.radios.items():
         assert badged(rb) == (name in schema.EXPERIMENTAL_TYPES), name
     assert sd.result()["SolutionType"] == "DC Conduction"
+    sd.radios["Planar MoM"].setChecked(True)
+    assert sd.result()["SolutionType"] == "Planar MoM"

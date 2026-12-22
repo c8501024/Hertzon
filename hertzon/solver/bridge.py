@@ -4621,9 +4621,11 @@ def kernel_tag() -> str:
     version is not part of it: an update that changes none of these keeps EMerge's kernels, which take
     minutes to compile. Hertzon's own few kernels are compiled again quickly on the first solve (the
     update replaces their files and numba's cache next to them), which needs neither warm-up nor a note."""
-    from importlib.metadata import distribution, version
+    from importlib.metadata import version
+    from ..pkgmeta import distribution
     try:
-        return (f"emerge {version('emerge')}{_emerge_source(distribution('emerge'))}, numba {version('numba')}, "
+        em = distribution("emerge")
+        return (f"emerge {em.version}{_emerge_source(em)}, numba {version('numba')}, "
                 f"python {sys.version.split()[0]}, hertzon kernels {KERNELS_VERSION}")
     except Exception:  # noqa: BLE001
         return "1"
@@ -5492,6 +5494,10 @@ def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
         _PROGRESS["file"].unlink(missing_ok=True)          # not the phase of an earlier run
         rebuild: list = []
         fills: list = []
+        if schema.is_planar(des):
+            from .planar import PlanarRun     # layered board: 2.5D method of moments (hertzon-mom)
+            PlanarRun(proj, des, st, Path(out_dir)).run()
+            return 0
         while True:
             try:
                 cls = Bridge

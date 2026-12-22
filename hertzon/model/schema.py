@@ -376,6 +376,12 @@ def is_static(design) -> bool:
         str(getattr(design, "settings", {}).get("SolutionType", "Modal")) in STATIC_TYPES
 
 
+def is_planar(design) -> bool:
+    """A planar design: the 3D model read as a layered board and solved with the 2.5D method of moments."""
+    return getattr(design, "kind", "3d") == "3d" and \
+        str(getattr(design, "settings", {}).get("SolutionType", "Modal")) in PLANAR_TYPES
+
+
 def is_dc(design) -> bool:
     """A DC conduction design (resistance, current density)."""
     return is_static(design) and design.settings.get("SolutionType") == "DC Conduction"
@@ -735,17 +741,21 @@ INFINITE_SPHERE: list[Prop] = [
     P("ThetaStart", "angle", "0deg"), P("ThetaStop", "angle", "180deg"), P("ThetaStep", "angle", "10deg"),
 ]
 
-SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Electrostatic")
+SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Planar MoM", "Electrostatic")
 STATIC_TYPES = ("Electrostatic", "DC Conduction", "Magnetostatic")
+# Planar layered boards solved with the 2.5D method of moments (hertzon-mom, hertzon/solver/planar.py)
+PLANAR_TYPES = ("Planar MoM",)
 # Solution types that are new and not yet validated as broadly as the full-wave ones: wherever a solution type is
 # chosen, the GUI marks them with an orange exclamation mark and "Experimental".
-EXPERIMENTAL_TYPES = STATIC_TYPES
+EXPERIMENTAL_TYPES = STATIC_TYPES + PLANAR_TYPES
 # Design types of a project (Design.kind) and the solution types the start page lists for each. A type
 # whose flag is False is shown greyed out as "not implemented yet" and cannot be chosen.
 DESIGN_KINDS = {"3d": ("3D FEM", True), "circuit": ("Circuit", True)}
 HIGH_FREQUENCY_TYPES = (("Modal", "Wave and lumped ports, S-parameters by mode", True),
                         ("Terminal", "Terminal voltages and currents, differential pairs", True),
-                        ("Eigenmode", "Resonant frequencies and Q of cavities", True))
+                        ("Eigenmode", "Resonant frequencies and Q of cavities", True),
+                        ("Planar MoM", "Layered boards (filters, couplers, patches) with the 2.5D method of moments: "
+                                       "S-parameters in seconds", True))
 LOW_FREQUENCY_TYPES = (("Electrostatic", "Capacitance matrix, potential, E and D field, charges", True),
                        ("DC Conduction", "Resistance and conductance matrix, current density, voltage drop, losses", True),
                        ("Magnetostatic", "Inductance matrix, coils and permanent magnets, B and H field", True),
@@ -827,12 +837,31 @@ def static_setup(design) -> list[Prop]:
 
 
 def setup_props(design, setup) -> list[Prop]:
-    """The properties of a setup: magnetostatic, electrostatic, eigenmode or driven."""
+    """The properties of a setup: magnetostatic, electrostatic, planar, eigenmode or driven."""
+    if is_planar(design):
+        return PLANAR_SETUP
     if is_magnetostatic(design):
         return MS_SETUP
     if is_static(design):
         return STATIC_SETUP
     return EIGEN_SETUP if setup.eigen else SETUP
+
+
+# Setup of a planar design (hertzon/solver/planar.py): one solve at the solution frequency, the sweeps with the
+# reduced-basis sweep of the method of moments. There are no adaptive passes: the mesh follows the metal edges.
+PLANAR_SETUP: list[Prop] = [
+    P("Enabled", "bool", "True"),
+    P("Frequency", "freq", "5GHz", label="Solution frequency",
+      help="The single solution (LastAdaptive). The mesh is sized for the highest frequency of the setup and its "
+           "sweeps"),
+    P("MeshLevel", "choice", "Fast", label="Mesh", choices=("Fast", "Accurate"),
+      help="Fast: cells of about a third of the narrowest line. Accurate: finer cells along narrow gaps between "
+           "lines (coupled lines, filters), about twice the unknowns"),
+    P("SaveFields", "bool", "False", label="E and H fields",
+      help="Also compute E and H in and above the board at the solution frequency for Plot Fields (Mag_E, "
+           "Vector_H ...). Takes extra time and memory for every port; the surface current is always saved"),
+    P("Threads", "int", "0", label="Solver cores (0 = Tools > Options)", tab="Advanced"),
+]
 
 
 EIGEN_SETUP: list[Prop] = [

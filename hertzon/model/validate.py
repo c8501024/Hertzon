@@ -344,6 +344,7 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             pass
     static = schema.is_static(design)
     magnetic = schema.is_magnetostatic(design)
+    planar = schema.is_planar(design)
     if magnetic:
         live = [a for a in design.boundaries + design.excitations if a.enabled]
         if not any(a.kind in schema.MS_EXCITATIONS for a in live):
@@ -391,7 +392,7 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             add("Boundaries and Excitations", "error", "No excitations defined")
         if sorted(nums) != list(range(1, len(nums) + 1)):
             add("Boundaries and Excitations", "error", f"Port numbers must be 1..N without gaps, found {sorted(nums)}")
-    if tess:
+    if tess and not planar:     # a planar port sits at a line end, not on a solved boundary
         from .portcap import interior_message, interior_wave_ports
         try:
             interior = interior_wave_ports(project, design, tess)
@@ -406,6 +407,10 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
     elif static:
         if not open_bc:
             add("Boundaries and Excitations", "ok", "Outer faces without an assignment: no normal flux (D·n = 0)")
+    elif planar:
+        from ..solver.planar import check_design
+        for level, msg in check_design(project, design):
+            add("Boundaries and Excitations", level, msg)
     elif not open_bc:
         add("Boundaries and Excitations", "ok", "Outer boundary is Perfect E (closed problem)")
     if not any(c.level == "error" for c in out if c.category == "Boundaries and Excitations"):
@@ -469,6 +474,14 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
         add("Radiation", "warning", "Far field setup without radiation/PML boundary or Auto Open")
     elif design.spheres:
         add("Radiation", "ok", f"{len(design.spheres)} far field setup(s)")
+
+    # the installation: an empty metadata folder of an earlier EMerge (an update that could not remove it
+    # completely) stopped every solve of 0.4.21 at the start; the solver reads past it now, the setup removes it
+    from .. import pkgmeta
+    for path in pkgmeta.broken("emerge"):
+        add("Analysis Setup", "warning", f"The Hertzon installation has an empty leftover folder of an earlier "
+                                         f"EMerge version ({path}); the next update or the installer removes it, "
+                                         f"or delete that folder by hand")
     return out
 
 

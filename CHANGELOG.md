@@ -5,6 +5,31 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.22 (2026-12-22)
+
+### Added
+- **Planar MoM designs (experimental).** A third full-wave option for layered boards: Start page > 3D FEM >
+  High frequency > Planar MoM, or Simulation > Solution Type. The 3D model of a board (dielectric layers, metal faces, ground planes,
+  vias, lumped or wave ports) is read as a layered stack and solved with the 2.5D method of moments of
+  [hertzon-mom](https://github.com/c8501024/hertzon-mom): a filter sweep takes seconds instead of minutes.
+  Validate lists what the planar solver does not use (air box, board outline) and what stops it (half planes,
+  lumped elements, dielectric bodies). Results are S-parameters and Touchstone files, surface-current field
+  plots (Mag_Jsurf, ComplexMag_Jsurf, Vector_Jsurf) and far fields on an infinite sphere (pattern,
+  directivity, gain, efficiency). Ports may point in any horizontal direction (for example the ports around a
+  lens). Tuning solves the design again for every slider position. With the setup option *E and H fields*
+  Plot Fields also shows E and H in and above the board. The solver uses the symmetry of the matrix for fill
+  and solve. See docs/PLANAR_MOM.md.
+- **AI chat: choose the Claude model version.** The model list of a new chat now offers fixed versions (Fable 5.2, Opus 5.6, Opus 5.5, Opus 5, Sonnet 5.6, Sonnet 5.5, Haiku 5.5) besides Opus, Sonnet and Haiku (newest). *Other model …* takes any name Claude Code accepts (for example a newer model or `opus[1m]`) and keeps it in the list.
+
+### Fixed
+- **Every solve stopped at the start after the update to 0.4.21 on some Windows installations** ("AttributeError:
+  'NoneType' object has no attribute 'split'", exit 1). The update had left an empty metadata folder of the
+  previous EMerge version next to the new one, and Python then read no EMerge version. The solver now reads past
+  such leftovers, the installer and the update remove them, and Validate warns when one is there.
+- A failure while the solver loads (before the analysis starts) is now recorded like any other failure: the
+  message manager and the MCP get_status show the error with its full traceback (file and line), not only the
+  exit code.
+
 ## 0.4.21 (2026-12-21)
 
 ### Added
