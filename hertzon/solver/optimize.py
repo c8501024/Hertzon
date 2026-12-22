@@ -29,6 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..model import schema
 from ..model.design import Project
 from .expressions import output_variables
 from .optimetrics import (ConjugateGradient, SampledNelderMead, Variables, antenna_data, check_antenna_goals,
@@ -43,6 +44,8 @@ NELDER_MEAD = "Latin Hypercube + Nelder-Mead"
 CONJUGATE_GRADIENT = "Conjugate Gradient"
 ALGORITHM_ENV = "HERTZON_OPT_ALGORITHM"     # optimizer of this run instead of the one of the optimization
 TUNING_MAX_VARIABLES = 6
+PLANAR_TRUST = ("Derivative Trust Region needs the tuning model of a 3D mesh: use Conjugate Gradient or Latin "
+                "Hypercube + Nelder-Mead for a Planar MoM design (an evaluation takes seconds)")
 ROOT = Path(__file__).resolve().parents[2]
 _LOCK = threading.Lock()
 
@@ -250,6 +253,8 @@ class Optimizer:
         if self.trust and self.circuit:
             raise ValueError("Derivative Trust Region needs the tuning model of a 3D mesh: use Conjugate Gradient "
                              "or Latin Hypercube + Nelder-Mead for a circuit (every evaluation takes milliseconds)")
+        if self.trust and schema.is_planar(self.des):
+            raise ValueError(PLANAR_TRUST)
         if self.circuit:
             from .sweeps import sweep_frequencies
             sw = next(sw for sw in st.sweeps if sw.name == sol)

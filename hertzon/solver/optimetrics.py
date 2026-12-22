@@ -192,6 +192,10 @@ def check_antenna_goals(design, setup: str, solution: str) -> None:
         raise ValueError("Goals on antenna parameters need a far field setup (Radiation > Insert Far Field Setup)")
     if solution == "LastAdaptive":
         return
+    from ..model import schema
+    if schema.is_planar(design):
+        raise ValueError(f"Goals on antenna parameters of a Planar MoM design need '{setup} : LastAdaptive': the far "
+                         "fields are computed at the solution frequency only")
     st = design.setup(setup)
     sw = next((s for s in st.sweeps if s.name == solution), None)
     if sw is None:

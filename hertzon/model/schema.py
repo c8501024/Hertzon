@@ -392,6 +392,36 @@ def is_magnetostatic(design) -> bool:
     return is_static(design) and design.settings.get("SolutionType") == "Magnetostatic"
 
 
+# what the planar solver reads; the rest is offered greyed out with the reason (planar_reason)
+PLANAR_BOUNDARIES = ("Perfect E", "Finite Conductivity")
+PLANAR_EXCITATIONS = ("Lumped Port", "Wave Port")
+
+
+PLANAR_OPEN = "Not needed for Planar MoM: the space above the board is open"
+PLANAR_OWN_MESH = "Not used by Planar MoM: the solver meshes the metal itself (setup option Mesh: Fast or Accurate)"
+
+
+def planar_reason(design, family: str, kind: str = "") -> str:
+    """Why a boundary, excitation or mesh operation (family "boundary", "excitation", "mesh") has no use in a
+    planar design; "" when it can be assigned, and in every design of another solution type."""
+    if not is_planar(design):
+        return ""
+    if family == "mesh":
+        return PLANAR_OWN_MESH
+    if family == "boundary" and kind in ("Radiation", "PML"):
+        return PLANAR_OPEN
+    if family == "boundary" and kind not in PLANAR_BOUNDARIES:
+        return "Not supported by Planar MoM: metal is Perfect E or Finite Conductivity"
+    if family == "excitation" and kind not in PLANAR_EXCITATIONS:
+        return "Not supported by Planar MoM: use a Lumped Port or a Wave Port"
+    return ""
+
+
+def planar_saves_volume(design) -> bool:
+    """A planar design with a setup that computes E and H in and above the board (setup option E and H fields)."""
+    return is_planar(design) and any(s.props.get("SaveFields", "False") == "True" for s in design.setups)
+
+
 def boundary_table(design) -> dict[str, list[Prop]]:
     """The boundaries a design can assign: the low-frequency ones or the high-frequency ones."""
     if is_magnetostatic(design):
@@ -579,6 +609,16 @@ SWEEP: list[Prop] = [
     P("MaxSolutions", "int", "250", label="Max solutions", visible_if=("SweepType", "!Discrete")),
     P("Parallel", "bool", "False", label="Solve frequencies in parallel"),
 ]
+
+# the planar solver has one kind of sweep (a few full solves and a reduced basis between them) and computes fields and
+# far fields at the solution frequency only
+_PLANAR_SWEEP_UNUSED = ("SweepType", "SaveFields", "SaveFarFields", "ErrorTolerance", "MaxSolutions", "Parallel")
+
+
+def sweep_props(design) -> list[Prop]:
+    """The properties of a frequency sweep the solver of the design uses."""
+    return [p for p in SWEEP if p.name not in _PLANAR_SWEEP_UNUSED] if is_planar(design) else SWEEP
+
 
 OPTIMIZERS = ("Conjugate Gradient", "Latin Hypercube + Nelder-Mead", "Derivative Trust Region", "Space Mapping")
 COST_FUNCTIONS = ("Error Area", "Worst Case")

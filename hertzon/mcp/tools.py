@@ -1124,6 +1124,9 @@ def t_assign(args):
         out["port_number"] = props["PortNumber"]
     if cat == "boundary" and kind in schema.UNSUPPORTED_BOUNDARIES:
         out["warning"] = schema.UNSUPPORTED_BOUNDARIES[kind]
+    why = schema.planar_reason(d, {"mesh_operation": "mesh"}.get(cat, cat), kind)
+    if why:
+        out["warning"] = why
     if kind == "Wave Port":
         note = _backing_note(ctx, a)
         if note:
@@ -1236,8 +1239,9 @@ def t_set_setup(args):
     created = s is None
     if created:
         eigen = (bool(args.get("eigen")) or d.settings.get("SolutionType") == "Eigenmode") and not schema.is_static(d)
+        eigen = eigen and not schema.is_planar(d)
         s = Setup(name, eigen=eigen)
-        if eigen or schema.is_static(d):
+        if eigen or schema.is_static(d) or schema.is_planar(d):
             s.props = schema.defaults(schema.setup_props(d, s))
         d.setups.append(s)
     plist = schema.setup_props(d, s)
@@ -1922,6 +1926,8 @@ def t_run_simulation(args):
         return {"in_window": False, **analyze_circuit_file(ctx, [setup]), "next": "get_results kind=sparameters"}
     sweep = args.get("sweep") or ""
     mesh_only = bool(args.get("mesh_only"))
+    if mesh_only and schema.is_planar(d):
+        raise ToolError("mesh_only is for 3D FEM: a Planar MoM design meshes its metal in every analysis")
     if ctx.gui is not None:
         r = ctx.gui.call("solve", design=d.name, setup=setup, sweep=sweep, mesh_only=mesh_only)
         return {"started": True, "in_window": True, **(r or {}),
@@ -1939,7 +1945,7 @@ def t_run_simulation(args):
     if p is not None and p.poll() is None:
         raise ToolError("This setup is already running (abort_simulation to stop it)")
     note = ""
-    if sweep:
+    if sweep and not schema.is_planar(d):         # a planar design has no adaptive mesh to reuse
         if not (out / "amr_state.npz").exists():
             raise ToolError("Analyze the setup first; a single sweep reuses its adaptive mesh")
         why = _stale_mesh_reason(ctx, setup, out)
@@ -1947,7 +1953,7 @@ def t_run_simulation(args):
             note = (f"The stored adaptive mesh cannot be reused: {why}. The setup is analyzed anew (adaptive passes, "
                     f"then '{sweep}' and the switched-on sweeps).")
     from ..model.validate import sweep_coverage
-    coverage = sweep_coverage(ctx.proj, d, d.setup(setup))
+    coverage = [] if schema.is_planar(d) else sweep_coverage(ctx.proj, d, d.setup(setup))
     if sweep:
         coverage = [w for w in coverage if f":{sweep} " in w or w.startswith("Open region")]
         for f in list(out.glob(f"sparams_{sweep}.npz")) + list(out.glob(f"fields_{sweep}.npz")) + \
