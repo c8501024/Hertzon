@@ -50,6 +50,7 @@ ALGORITHM_ENV = "HERTZON_OPT_ALGORITHM"     # optimizer of this run instead of t
 TUNING_MAX_VARIABLES = 6
 SAMPLE_STEP = 0.1               # planar trust region: sample offset, fraction of each variable's range
 CROSS_TERMS_UP_TO = 3           # ... with the mixed second derivatives up to this many variables (one solve each)
+PLANAR_SOLVE_MEMORY = 2.5e9     # bytes a planar solver process of a board takes (about 2.1 GB measured, a patch)
 ROOT = Path(__file__).resolve().parents[2]
 _LOCK = threading.Lock()
 
@@ -995,6 +996,12 @@ class Optimizer:
     def _solve_batch(self, points, phase: str, iteration: int):
         """Solve the points (at most ParallelEvaluations at once); None when aborted."""
         workers = min(self.parallel, len(points))
+        if self.planar and workers > 1:
+            # a planar solve takes seconds but its process about 2 GB: no more at once than the memory holds
+            from .bridge import usable_memory
+            free = usable_memory()
+            if free > 0:
+                workers = max(1, min(workers, int(0.8 * free / PLANAR_SOLVE_MEMORY)))
         queue = list(enumerate(points))
         running: list[tuple[int, Evaluation]] = []
         costs: list[float] = [float("inf")] * len(points)
