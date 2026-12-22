@@ -190,3 +190,27 @@ def test_an_analyzed_start_design_is_not_solved_again(tmp_path, monkeypatch):
     st.sweeps[0].props["Count"] = "7" if st.sweeps[0].props.get("Count") != "7" else "9"
     p.save(path)
     assert run("out2")[1] == ["start design"]
+
+
+def test_sampled_model_is_exact_for_a_quadratic_response():
+    """The model of a planar design (optimize.SampledModel) passes through its samples: a response quadratic in the
+    offsets, with a mixed term, is reproduced everywhere, also from one-sided samples at a bound."""
+    from hertzon.solver.optimize import SampledModel
+    span = np.array([2.0, 0.5])
+    rng = np.random.default_rng(3)
+    S0, g, h = (rng.normal(size=(3, 4, 4, 2)) @ np.array([1, 1j]) for _ in range(3))
+    c = rng.normal(size=(4, 4)) + 1j * rng.normal(size=(4, 4))
+
+    def S(t):
+        return S0 + sum(g[i] * t[i] + h[i] * t[i] ** 2 for i in range(2)) + c * t[0] * t[1]
+    plan = [((0, -0.1),), ((0, 0.1),), ((1, 0.1),), ((1, 0.2),), ((0, 0.1), (1, 0.1))]
+    samples = []
+    for move in plan:
+        t = np.zeros(2)
+        for i, ti in move:
+            t[i] += ti
+        samples.append(S(t))
+    m = SampledModel(S(np.zeros(2)), plan, samples, span)
+    for t in ([0.3, -0.2], [-0.4, 0.45], [0.05, 0.0]):
+        assert np.allclose(m.sparams(np.array(t) * span), S(np.array(t)))
+    assert np.allclose(m.ranges, [[-1.0, 1.0], [-0.25, 0.25]])

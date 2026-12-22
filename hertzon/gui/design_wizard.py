@@ -551,7 +551,15 @@ class DesignWizard(QDialog):
                               "that apply)")
         self.range.valueChanged.connect(self.timer.start)
         self.name = QLineEdit()
+        from ..model.planar_stage import SOLVERS
+        self.solver = QComboBox()
+        self.solver.addItems(SOLVERS)
+        self.solver.setToolTip("FEM: the 3D design with its finite board. MoM: the planar solver (method of moments) solves and "
+            "optimizes it in seconds; substrate and ground are laterally infinite (no board edge). MoM then FEM: a "
+            "planar copy is optimized first, the 3D optimization fine-tunes the finite board from its optimum")
+        self._solver_tip = self.solver.toolTip()
         f.addRow(self.mf)
+        f.addRow("Solver", self.solver)
         f.addRow("Variable range ±", self.range)
         f.addRow("Design name", self.name)
         left.addWidget(g)
@@ -700,6 +708,13 @@ class DesignWizard(QDialog):
         elif not self.mf.isEnabled():
             self.mf.setChecked(getattr(self, "_mf_choice", True))
         self.mf.setEnabled(s.kind != "3d")
+        from ..model.planar_stage import PLANAR_STRUCTURES
+        if s.key not in PLANAR_STRUCTURES:
+            self.solver.setCurrentIndex(0)
+        self.solver.setEnabled(s.key in PLANAR_STRUCTURES)
+        self.solver.setToolTip(("Optimized design: " + PLANAR_STRUCTURES[s.key] + ". " if s.key in PLANAR_STRUCTURES
+                                else "The planar solver does not compute this structure: FEM only. ")
+                               + self._solver_tip)
         self.setWindowTitle(f"Design Wizard: {s.title}")
         self.refresh()
 
@@ -852,6 +867,24 @@ class DesignWizard(QDialog):
             title += f" (schematic, x ×{1 / stretch:.2g})"
         ax.set_title(title, fontsize=9, color=MUTED)
         self.canvas.draw_idle()
+
+    def apply_solver(self, r: ST.Result, taken: set[str]) -> None:
+        """The solver choice applied to the optimized design of the result (planar_stage.apply_solver); the planar
+        copy of MoM then FEM is added to the designs with a name free in the project."""
+        from ..model.planar_stage import apply_solver
+        main = next((d for d in r.designs if d.name == r.main and d.optimetrics), None)
+        if main is None or not self.solver.isEnabled():
+            return
+        taken = set(taken) | {d.name for d in r.designs}
+        for x in apply_solver(main, self.solver.currentText()):
+            stem, k = x.name, 1
+            while x.name in taken:
+                k += 1
+                x.name = f"{stem}_{k}"
+            taken.add(x.name)
+            for o in main.optimetrics:
+                o.props["PlanarStage"] = x.name
+            r.designs.append(x)
 
     def _create(self, run: bool) -> None:
         try:

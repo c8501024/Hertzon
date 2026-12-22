@@ -608,7 +608,8 @@ OPTIMIZATION: list[Prop] = [
            "antennas, rough cost). Derivative Trust Region: every round solves the design once, computes its "
            "derivative tuning model (as Compute Derivatives) and minimizes the goals on the model within a part "
            "of the tuning range; the step is checked with a solve. Few solves for designs near the goal (at most 6 "
-           "variables, the topology must not change). Space Mapping: a circuit design with the same variables is "
+           "variables, the topology must not change). A Planar MoM design has no tuning model: its model comes from "
+           "a few solves around the design (two per variable, in parallel). Space Mapping: a circuit design with the same variables is "
            "the fast coarse model; it is optimized on the goals, and every round solves the 3D design once, fits "
            "the circuit to the solved S-parameters and moves the 3D variables so that the fitted circuit values "
            "reach the circuit optimum. A few solves when the circuit has the right shape of response"),
@@ -678,6 +679,12 @@ OPTIMIZATION: list[Prop] = [
       visible_if=("Optimizer", "Space Mapping"),
       help="Stop when the fitted circuit values are this close to the circuit optimum (fraction of each "
            "variable's range)"),
+    P("PlanarStage", "text", "", label="Planar MoM design (first stage)", tab="Planar MoM",
+      help="Multi-fidelity with the method of moments: the name of a Planar MoM copy of this 3D design (the same "
+           "variables, setup and sweep). The goals are optimized on it first (Derivative Trust Region, a planar "
+           "solve takes seconds), and this optimization starts from its optimum, so that the 3D solves only "
+           "correct what the planar model leaves out (finite board and ground). Empty: no first stage. The "
+           "Design Wizard sets it for the solver choice 'MoM then FEM'"),
     # circuit designs only (the optimization dialog shows them for a circuit, see circuit_optimization_props)
     P("MultiFidelity", "bool", "False", label="Multi-fidelity: correct with the 3D layout", tab="Multi-Fidelity",
       help="The circuit is the fast model of its 3D layout ('Create 3D Layout', the same variables): the goals are "
@@ -710,7 +717,7 @@ def optimization_props(circuit: bool) -> list[Prop]:
         return [p for p in OPTIMIZATION if p.name not in CIRCUIT_ONLY]
     out = []
     for p in OPTIMIZATION:
-        if p.name in ("CoarseModel", "TrustRadius", "MaxRounds", "TuningPoints"):
+        if p.name in ("CoarseModel", "TrustRadius", "MaxRounds", "TuningPoints", "PlanarStage"):
             continue
         if p.name == "Optimizer":
             p = dataclasses.replace(p, choices=OPTIMIZERS[:2], enabled_if=("MultiFidelity", "False"))

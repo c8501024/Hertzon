@@ -60,7 +60,14 @@ class PatchAntennaDialog(QDialog):
         self.opt = QCheckBox("Add the optimization of patch length and inset at the frequency (Derivative Trust Region)")
         self.opt.setChecked(True)
         self.name = QLineEdit("")
+        from ..model.planar_stage import SOLVERS
+        self.solver = QComboBox()
+        self.solver.addItems(SOLVERS)
+        self.solver.setToolTip("FEM: the 3D design with its finite board. MoM: the planar solver (method of moments) solves and "
+            "optimizes it in seconds; substrate and ground are laterally infinite (no board edge). MoM then FEM: a "
+            "planar copy is optimized first, the 3D optimization fine-tunes the finite board from its optimum")
         f.addRow(self.opt)
+        f.addRow("Solver", self.solver)
         f.addRow("Design name", self.name)
         left.addWidget(g)
         left.addStretch(1)
@@ -97,6 +104,12 @@ class PatchAntennaDialog(QDialog):
         self.design = None
         self.resize(960, 600)
         self.refresh()
+
+    def extra_designs(self) -> list:
+        """The solver choice applied to the new design: MoM makes it a Planar MoM design, MoM then FEM adds its
+        planar copy as the first stage of its optimization (inserted next to it)."""
+        from ..model.planar_stage import apply_solver
+        return apply_solver(self.design, self.solver.currentText()) if self.design is not None else []
 
     def _optimize_clicked(self) -> None:
         self.opt.setChecked(True)

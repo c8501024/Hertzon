@@ -44,6 +44,15 @@ Touchstone files as for the 3D designs.
   by a top ground plane does not radiate.
 - **Tuning**: Derivative Tuning on a planar design is *Start Tuning*: every slider position solves the
   design again (seconds), and the reports on the tuned solution draw the result over the solved curves.
+- **Optimization**: all optimizers run on planar designs. The *Derivative Trust Region* has no tuning model
+  on a mesh here; each round samples its model with a few planar solves around the design (two per variable,
+  in parallel, plus one per pair for up to three variables), so the wizard patch is matched in about half a
+  minute.
+- **MoM then FEM**: the Design Wizard offers the solver *FEM*, *MoM* or *MoM then FEM* for the inset-fed patch
+  and the side-fed patch element of an array (MCP `create_structure(solver=...)`). *MoM then FEM* adds a
+  planar copy of the 3D design (`<name>_MoM`); its optimization (property *Planar MoM design (first stage)*)
+  optimizes the goals on the copy first and then continues in 3D from that optimum, so the 3D solves only
+  correct the finite board.
 
 ## What it computes
 

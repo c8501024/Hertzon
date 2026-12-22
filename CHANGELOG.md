@@ -5,6 +5,16 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Optimizations of Planar MoM designs, and "MoM then FEM" in the Design Wizard.** The Derivative Trust Region
+  now runs on planar designs: each round samples its model with a few planar solves around the design (two per
+  variable, in parallel) instead of the tuning model of a 3D mesh, which a planar design does not have (the
+  wizard patch at 2.45 GHz reaches -20 dB in about half a minute). The patch designer, the Design Wizard (array
+  element) and the MCP `create_structure` offer the solver *FEM*, *MoM* or *MoM then FEM*: the last adds a
+  planar copy of the 3D design whose optimization runs first (new optimization property *Planar MoM design
+  (first stage)*), and the 3D optimization continues from its optimum. The AI skills antenna-design and
+  hf-design-loop describe the choice and what the planar solver leaves out.
+
 ## 0.4.22 (2026-12-22)
 
 ### Added

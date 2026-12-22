@@ -17,6 +17,31 @@ with port, open region, far-field sphere, setup and a ready optimization (for ex
 `create_structure(key="ifa", spec={"f0": 2.45})`). Model by hand only what the wizard does not offer, or start
 from a wizard design and change it.
 
+## FEM or Planar MoM
+
+A printed antenna on a solid ground plane (the inset-fed patch, the side-fed patch element of an array, any
+board whose metal lies on the layer interfaces with ports on line ends) can also be solved with the planar
+solver, SolutionType "Planar MoM" (2.5D method of moments): a solve with a sweep takes seconds instead of
+minutes. What it leaves out: substrate and ground are laterally infinite (no board edge, no finite or partial
+ground, so no IFA or UWB monopole), the metal has no thickness, there are no probe feeds from below and no
+housing; the far field is that of the currents over the infinite ground. The finite board of the FEM model
+shifts the resonance by about a percent and changes gain and back radiation.
+
+Ask the user which way they want, or take what they already said, for a structure where `list_structures()`
+shows `solvers`:
+
+- `solver="FEM"` (default): the 3D design with its finite board, as before.
+- `solver="MoM"`: the design is a Planar MoM design; its optimization (trust region with a model sampled from a
+  few planar solves per round) runs in well under a minute. Good for exploring and for boards that are large
+  compared with the antenna.
+- `solver="MoM then FEM"`: a planar copy (`<name>_MoM`) is optimized first, then the same optimization goes on
+  in FEM from that optimum (property PlanarStage), so the 3D solves only correct the finite board. Best when the
+  final numbers must include the board.
+
+Say in the answer which solver the numbers come from. A design of your own can be switched with
+`set_design(settings={"SolutionType": "Planar MoM"})`; the solve stops with a message naming what the planar
+solver cannot compute.
+
 ## Model
 
 - Open region: `set_design()` with the setting AutoOpen = "Auto Open" adds an air region with a radiation

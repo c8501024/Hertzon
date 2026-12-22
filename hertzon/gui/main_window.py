@@ -7488,6 +7488,7 @@ class MainWindow(QMainWindow):
         r = dlg.result
         if r is None:
             return
+        dlg.apply_solver(r, {x.name for x in self.doc.project.designs})
         self.doc.checkpoint()
         known = {m.name for m in self.doc.project.materials}
         self.doc.project.materials.extend(m for m in r.materials if m.name not in known)
@@ -7790,8 +7791,9 @@ class MainWindow(QMainWindow):
                 x.name = f"{stem}_{k}"
             names.add(x.name)
             for o in d.optimetrics:
-                if o.props.get("CoarseModel") == old:
-                    o.props["CoarseModel"] = x.name
+                for key in ("CoarseModel", "PlanarStage"):
+                    if o.props.get(key) == old:
+                        o.props[key] = x.name
         self.doc.checkpoint()
         self.doc.project.designs.extend(extra)
         self.doc.project.designs.append(d)
