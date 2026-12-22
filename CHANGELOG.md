@@ -5,6 +5,8 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.22 (2026-12-22)
+
 ### Added
 - **Planar MoM designs (experimental).** A third full-wave option for layered boards: Start page > 3D FEM >
   High frequency > Planar MoM, or Simulation > Solution Type. The 3D model of a board (dielectric layers, metal faces, ground planes,
