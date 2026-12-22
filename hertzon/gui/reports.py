@@ -479,6 +479,18 @@ def x_axis(data: dict) -> tuple[np.ndarray, str, float]:
     return data["freq"] / 1e9, "Freq [GHz]", 1e-9
 
 
+def hide_no_field(ax, ys: list) -> None:
+    """Automatic scale of a pattern with directions without any field (-300 dB, below the infinite ground plane of a
+    planar design): from 60 dB under the peak or the smallest other value, not from -300 dB."""
+    y = np.concatenate([np.asarray(v, float).ravel() for v in ys]) if ys else np.zeros(0)
+    y = y[np.isfinite(y)]
+    if not len(y) or y.min() > y.max() - 200:
+        return
+    hi = y.max()
+    lo = max(y[y > hi - 200].min(), hi - 60)
+    ax.set_ylim(10 * np.floor(lo / 10), 10 * np.floor(hi / 10) + 10)
+
+
 def flat_ylim(ax, ys: list, rel: float = 1e-9) -> None:
     """y range of curves that are constant up to rounding (the Zo of a TEM port over a sweep): +-1 % around
     the value, not an autoscale onto the last digits that draws the rounding noise as a random curve."""
@@ -3329,6 +3341,7 @@ class ReportWindow(QWidget):
                 label = tr + tuning_state(self.doc).label()
                 ax.plot(xt if rect else ang, yt, "-", color=line.get_color(), label=label)
                 curves.append((label, xt, yt, ax, line.get_color()))
+        hide_no_field(ax, [c[2] for c in curves])
         other = "Theta" if cut == "Phi" else "Phi"
         self._draw_markers(ax, curves, " deg", f"{other} [deg]")
         if rect:

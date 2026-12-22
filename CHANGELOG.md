@@ -5,6 +5,18 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Example and tutorial for Planar MoM.** File > Open Example > PlanarPatchArray_10G: a 1×4 patch array with its
+  feed network at 10 GHz, solved in about 11 s, and the same model for 3D FEM. Tutorial chapter 18 goes through the
+  board, the results, tuning and the comparison.
+
+### Fixed
+- Planar MoM: some metal sheets with many edges were read as empty ("No metal on the layers") although the model was
+  right.
+- Radiation patterns of planar designs start at a useful value; the directions below the infinite ground plane
+  stretched the axis to -300 dB.
+- Validate no longer says that the planar solver does not compute far fields.
+
 ## 0.4.22 (2026-12-22)
 
 ### Added

@@ -364,3 +364,40 @@ def test_e_and_h_fields_are_optional(tmp_path):
     meshes, _ = F.overlay_at(F.prepare_overlay(doc, None, "Vector_H", "Setup1 : LastAdaptive", 0, 1,
                                                plane="ZX@15"))
     assert len(meshes) and meshes[0][0].n_points > 0
+
+
+@pytest.mark.parametrize("inset", ["0.9mm", "2.6mm"])
+def test_patch_array_example_is_read_completely(inset):
+    """The united copper of examples/PlanarPatchArray_10G.hzn is read with the area OCC gives it. With an inset of
+    2.6 mm the test point lined up with the outline, OCC called it outside, and the whole copper was dropped."""
+    import gmsh
+
+    from hertzon.kernel import occ as K
+    from hertzon.solver.planar import extract, face_polygon
+    p = Project.load(EXAMPLES / "PlanarPatchArray_10G.hzn")
+    d = p.design("Array1x4_MoM")
+    d.variables["inset"] = inset
+    K.ensure_gmsh("test_planar_array")
+    ctx = K.build_design(d, d.evaluator(p))
+    (dt,) = ctx.built["Copper"]
+    assert face_polygon(dt[1], 1e-9).area == pytest.approx(gmsh.model.occ.getMass(*dt), rel=1e-6)
+    m = extract(p, d, d.evaluator(p), 10e9)
+    assert m.planes == [0] and len(m.ports) == 1 and m.metal[1].geom_type == "Polygon"
+
+
+def test_pattern_scale_leaves_out_directions_without_field():
+    """Below the infinite ground plane the pattern is -300 dB; the automatic scale shows the pattern above it."""
+    from matplotlib.figure import Figure
+
+    from hertzon.gui.reports import hide_no_field
+    ax = Figure().add_subplot(111, projection="polar")
+    th = np.radians(np.arange(-180, 181))
+    y = np.where(np.abs(th) < np.pi / 2, 13.0 - 30 * np.sin(th) ** 2, -300.0)
+    ax.plot(th, y)
+    hide_no_field(ax, [y])
+    assert ax.get_ylim() == (-20.0, 20.0)
+    ax = Figure().add_subplot(111)
+    ax.plot(th, y + 0 * th)
+    before = ax.get_ylim()
+    hide_no_field(ax, [np.maximum(y, -80.0)])       # a normal pattern keeps its scale
+    assert ax.get_ylim() == before

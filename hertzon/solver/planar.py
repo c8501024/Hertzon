@@ -140,14 +140,21 @@ def face_polygon(f: int, tol: float):
     merged = unary_union([shapely.set_precision(ln, SNAP) for ln in lines])
     keep = []
     for poly in polygonize(merged):
-        p = poly.representative_point()
         try:
-            inside = gmsh.model.isInside(2, f, [p.x, p.y, z]) > 0
+            hits = [gmsh.model.isInside(2, f, [x, y, z]) > 0 for x, y in _inner_points(poly)]
         except Exception:  # noqa: BLE001
-            inside = True
-        if inside:
+            hits = [True]
+        if 2 * sum(hits) > len(hits):
             keep.append(poly)
     return unary_union(keep).buffer(0)
+
+
+def _inner_points(poly, n: int = 5) -> list[tuple[float, float]]:
+    """Up to n points inside a polygon, the centres of its largest triangles. OCC's test of a single point can be
+    wrong where the point lines up with vertices of the outline (seen on a feed network), so the majority counts."""
+    from shapely.ops import triangulate
+    tri = sorted((t for t in triangulate(poly) if poly.contains(t.centroid)), key=lambda t: -t.area)[:n]
+    return [(t.centroid.x, t.centroid.y) for t in tri] or [poly.representative_point().coords[0][:2]]
 
 
 def _plan_points(faces) -> np.ndarray:
@@ -650,8 +657,6 @@ class Extractor:
             self.notes.append("Auto Open not used (the board is open above in the planar solver)")
         if des.mesh_ops:
             self.notes.append("Mesh operations not used (the planar solver meshes the metal itself)")
-        if des.spheres:
-            self.notes.append("Far field (infinite spheres) not computed by the planar solver yet")
         for e in des.excitations:
             if e.enabled and e.kind not in ("Lumped Port", "Wave Port"):
                 self.errors.append(f"Excitation '{e.name}': {e.kind} is not supported by the planar solver")

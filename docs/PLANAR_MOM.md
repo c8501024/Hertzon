@@ -1,12 +1,12 @@
-# 2.5D MoM solver (in development)
+# 2.5D MoM solver (Planar MoM, experimental)
 
-Hertzon is getting a second full-wave solver for planar layouts: a 2.5D method-of-moments (MoM) solver,
+Hertzon has a second full-wave solver for planar layouts: a 2.5D method-of-moments (MoM) solver,
 developed in its own repository, [hertzon-mom](https://github.com/c8501024/hertzon-mom). It fills the gap
 between circuit simulation (analytic models, milliseconds) and 3D FEM (whole structures, minutes). Planar
 filters, couplers, feed networks and patch antennas are computed with full electromagnetic coupling in
 seconds.
 
-**Status:** experimental. In Hertzon it is the solution type *Planar MoM* (see below); it also runs as a
+**Status:** experimental, in Hertzon since 0.4.22 as the solution type *Planar MoM* (see below); it also runs as a
 Python package and from the command line.
 
 ## In Hertzon: the Planar MoM solution type
@@ -45,9 +45,14 @@ Touchstone files as for the 3D designs.
 - **Tuning**: Derivative Tuning on a planar design is *Start Tuning*: every slider position solves the
   design again (seconds), and the reports on the tuned solution draw the result over the solved curves.
 
+**Start with the example:** `examples/PlanarPatchArray_10G.hzn`, a 1×4 patch array with its feed network, solved in
+about 11 s, and the same model for 3D FEM ([tutorial](TUTORIAL.md#18-a-patch-array-with-planar-mom)).
+
+![Planar MoM and 3D FEM on the example](tutorial/planar_fem.png)
+
 ## What it computes
 
-- One metal layer on a grounded dielectric substrate, with conductor and dielectric loss
+- Metal on one or more layers of a grounded dielectric stack, with vias, conductor and dielectric loss
 - Edge ports with the reference plane at the board edge, S-parameters renormalised to 50 Ω
 - A whole frequency sweep from a few full solutions (reduced-basis method)
 - Radiation pattern, directivity, gain and radiation efficiency over the infinite ground plane
@@ -71,7 +76,7 @@ The longer MoM times are for the `accurate` mesh level, which refines along narr
 
 ![Hairpin filter: MoM and 3D FEM](screenshots/mom_hairpin.png)
 
-## Example: a patch antenna in 25 seconds
+## Example of the Python package: a patch antenna in 25 seconds
 
 An inset-fed patch for 2.45 GHz on 1.6 mm FR4. The patch size comes from the transmission-line model, and
 the solver then sweeps the inset depth. Each of the six designs is a full-wave sweep and takes 2–3 s. The

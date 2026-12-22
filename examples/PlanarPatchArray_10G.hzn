@@ -1,0 +1,1661 @@
+{
+ "name": "PlanarPatchArray_10G",
+ "designs": [
+  {
+   "name": "Array1x4_MoM",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Planar MoM",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "h": "0.787mm",
+    "pitch": "20mm",
+    "Wp": "11.9mm",
+    "Lp": "9.74mm",
+    "inset": "0.9mm",
+    "gap": "0.5mm",
+    "w50": "2.4mm",
+    "w70": "1.6mm",
+    "w100": "0.7mm",
+    "lf": "3mm",
+    "lq": "6.5mm",
+    "ls": "8mm",
+    "margin": "8mm"
+   },
+   "objects": [
+    {
+     "name": "Substrate",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-(1.5*pitch+Wp/2+margin),-(lf+lq+ls),0",
+        "XSize": "3*pitch+Wp+2*margin",
+        "YSize": "lf+lq+ls+Lp+margin",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "Rogers RT/duroid 5880 (tm)",
+     "solve_inside": true,
+     "model": true,
+     "color": "#c8b88a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Ground",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-(1.5*pitch+Wp/2+margin),-(lf+lq+ls),0",
+        "Axis": "Z",
+        "XSize": "3*pitch+Wp+2*margin",
+        "YSize": "lf+lq+ls+Lp+margin",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Copper",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-w50/2,-(lf+lq+ls),h",
+        "Axis": "Z",
+        "XSize": "w50",
+        "YSize": "ls",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "Bar,TransformerL,ArmL,TransformerR,ArmR,Patch1,Line1,Patch2,Line2,Patch3,Line3,Patch4,Line4",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Bar",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-pitch-w70/2,-lf-lq-w100/2,h",
+        "Axis": "Z",
+        "XSize": "2*pitch+w70",
+        "YSize": "w100",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "TransformerL",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-pitch-w70/2,-lf-lq,h",
+        "Axis": "Z",
+        "XSize": "w70",
+        "YSize": "lq",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "ArmL",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-pitch-pitch/2-w100/2,-lf-w100/2,h",
+        "Axis": "Z",
+        "XSize": "pitch+w100",
+        "YSize": "w100",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "TransformerR",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "pitch-w70/2,-lf-lq,h",
+        "Axis": "Z",
+        "XSize": "w70",
+        "YSize": "lq",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "ArmR",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "pitch-pitch/2-w100/2,-lf-w100/2,h",
+        "Axis": "Z",
+        "XSize": "pitch+w100",
+        "YSize": "w100",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-1.5*pitch-Wp/2,0mm,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Notch1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Notch1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-1.5*pitch-w100/2-gap,0mm,h",
+        "Axis": "Z",
+        "XSize": "w100+2*gap",
+        "YSize": "inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Patch1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Line1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-1.5*pitch-w100/2,-lf,h",
+        "Axis": "Z",
+        "XSize": "w100",
+        "YSize": "lf+inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*pitch-Wp/2,0mm,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Notch2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Notch2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*pitch-w100/2-gap,0mm,h",
+        "Axis": "Z",
+        "XSize": "w100+2*gap",
+        "YSize": "inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Patch2",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Line2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*pitch-w100/2,-lf,h",
+        "Axis": "Z",
+        "XSize": "w100",
+        "YSize": "lf+inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch3",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*pitch-Wp/2,0mm,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Notch3",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Notch3",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*pitch-w100/2-gap,0mm,h",
+        "Axis": "Z",
+        "XSize": "w100+2*gap",
+        "YSize": "inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Patch3",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Line3",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*pitch-w100/2,-lf,h",
+        "Axis": "Z",
+        "XSize": "w100",
+        "YSize": "lf+inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch4",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "1.5*pitch-Wp/2,0mm,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Notch4",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Notch4",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "1.5*pitch-w100/2-gap,0mm,h",
+        "Axis": "Z",
+        "XSize": "w100+2*gap",
+        "YSize": "inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Patch4",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Line4",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "1.5*pitch-w100/2,-lf,h",
+        "Axis": "Z",
+        "XSize": "w100",
+        "YSize": "lf+inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortSheet",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-w50/2,-(lf+lq+ls),0",
+        "Axis": "Y",
+        "XSize": "w50",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "PerfE_Ground",
+     "kind": "Perfect E",
+     "props": {
+      "InfGroundPlane": "False"
+     },
+     "faces": [],
+     "objects": [
+      "Ground"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Copper_Traces",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "True",
+      "Material": "copper",
+      "Conductivity": "58000000",
+      "Permeability": "1",
+      "Roughness": "0um",
+      "UseThickness": "True",
+      "Thickness": "35um",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "Copper"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "1",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "1",
+      "Impedance": "50ohm",
+      "IntegrationLine": "0,-(lf+lq+ls),0;0,-(lf+lq+ls),h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "PortSheet"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "Frequency": "10GHz",
+      "MeshLevel": "Fast",
+      "SaveFields": "False",
+      "Threads": "0"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Interpolating",
+        "Distribution": "Linear Count",
+        "Start": "9GHz",
+        "Stop": "11GHz",
+        "Step": "0.1GHz",
+        "Count": "201",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [
+    {
+     "name": "Infinite Sphere1",
+     "props": {
+      "CoordinateSystem": "Global",
+      "PhiStart": "0deg",
+      "PhiStop": "360deg",
+      "PhiStep": "5deg",
+      "ThetaStart": "0deg",
+      "ThetaStop": "180deg",
+      "ThetaStep": "1deg"
+     }
+    }
+   ],
+   "reports": [
+    {
+     "name": "Input match",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(1,1))"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Gain H-Plane (array)",
+     "kind": "Radiation Pattern",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {
+      "cut": "Phi",
+      "sphere": "Infinite Sphere1",
+      "cut_value": "0"
+     }
+    },
+    {
+     "name": "Gain E-Plane",
+     "kind": "Radiation Pattern",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {
+      "cut": "Phi",
+      "sphere": "Infinite Sphere1",
+      "cut_value": "90"
+     }
+    },
+    {
+     "name": "3D Gain",
+     "kind": "3D Polar Plot",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [
+    {
+     "name": "ComplexMag_Jsurf_Copper",
+     "quantity": "ComplexMag_Jsurf",
+     "solution": "Setup1 : LastAdaptive",
+     "faces": [],
+     "objects": [
+      "Copper"
+     ],
+     "plane": "",
+     "props": {
+      "port": "1",
+      "freq": "0",
+      "phase": "0"
+     }
+    },
+    {
+     "name": "Gain3D",
+     "quantity": "RadiationField",
+     "solution": "LastAdaptive",
+     "faces": [],
+     "objects": [],
+     "plane": "",
+     "props": {
+      "sphere": "Infinite Sphere1",
+      "trace": "dB(GainTotal)",
+      "transparency": "0.3",
+      "range": "30",
+      "scale": "0.6"
+     }
+    }
+   ],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  },
+  {
+   "name": "Array1x4_FEM",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Auto Open",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "h": "0.787mm",
+    "pitch": "20mm",
+    "Wp": "11.9mm",
+    "Lp": "9.74mm",
+    "inset": "0.9mm",
+    "gap": "0.5mm",
+    "w50": "2.4mm",
+    "w70": "1.6mm",
+    "w100": "0.7mm",
+    "lf": "3mm",
+    "lq": "6.5mm",
+    "ls": "8mm",
+    "margin": "8mm"
+   },
+   "objects": [
+    {
+     "name": "Substrate",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-(1.5*pitch+Wp/2+margin),-(lf+lq+ls),0",
+        "XSize": "3*pitch+Wp+2*margin",
+        "YSize": "lf+lq+ls+Lp+margin",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "Rogers RT/duroid 5880 (tm)",
+     "solve_inside": true,
+     "model": true,
+     "color": "#c8b88a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Ground",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-(1.5*pitch+Wp/2+margin),-(lf+lq+ls),0",
+        "Axis": "Z",
+        "XSize": "3*pitch+Wp+2*margin",
+        "YSize": "lf+lq+ls+Lp+margin",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Copper",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-w50/2,-(lf+lq+ls),h",
+        "Axis": "Z",
+        "XSize": "w50",
+        "YSize": "ls",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "Bar,TransformerL,ArmL,TransformerR,ArmR,Patch1,Line1,Patch2,Line2,Patch3,Line3,Patch4,Line4",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Bar",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-pitch-w70/2,-lf-lq-w100/2,h",
+        "Axis": "Z",
+        "XSize": "2*pitch+w70",
+        "YSize": "w100",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "TransformerL",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-pitch-w70/2,-lf-lq,h",
+        "Axis": "Z",
+        "XSize": "w70",
+        "YSize": "lq",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "ArmL",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-pitch-pitch/2-w100/2,-lf-w100/2,h",
+        "Axis": "Z",
+        "XSize": "pitch+w100",
+        "YSize": "w100",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "TransformerR",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "pitch-w70/2,-lf-lq,h",
+        "Axis": "Z",
+        "XSize": "w70",
+        "YSize": "lq",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "ArmR",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "pitch-pitch/2-w100/2,-lf-w100/2,h",
+        "Axis": "Z",
+        "XSize": "pitch+w100",
+        "YSize": "w100",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-1.5*pitch-Wp/2,0mm,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Notch1",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Notch1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-1.5*pitch-w100/2-gap,0mm,h",
+        "Axis": "Z",
+        "XSize": "w100+2*gap",
+        "YSize": "inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Patch1",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Line1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-1.5*pitch-w100/2,-lf,h",
+        "Axis": "Z",
+        "XSize": "w100",
+        "YSize": "lf+inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*pitch-Wp/2,0mm,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Notch2",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Notch2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*pitch-w100/2-gap,0mm,h",
+        "Axis": "Z",
+        "XSize": "w100+2*gap",
+        "YSize": "inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Patch2",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Line2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-0.5*pitch-w100/2,-lf,h",
+        "Axis": "Z",
+        "XSize": "w100",
+        "YSize": "lf+inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch3",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*pitch-Wp/2,0mm,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Notch3",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Notch3",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*pitch-w100/2-gap,0mm,h",
+        "Axis": "Z",
+        "XSize": "w100+2*gap",
+        "YSize": "inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Patch3",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Line3",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0.5*pitch-w100/2,-lf,h",
+        "Axis": "Z",
+        "XSize": "w100",
+        "YSize": "lf+inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Patch4",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "1.5*pitch-Wp/2,0mm,h",
+        "Axis": "Z",
+        "XSize": "Wp",
+        "YSize": "Lp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Notch4",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Notch4",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "1.5*pitch-w100/2-gap,0mm,h",
+        "Axis": "Z",
+        "XSize": "w100+2*gap",
+        "YSize": "inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Patch4",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Line4",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "1.5*pitch-w100/2,-lf,h",
+        "Axis": "Z",
+        "XSize": "w100",
+        "YSize": "lf+inset",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortSheet",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-w50/2,-(lf+lq+ls),0",
+        "Axis": "Y",
+        "XSize": "w50",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "PerfE_Ground",
+     "kind": "Perfect E",
+     "props": {
+      "InfGroundPlane": "False"
+     },
+     "faces": [],
+     "objects": [
+      "Ground"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Copper_Traces",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "True",
+      "Material": "copper",
+      "Conductivity": "58000000",
+      "Permeability": "1",
+      "Roughness": "0um",
+      "UseThickness": "True",
+      "Thickness": "35um",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "Copper"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "1",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "1",
+      "Impedance": "50ohm",
+      "IntegrationLine": "0,-(lf+lq+ls),0;0,-(lf+lq+ls),h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "PortSheet"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "10GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "12",
+      "MaximumDeltaS": "0.03",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Interpolating",
+        "Distribution": "Linear Count",
+        "Start": "9GHz",
+        "Stop": "11GHz",
+        "Step": "0.1GHz",
+        "Count": "201",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [
+    {
+     "name": "Infinite Sphere1",
+     "props": {
+      "CoordinateSystem": "Global",
+      "PhiStart": "0deg",
+      "PhiStop": "360deg",
+      "PhiStep": "5deg",
+      "ThetaStart": "0deg",
+      "ThetaStop": "180deg",
+      "ThetaStep": "1deg"
+     }
+    }
+   ],
+   "reports": [
+    {
+     "name": "Input match",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(1,1))"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Gain H-Plane (array)",
+     "kind": "Radiation Pattern",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {
+      "cut": "Phi",
+      "sphere": "Infinite Sphere1",
+      "cut_value": "0"
+     }
+    },
+    {
+     "name": "Gain E-Plane",
+     "kind": "Radiation Pattern",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {
+      "cut": "Phi",
+      "sphere": "Infinite Sphere1",
+      "cut_value": "90"
+     }
+    },
+    {
+     "name": "3D Gain",
+     "kind": "3D Polar Plot",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [
+    {
+     "name": "ComplexMag_Jsurf_Copper",
+     "quantity": "ComplexMag_Jsurf",
+     "solution": "Setup1 : LastAdaptive",
+     "faces": [],
+     "objects": [
+      "Copper"
+     ],
+     "plane": "",
+     "props": {
+      "port": "1",
+      "freq": "0",
+      "phase": "0"
+     }
+    },
+    {
+     "name": "Gain3D",
+     "quantity": "RadiationField",
+     "solution": "LastAdaptive",
+     "faces": [],
+     "objects": [],
+     "plane": "",
+     "props": {
+      "sphere": "Infinite Sphere1",
+      "trace": "dB(GainTotal)",
+      "transparency": "0.3",
+      "range": "30",
+      "scale": "0.6"
+     }
+    }
+   ],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  }
+ ],
+ "variables": {},
+ "materials": [],
+ "open_design": "",
+ "format": "hertzon-project",
+ "version": 2
+}
