@@ -33,6 +33,14 @@ def quantities(design) -> list[str]:
     return STATIC_QUANTITIES if schema.is_static(design) else QUANTITIES
 
 
+def quantity_reason(design, quantity: str) -> str:
+    """Why Plot Fields cannot show a quantity of this design ("" when it can)."""
+    from ..model import schema
+    if schema.is_planar(design) and "Jsurf" not in quantity and not schema.planar_saves_volume(design):
+        return "Needs the setup option 'E and H fields' (off): switch it on and analyze again"
+    return ""
+
+
 def calc_expression(doc, quantity: str) -> str | None:
     """The Fields Calculator expression a field plot shows (its quantity is the name of a named
     expression of the design, or "=expression" for an unsaved one), else None."""
@@ -400,6 +408,10 @@ def load_grid(st: ResultStore, sol: str) -> tuple[pv.UnstructuredGrid, dict]:
     key = _grid_key(st, sol)
     if key in _cache:            # the same files as last time: no reading again (animations ask once per frame)
         return _cache[key][0], _cache[key][2]
+    p = st.folder / f"fields_{sol}.npz"
+    pf = st.npz(p.name) if (st.folder / "planar.json").exists() and p.exists() else None
+    if pf is not None and "planar" in pf:
+        return planar_grid(st, sol, pf)
     m = st.npz("mesh.npz")
     f = st.npz(f"fields_{sol}.npz")      # computes the fields from the saved solution when needed
     if m is None or f is None:
@@ -1054,7 +1066,17 @@ def frequencies(fields: dict) -> list[float]:
                                                 key=lambda k: int(k.split("_")[1]))]
 
 
+def stored_fields(st: ResultStore, sol: str) -> dict:
+    """The field arrays of a solution, to list its frequencies and excitations: of a planar solution also without
+    E and H (the surface current is always there)."""
+    p = st.folder / f"fields_{sol}.npz"
+    pf = st.npz(p.name) if (st.folder / "planar.json").exists() and p.exists() else None
+    return pf if pf is not None and "planar" in pf else load_grid(st, sol)[1]
+
+
 def ports(fields: dict) -> list[int]:
+    if "planar" in fields:
+        return sorted({int(k.split("_")[2]) for k in fields if k.startswith("Jsurf_")})
     return sorted({int(k.split("_")[2]) for k in fields if k.startswith(("E_", "B_")) and k.count("_") == 2})
 
 
@@ -1293,6 +1315,8 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
         b = work.bounds
         center = [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[4] + b[5]) / 2]
         i = int(np.argmax(np.abs(normal)))
+        if planar and i == 2:
+            center[2] = _above_metal(pf)
         if val.strip():
             center[i] = float(doc.evaluator().length(val))
         sl = _cut(cuttable(), normal, center, tet4)
@@ -1351,6 +1375,15 @@ def planar_grid(st: ResultStore, sol: str, pf: dict) -> tuple[pv.RectilinearGrid
         _cache.clear()
         _cache[key] = (grid, None, f)
     return _cache[key][0], _cache[key][2]
+
+
+def _above_metal(pf: dict) -> float:
+    """Default height of an XY cut of a planar solution: the first height of its field grid above the topmost metal.
+    The middle of the grid lies far above the board, in the air the grid also covers."""
+    zs = np.asarray(pf["grid_z"], float)
+    top = max((float(np.max(pf[k][:, 2])) for k in pf if k.startswith("nodes_")), default=zs[0])
+    above = zs[zs > top]
+    return float(above[0] if len(above) else zs[-1])
 
 
 def planar_overlay(doc, st, fields: dict, quantity: str, freq_index: int, port: int, at: dict,

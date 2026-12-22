@@ -36,9 +36,12 @@ def _is_empty_design(d: Design) -> bool:
                 or d.notes.strip())
 
 
-def _new_design_ctx(ctx: Ctx, d: Design, label: str) -> dict:
+def _new_design_ctx(ctx: Ctx, d: Design, label: str, solver: str = "FEM") -> dict:
     """Add design d to the project (renamed if the name is taken), make it the shown design and commit. An
-    empty current design (the one of create_project) is replaced by d instead of being left behind next to it."""
+    empty current design (the one of create_project) is replaced by d instead of being left behind next to it.
+    solver (planar_stage.SOLVERS): "MoM" makes d a Planar MoM design, "MoM then FEM" adds its planar copy as the
+    first stage of its optimizations."""
+    from ..model.planar_stage import apply_solver
     replace = next((i for i, x in enumerate(ctx.proj.designs) if x is ctx.des), None) \
         if ctx.des is not None and _is_empty_design(ctx.des) else None
     taken = {x.name for k, x in enumerate(ctx.proj.designs) if k != replace}
@@ -46,6 +49,16 @@ def _new_design_ctx(ctx: Ctx, d: Design, label: str) -> dict:
     while d.name in taken:              # as Insert Design: Name, Name_2, Name_3 ...
         i += 1
         d.name = f"{base}_{i}"
+    taken.add(d.name)
+    for x in apply_solver(d, solver):
+        stem, k = x.name, 1
+        while x.name in taken:
+            k += 1
+            x.name = f"{stem}_{k}"
+        taken.add(x.name)
+        for o in d.optimetrics:
+            o.props["PlanarStage"] = x.name
+        ctx.proj.designs.append(x)
     if replace is not None:
         ctx.proj.designs[replace] = d
     else:
@@ -93,11 +106,13 @@ def t_create_patch_antenna(args):
                      t=float(args.get("copper_um", PatchSpec.t)), z_feed=float(args.get("feed_impedance", 50.0)),
                      margin=float(args.get("margin_mm", 0.0)), optimization=bool(args.get("optimization", True)),
                      name=args.get("name") or "")
+    solver = _solver(args)
     try:
         d, nom = patch_design(spec)
     except ValueError as e:
         raise ToolError(str(e)) from None
-    errors = _new_design_ctx(ctx, d, f"patch antenna {d.name}")
+    errors = _new_design_ctx(ctx, d, f"patch antenna {d.name}", solver)
+    more = _solver_result(d, solver) if solver != "FEM" else {}
     return {"design": d.name, "variables": d.variables,
             "synthesis": {k: _r(v, 5) for k, v in nom.items() if isinstance(v, float)},
             "warnings": nom["warnings"], **({"geometry_errors": errors} if errors else {}),
@@ -106,7 +121,7 @@ def t_create_patch_antenna(args):
                              if d.optimetrics else None),
             "next": "run_simulation(design=...) for the start design, then run_simulation(optimization='PatchOpt') "
                     "and apply_optimization; switch the sweep on (set_sweep props Enabled=True) to see the "
-                    "resonance afterwards"}
+                    "resonance afterwards", **more}
 
 
 def t_create_hairpin_filter(args):
@@ -282,8 +297,42 @@ def _builds_text(st) -> str:
     return "3D design" if st.kind == "3d" else "circuit and its 3D layout with the same variables"
 
 
+def _solver(args, key: str = "patch") -> str:
+    """The solver choice of create_structure (planar_stage.SOLVERS), checked against the structure."""
+    from ..model.planar_stage import PLANAR_STRUCTURES, solver_choice
+    try:
+        s = solver_choice(args.get("solver"))
+    except ValueError as e:
+        raise ToolError(str(e)) from None
+    if s != "FEM" and key not in PLANAR_STRUCTURES:
+        raise ToolError(f"solver '{s}': the planar solver (method of moments) does not compute this structure; "
+                        f"it fits {', '.join(PLANAR_STRUCTURES)} (see list_structures 'solvers'). Use solver 'FEM'")
+    return s
+
+
+def _solver_result(d: Design, solver: str) -> dict:
+    """What create_structure says about the solver choice: the designs, the optimization and what MoM leaves out."""
+    from ..model.planar_stage import LIMITS
+    opt = d.optimetrics[0].name if d.optimetrics else ""
+    if solver == "MoM":
+        return {"solver": solver,
+                "planar_limits": f"Planar MoM: {LIMITS}",
+                "next": f"run_simulation(design='{d.name}', optimization='{opt}') tunes the design with planar solves "
+                        "(seconds each; the trust region samples its model with a few solves per round); then "
+                        "apply_optimization. Verify in 3D (set_design SolutionType Modal) before building: the "
+                        "finite board shifts the resonance a little"}
+    planar = d.optimetrics[0].props.get("PlanarStage", "") if d.optimetrics else ""
+    return {"solver": solver, "planar_design": planar,
+            "planar_limits": f"Planar MoM (first stage): {LIMITS}",
+            "next": f"run_simulation(design='{d.name}', optimization='{opt}') optimizes the planar copy {planar} "
+                    "first (planar solves, seconds each), then continues on the 3D design from its optimum (FEM "
+                    "solves with the derivative tuning model correct the finite board); then apply_optimization. "
+                    f"run_simulation(design='{planar}', optimization='{opt}') runs the planar stage alone"}
+
+
 def t_list_structures(args):
     from ..model import structures as ST
+    from ..model.planar_stage import LIMITS, PLANAR_STRUCTURES, SOLVERS
     out = []
     for st in ST.CATALOG:
         row = {"key": st.key, "title": st.title, "category": st.category, "status": st.status,
@@ -308,11 +357,18 @@ def t_list_structures(args):
                 row["substrate_default"] = ST.Substrate.material
         if st.needs:
             row["needs"] = st.needs
+        if st.key in PLANAR_STRUCTURES and st.status == ST.AVAILABLE:
+            row["solvers"] = list(SOLVERS)
+            row["planar"] = PLANAR_STRUCTURES[st.key]
         out.append(row)
     return {"categories": dict(ST.CATEGORIES), "structures": out,
             "next": "create_structure(key=..., spec={field: value}) for any available structure (antennas, filters "
                     "and the rest alike); fields left out keep their defaults; material, height_mm, copper_um "
-                    "set the substrate"}
+                    "set the substrate",
+            "solvers": "structures with 'solvers' also fit the planar solver: create_structure(solver='MoM') "
+                       "optimizes and solves with the method of moments (seconds per solve), solver='MoM then FEM' "
+                       "optimizes a planar copy first and fine-tunes the 3D design from its optimum. Planar MoM: "
+                       + LIMITS}
 
 
 def _create_designer(ctx: Ctx, st, args) -> dict:
@@ -346,6 +402,10 @@ def t_create_structure(args):
         st = ST.structure(str(args["key"]).strip().lower())
     except KeyError as e:
         raise ToolError(str(e)) from None
+    if isinstance(args.get("spec"), dict) and "solver" in args["spec"]:
+        args = {**args, "spec": {k: v for k, v in args["spec"].items() if k != "solver"},
+                "solver": args.get("solver") or args["spec"]["solver"]}
+    solver = _solver(args, st.key)
     if st.designer:
         return _create_designer(ctx, st, args)
     sub = ST.Substrate()
@@ -371,6 +431,9 @@ def t_create_structure(args):
                 **({"geometry_errors": errors} if errors else {}),
                 "next": f"run_simulation(design='{d3.name}', optimization='{r.optimization}') tunes the design on the "
                         "adaptive solution at the frequency (a few 3D solves); then apply_optimization"}
+    if solver != "FEM" and not r.optimization:
+        raise ToolError(f"solver '{solver}' applies to the side-fed patch element (its optimization); this "
+                        f"{st.title} has none. Use solver 'FEM' or element 'Side-fed patch'")
     if r.notes and not r.optimization:         # an array of another element, or its feed network alone
         main = next(d for d in r.designs if d.name == r.main)
         ctx.proj.designs.extend(d for d in r.designs if d is not main)
@@ -391,7 +454,8 @@ def t_create_structure(args):
     if r.notes:                                # several designs (a patch array): the main one holds the optimization
         main = next(d for d in r.designs if d.name == r.main)
         ctx.proj.designs.extend(d for d in r.designs if d is not main)
-        errors = _new_design_ctx(ctx, main, f"{st.title} {main.name}")
+        errors = _new_design_ctx(ctx, main, f"{st.title} {main.name}", solver)
+        more = _solver_result(main, solver) if solver != "FEM" else {}
         return {"structure": st.key, "design_3d": main.name, "optimization": r.optimization,
                 "designs": [{"name": d.name, "kind": getattr(d, "kind", "3d"), "about": r.notes.get(d.name, "")}
                             for d in r.designs],
@@ -401,7 +465,9 @@ def t_create_structure(args):
                 **({"geometry_errors": errors} if errors else {}),
                 "next": f"run_simulation(design='{main.name}', optimization='{r.optimization}') tunes the element; "
                         "apply_optimization, then set the tuned variables in the other 3D designs that share them; "
-                        "the whole-array circuit becomes one 3D model with circuit_layout(action='create')"}
+                        "the whole-array circuit becomes one 3D model with circuit_layout(action='create')",
+                **({"solver": solver, "planar_limits": more["planar_limits"],
+                    "element_optimization": more["next"]} if more else {})}
     circ, d3 = r.designs
     ctx.proj.designs.append(d3)                # the circuit is added last: it holds the optimization, shown next
     errors = _new_design_ctx(ctx, circ, f"{st.title} {circ.name}")
@@ -1498,6 +1564,13 @@ TOOLS = [
                   "height_mm": NUM, "copper_um": NUM, "min_feature_mm": NUM,
                   "range_pct": {"type": "number", "description": "variable ranges +- % (default 20)"},
                   "multi_fidelity": {"type": "boolean", "description": "default true"},
+                  "solver": {"type": "string", "enum": ["FEM", "MoM", "MoM then FEM"],
+                             "description": "for structures with 'solvers' in list_structures (patch, the "
+                                            "side-fed patch element of array): FEM (default, the 3D design); MoM "
+                                            "(Planar MoM: solved and optimized with the method of moments, "
+                                            "seconds per solve; substrate and ground laterally infinite, no board "
+                                            "edge); MoM then FEM (multi-fidelity: a planar copy is optimized "
+                                            "first, the 3D design is fine-tuned from its optimum)"},
                   "name": {"type": "string"}}, ["key"]), t_create_structure),
     Tool("apply_optimization", "Set the design variables to the best evaluation of an optimization (or the "
          "evaluation given) and take its stored solution over as the solution of the setup (no new solve), as "

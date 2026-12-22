@@ -491,3 +491,24 @@ def test_failed_tuning_run_writes_its_state(tmp_path, monkeypatch):
     assert json.loads((out / "status.json").read_text())["state"] == "done"
     st = T.read_tuning_status(out, "Sweep")
     assert st["state"] == "failed" and st["error"] and "Traceback" in st["traceback"]
+
+
+def test_structure_solver_choice(server, tmp_path):
+    """create_structure(solver=...): MoM makes the patch a Planar MoM design, MoM then FEM adds its planar copy as
+    the first stage of the optimization; structures the planar solver cannot read refuse it."""
+    call(server, "create_project", path=str(tmp_path / "s.hzn"))
+    m = call(server, "create_structure", key="patch", spec={"f0": 2.45}, solver="MoM")
+    assert m["solver"] == "MoM" and m["optimization"] == "PatchOpt" and "laterally infinite" in m["planar_limits"]
+    s = call(server, "get_project", design=m["design_3d"])
+    assert s["settings"]["SolutionType"] == "Planar MoM"
+    f = call(server, "create_structure", key="patch", spec={"f0": 2.45}, solver="mom then fem", name="P2")
+    assert f["solver"] == "MoM then FEM" and f["planar_design"] == "P2_MoM" and f["optimization"] == "PatchOpt"
+    s = call(server, "get_project", design="P2")
+    assert s["settings"].get("SolutionType", "Modal") != "Planar MoM"
+    assert s["optimizations"][0]["props"]["PlanarStage"] == "P2_MoM"
+    s = call(server, "get_project", design="P2_MoM")
+    assert s["settings"]["SolutionType"] == "Planar MoM" and s["optimizations"][0]["name"] == "PatchOpt"
+    assert "does not compute this structure" in error(server, "create_structure", key="ifa", solver="MoM")
+    assert "choose one of" in error(server, "create_structure", key="patch", spec={"f0": 2.45}, solver="SPICE")
+    rows = {r["key"]: r for r in call(server, "list_structures")["structures"]}
+    assert rows["patch"]["solvers"] == ["FEM", "MoM", "MoM then FEM"] and "solvers" not in rows["ifa"]

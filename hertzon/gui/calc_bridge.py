@@ -273,6 +273,9 @@ class DocFieldSource(FieldSource):
             st, sol = F.store_for(doc, solution)
         else:
             st, sol = store, solution.partition(":")[2].strip()
+        if "planar" in F.stored_fields(st, sol):
+            raise L.CalcError("The Fields Calculator works on 3D FEM solutions; a Planar MoM solution has no "
+                              "volume mesh")
         grid, fields = F.load_grid(st, sol)
         npt = int(grid.field_data["npt"][0]) if "npt" in grid.field_data else 0
         if not npt:

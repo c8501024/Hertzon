@@ -1,12 +1,12 @@
-# 2.5D MoM solver (in development)
+# 2.5D MoM solver (Planar MoM, experimental)
 
-Hertzon is getting a second full-wave solver for planar layouts: a 2.5D method-of-moments (MoM) solver,
+Hertzon has a second full-wave solver for planar layouts: a 2.5D method-of-moments (MoM) solver,
 developed in its own repository, [hertzon-mom](https://github.com/c8501024/hertzon-mom). It fills the gap
 between circuit simulation (analytic models, milliseconds) and 3D FEM (whole structures, minutes). Planar
 filters, couplers, feed networks and patch antennas are computed with full electromagnetic coupling in
 seconds.
 
-**Status:** experimental. In Hertzon it is the solution type *Planar MoM* (see below); it also runs as a
+**Status:** experimental, in Hertzon since 0.4.22 as the solution type *Planar MoM* (see below); it also runs as a
 Python package and from the command line.
 
 ## In Hertzon: the Planar MoM solution type
@@ -33,6 +33,8 @@ Touchstone files as for the 3D designs.
 - **Field plots**: Plot Fields offers the surface current on the metal (*Mag_Jsurf*, *ComplexMag_Jsurf*,
   *Vector_Jsurf*) at the solution frequency, with the port excitations of Edit Sources (1 W incident into
   each driven port, the other ports matched).
+- **Reports**: Results > Create MoM Solution Data Report for S-parameters; far field and antenna parameter reports
+  with an infinite sphere. Entries that need 3D FEM are greyed out, the tooltip says why.
 - **E and H fields** (setup option *E and H fields*, off by default): Plot Fields also shows Mag_E,
   ComplexMag_E, Vector_E and the same for H on cut planes, faces and objects, in the layers and above the board,
   at the solution frequency. They are computed from the currents and charges on the metal with the Green's
@@ -44,10 +46,24 @@ Touchstone files as for the 3D designs.
   by a top ground plane does not radiate.
 - **Tuning**: Derivative Tuning on a planar design is *Start Tuning*: every slider position solves the
   design again (seconds), and the reports on the tuned solution draw the result over the solved curves.
+- **Optimization**: all optimizers run on planar designs. The *Derivative Trust Region* has no tuning model
+  on a mesh here; each round samples its model with a few planar solves around the design (two per variable,
+  in parallel, plus one per pair for up to three variables), so the wizard patch is matched in about half a
+  minute.
+- **MoM then FEM**: the Design Wizard offers the solver *FEM*, *MoM* or *MoM then FEM* for the inset-fed patch
+  and the side-fed patch element of an array (MCP `create_structure(solver=...)`). *MoM then FEM* adds a
+  planar copy of the 3D design (`<name>_MoM`); its optimization (property *Planar MoM design (first stage)*)
+  optimizes the goals on the copy first and then continues in 3D from that optimum, so the 3D solves only
+  correct the finite board.
+
+**Start with the example:** `examples/PlanarPatchArray_10G.hzn`, a 1×4 patch array with its feed network, solved in
+about 11 s, and the same model for 3D FEM ([tutorial](TUTORIAL.md#18-a-patch-array-with-planar-mom)).
+
+![Planar MoM and 3D FEM on the example](tutorial/planar_fem.png)
 
 ## What it computes
 
-- One metal layer on a grounded dielectric substrate, with conductor and dielectric loss
+- Metal on one or more layers of a grounded dielectric stack, with vias, conductor and dielectric loss
 - Edge ports with the reference plane at the board edge, S-parameters renormalised to 50 Ω
 - A whole frequency sweep from a few full solutions (reduced-basis method)
 - Radiation pattern, directivity, gain and radiation efficiency over the infinite ground plane
@@ -71,7 +87,7 @@ The longer MoM times are for the `accurate` mesh level, which refines along narr
 
 ![Hairpin filter: MoM and 3D FEM](screenshots/mom_hairpin.png)
 
-## Example: a patch antenna in 25 seconds
+## Example of the Python package: a patch antenna in 25 seconds
 
 An inset-fed patch for 2.45 GHz on 1.6 mm FR4. The patch size comes from the transmission-line model, and
 the solver then sweeps the inset depth. Each of the six designs is a full-wave sweep and takes 2–3 s. The

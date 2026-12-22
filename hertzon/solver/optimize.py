@@ -14,7 +14,11 @@ the variable box and then runs Nelder-Mead chains from the best sample points si
 
 The optimizer "Derivative Trust Region" (hertzon.solver.trust_region) computes the derivative tuning model
 of a solved design in its evaluation folder and minimizes the goals on the model; each step is checked
-with a solve.
+with a solve. A planar design (Planar MoM) has no tuning model on a mesh: its model is sampled with solves
+(SampledModel, a few solves in parallel around the design; a planar solve takes seconds).
+
+PlanarStage (a 3D design with a planar copy, the wizard's "MoM then FEM"): the same goals and variables are
+optimized on the planar design first (OUTDIR/planar), and the 3D optimization starts from its optimum.
 """
 from __future__ import annotations
 
@@ -29,6 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..model import schema
 from ..model.design import Project
 from .expressions import output_variables
 from .optimetrics import (ConjugateGradient, SampledNelderMead, Variables, antenna_data, check_antenna_goals,
@@ -43,6 +48,9 @@ NELDER_MEAD = "Latin Hypercube + Nelder-Mead"
 CONJUGATE_GRADIENT = "Conjugate Gradient"
 ALGORITHM_ENV = "HERTZON_OPT_ALGORITHM"     # optimizer of this run instead of the one of the optimization
 TUNING_MAX_VARIABLES = 6
+SAMPLE_STEP = 0.1               # planar trust region: sample offset, fraction of each variable's range
+CROSS_TERMS_UP_TO = 3           # ... with the mixed second derivatives up to this many variables (one solve each)
+PLANAR_SOLVE_MEMORY = 2.5e9     # bytes a planar solver process of a board takes (about 2.1 GB measured, a patch)
 ROOT = Path(__file__).resolve().parents[2]
 _LOCK = threading.Lock()
 
@@ -197,11 +205,16 @@ class ReusedEvaluation:
 
 
 class Optimizer:
-    def __init__(self, project_path: str, design: str, name: str, out: Path):
+    def __init__(self, project_path: str, design: str, name: str, out: Path, stage: str = "",
+                 abort: Path | None = None):
         self.proj = Project.load(project_path)
         self.des = self.proj.design(design)
         self.opt = next(o for o in self.des.optimetrics if o.name == name)
         self.out = out
+        self.stage = stage              # the planar first stage of another optimization: its label in the progress
+        self.abort_file = abort or out / "ABORT"
+        self.planar = schema.is_planar(self.des)
+        self.stage_result: dict | None = None
         self.ev = self.des.evaluator(self.proj)
         self.vars = Variables(self.des, self.opt, self.ev)
         setup, _, sol = [x.strip() for x in self.opt.solution.partition(":")]
@@ -268,6 +281,11 @@ class Optimizer:
                         raise ValueError(f"Variations: '{k}' is not a variable of {self.des.name}")
                     if k in self.vars.names:
                         raise ValueError(f"Variations: '{k}' is optimized; it cannot also be varied")
+        if self.trust and self.planar and self.antenna_goals:
+            # the sampled model of a planar design holds the S-parameters only
+            log("Derivative Trust Region on a planar design: goals on antenna parameters need a solve for every "
+                "design, the optimization runs with Conjugate Gradient", "warning")
+            self.trust, self.algorithm = False, CONJUGATE_GRADIENT
         if self.trust and len(self.vars) > TUNING_MAX_VARIABLES:
             raise ValueError(f"Derivative Trust Region: at most {TUNING_MAX_VARIABLES} variables (the tuning "
                              f"model), {len(self.vars)} are included")
@@ -460,7 +478,8 @@ class Optimizer:
             else:
                 self.cleanup(e.folder)
         self._write_history(force=not self.circuit)
-        emit("optim", eval=e.n, cost=row.get("cost"), best=self.best["cost"] if self.best else None)
+        if not self.stage:
+            emit("optim", eval=e.n, cost=row.get("cost"), best=self.best["cost"] if self.best else None)
         msg = f"Evaluation {e.n} ({phase}): cost {cost:.6g}" if np.isfinite(cost) else None
         if msg and (not self.circuit or self.best is row):
             log(msg + "   " + ", ".join(f"{k}={v}" for k, v in e.texts.items()))
@@ -494,9 +513,13 @@ class Optimizer:
 
     # ---- loop -------------------------------------------------------------------------------
     def aborted(self) -> bool:
-        return (self.out / "ABORT").exists()
+        return self.abort_file.exists()
 
     def run(self) -> bool:
+        if not self.stage:
+            self.abort_file.unlink(missing_ok=True)
+            if not self._planar_stage():
+                return self._end("Aborted")
         if self.trust:
             return self.run_trust_region()
         if self.mapping:
@@ -518,7 +541,6 @@ class Optimizer:
         if self.chosen:
             log(f"Optimizer of this run: {self.chosen} (chosen at the start instead of "
                 f"{self.props.get('Optimizer', CONJUGATE_GRADIENT)})")
-        (self.out / "ABORT").unlink(missing_ok=True)
         return self._run_algorithm(alg)
 
     def _run_algorithm(self, alg) -> bool:
@@ -552,7 +574,13 @@ class Optimizer:
         reason = "Aborted" if stopped else reason
         summary = {"reason": reason, "evaluations": self.n, "best": self.best, "elapsed": time.time() - self.t0,
                    "variables": self.vars.names}
+        if self.stage_result:
+            summary["planar_stage"] = self.stage_result
         (self.out / "summary.json").write_text(json.dumps(summary, indent=1, default=str), encoding="utf-8")
+        if self.stage:                  # the first stage of another optimization: it goes on from here
+            self.stage_result = {"design": self.des.name, "reason": reason, "evaluations": self.n,
+                                 "best": self.best, "elapsed": time.time() - self.t0}
+            return not stopped
         if self.best:
             log(f"Optimization '{self.opt.name}' finished: {reason}. Best cost {self.best['cost']:.6g} "
                 f"(evaluation {self.best['eval']}): " + ", ".join(f"{k}={v}" for k, v in self.best["variables"].items()))
@@ -572,11 +600,17 @@ class Optimizer:
         radius = min(TR.MAX_RADIUS, max(TR.MIN_RADIUS, float(p.get("TrustRadius", 0.6))))
         rounds = max(1, int(float(p.get("MaxRounds", 10))))
         points = max(3, int(float(p.get("TuningPoints", 51))))
-        self.keep_mesh = True
-        log(f"Optimization '{self.opt.name}': derivative trust region over {len(self.vars)} variable(s) "
-            f"({', '.join(self.vars.names)}), goals on {self.opt.solution}: every round solves the design, "
-            "computes its tuning model and minimizes the goals on the model")
-        (self.out / "ABORT").unlink(missing_ok=True)
+        # the tuning model is computed on an evaluation's mesh; a planar design has none to keep
+        self.keep_mesh = not self.planar
+        if self.planar:
+            log(f"Optimization '{self.opt.name}'{self._stage_label()}: trust region over {len(self.vars)} "
+                f"variable(s) ({', '.join(self.vars.names)}), goals on {self.opt.solution}: a planar design has "
+                "no derivative tuning model, so every new design gets a model sampled with solves around it (two "
+                "per variable, in parallel) and the goals are minimized on that model")
+        else:
+            log(f"Optimization '{self.opt.name}': derivative trust region over {len(self.vars)} variable(s) "
+                f"({', '.join(self.vars.names)}), goals on {self.opt.solution}: every round solves the design, "
+                "computes its tuning model and minimizes the goals on the model")
         x = self.vars.x0()
         costs = self._reuse_start(x) or self._solve_batch([x], "start design", 0)
         if costs is None:
@@ -595,7 +629,7 @@ class Optimizer:
                 break
             if model is None:
                 try:
-                    model = self._tuning_model(cur, it, points)
+                    model = self._sampled_model(cur, x, it) if self.planar else self._tuning_model(cur, it, points)
                 except Exception as ex:  # noqa: BLE001
                     log(f"Round {it + 1}: {ex}", "warning")
                     if out_of_memory(str(ex)):
@@ -604,6 +638,9 @@ class Optimizer:
                     break
                 if model is None:
                     return self._end("Aborted")
+                if self.best and self.best["cost"] == 0:        # a sample of the model met every goal
+                    reason = "All goals are met (cost 0)"
+                    break
                 base = model.cost(np.zeros(len(self.vars)))
             v = self.vars.values(x)
             blo, bhi = TR.step_bounds(model.m.ranges, radius, self.vars.lo, self.vars.hi, v)
@@ -642,9 +679,114 @@ class Optimizer:
                 break
         else:
             reason = f"Maximum number of rounds ({rounds}) reached"
-        if cost == 0:
+        if cost == 0 or (self.best and self.best["cost"] == 0):
             reason = "All goals are met (cost 0)"
         return self._end(reason)
+
+    def _stage_label(self) -> str:
+        return f" (planar first stage on {self.des.name})" if self.stage else ""
+
+    def _sampled_model(self, n: int, x, it: int) -> "SampledCost | None":
+        """The model of a planar design around evaluation n (at x, unit box): every variable moved by SAMPLE_STEP
+        of its range to both sides (one-sided at a bound), and for up to CROSS_TERMS_UP_TO variables each pair
+        moved together, solved in parallel. S (and nothing else) is then quadratic in the offsets through these
+        solves. None when aborted. The samples are evaluations of the optimization like any other (one of them
+        can become the best design)."""
+        x = np.asarray(x, float)
+        k = len(x)
+        h = SAMPLE_STEP
+        pts, plan = [], []
+        for i in range(k):
+            if x[i] - h < 0:
+                offs = (h, 2 * h)
+            elif x[i] + h > 1:
+                offs = (-h, -2 * h)
+            else:
+                offs = (-h, h)
+            for t in offs:
+                p = x.copy()
+                p[i] += t
+                pts.append(p)
+                plan.append(((i, t),))
+        if k <= CROSS_TERMS_UP_TO:
+            for i in range(k):
+                for j in range(i + 1, k):
+                    ti = h if x[i] + h <= 1 else -h
+                    tj = h if x[j] + h <= 1 else -h
+                    p = x.copy()
+                    p[i] += ti
+                    p[j] += tj
+                    pts.append(p)
+                    plan.append(((i, ti), (j, tj)))
+        log(f"Round {it + 1}{self._stage_label()}: model of evaluation {n} from {len(pts)} solves around it")
+        first = self.n + 1
+        costs = self._solve_batch(pts, "model samples", it)
+        if costs is None:
+            return None
+        center = self._sparams(n)
+        samples = []
+        for m, c in enumerate(costs):
+            data = self._sparams(first + m) if np.isfinite(c) else None
+            if data is None:
+                raise RuntimeError(f"The model samples of evaluation {n} failed: evaluation {first + m} has no "
+                                   "result (see its solver.log)")
+            samples.append(np.asarray(data["S"], complex))
+        model = SampledModel(np.asarray(center["S"], complex), plan, samples, self.vars.hi - self.vars.lo)
+        log(f"Round {it + 1}{self._stage_label()}: model of evaluation {n} ready")
+        return SampledCost(self, model, center)
+
+    def _sparams(self, n: int) -> dict | None:
+        folder = self.folders.get(n)
+        return ResultStore(folder / "results").sparams(self.sol) if folder is not None else None
+
+    def _planar_stage(self) -> bool:
+        """PlanarStage: optimize the same variables on the goals with the planar copy of this 3D design first,
+        then start this optimization from its optimum. False when aborted."""
+        import copy
+        name = str(self.props.get("PlanarStage", "")).strip()
+        if not name or self.circuit or self.planar or self.multi:
+            return True
+        try:
+            pd = self.proj.design(name)
+        except KeyError:
+            raise ValueError(f"Planar first stage: no design named '{name}'") from None
+        if not schema.is_planar(pd):
+            raise ValueError(f"Planar first stage: '{name}' is not a Planar MoM design")
+        missing = [v for v in self.vars.names if v not in pd.variables]
+        if missing:
+            raise ValueError(f"Planar first stage: {name} has no variable {', '.join(missing)}")
+        setup = next((s for s in pd.setups if s.name == self.setup), None)
+        if setup is None or (self.sol != "LastAdaptive" and not any(w.name == self.sol for w in setup.sweeps)):
+            raise ValueError(f"Planar first stage: {name} has no {self.opt.solution} (the solution of the goals)")
+        p = self.proj.clone()
+        pd = p.design(name)
+        op = copy.deepcopy(self.opt)
+        op.props = {**op.props, "Optimizer": TRUST_REGION, "PlanarStage": ""}
+        pd.optimetrics = [op]
+        # the planar stage starts from the values of this design
+        pd.variables.update({k: self.des.variables[k] for k in self.vars.names})
+        folder = self.out / "planar"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / "design.hzn"
+        p.save(path)
+        log(f"Planar first stage: the goals are optimized on the planar design {name} (method of moments) before "
+            f"the 3D design {self.des.name}")
+        sub = Optimizer(str(path), name, op.name, folder, stage=name, abort=self.abort_file)
+        ok = sub.run()
+        self.stage_result = sub.stage_result
+        if not ok:
+            return False
+        best = sub.best
+        if not best:
+            log(f"Planar first stage: no planar design could be evaluated (see {folder}); the 3D optimization "
+                "starts from the design's own values", "warning")
+            return True
+        log(f"Planar first stage done ({sub.stage_result['reason']}): cost {best['cost']:.6g} on {name} after "
+            f"{sub.n} planar solves in {sub.stage_result['elapsed']:.0f} s; the 3D optimization starts from " +
+            ", ".join(f"{k}={v}" for k, v in best["variables"].items()))
+        self.des.variables.update(best["variables"])
+        self.vars = Variables(self.des, self.opt, self.ev)
+        return True
 
     def _gradient_instead(self, x, cost: float) -> bool:
         """The tuning model does not fit into the memory: continue with Conjugate Gradient from the design
@@ -720,7 +862,6 @@ class Optimizer:
         coarse = CoarseModel(self, self.coarse_name)
         rounds = max(1, int(float(p.get("MappingRounds", 6))))
         tol = max(1e-6, float(p.get("MappingTolerance", 0.01)))
-        (self.out / "ABORT").unlink(missing_ok=True)
         names = ", ".join(self.vars.names)
         log(f"Optimization '{self.opt.name}': space mapping over {len(self.vars)} variable(s) ({names}) with the "
             f"circuit {coarse.name} as the coarse model, goals on {self.opt.solution}")
@@ -855,6 +996,12 @@ class Optimizer:
     def _solve_batch(self, points, phase: str, iteration: int):
         """Solve the points (at most ParallelEvaluations at once); None when aborted."""
         workers = min(self.parallel, len(points))
+        if self.planar and workers > 1:
+            # a planar solve takes seconds but its process about 2 GB: no more at once than the memory holds
+            from .bridge import usable_memory
+            free = usable_memory()
+            if free > 0:
+                workers = max(1, min(workers, int(0.8 * free / PLANAR_SOLVE_MEMORY)))
         queue = list(enumerate(points))
         running: list[tuple[int, Evaluation]] = []
         costs: list[float] = [float("inf")] * len(points)
@@ -882,7 +1029,7 @@ class Optimizer:
                 frac = (done + sum(e.progress / 100 for _, e in running)) / len(points)
                 best = f", best cost {self.best['cost']:.4g}" if self.best else ""
                 emit("progress", value=100 * frac,
-                     text=f"Iteration {iteration + 1}, {label}: {done} of {len(points)} design(s) "
+                     text=("Planar first stage, " if self.stage else "") + f"Iteration {iteration + 1}, {label}: {done} of {len(points)} design(s) "
                           f"(evaluation {self.n}){best}")
             if not self.circuit:
                 time.sleep(0.2)
@@ -955,6 +1102,66 @@ def mapping_pairs(ports: int) -> list[tuple[int, int]]:
 
 def at_any_bound(dp, blo, bhi) -> bool:
     return TR.at_edge(np.asarray(dp, float), np.asarray(blo, float), np.asarray(bhi, float))
+
+
+class SampledModel:
+    """S-parameters of a planar design near a solved one, from solves around it: quadratic in the offsets t
+    (fraction of each variable's range), S(t) = S0 + sum_i (g_i t_i + h_i t_i^2) + sum_i<j c_ij t_i t_j, through
+    the solved samples. plan: per sample the ((variable, offset), ...) it was moved by."""
+
+    def __init__(self, S0: np.ndarray, plan: list, samples: list, span: np.ndarray):
+        self.S0 = S0
+        self.span = np.asarray(span, float)
+        k = len(self.span)
+        # tuning range of the trust region: half of each variable's range to both sides
+        self.ranges = np.column_stack([-0.5 * self.span, 0.5 * self.span])
+        one = {}
+        for move, S in zip(plan, samples):
+            if S.shape != S0.shape:
+                raise RuntimeError("The model samples have other frequencies than the design (see their logs)")
+            if len(move) == 1:
+                one.setdefault(move[0][0], []).append((move[0][1], S - S0))
+        self.g = np.zeros((k,) + S0.shape, complex)
+        self.h = np.zeros((k,) + S0.shape, complex)
+        for i, rows in one.items():
+            (a, da), (b, db) = rows[:2]
+            det = a * b * b - b * a * a
+            self.g[i] = (da * b * b - db * a * a) / det
+            self.h[i] = (a * db - b * da) / det
+        self.c = {}
+        for move, S in zip(plan, samples):
+            if len(move) == 2:
+                (i, ti), (j, tj) = move
+                rest = S - S0 - self.g[i] * ti - self.h[i] * ti ** 2 - self.g[j] * tj - self.h[j] * tj ** 2
+                self.c[(i, j)] = rest / (ti * tj)
+
+    def sparams(self, dp) -> np.ndarray:
+        t = np.asarray(dp, float) / self.span
+        S = self.S0.copy()
+        for i, ti in enumerate(t):
+            S += self.g[i] * ti + self.h[i] * ti ** 2
+        for (i, j), c in self.c.items():
+            S += c * t[i] * t[j]
+        return S
+
+
+class SampledCost:
+    """The cost of the goals on a SampledModel at variable offsets (same interface as SurrogateCost)."""
+
+    def __init__(self, opt: "Optimizer", model: SampledModel, center: dict):
+        self.o, self.m, self.center = opt, model, center
+
+    def __call__(self, dp) -> float:
+        return self.cost(dp)
+
+    def cost(self, dp) -> float:
+        from .expressions import with_pairs
+        data = dict(self.center)
+        data["S"] = self.m.sparams(dp)
+        try:
+            return evaluate_goals(self.o.opt, with_pairs(data, self.o.des), self.o.ev, self.o.outvars)[0]
+        except Exception:  # noqa: BLE001
+            return float("inf")
 
 
 class SurrogateCost:

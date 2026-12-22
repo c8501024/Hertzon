@@ -434,14 +434,14 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
     if not design.setups:
         add("Analysis Setup", "error", "No solution setup defined")
     for s in design.setups:
-        props = schema.EIGEN_SETUP if s.eigen else schema.SETUP
+        props = schema.setup_props(design, s) if planar else schema.EIGEN_SETUP if s.eigen else schema.SETUP
         for p in props:
             v = s.props.get(p.name, p.default)
             if p.type in ("freq",) and schema.is_visible(p, s.props):
                 err = ev.check(v)
                 if err:
                     add("Analysis Setup", "error", f"{s.name}.{p.name}: {err}")
-        if not s.eigen and s.props.get("SolutionFrequencyMode") == "Multi-Frequencies":
+        if not s.eigen and not planar and s.props.get("SolutionFrequencyMode") == "Multi-Frequencies":
             entries = schema.frequency_entries(s.props.get("MultiFrequencies", ""))
             if not entries:
                 add("Analysis Setup", "error", f"{s.name}.MultiFrequencies: no frequency given")
@@ -463,14 +463,15 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
                     err = ev.check(sw.props.get(p.name, p.default))
                     if err:
                         add("Analysis Setup", "error", f"{s.name}:{sw.name}.{p.name}: {err}")
-        if not any(c.level == "error" for c in out if c.category == "Analysis Setup"):
+        # a planar mesh is sized for the highest frequency of the setup and its sweeps
+        if not planar and not any(c.level == "error" for c in out if c.category == "Analysis Setup"):
             for msg in sweep_coverage(project, design, s):
                 add("Analysis Setup", "warning", msg)
     if design.setups and not any(c.level == "error" for c in out if c.category == "Analysis Setup"):
         add("Analysis Setup", "ok", f"{len(design.setups)} setup(s)")
 
     # radiation
-    if design.spheres and not open_bc:
+    if design.spheres and not open_bc and not planar:
         add("Radiation", "warning", "Far field setup without radiation/PML boundary or Auto Open")
     elif design.spheres:
         add("Radiation", "ok", f"{len(design.spheres)} far field setup(s)")

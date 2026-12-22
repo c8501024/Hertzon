@@ -202,7 +202,8 @@ class ProjectTree(QTreeWidget):
             self._item(dn, "Model", ("model",))
             g = self._item(dn, "Boundaries", ("group", "Boundaries"))
             if des.settings.get("AutoOpen", "Off") != "Off":
-                self._item(g, f"Auto Open ({des.settings.get('AutoOpen')}, {des.settings.get('AutoOpenBoundary', 'Auto')})",
+                self._item(g, f"Auto Open ({des.settings.get('AutoOpen')}, {des.settings.get('AutoOpenBoundary', 'Auto')})"
+                           + (" - not used" if schema.is_planar(des) else ""),
                            ("autoopen",), color_icon("#27ae60"))
             for b in des.boundaries:
                 col = ({**schema.STATIC_BOUNDARY_COLORS, **schema.MS_BOUNDARY_COLORS} if static else BOUNDARY_COLORS).get(b.kind, "#888")

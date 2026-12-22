@@ -260,7 +260,7 @@ class PropertiesPanel(QWidget):
             self.doc.checkpoint()
             next(x for x in self.doc.design.setup(setup).sweeps if x.name == sweep).props[k] = v
             self.doc.commit("analysis", geometry=False)
-        self._grid("General", schema.SWEEP, vals, ch)
+        self._grid("General", schema.sweep_props(self.doc.design), vals, ch)
 
     def show_design(self) -> None:
         g = getattr(self, "_var_grid", None)
@@ -890,7 +890,9 @@ class SolutionDataDialog(QDialog):
         for wdg in old:
             wdg.deleteLater()
         self.tabs.addTab(self._profile(), "Profile")
-        self.tabs.addTab(self._convergence(), "Convergence")
+        planar = schema.is_planar(self.doc.design)
+        if not planar:                                  # one mesh, no adaptive passes
+            self.tabs.addTab(self._convergence(), "Convergence")
         static = self.st.read_json("static.json") if self.st else None
         if static and static.get("kind") == "DC Conduction":
             self.tabs.addTab(self._dc(static), "Resistance")
@@ -900,7 +902,7 @@ class SolutionDataDialog(QDialog):
             self.tabs.addTab(self._static(static), "Capacitance")
         elif not schema.is_static(self.doc.design):
             self.tabs.addTab(self._matrix(), "Matrix Data")
-        self.tabs.addTab(self._mesh(), "Mesh Statistics")
+        self.tabs.addTab(self._planar_mesh() if planar else self._mesh(), "Mesh Statistics")
         eig = self.st.read_json("eigenmodes.json") if self.st else None
         if eig:
             self.tabs.addTab(self._eigen(eig), "Eigenmode Data")
@@ -1292,6 +1294,21 @@ class SolutionDataDialog(QDialog):
         return w
 
     # ---- mesh statistics -----------------------------------------------------------------------
+    def _planar_mesh(self) -> QWidget:
+        """Planar MoM solution: the board as the solver read it and the size of its mesh."""
+        d = (self.st.read_json("planar.json", {}) if self.st else {}) or {}
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        n = d.get("unknowns")
+        lay.addWidget(QLabel(f"{n} unknowns on the metal ({d.get('mesh_level', 'Fast')} mesh). One mesh for the whole "
+                             "setup, no adaptive passes." if n else "No data"))
+        lay.addWidget(self._table(["Layer (bottom to top)", "Thickness (mm)", "Permittivity", "Loss tangent"], [
+            [", ".join(q.get("names") or [str(k + 1)]), f"{q['h'] * 1e3:.4g}", f"{q['er']:.4g}", f"{q['tand']:.4g}"]
+            for k, q in enumerate(d.get("layers") or [])]))
+        for note in d.get("notes") or []:
+            lay.addWidget(QLabel(note))
+        return w
+
     def _mesh(self) -> QWidget:
         from ..model.expr import LENGTH_UNITS
         ms = self.st.read_json("mesh_stats.json", {}) if self.st else {}

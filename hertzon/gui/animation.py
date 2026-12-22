@@ -312,7 +312,7 @@ def precompute(win, fps, frames: list[tuple[str, dict]]) -> list[tuple[str, dict
     for fp in fps:
         try:
             st, sol = F.store_for(win.doc, fp.solution)
-            freqs[fp.name] = F.frequencies(F.load_grid(st, sol)[1])
+            freqs[fp.name] = F.frequencies(F.stored_fields(st, sol))
         except Exception:  # noqa: BLE001
             freqs[fp.name] = []
     out = [(label, {}) for label, _ in frames]

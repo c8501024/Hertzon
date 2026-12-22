@@ -392,6 +392,36 @@ def is_magnetostatic(design) -> bool:
     return is_static(design) and design.settings.get("SolutionType") == "Magnetostatic"
 
 
+# what the planar solver reads; the rest is offered greyed out with the reason (planar_reason)
+PLANAR_BOUNDARIES = ("Perfect E", "Finite Conductivity")
+PLANAR_EXCITATIONS = ("Lumped Port", "Wave Port")
+
+
+PLANAR_OPEN = "Not needed for Planar MoM: the space above the board is open"
+PLANAR_OWN_MESH = "Not used by Planar MoM: the solver meshes the metal itself (setup option Mesh: Fast or Accurate)"
+
+
+def planar_reason(design, family: str, kind: str = "") -> str:
+    """Why a boundary, excitation or mesh operation (family "boundary", "excitation", "mesh") has no use in a
+    planar design; "" when it can be assigned, and in every design of another solution type."""
+    if not is_planar(design):
+        return ""
+    if family == "mesh":
+        return PLANAR_OWN_MESH
+    if family == "boundary" and kind in ("Radiation", "PML"):
+        return PLANAR_OPEN
+    if family == "boundary" and kind not in PLANAR_BOUNDARIES:
+        return "Not supported by Planar MoM: metal is Perfect E or Finite Conductivity"
+    if family == "excitation" and kind not in PLANAR_EXCITATIONS:
+        return "Not supported by Planar MoM: use a Lumped Port or a Wave Port"
+    return ""
+
+
+def planar_saves_volume(design) -> bool:
+    """A planar design with a setup that computes E and H in and above the board (setup option E and H fields)."""
+    return is_planar(design) and any(s.props.get("SaveFields", "False") == "True" for s in design.setups)
+
+
 def boundary_table(design) -> dict[str, list[Prop]]:
     """The boundaries a design can assign: the low-frequency ones or the high-frequency ones."""
     if is_magnetostatic(design):
@@ -580,6 +610,16 @@ SWEEP: list[Prop] = [
     P("Parallel", "bool", "False", label="Solve frequencies in parallel"),
 ]
 
+# the planar solver has one kind of sweep (a few full solves and a reduced basis between them) and computes fields and
+# far fields at the solution frequency only
+_PLANAR_SWEEP_UNUSED = ("SweepType", "SaveFields", "SaveFarFields", "ErrorTolerance", "MaxSolutions", "Parallel")
+
+
+def sweep_props(design) -> list[Prop]:
+    """The properties of a frequency sweep the solver of the design uses."""
+    return [p for p in SWEEP if p.name not in _PLANAR_SWEEP_UNUSED] if is_planar(design) else SWEEP
+
+
 OPTIMIZERS = ("Conjugate Gradient", "Latin Hypercube + Nelder-Mead", "Derivative Trust Region", "Space Mapping")
 COST_FUNCTIONS = ("Error Area", "Worst Case")
 GOAL_CONDITIONS = ("<=", ">=", "=", "Ripple <=")
@@ -608,7 +648,8 @@ OPTIMIZATION: list[Prop] = [
            "antennas, rough cost). Derivative Trust Region: every round solves the design once, computes its "
            "derivative tuning model (as Compute Derivatives) and minimizes the goals on the model within a part "
            "of the tuning range; the step is checked with a solve. Few solves for designs near the goal (at most 6 "
-           "variables, the topology must not change). Space Mapping: a circuit design with the same variables is "
+           "variables, the topology must not change). A Planar MoM design has no tuning model: its model comes from "
+           "a few solves around the design (two per variable, in parallel). Space Mapping: a circuit design with the same variables is "
            "the fast coarse model; it is optimized on the goals, and every round solves the 3D design once, fits "
            "the circuit to the solved S-parameters and moves the 3D variables so that the fitted circuit values "
            "reach the circuit optimum. A few solves when the circuit has the right shape of response"),
@@ -678,6 +719,12 @@ OPTIMIZATION: list[Prop] = [
       visible_if=("Optimizer", "Space Mapping"),
       help="Stop when the fitted circuit values are this close to the circuit optimum (fraction of each "
            "variable's range)"),
+    P("PlanarStage", "text", "", label="Planar MoM design (first stage)",
+      help="Multi-fidelity with the method of moments: the name of a Planar MoM copy of this 3D design (the same "
+           "variables, setup and sweep). The goals are optimized on it first (Derivative Trust Region, a planar "
+           "solve takes seconds), and this optimization starts from its optimum, so that the 3D solves only "
+           "correct what the planar model leaves out (finite board and ground). Empty: no first stage. The "
+           "Design Wizard sets it for the solver choice 'MoM then FEM'"),
     # circuit designs only (the optimization dialog shows them for a circuit, see circuit_optimization_props)
     P("MultiFidelity", "bool", "False", label="Multi-fidelity: correct with the 3D layout", tab="Multi-Fidelity",
       help="The circuit is the fast model of its 3D layout ('Create 3D Layout', the same variables): the goals are "
@@ -710,7 +757,7 @@ def optimization_props(circuit: bool) -> list[Prop]:
         return [p for p in OPTIMIZATION if p.name not in CIRCUIT_ONLY]
     out = []
     for p in OPTIMIZATION:
-        if p.name in ("CoarseModel", "TrustRadius", "MaxRounds", "TuningPoints"):
+        if p.name in ("CoarseModel", "TrustRadius", "MaxRounds", "TuningPoints", "PlanarStage"):
             continue
         if p.name == "Optimizer":
             p = dataclasses.replace(p, choices=OPTIMIZERS[:2], enabled_if=("MultiFidelity", "False"))

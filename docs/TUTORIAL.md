@@ -31,6 +31,8 @@ This guide walks through complete simulations step by step:
 * [17. A 4×4 patch array](#17-a-44-patch-array-elements-and-feed-network-apart) (elements with one port each in
   3D, the feed network as a circuit, Edit Sources from the circuit: pattern and gain of the fed array with little
   memory)
+* [18. A patch array with Planar MoM](#18-a-patch-array-with-planar-mom) (the 2.5D method of moments: S11, currents
+  and gain in seconds, tuning with sliders, the same model in 3D FEM)
 
 and shows how to let an AI assistant do the same work for you through
 [Hertzon's MCP server](#5-let-an-ai-assistant-build-and-run-it-mcp), how to
@@ -1561,9 +1563,104 @@ plugin's antenna skill splits large arrays this way by itself.
 
 ---
 
+## 18. A patch array with Planar MoM
+
+**Goal:** S11, the surface current and the gain of a 1×4 patch array with its feed network at 10 GHz in seconds,
+tuned with sliders, and a check against 3D FEM. The finished project is `examples/PlanarPatchArray_10G.hzn`
+(**File > Open Example > PlanarPatchArray_10G**). It has the same board twice: `Array1x4_MoM` with the solution type
+*Planar MoM* and `Array1x4_FEM` with the 3D FEM solver.
+
+Planar MoM (experimental) solves only for the currents on the metal; the layers of the board are in the Green's
+functions. It needs no air box, no radiation boundary and no adaptive passes. In return the board and its ground
+plane are infinite in x and y. [PLANAR_MOM.md](PLANAR_MOM.md) lists what it can and cannot model.
+
+### 18.1 The board
+
+Start page > 3D FEM > High frequency > **Planar MoM**, or **Simulation > Solution Type > Planar MoM** in an existing
+3D design. The model is drawn as for 3D FEM, with variables for every dimension:
+
+1. **Substrate**: a box of RT/duroid 5880, `h` = 0.787 mm thick. **Ground**: a rectangle under the whole board
+   with *Perfect E*.
+2. **Four patches** of `Wp` × `Lp` = 11.9 × 9.74 mm at `pitch` = 20 mm (2/3 of a wavelength), each with an inset of
+   `inset` = 0.9 mm for the feed line.
+3. **The feed network**: a 50 Ω input line (`w50`) splits into two 100 Ω lines (`w100`); at the end of each a
+   quarter-wave transformer (`w70`, `lq`) brings the 50 Ω of the next two 100 Ω lines back to 100 Ω. **Unite** joins
+   the lines and patches to one sheet `Copper`, with *Finite Conductivity* (copper, 35 µm).
+4. **The port**: a vertical rectangle from the ground to the input line at the board edge, with a **Lumped Port** and
+   an integration line from the ground up.
+5. **Setup1** at 10 GHz with the mesh *Fast*, an interpolating **Sweep** from 9 to 11 GHz with 201 points, and an
+   **Infinite Sphere** for the far field.
+
+**Simulation > Validate** says how the model is read: the layers, the ground plane, and what is not used.
+
+### 18.2 Solve and look at the results
+
+Select `Array1x4_MoM` and **Analyze**. The whole run, with 201 frequencies, currents and far field, takes 11 s on
+4 cores for 2699 unknowns.
+
+* *Input match*: S11 is below −10 dB from 9.81 to 10.15 GHz, with the minimum at 9.99 GHz.
+* *ComplexMag_Jsurf_Copper* under Field Overlays: the current on the metal. The patches carry the half-wave
+  current of their resonance, and the lines show the standing waves of the network.
+* *Gain H-Plane (array)*, *Gain E-Plane*, *3D Gain* and the overlay *Gain3D*: 13.5 dBi peak gain and 95 %
+  radiation efficiency. Along the array the beam is 18° wide.
+
+![Surface current on the array at 10 GHz](tutorial/planar_current.png)
+*ComplexMag_Jsurf at 10 GHz, 1 W into the port.*
+
+![The 3D gain pattern over the board](tutorial/planar_gain.png)
+*The overlay Gain3D, with the current below it.*
+
+The currents also show how the array can be improved. The outer patches carry more current than the inner ones, so
+the first side lobe is 11.6 dB below the main beam and not the 13 dB of a uniform array. And the feed lines radiate
+too: in the E-plane the maximum is 8° off the vertical. The circuit model of a feed network shows neither.
+
+For E and H in the layers and above the board, tick **E and H fields** in the setup and analyze again; then Plot
+Fields also offers Mag_E, Vector_H and the others on cut planes.
+
+### 18.3 Tune with sliders
+
+1. Open *Input match*, then **Results > Tuning**. Setup `Setup1`, Sweep `Sweep`.
+2. Check `Lp` and `inset`, **Start Tuning**.
+3. Type `9.4` next to `Lp` or drag its slider. When the slider rests, Hertzon solves the design again (8 s here) and
+   draws the new S11 over the solved one: a 0.34 mm shorter patch resonates about 0.28 GHz higher.
+
+![Tuning the patch length: solved (dashed) and with Lp = 9.4 mm (solid)](tutorial/planar_tuning.png)
+
+Every position is a full solution, not an approximation around the solved values, so there is nothing to compute
+beforehand and no loss of accuracy far from them. **Apply to Design** writes the values into the variables. The
+pattern does not follow the sliders in a planar design: analyze again for it.
+
+### 18.4 Check with 3D FEM
+
+`Array1x4_FEM` is a copy of the design with the solution type **Modal**, **Auto Open** and an adaptive setup; geometry,
+materials, port and reports are the same. For your own design: **Copy Design** in the Project menu, then
+change the Solution Type of the copy and add a setup. **Analyze** needs 12 adaptive passes, 112,079 tetrahedra and about 7.6 GB of memory.
+
+![Planar MoM and 3D FEM: S11 and gain along the array](tutorial/planar_fem.png)
+*The same model with both solvers.*
+
+| | Planar MoM | 3D FEM |
+|---|---|---|
+| Time on 4 cores | 11 s | 3 min 53 s |
+| S11 minimum | −41 dB at 9.99 GHz | −17 dB at 9.98 GHz |
+| S11 below −10 dB | 9.81 to 10.15 GHz | 9.76 to 10.15 GHz |
+| Peak gain | 13.5 dBi | 13.2 dBi |
+| Radiation efficiency | 95 % | 95 % |
+| First side lobe, H-plane | −11.6 dB | −11.3 dB |
+
+Resonance, band and gain agree. The depth of the S11 minimum does not: near a perfect match, a difference of 0.13 in
+S11 is the step from −41 to −17 dB. The two models are not identical either: 3D FEM has the real board edge, 8 mm
+from the patches and directly at the port, while in Planar MoM the board goes on. The same shows in the pattern
+beyond about 45°, and below the board, where only 3D FEM has any field.
+
+So use Planar MoM to find the dimensions, and confirm the final design once with 3D FEM, above all when the board
+edge, a housing or a finite ground plane matters.
+
+---
+
 ## Where to go next
 
-* `examples/` has twenty-two finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set and a patch array fed by a circuit, all with hzAURA
+* `examples/` has twenty-three finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the FEM designs all with hzAURA
   and curved elements; most open with their reports and field plots. See the table in the
   [README](../README.md#examples).
 * [CIRCUIT.md](CIRCUIT.md) is the reference of circuit designs: every part, the analyses, nonlinear devices,

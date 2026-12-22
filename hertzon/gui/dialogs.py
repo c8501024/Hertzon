@@ -480,9 +480,12 @@ def edit_sweep(parent, doc, sw: Sweep) -> bool:
             preview.setText(f"{len(f)} frequency points from {f.min() / 1e9:.6g} GHz to {f.max() / 1e9:.6g} GHz")
         except Exception as e:  # noqa: BLE001
             preview.setText(f"<span style='color:#c0392b'>{e}</span>")
-    dlg = NamedPropsDialog("Edit Frequency Sweep", sw.name, schema.SWEEP, sw.props, doc.evaluator(), parent=parent,
-                           extra_widget=preview,
-                           info="Discrete solves every point. Interpolating solves a few points and fits a "
+    dlg = NamedPropsDialog("Edit Frequency Sweep", sw.name, schema.sweep_props(doc.design), sw.props, doc.evaluator(),
+                           parent=parent, extra_widget=preview,
+                           info="The planar solver solves a few points and gets the others from them. Fields and "
+                                "far fields are computed at the solution frequency of the setup."
+                           if schema.is_planar(doc.design) else
+                                "Discrete solves every point. Interpolating solves a few points and fits a "
                                 "rational model until the error tolerance is met.")
     dlg.grid.changed.connect(upd)
     upd()
@@ -1228,6 +1231,13 @@ class SolutionTypeDialog(QDialog):
                             "radiation boundary, as in filterbench."))
         bl.addWidget(self.grid)
         lay.addWidget(box)
+
+        def sync(*_):
+            planar = any(self.radios[t].isChecked() for t in schema.PLANAR_TYPES)
+            box.setEnabled(not planar)
+            box.setToolTip(schema.PLANAR_OPEN if planar else "")
+        self.group.buttonToggled.connect(sync)
+        sync()
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
