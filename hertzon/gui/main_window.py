@@ -65,6 +65,12 @@ def _point_triangle_dist(P, A, B, C):
 AXIS_OF_PLANE = {"XY": "Z", "YZ": "X", "XZ": "Y", "ZX": "Y"}
 FILE_FILTER = "Hertzon project (*.hzn)"
 EQ_FILTER = "Hertzon equations (*.json)"
+# why a planar design greys out these entries
+NO_PLANAR_MESH = ("Not available for Planar MoM: there is no volume mesh (Flat Shaded in a Mag_Jsurf plot shows the "
+                  "cells)")
+NO_PLANAR_EIGEN = "Not possible with Planar MoM: eigenmodes need 3D FEM (solution type Eigenmode)"
+NO_PLANAR_CALC = "Not possible with Planar MoM: the Fields Calculator needs the volume mesh of a 3D FEM solution"
+NO_PLANAR_PARTS = "Not supported by Planar MoM yet: lumped elements need 3D FEM"
 EXAMPLES_DIR = Path(__file__).resolve().parents[2] / "examples"   # next to the package in the repo and installs
 
 
@@ -476,7 +482,7 @@ class MainWindow(QMainWindow):
             menu.clear()
             table = schema.boundary_table(self.des) if family == "boundary" else schema.excitation_table(self.des)
             for k in table:
-                menu.addAction(k, lambda _=False, k=k, f=family: self.assign(f, k))
+                self._assign_action(menu, family, k)
         bm = m.addMenu("Boundaries")
         ba = bm.addMenu("Assign")
         ba.aboutToShow.connect(lambda ba=ba: refill(ba, "boundary"))
@@ -490,13 +496,21 @@ class MainWindow(QMainWindow):
         em.addAction("Delete All", lambda: self.delete_all("excitation"))
         mm = m.addMenu("Mesh")
         ma = mm.addMenu("Assign Mesh Operation")
-        for k in schema.MESH_OPS:
-            ma.addAction(k, lambda _=False, k=k: self.assign("mesh", k))
-        mm.addAction("Plot Mesh on Selection", self.plot_mesh)
-        mm.addAction("Plot Mesh on Auto Open Region", self.plot_mesh_auto_open)
+        def refill_mesh():
+            ma.clear()
+            for k in schema.MESH_OPS:
+                self._assign_action(ma, "mesh", k)
+        ma.aboutToShow.connect(refill_mesh)
+        refill_mesh()
+        no_planar = self._no_planar = []       # (action or ribbon button, why it is greyed out in a planar design)
+        no_planar.append((mm.addAction("Plot Mesh on Selection", self.plot_mesh), NO_PLANAR_MESH))
+        no_planar.append((mm.addAction("Plot Mesh on Auto Open Region", self.plot_mesh_auto_open), NO_PLANAR_MESH))
         an = m.addMenu("Analysis Setup")
         an.addAction("Add Solution Setup...", self.add_setup)
         hf.append(an.addAction("Add Eigenmode Setup...", lambda: self.add_setup(eigen=True)))
+        no_planar.append((hf[-1], NO_PLANAR_EIGEN))
+        an.setToolTipsVisible(True)
+        mm.setToolTipsVisible(True)
         hf.append(an.addAction("Add Frequency Sweep...", self.add_sweep))
         rad = m.addMenu("Radiation")
         rad.addAction("Insert Far Field Setup > Infinite Sphere...", self.add_sphere)
@@ -794,16 +808,21 @@ class MainWindow(QMainWindow):
         es_only = self._es_only = []           # electrostatic only
         dc_only = self._dc_only = []           # DC conduction only
         ms_rb = self._ms_ribbon = []           # magnetostatic only
+        no_pl = self._no_planar                # greyed out in a planar design, with the reason
+        pl_rb = self._planar_ribbon = []       # planar designs only
         no_ms = self._no_ms = []               # every solution type but magnetostatic (E field plots)
         hf_rb.append(g.large("Sweep", "freq_sweep", self.add_sweep))
         g = pg.group("Boundaries")
         hf_rb.append(g)
-        g.small("Radiation", "radiation", bnd("Radiation"))
-        g.small("PML", "pml", bnd("PML"))
+        open_space = schema.PLANAR_OPEN
+        no_pl.append((g.small("Radiation", "radiation", bnd("Radiation")), open_space))
+        no_pl.append((g.small("PML", "pml", bnd("PML")), open_space))
         g.small("Perfect E", "perfe", bnd("Perfect E"))
         g.small("Finite Cond.", "boundary", bnd("Finite Conductivity"))
-        g.small("Auto Open", "auto_open", self.solution_type, tip="Auto Open (Radiation / PML / Filter)")
-        g.small("More", "boundary", menu=[(k, bnd(k)) for k in schema.BOUNDARIES])
+        no_pl.append((g.small("Auto Open", "auto_open", self.solution_type,
+                              tip="Auto Open (Radiation / PML / Filter)"), open_space))
+        more = self._more_menus = []           # (menu of a More button, its family): kinds greyed out per design
+        more.append((g.small("More", "boundary", menu=[(k, bnd(k)) for k in schema.BOUNDARIES]).menu(), "boundary"))
         g = pg.group("Boundaries")
         st_rb.append(g)
         g.large("Ground", "perfe", bnd("Ground"), tip="Ground: 0 V on the selected faces or objects (the "
@@ -838,12 +857,14 @@ class MainWindow(QMainWindow):
         hf_rb.append(g)
         g.large("Wave Port", "waveport", exc("Wave Port"))
         g.small("Lumped Port", "lumpedport", exc("Lumped Port"))
-        g.small("More", "waveport", menu=[(k, exc(k)) for k in schema.EXCITATIONS])
+        more.append((g.small("More", "waveport", menu=[(k, exc(k)) for k in schema.EXCITATIONS]).menu(),
+                     "excitation"))
         g.small("Diff. Pairs", "lumpedport", self.differential_pairs,
                 tip="Differential pairs of the terminals (Diff/Comm report quantities)")
         g = pg.group("Mesh")
-        g.large("Mesh Ops", "mesh", menu=[(k, (lambda k=k: self.assign("mesh", k))) for k in schema.MESH_OPS])
-        g.large("Plot Mesh", "plot_mesh", lambda: self.plot_mesh())
+        no_pl.append((g.large("Mesh Ops", "mesh", menu=[(k, (lambda k=k: self.assign("mesh", k)))
+                                                        for k in schema.MESH_OPS]), schema.PLANAR_OWN_MESH))
+        no_pl.append((g.large("Plot Mesh", "plot_mesh", lambda: self.plot_mesh()), NO_PLANAR_MESH))
         g = pg.group("Radiation")
         hf_rb.append(g)
         g.large("Far Field", "farfield", self.add_sphere, tip="Insert Far Field Setup > Infinite Sphere")
@@ -875,16 +896,19 @@ class MainWindow(QMainWindow):
             return items
         tip = (" with its pads: click the package, then the position on the board. With two traces selected it "
                "is placed in the gap between them.")
-        g.large("Resistor", "resistor", lambda: self.insert_component("R"), menu=pkg_menu("R"),
-                tip="Chip resistor" + tip)
-        g.large("Inductor", "inductor", lambda: self.insert_component("L"), menu=pkg_menu("L"),
-                tip="Chip inductor" + tip)
-        g.large("Capacitor", "capacitor", lambda: self.insert_component("C"), menu=pkg_menu("C"),
-                tip="Chip capacitor" + tip)
-        g.large("Touchstone", "chip", lambda: self.insert_component("S"), menu=pkg_menu("S"),
-                tip="Component measured by a Touchstone file (.s1p/.s2p)" + tip)
+        parts = []
+        parts.append(g.large("Resistor", "resistor", lambda: self.insert_component("R"), menu=pkg_menu("R"),
+                             tip="Chip resistor" + tip))
+        parts.append(g.large("Inductor", "inductor", lambda: self.insert_component("L"), menu=pkg_menu("L"),
+                             tip="Chip inductor" + tip))
+        parts.append(g.large("Capacitor", "capacitor", lambda: self.insert_component("C"), menu=pkg_menu("C"),
+                             tip="Chip capacitor" + tip))
+        parts.append(g.large("Touchstone", "chip", lambda: self.insert_component("S"), menu=pkg_menu("S"),
+                             tip="Component measured by a Touchstone file (.s1p/.s2p)" + tip))
         g = pg.group("Boundary")
-        g.large("Lumped RLC", "boundary", bnd("Lumped RLC"), tip="Lumped RLC boundary on the selected sheet")
+        parts.append(g.large("Lumped RLC", "boundary", bnd("Lumped RLC"),
+                             tip="Lumped RLC boundary on the selected sheet"))
+        no_pl += [(b, NO_PLANAR_PARTS) for b in parts]
 
         # ---- Connectors ---------------------------------------------------------------------
         from ..model import connectors as CN
@@ -902,9 +926,10 @@ class MainWindow(QMainWindow):
         g.large("Transition", "chip", lambda: self.connector_mode("Transition"),
                 tip="Keep the lumped ports in 3D and cascade a solved 3D model of the connector-to-board "
                     "transition in a circuit design (selected connectors, or all)")
-        g.large("Full 3D", "cylinder", lambda: self.connector_mode("3D"),
-                tip="Solve the connectors and their footprints with the board, fed by a wave port on the coax "
-                    "with a PEC cap behind it (selected connectors, or all)")
+        no_pl.append((g.large("Full 3D", "cylinder", lambda: self.connector_mode("3D"),
+                              tip="Solve the connectors and their footprints with the board, fed by a wave port on "
+                                  "the coax with a PEC cap behind it (selected connectors, or all)"),
+                      "Not possible with Planar MoM: a connector is a 3D body. Use Ideal Port or Transition"))
         g.large("Flatten", "group", lambda: self.connector_flatten(),
                 tip="Make the selected connectors plain geometry of the design and delete their lumped ports")
         g = pg.group("Transition")
@@ -935,12 +960,16 @@ class MainWindow(QMainWindow):
         g = pg.group("Fields")
         st_rb.append(g.large("Voltage", "field", lambda: self.plot_fields("Voltage"),
                              tip="Plot the electric potential V"))
+        pl_rb.append(g.large("Mag Jsurf", "field", lambda: self.plot_fields("Mag_Jsurf"),
+                             tip="Plot the surface current on the metal"))
         no_ms.append(g.large("Mag E", "field", lambda: self.plot_fields("Mag_E")))
         no_ms.append(g.small("Vector E", "field_vec", lambda: self.plot_fields("Vector_E")))
+        self._volume_buttons = no_ms[-2:]      # greyed out in a planar design without E and H
         ms_rb.append(g.large("Mag B", "field", lambda: self.plot_fields("Mag_B"), tip="Plot the flux density |B|"))
         ms_rb.append(g.small("Vector B", "field_vec", lambda: self.plot_fields("Vector_B")))
         ms_rb.append(g.small("Mag H", "field_h", lambda: self.plot_fields("Mag_H")))
         hf_rb.append(g.small("Mag H", "field_h", lambda: self.plot_fields("Mag_H")))
+        self._volume_buttons.append(hf_rb[-1])
         st_rb.append(g.small("Mag D", "field_h", lambda: self.plot_fields("Mag_D")))
         es_only.append(st_rb[-1])
         st_rb.append(g.small("Mag J", "field_h", lambda: self.plot_fields("Mag_J")))
@@ -951,7 +980,7 @@ class MainWindow(QMainWindow):
         g.small("Modify Plot", "variables", lambda: self._on_current_plot(self.modify_field_plot))
         g.small("Attributes", "options", lambda: self._on_current_plot(self.field_plot_attributes))
         g.small("Clear", "clear", self.clear_overlays)
-        g.small("Plot Mesh", "plot_mesh", lambda: self.plot_mesh())
+        no_pl.append((g.small("Plot Mesh", "plot_mesh", lambda: self.plot_mesh()), NO_PLANAR_MESH))
         g.large("Calculator", "calculator", lambda: self.fields_calculator(),
                 tip="Fields Calculator: equations of E, H and J in the Equations tab")
         rb.setCurrentIndex(2)
@@ -1335,9 +1364,12 @@ class MainWindow(QMainWindow):
         static = schema.is_static(self.des)
         dc = schema.is_dc(self.des)
         ms = schema.is_magnetostatic(self.des)
-        if getattr(self, "_static_shown", None) == (static, dc, ms):
+        planar = schema.is_planar(self.des)
+        no_volume = F.quantity_reason(self.des, "Mag_E")
+        shown = (static, dc, ms, planar, no_volume)
+        if getattr(self, "_static_shown", None) == shown:
             return
-        self._static_shown = (static, dc, ms)
+        self._static_shown = shown
         for w in getattr(self, "_hf_ribbon", []):
             (w.show_group if hasattr(w, "show_group") else w.setVisible)(not static)
         for w in getattr(self, "_static_ribbon", []):
@@ -1352,6 +1384,22 @@ class MainWindow(QMainWindow):
             w.setVisible(dc)
         for a in getattr(self, "_hf_only", []):
             a.setVisible(not static)
+        for w in getattr(self, "_planar_ribbon", []):
+            w.setVisible(planar)
+        for item, reason in [(i, r if planar else "") for i, r in getattr(self, "_no_planar", [])] + \
+                [(b, no_volume) for b in getattr(self, "_volume_buttons", [])]:
+            tip = item.property("own_tip")
+            if tip is None:
+                tip = item.toolTip()
+                item.setProperty("own_tip", tip)
+            item.setEnabled(not reason)
+            item.setToolTip(reason or tip)
+        for m, family in getattr(self, "_more_menus", []):
+            for a in m.actions():
+                why = schema.planar_reason(self.des, family, a.text())
+                a.setEnabled(not why)
+                a.setToolTip(why or a.text())
+            m.setToolTipsVisible(planar)
         for i in getattr(self, "_hf_pages", []):
             try:
                 self.ribbon.setTabVisible(i, not static)
@@ -5072,7 +5120,7 @@ class MainWindow(QMainWindow):
             self.analyze([setup])
             return
         from .trees import solution_state
-        if solution_state(self.doc, setup) not in ("done", "outdated"):
+        if solution_state(self.doc, setup) not in ("done", "outdated") and not schema.is_planar(self.des):
             QMessageBox.information(self, "Analyze Sweep", "Analyze the setup first; the sweep reuses its adaptive mesh.")
             return
         if not self.doc.project.path or self.doc.dirty:
@@ -5735,7 +5783,8 @@ class MainWindow(QMainWindow):
         ports = bool(d.ports()) and stype != "Eigenmode"
         pw = not d.ports() and any(e.kind == "Incident Plane Wave" and e.enabled for e in d.excitations)
         ff = bool(d.spheres) and (ports or pw)
-        return {"modal": ports and stype == "Modal", "terminal": ports and stype == "Terminal",
+        planar = schema.is_planar(d)
+        return {"mom": planar, "modal": ports and stype == "Modal", "terminal": ports and stype == "Terminal",
                 "farfield": ff, "antenna": bool(d.spheres) and ports, "rcs": bool(d.spheres) and pw,
                 "near": bool(d.setups) and stype != "Eigenmode", "fields": bool(d.setups),
                 "eigen": bool(d.setups) and (stype == "Eigenmode" or any(s.eigen for s in d.setups))}
@@ -5769,11 +5818,17 @@ class MainWindow(QMainWindow):
         else:
             av = self.report_availability()
 
-        def sub(title, entries):
+        def sub(title, entries, reason=""):
             sm = QMenu(title, m)
             for label, fn in entries:
                 sm.addAction(label, fn)
+            self._grey(m, sm, reason)
             items.append(sm.menuAction())
+        # a planar design lists every category it knows; what is missing is greyed out with the reason
+        planar = bool(av.get("mom"))
+        no_port = "" if not planar or self.des.ports() else "Assign a Lumped Port or a Wave Port first"
+        no_far = no_port or ("" if not planar or self.des.spheres else
+                             "Insert a far field setup first (Radiation > Insert Far Field Setup)")
         plots = [("Rectangular Plot", lambda: self.create_report("Rectangular")),
                  ("Smith Chart", lambda: self.create_report("Smith Chart")),
                  ("Data Table", lambda: self.create_report("Data Table"))]
@@ -5781,25 +5836,29 @@ class MainWindow(QMainWindow):
             sub("Create Eigenmode Parameters Report", [("Data Table", lambda: self.create_report("Eigenmode Table"))])
         if av.get("modal"):
             sub("Create Modal Solution Data Report", plots)
+        if planar:
+            sub("Create MoM Solution Data Report", plots, no_port)
         if av.get("terminal"):
             sub("Create Terminal Solution Data Report", plots)
         if av.get("fields"):
             sub("Create Fields Report", [("Rectangular Plot", lambda: self.field_report()),
-                                         ("Data Table", lambda: self.field_report(kind="Data Table"))])
-        if av.get("farfield"):
+                                         ("Data Table", lambda: self.field_report(kind="Data Table"))],
+                self._unless_planar(NO_PLANAR_CALC))
+        if av.get("farfield") or planar:
             sub("Create Far Fields Report", [("Radiation Pattern", lambda: self.create_report("Radiation Pattern")),
                                              ("Rectangular Plot", lambda: self.create_report(
                                                  "Radiation Pattern", props={"plot": "Rectangular"})),
-                                             ("3D Polar Plot", lambda: self.create_report("3D Polar Plot"))])
-        if av.get("antenna"):
+                                             ("3D Polar Plot", lambda: self.create_report("3D Polar Plot"))], no_far)
+        if av.get("antenna") or planar:
             sub("Create Antenna Parameters Report", [
                 ("Rectangular Plot", lambda: self.create_report("Antenna Parameters")),
-                ("Data Table", lambda: self.create_report("Antenna Parameters Table"))])
+                ("Data Table", lambda: self.create_report("Antenna Parameters Table"))], no_far)
         if av.get("rcs"):
             sub("Create Monostatic RCS Report", [("Rectangular Plot", lambda: self.create_report("Monostatic RCS")),
                                                  ("Data Table", lambda: self.create_report("Monostatic RCS Table"))])
         if av.get("near"):
-            sub("Create Near Fields Report", [("Line", lambda: self.create_report("Near Field Line"))])
+            sub("Create Near Fields Report", [("Line", lambda: self.create_report("Near Field Line"))],
+                F.quantity_reason(self.des, "Mag_E"))
         if not items:
             a = QAction("No reports available: assign ports or an incident wave (far fields need an "
                         "infinite sphere)", m)
@@ -6186,7 +6245,8 @@ class MainWindow(QMainWindow):
         from .fieldplot_dialogs import FieldPlotDialog, default_attributes
         sols = F.field_solutions(self.doc)
         if not sols:
-            QMessageBox.information(self, "Fields", "No field solution available. Analyze with 'Save fields' enabled.")
+            QMessageBox.information(self, "Fields", "No field solution available. " + (
+                "Analyze the design first." if schema.is_planar(self.des) else "Analyze with 'Save fields' enabled."))
             return
         faces, objs = self._plot_selection()
         dlg = FieldPlotDialog(self, quantity, has_selection=bool(faces or objs))
@@ -6444,7 +6504,8 @@ class MainWindow(QMainWindow):
             self.field_ranges[name] = tuple(meshes[0][1]["clim"])
         self._overlay_info[name] = info
         if loud and "  (" in info:
-            self.msgs.add("warning", f"Field plot '{name}': {info.split('  (', 1)[1].rstrip(')')}")
+            self.msgs.add("info" if "(planar solution" in info else "warning",       # what it shows, not a fault
+                          f"Field plot '{name}': {info.split('  (', 1)[1].rstrip(')')}")
         return True
 
     def _helper_geometry(self, fp) -> tuple:
@@ -6525,7 +6586,7 @@ class MainWindow(QMainWindow):
         from .animation import AnimationSetupDialog, precompute
         try:
             st, sol = F.store_for(self.doc, fp.solution)
-            _, flds = F.load_grid(st, sol)
+            flds = F.stored_fields(st, sol)
             freqs, ports = F.frequencies(flds), F.ports(flds)
         except Exception as e:  # noqa: BLE001
             self.msgs.add("error", f"Animate: {e}")
@@ -6537,8 +6598,10 @@ class MainWindow(QMainWindow):
         if all(p.quantity.startswith("ComplexMag") for p in fps):
             dlg.var.removeItem(0)                 # a complex magnitude does not change with phase
             if dlg.var.count() == 0:
-                QMessageBox.information(self, "Animate", "This quantity does not depend on phase and the "
-                                                         "solution has only one frequency and excitation.")
+                q = fp.quantity.replace("ComplexMag", "Mag")
+                QMessageBox.information(self, "Animate", f"{fp.quantity} is the amplitude: it does not depend on the "
+                                        "phase, and the solution has only one frequency and excitation. Plot "
+                                        f"{q} (the value at a phase) to animate it.")
                 return
         if dlg.exec() != QDialog.Accepted:
             return
@@ -6811,19 +6874,19 @@ class MainWindow(QMainWindow):
             m.addAction("Delete Design", lambda: self.delete_design(name))
         elif kind == "autoopen":
             m.addAction("Auto Open / Solution Type...", self.solution_type)
-            m.addAction("Plot Mesh", self.plot_mesh_auto_open)
+            self._grey(m, m.addAction("Plot Mesh", self.plot_mesh_auto_open), self._unless_planar(NO_PLANAR_MESH))
         elif kind == "group":
             g = data[1]
             if g == "Boundaries":
                 sub = m.addMenu("Assign")
                 for k in schema.boundary_table(self.des):
-                    sub.addAction(k, lambda _=False, k=k: self.assign("boundary", k))
+                    self._assign_action(sub, "boundary", k)
                 m.addAction("Auto Open / Solution Type...", self.solution_type)
                 m.addAction("Delete All", lambda: self.delete_all("boundary"))
             elif g == "Excitations":
                 sub = m.addMenu("Assign")
                 for k in schema.excitation_table(self.des):
-                    sub.addAction(k, lambda _=False, k=k: self.assign("excitation", k))
+                    self._assign_action(sub, "excitation", k)
                 if not schema.is_static(self.des):
                     m.addAction("Edit Sources...", self.edit_sources)
                     m.addAction("Differential Pairs...", self.differential_pairs)
@@ -6831,7 +6894,7 @@ class MainWindow(QMainWindow):
             elif g == "Mesh":
                 sub = m.addMenu("Assign Mesh Operation")
                 for k in schema.MESH_OPS:
-                    sub.addAction(k, lambda _=False, k=k: self.assign("mesh", k))
+                    self._assign_action(sub, "mesh", k)
             elif g == "Analysis" and self._is_circuit():
                 if not self.des.setups:
                     m.addAction("Add Analysis", self._add_circuit_setup)
@@ -6841,7 +6904,8 @@ class MainWindow(QMainWindow):
             elif g == "Analysis":
                 m.addAction("Add Solution Setup...", self.add_setup)
                 if not schema.is_static(self.des):
-                    m.addAction("Add Eigenmode Setup...", lambda: self.add_setup(True))
+                    self._grey(m, m.addAction("Add Eigenmode Setup...", lambda: self.add_setup(True)),
+                               self._unless_planar(NO_PLANAR_EIGEN))
                 m.addAction("Analyze All", self.analyze_all)
             elif g == "Results":
                 self._fill_report_menu(m)
@@ -6926,7 +6990,8 @@ class MainWindow(QMainWindow):
             if not static:
                 m.addAction("Add Frequency Sweep...", lambda: self.add_sweep(data[1]))
             m.addAction("Analyze", lambda: self.analyze([data[1]]))
-            m.addAction("Generate Mesh", lambda: self.generate_mesh([data[1]]))
+            self._grey(m, m.addAction("Generate Mesh", lambda: self.generate_mesh([data[1]])),
+                       self._unless_planar("Not needed for Planar MoM: every analysis meshes the metal in seconds"))
             m.addAction("Solution Data...", lambda: self.solution_data(data[1]))
             if not static:
                 m.addAction("Derivative Tuning...", lambda: self.derivative_tuning(data[1], "LastAdaptive"))
@@ -7891,6 +7956,25 @@ class MainWindow(QMainWindow):
     # ==========================================================================================
     # context menus
     # ==========================================================================================
+    @staticmethod
+    def _grey(m, item, reason: str):
+        """Grey out a menu entry the design cannot use and say why in its tooltip (item: an action or a submenu);
+        nothing with an empty reason."""
+        if reason:
+            a = item.menuAction() if isinstance(item, QMenu) else item
+            a.setEnabled(False)
+            a.setToolTip(reason)
+            m.setToolTipsVisible(True)
+        return item
+
+    def _assign_action(self, m, family: str, kind: str) -> None:
+        """One kind in an Assign menu, greyed out where the solver of the design does not know it."""
+        a = m.addAction(kind, lambda _=False, k=kind, f=family: self.assign(f, k))
+        self._grey(m, a, schema.planar_reason(self.des, family, kind))
+
+    def _unless_planar(self, reason: str) -> str:
+        return reason if schema.is_planar(self.des) else ""
+
     def _plot_fields_menu(self, m: QMenu) -> QMenu:
         """Plot Fields: the built-in quantities and the field equations of the Fields Calculator."""
         pf = m.addMenu("Plot Fields")
@@ -7900,7 +7984,7 @@ class MainWindow(QMainWindow):
     def _fill_plot_fields(self, pf: QMenu) -> None:
         pf.clear()
         for q in F.quantities(self.des):
-            pf.addAction(q, lambda _=False, q=q: self.plot_fields(q))
+            self._grey(pf, pf.addAction(q, lambda _=False, q=q: self.plot_fields(q)), F.quantity_reason(self.des, q))
         eq = pf.addMenu("Equations")
         from .calc_bridge import expression_kinds
         try:
@@ -7912,6 +7996,7 @@ class MainWindow(QMainWindow):
         if fields:
             eq.addSeparator()
         eq.addAction("New Equation...", lambda: self.fields_calculator(for_plot=True))
+        self._grey(pf, eq, self._unless_planar(NO_PLANAR_CALC))
 
     def _view_context(self, pos) -> None:
         m = QMenu(self)
@@ -7923,16 +8008,16 @@ class MainWindow(QMainWindow):
                 m.setToolTipsVisible(True)
             b = m.addMenu("Assign Boundary")
             for k in schema.boundary_table(self.des):
-                b.addAction(k, lambda _=False, k=k: self.assign("boundary", k))
+                self._assign_action(b, "boundary", k)
             e = m.addMenu("Assign Excitation")
             for k in schema.excitation_table(self.des):
-                e.addAction(k, lambda _=False, k=k: self.assign("excitation", k))
+                self._assign_action(e, "excitation", k)
             me = m.addMenu("Assign Mesh Operation")
             for k in schema.MESH_OPS:
-                me.addAction(k, lambda _=False, k=k: self.assign("mesh", k))
+                self._assign_action(me, "mesh", k)
             self._plot_fields_menu(m)
             if mode == "object":
-                m.addAction("Plot Mesh", self.plot_mesh)
+                self._grey(m, m.addAction("Plot Mesh", self.plot_mesh), self._unless_planar(NO_PLANAR_MESH))
                 m.addSeparator()
                 ed = m.addMenu("Edit")
                 ed.addAction(self.a_copy)
@@ -7990,10 +8075,10 @@ class MainWindow(QMainWindow):
             self._group_actions(m)
             b = m.addMenu("Assign Boundary")
             for k in schema.boundary_table(self.des):
-                b.addAction(k, lambda _=False, k=k: self.assign("boundary", k))
+                self._assign_action(b, "boundary", k)
             e = m.addMenu("Assign Excitation")
             for k in schema.excitation_table(self.des):
-                e.addAction(k, lambda _=False, k=k: self.assign("excitation", k))
+                self._assign_action(e, "excitation", k)
         elif data and data[0] == "objgroup":
             name = data[1]
             names = G.members(self.des, name)

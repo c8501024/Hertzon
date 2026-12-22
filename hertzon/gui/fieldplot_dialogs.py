@@ -41,6 +41,11 @@ class FieldPlotDialog(QDialog):
         calc.clicked.connect(self._calculator)
         qrow.addWidget(calc)
         f.addRow("Quantity", qrow)
+        for i in range(self.qty.count()):                 # E and H of a planar design solved without them
+            why = F.quantity_reason(win.des, self.qty.itemText(i))
+            if why:
+                self.qty.model().item(i).setEnabled(False)
+                self.qty.setItemData(i, why, Qt.ToolTipRole)
         self.sol = QComboBox()
         sols = F.field_solutions(win.doc)
         self.sol.addItems(sols)
@@ -74,7 +79,9 @@ class FieldPlotDialog(QDialog):
                                   "or a cloud of dots (scalars) or as arrows (vectors); Modify Attributes > Plots "
                                   "chooses the style", Qt.ToolTipRole)
         self.pval = QLineEdit("")
-        self.pval.setPlaceholderText("cut position (empty = model centre)")
+        from ..model import schema
+        self.pval.setPlaceholderText("cut position (empty = " + (
+            "XY just above the metal, else the board centre)" if schema.is_planar(win.des) else "model centre)"))
         self.keep = QCheckBox("Keep the plotted objects / faces")
         self.has_selection = has_selection
         self.had_targets = bool(fp is not None and (fp.faces or fp.objects))

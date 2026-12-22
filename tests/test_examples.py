@@ -24,8 +24,8 @@ def test_examples_use_the_current_format_and_refinement(path):
     p = Project.load(path)
     for d in p.designs:
         for s in d.setups:
-            if s.eigen:
-                continue            # an eigenmode setup has no refinement method or curved element option
+            if s.eigen or schema.is_planar(d):
+                continue            # no refinement method or curved element option there
             assert s.props["RefinementMethod"] == "hzAURA (EMerge)", (d.name, s.name)
             assert s.props["CurvedElements"] == "True", (d.name, s.name)
         if any(e.kind == "Incident Plane Wave" for e in d.excitations) and d.settings["AutoOpen"] != "Off":
@@ -110,8 +110,8 @@ def test_projects_of_format_1_still_open(name):
     choices = next(x for x in schema.SETUP if x.name == "RefinementMethod").choices
     for d in old.designs:
         for s in d.setups:
-            if s.eigen:
-                continue            # an eigenmode setup has no refinement method or curved element option
+            if s.eigen or schema.is_planar(d):
+                continue            # no refinement method or curved element option there
             assert s.props["RefinementMethod"] in choices
         for o in d.objects:
             if o.history[0].kind == "CreateRectangle":
