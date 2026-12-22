@@ -469,6 +469,14 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
         add("Radiation", "warning", "Far field setup without radiation/PML boundary or Auto Open")
     elif design.spheres:
         add("Radiation", "ok", f"{len(design.spheres)} far field setup(s)")
+
+    # the installation: an empty metadata folder of an earlier EMerge (an update that could not remove it
+    # completely) stopped every solve of 0.4.21 at the start; the solver reads past it now, the setup removes it
+    from .. import pkgmeta
+    for path in pkgmeta.broken("emerge"):
+        add("Analysis Setup", "warning", f"The Hertzon installation has an empty leftover folder of an earlier "
+                                         f"EMerge version ({path}); the next update or the installer removes it, "
+                                         f"or delete that folder by hand")
     return out
 
 

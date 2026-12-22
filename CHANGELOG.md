@@ -5,6 +5,15 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Fixed
+- **Every solve stopped at the start after the update to 0.4.21 on some Windows installations** ("AttributeError:
+  'NoneType' object has no attribute 'split'", exit 1). The update had left an empty metadata folder of the
+  previous EMerge version next to the new one, and Python then read no EMerge version. The solver now reads past
+  such leftovers, the installer and the update remove them, and Validate warns when one is there.
+- A failure while the solver loads (before the analysis starts) is now recorded like any other failure: the
+  message manager and the MCP get_status show the error with its full traceback (file and line), not only the
+  exit code.
+
 ## 0.4.21 (2026-12-21)
 
 ### Added

@@ -48,13 +48,38 @@ def main() -> int:
         faulthandler.enable(file=_crash, all_threads=True)
     except Exception:  # noqa: BLE001
         pass
-    from . import sparta_setup
-    sparta_setup.prefer_mkl()          # before EMerge imports SPARTA
-    from . import openmp
-    openmp.use_own_mkl()               # EMerge loads this environment's MKL, no foreign one (#616)
-    from . import bridge
+    try:
+        from . import sparta_setup
+        sparta_setup.prefer_mkl()          # before EMerge imports SPARTA
+        from . import openmp
+        openmp.use_own_mkl()               # EMerge loads this environment's MKL, no foreign one (#616)
+        from . import bridge
+    except Exception as ex:  # noqa: BLE001
+        return failed_at_start(ex, sys.argv[4])
     bridge.HARD_EXIT = True
     return bridge.run(*sys.argv[1:5])
+
+
+def failed_at_start(ex: BaseException, out_dir: str) -> int:
+    """A failure before the analysis starts (loading the solver modules, EMerge or its libraries): the same
+    record as a failure of the analysis (bridge.run), so the window, the message manager and get_status show the
+    error with its full traceback (file and line) and not only the exit code."""
+    import json
+    import time
+    import traceback
+    from pathlib import Path
+    tb = traceback.format_exc()
+    msg = f"{type(ex).__name__}: {ex} (while loading the solver)"
+    for kind, data in (("log", {"level": "error", "msg": msg}), ("traceback", {"text": tb}),
+                       ("failed", {"error": msg})):
+        print("@@HZN " + json.dumps({"type": kind, **data}), flush=True)
+    try:
+        (Path(out_dir) / "status.json").write_text(json.dumps({
+            "state": "failed", "error": msg, "step": "Loading the solver", "traceback": tb[-6000:],
+            "finished": time.time()}), encoding="utf-8")
+    except OSError:
+        pass
+    return 1
 
 
 if __name__ == "__main__":

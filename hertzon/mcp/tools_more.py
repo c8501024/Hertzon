@@ -1199,11 +1199,13 @@ def _versions() -> str:
     import platform
     from importlib import metadata
 
-    from .. import __version__
+    from .. import __version__, pkgmeta
     try:
-        emerge = metadata.version("emerge")
+        emerge = pkgmeta.version("emerge")
     except metadata.PackageNotFoundError:
         emerge = "not installed"
+    if pkgmeta.broken("emerge"):
+        emerge += " (plus an empty leftover of an earlier version in .venv)"
     return f"Hertzon {__version__}, EMerge {emerge}, Python {platform.python_version()}, {platform.platform()}"
 
 
