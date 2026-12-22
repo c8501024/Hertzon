@@ -6,6 +6,14 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Optimizations of Planar MoM designs, and "MoM then FEM" in the Design Wizard.** The Derivative Trust Region
+  now runs on planar designs: each round samples its model with a few planar solves around the design (two per
+  variable, in parallel) instead of the tuning model of a 3D mesh, which a planar design does not have (the
+  wizard patch at 2.45 GHz reaches -20 dB in about half a minute). The patch designer, the Design Wizard (array
+  element) and the MCP `create_structure` offer the solver *FEM*, *MoM* or *MoM then FEM*: the last adds a
+  planar copy of the 3D design whose optimization runs first (new optimization property *Planar MoM design
+  (first stage)*), and the 3D optimization continues from its optimum. The AI skills antenna-design and
+  hf-design-loop describe the choice and what the planar solver leaves out.
 - **Example and tutorial for Planar MoM.** File > Open Example > PlanarPatchArray_10G: a 1×4 patch array with its
   feed network at 10 GHz, solved in about 11 s, and the same model for 3D FEM. Tutorial chapter 18 goes through the
   board, the results, tuning and the comparison.
@@ -20,8 +28,7 @@ the GitHub release notes.
 - Planar MoM: a field plot of E or H on XY without a cut position lies just above the metal; it floated far above
   the board.
 - Planar MoM: Near Field Line reports work with the setup option *E and H fields*.
-- Planar MoM: *Analyze* on a sweep and every evaluation of an optimization solve only that sweep. An optimization
-  with *Derivative Trust Region* says at the start that it needs a 3D FEM design.
+- Planar MoM: *Analyze* on a sweep and every evaluation of an optimization solve only that sweep.
 - Planar MoM: Validate no longer asks for a radiation boundary for a far field setup; Touchstone files name the
   method of moments as their solver.
 - Planar MoM: some metal sheets with many edges were read as empty ("No metal on the layers") although the model was

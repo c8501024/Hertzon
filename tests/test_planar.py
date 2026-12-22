@@ -436,19 +436,6 @@ def test_one_sweep_is_solved_alone():
     assert planar_frequencies(st, ev, "LastAdaptive")[1] == []
 
 
-def test_trust_region_is_refused_before_solving(tmp_path):
-    from hertzon.model.design import Optimization
-    from hertzon.solver.optimize import Optimizer
-    p, d = _microstrip()
-    o = Optimization("Opt", "Setup1 : Sweep", variables=[dict(name="w", min="0.8mm", max="1.6mm", include=True)],
-                     goals=[dict(calc="dB(S(1,1))", cond="<=", value="-20", weight="1", start="2GHz", stop="4GHz")])
-    o.props["Optimizer"] = "Derivative Trust Region"
-    d.optimetrics.append(o)
-    p.save(tmp_path / "o.hzn")
-    with pytest.raises(ValueError, match="Planar MoM"):
-        Optimizer(str(tmp_path / "o.hzn"), d.name, "Opt", tmp_path / "out")
-
-
 def test_pattern_scale_leaves_out_directions_without_field():
     """Below the infinite ground plane the pattern is -300 dB; the automatic scale shows the pattern above it."""
     from matplotlib.figure import Figure
@@ -504,3 +491,42 @@ def test_menus_of_a_planar_design():
     finally:
         win.doc.dirty = False
         win.close()
+
+
+def test_wizard_patch_optimization_with_planar_solves(tmp_path):
+    """The wizard patch as a Planar MoM design (create_structure solver 'MoM'): its PatchOpt (Derivative Trust Region)
+    runs with a model sampled from planar solves (no derivative tuning model on a mesh) and improves the match."""
+    from hertzon.model.antennas import PatchSpec, patch_project
+    from hertzon.model.planar_stage import apply_solver
+    from hertzon.solver.optimize import Optimizer
+    p = patch_project(PatchSpec(f0=2.45))
+    d = p.designs[0]
+    assert apply_solver(d, "MoM") == [] and schema.is_planar(d)
+    d.optimetrics[0].props.update(MaxRounds="3", ParallelEvaluations="4")
+    path = tmp_path / "patch.hzn"
+    p.save(path)
+    out = tmp_path / "opt"
+    out.mkdir()
+    assert Optimizer(str(path), d.name, "PatchOpt", out).run()
+    summary = json.loads((out / "summary.json").read_text())
+    hist = json.loads((out / "history.json").read_text())["evaluations"]
+    assert "failed" not in summary["reason"] and summary["evaluations"] > 1
+    assert any(r["phase"] == "model samples" for r in hist)
+    assert summary["best"]["cost"] < 0.5 * hist[0]["cost"]
+
+
+def test_planar_stage_needs_a_planar_copy_with_the_variables(tmp_path):
+    from hertzon.model.antennas import PatchSpec, patch_project
+    from hertzon.model.planar_stage import apply_solver
+    from hertzon.solver.optimize import Optimizer
+    p = patch_project(PatchSpec(f0=2.45))
+    d = p.designs[0]
+    extra = apply_solver(d, "MoM then FEM")
+    assert [x.name for x in extra] == [d.name + "_MoM"] and schema.is_planar(extra[0])
+    assert not schema.is_planar(d) and d.optimetrics[0].props["PlanarStage"] == d.name + "_MoM"
+    assert "PlanarStage" not in extra[0].optimetrics[0].props
+    assert extra[0].setups[0].props["Frequency"] == "2.45GHz" and "MaximumPasses" not in extra[0].setups[0].props
+    d.optimetrics[0].props["PlanarStage"] = "Nothing"
+    p.save(tmp_path / "a.hzn")
+    with pytest.raises(ValueError, match="no design named 'Nothing'"):
+        Optimizer(str(tmp_path / "a.hzn"), d.name, "PatchOpt", tmp_path / "o")._planar_stage()
