@@ -219,11 +219,11 @@ def cpu_name() -> str:
 def libraries() -> dict:
     from importlib import metadata
 
-    from .. import __version__
+    from .. import __version__, pkgmeta
     out = {"hertzon": __version__, "python": platform.python_version()}
     for name in ("emerge", "numpy", "scipy"):
         try:
-            out[name] = metadata.version(name)
+            out[name] = pkgmeta.version(name)
         except metadata.PackageNotFoundError:
             pass
     out["blas"] = blas()

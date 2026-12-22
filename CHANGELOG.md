@@ -19,6 +19,15 @@ the GitHub release notes.
   and solve. See docs/PLANAR_MOM.md.
 - **AI chat: choose the Claude model version.** The model list of a new chat now offers fixed versions (Fable 5.2, Opus 5.6, Opus 5.5, Opus 5, Sonnet 5.6, Sonnet 5.5, Haiku 5.5) besides Opus, Sonnet and Haiku (newest). *Other model …* takes any name Claude Code accepts (for example a newer model or `opus[1m]`) and keeps it in the list.
 
+### Fixed
+- **Every solve stopped at the start after the update to 0.4.21 on some Windows installations** ("AttributeError:
+  'NoneType' object has no attribute 'split'", exit 1). The update had left an empty metadata folder of the
+  previous EMerge version next to the new one, and Python then read no EMerge version. The solver now reads past
+  such leftovers, the installer and the update remove them, and Validate warns when one is there.
+- A failure while the solver loads (before the analysis starts) is now recorded like any other failure: the
+  message manager and the MCP get_status show the error with its full traceback (file and line), not only the
+  exit code.
+
 ## 0.4.21 (2026-12-21)
 
 ### Added

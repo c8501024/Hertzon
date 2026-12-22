@@ -260,7 +260,8 @@ def _emerge_cache_file():
     from importlib import metadata
     from pathlib import Path
     try:
-        ver = metadata.version("emsutil")
+        from ..pkgmeta import version
+        ver = version("emsutil")
     except Exception:  # noqa: BLE001
         return None
     sig = hashlib.sha1(("|".join(sorted(SYSTEM_BY_NAME)) + f"|{_EMERGE_FREQ}|{_EMERGE_CACHE_FORMAT}")

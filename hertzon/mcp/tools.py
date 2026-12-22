@@ -2006,7 +2006,10 @@ def _log_tail(out: Path, n: int = 12) -> list[str]:
                 msgs.append(f"[{m.get('level', 'info')}] {m.get('msg', '')}")
             elif m.get("type") == "failed":
                 msgs.append(f"[error] {m.get('error')}")
-        elif "Traceback" in ln or "Error" in ln:
+        elif ln.startswith("Traceback") or (ln.startswith("  File ") and msgs and msgs[-1].startswith(
+                ("Traceback", "File "))) or "Error" in ln:
+            # a Python traceback outside the solver's own messages: keep its file and line entries, so the
+            # place of the error is known (and not only "Traceback ... AttributeError")
             msgs.append(ln.strip())
     return msgs[-n:]
 

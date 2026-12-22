@@ -275,6 +275,15 @@ try {
         throw ('Package installation failed (see messages above). If a download failed with a server error ' +
                '(5xx), GitHub was not reachable for a while: start the installer again later.')
     }
+    # An update that could not remove the old version of a package completely (a file of it was open) leaves an
+    # empty <name>-<old version>.dist-info folder next to the new one; Python may then read no version for that
+    # package (0.4.21: every solve stopped at the start). Such folders without METADATA are removed.
+    Get-ChildItem -Path (Join-Path $venvDir 'Lib\site-packages') -Directory -Filter '*.dist-info' -ErrorAction SilentlyContinue |
+        Where-Object { -not (Test-Path -LiteralPath (Join-Path $_.FullName 'METADATA')) } |
+        ForEach-Object {
+            Write-Host "Removing the leftover package folder $($_.Name)"
+            Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        }
     if ($sparta) {
         Write-Host 'Installing SPARTA again ...'
         '' | & $venvPy -m hertzon.solver.sparta_setup install

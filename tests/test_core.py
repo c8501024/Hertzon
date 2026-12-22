@@ -964,9 +964,12 @@ def test_kernel_tag_ignores_hertzon_version(monkeypatch):
     import importlib.metadata as md
     import json
     import hertzon
+    from hertzon import pkgmeta
     from hertzon.solver import bridge
 
     class Dist:
+        version = "3.0.0b5"
+
         def __init__(self, direct):
             self.direct = direct
 
@@ -974,7 +977,7 @@ def test_kernel_tag_ignores_hertzon_version(monkeypatch):
             return json.dumps(self.direct) if name == "direct_url.json" and self.direct is not None else None
     dist = Dist({"url": "https://example.org/emerge-9ef0053/emerge.whl", "archive_info": {}})
     monkeypatch.setattr(md, "version", lambda name: {"emerge": "3.0.0b5", "numba": "0.68.0"}[name])
-    monkeypatch.setattr(md, "distribution", lambda name: dist)
+    monkeypatch.setattr(pkgmeta, "distribution", lambda name: dist)     # skips empty leftover folders
     tag = bridge.kernel_tag()
     assert "emerge-9ef0053" in tag and "numba 0.68.0" in tag and f"hertzon kernels {bridge.KERNELS_VERSION}" in tag
     monkeypatch.setattr(hertzon, "__version__", "99.0.0")
