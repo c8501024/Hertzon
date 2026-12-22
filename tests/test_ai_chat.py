@@ -538,3 +538,39 @@ def test_hertzon_tool_detection():
                                                      "env": {"A": "1"}}}})
     assert m == [{"name": "hertzon", "command": "/py", "args": ["-m", "hertzon.mcp"],
                   "env": [{"name": "A", "value": "1"}]}]
+
+
+def test_model_versions_and_other_model(tmp_path, monkeypatch):
+    """The model list offers fixed versions (Opus 5.5, Opus 5.6 ...) besides the aliases; "Other model …" takes
+    any name, keeps it in the list, and the name goes to claude --model unchanged."""
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
+    (tmp_path / "p.hzn").write_text("{}", encoding="utf-8")
+    win = _Win(str(tmp_path / "p.hzn"))
+    panel = ai_chat.ChatPanel(win, program=sys.executable)
+    keys = [panel.model.itemData(i) for i in range(panel.model.count())]
+    assert {"opus", "claude-opus-5-5", "claude-opus-5-6"} <= set(keys) and keys[-1] == ai_chat.OTHER_MODEL
+    panel.model.setCurrentIndex(panel.model.findData("claude-opus-5-5"))
+    assert win.settings.value("ai/chat_model") == "claude-opus-5-5"
+    assert panel.current is None or panel.current.model == "claude-opus-5-5"
+    assert "Opus 5.5" in panel.head_sub.text() or panel.current is None
+    # "Other model …": a typed name is used and stays in the list; Cancel keeps the previous model
+    monkeypatch.setattr(ai_chat.QInputDialog, "getText", staticmethod(lambda *a, **k: (" opus[1m] ", True)))
+    panel.model.setCurrentIndex(panel.model.findData(ai_chat.OTHER_MODEL))
+    assert panel.model.currentData() == "opus[1m]" and win.settings.value("ai/chat_model") == "opus[1m]"
+    assert win.settings.value(ai_chat.CUSTOM_MODELS) == ["opus[1m]"]
+    monkeypatch.setattr(ai_chat.QInputDialog, "getText", staticmethod(lambda *a, **k: ("", False)))
+    panel.model.setCurrentIndex(panel.model.findData(ai_chat.OTHER_MODEL))
+    assert panel.model.currentData() == "opus[1m]"
+    monkeypatch.setattr(ai_chat.QInputDialog, "getText", staticmethod(lambda *a, **k: ("x; rm -rf", True)))
+    panel.model.setCurrentIndex(panel.model.findData(ai_chat.OTHER_MODEL))
+    assert panel.model.currentData() == "opus[1m]"
+    a = ai_chat.claude_args("cfg.json", "hertzon", "claude-opus-5-6")
+    assert a[a.index("--model") + 1] == "claude-opus-5-6"
+    assert ai_chat.model_label("claude-opus-5-6") == "Opus 5.6" and ai_chat.model_label("opus[1m]") == "opus[1m]"
+    # a new panel (next start) lists the typed name again
+    panel2 = ai_chat.ChatPanel(win, program=sys.executable)
+    assert panel2.model.currentData() == "opus[1m]"
+    panel.shutdown()
+    panel2.shutdown()

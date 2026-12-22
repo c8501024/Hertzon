@@ -17,6 +17,7 @@ the GitHub release notes.
   lens). Tuning solves the design again for every slider position. With the setup option *E and H fields*
   Plot Fields also shows E and H in and above the board. The solver uses the symmetry of the matrix for fill
   and solve. See docs/PLANAR_MOM.md.
+- **AI chat: choose the Claude model version.** The model list of a new chat now offers fixed versions (Fable 5.2, Opus 5.6, Opus 5.5, Opus 5, Sonnet 5.6, Sonnet 5.5, Haiku 5.5) besides Opus, Sonnet and Haiku (newest). *Other model …* takes any name Claude Code accepts (for example a newer model or `opus[1m]`) and keeps it in the list.
 
 ## 0.4.21 (2026-12-21)
 
