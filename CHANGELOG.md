@@ -5,6 +5,8 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.23 (2026-12-22)
+
 ### Added
 - **Optimizations of Planar MoM designs, and "MoM then FEM" in the Design Wizard.** The Derivative Trust Region
   now runs on planar designs: each round samples its model with a few planar solves around the design (two per
