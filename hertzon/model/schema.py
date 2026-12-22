@@ -679,7 +679,7 @@ OPTIMIZATION: list[Prop] = [
       visible_if=("Optimizer", "Space Mapping"),
       help="Stop when the fitted circuit values are this close to the circuit optimum (fraction of each "
            "variable's range)"),
-    P("PlanarStage", "text", "", label="Planar MoM design (first stage)", tab="Planar MoM",
+    P("PlanarStage", "text", "", label="Planar MoM design (first stage)",
       help="Multi-fidelity with the method of moments: the name of a Planar MoM copy of this 3D design (the same "
            "variables, setup and sweep). The goals are optimized on it first (Derivative Trust Region, a planar "
            "solve takes seconds), and this optimization starts from its optimum, so that the 3D solves only "
