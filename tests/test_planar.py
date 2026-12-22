@@ -255,6 +255,12 @@ def test_surface_current_plot(tmp_path):
     assert 100 < np.median(vals) < 400
     vec, _ = F.overlay_at(F.prepare_overlay(doc, None, "Vector_Jsurf", "Setup1 : LastAdaptive", 0, 1))
     assert len(vec) and vec[0][0].n_points > 0
+    # Animate lists frequencies and ports without E and H fields; Touchstone files name the solver
+    from hertzon.solver.results import ResultStore
+    st = ResultStore(result_dir(doc, "Setup1"))
+    stored = F.stored_fields(st, "LastAdaptive")
+    assert F.frequencies(stored) == [3e9] and F.ports(stored) == [1, 2]
+    assert "method of moments" in (st.folder / "LastAdaptive.s2p").read_text().splitlines()[0]
 
 
 def test_patch_far_field(tmp_path):
@@ -364,6 +370,12 @@ def test_e_and_h_fields_are_optional(tmp_path):
     meshes, _ = F.overlay_at(F.prepare_overlay(doc, None, "Vector_H", "Setup1 : LastAdaptive", 0, 1,
                                                plane="ZX@15"))
     assert len(meshes) and meshes[0][0].n_points > 0
+    # without a position the XY plot lies on the board, just above the trace (it floated in the air above)
+    s = F.prepare_overlay(doc, None, "Mag_E", "Setup1 : LastAdaptive", 0, 1, plane="XY")["sampled"][0]
+    assert np.all((s.points[:, 2] > 0.508e-3) & (s.points[:, 2] < 0.6e-3))
+    from hertzon.gui.reports import near_field_line
+    nf = near_field_line(doc, "Setup1 : LastAdaptive", (-5e-3, 15e-3, 0.25e-3), (5e-3, 15e-3, 0.25e-3), 21)
+    assert 15e3 < nf["ComplexMag_E"][10] < 26e3
 
 
 @pytest.mark.parametrize("inset", ["0.9mm", "2.6mm"])
@@ -385,6 +397,58 @@ def test_patch_array_example_is_read_completely(inset):
     assert m.planes == [0] and len(m.ports) == 1 and m.metal[1].geom_type == "Polygon"
 
 
+def test_kinds_a_planar_design_cannot_use():
+    p, d = _microstrip()
+    assert schema.planar_reason(d, "boundary", "Perfect E") == ""
+    assert schema.planar_reason(d, "excitation", "Wave Port") == ""
+    for family, kind in (("boundary", "Radiation"), ("boundary", "Lumped RLC"), ("excitation", "Floquet Port"),
+                         ("mesh", "Length Based On Selection")):
+        assert "Planar MoM" in schema.planar_reason(d, family, kind)
+    assert "SweepType" not in [q.name for q in schema.sweep_props(d)]
+    from hertzon.gui import fields as F
+    assert F.quantity_reason(d, "Mag_E") and not F.quantity_reason(d, "Mag_Jsurf")
+    d.setups[0].props["SaveFields"] = "True"
+    assert not F.quantity_reason(d, "Mag_E")
+    d.settings["SolutionType"] = "Modal"
+    assert schema.planar_reason(d, "boundary", "Radiation") == "" and schema.sweep_props(d) is schema.SWEEP
+    d.setups[0].props["SaveFields"] = "False"
+    assert not F.quantity_reason(d, "Mag_E")
+
+
+def test_validation_asks_for_no_radiation_boundary():
+    from hertzon.model.design import InfiniteSphere
+    from hertzon.model.validate import validate
+    p, d = _microstrip()
+    d.spheres.append(InfiniteSphere("Sphere1"))
+    assert [c.level for c in validate(p, d) if c.category == "Radiation"] == ["ok"]
+
+
+def test_one_sweep_is_solved_alone():
+    from hertzon.solver.planar import planar_frequencies
+    p, d = _microstrip()
+    st = d.setups[0]
+    other = Sweep("Other")
+    other.props.update(Distribution="Linear Count", Start="1GHz", Stop="2GHz", Count="3", Enabled="False")
+    st.sweeps.append(other)
+    ev = d.evaluator(p)
+    assert [n for n, _ in planar_frequencies(st, ev)[1]] == ["Sweep"]
+    assert [n for n, _ in planar_frequencies(st, ev, "Other")[1]] == ["Other"]
+    assert planar_frequencies(st, ev, "LastAdaptive")[1] == []
+
+
+def test_trust_region_is_refused_before_solving(tmp_path):
+    from hertzon.model.design import Optimization
+    from hertzon.solver.optimize import Optimizer
+    p, d = _microstrip()
+    o = Optimization("Opt", "Setup1 : Sweep", variables=[dict(name="w", min="0.8mm", max="1.6mm", include=True)],
+                     goals=[dict(calc="dB(S(1,1))", cond="<=", value="-20", weight="1", start="2GHz", stop="4GHz")])
+    o.props["Optimizer"] = "Derivative Trust Region"
+    d.optimetrics.append(o)
+    p.save(tmp_path / "o.hzn")
+    with pytest.raises(ValueError, match="Planar MoM"):
+        Optimizer(str(tmp_path / "o.hzn"), d.name, "Opt", tmp_path / "out")
+
+
 def test_pattern_scale_leaves_out_directions_without_field():
     """Below the infinite ground plane the pattern is -300 dB; the automatic scale shows the pattern above it."""
     from matplotlib.figure import Figure
@@ -401,3 +465,42 @@ def test_pattern_scale_leaves_out_directions_without_field():
     before = ax.get_ylim()
     hide_no_field(ax, [np.maximum(y, -80.0)])       # a normal pattern keeps its scale
     assert ax.get_ylim() == before
+
+
+def test_menus_of_a_planar_design():
+    """Results offers the S-parameter report of a planar design; what it cannot show is greyed out with a reason."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMenu
+    from hertzon.gui.main_window import MainWindow
+    from hertzon.model.design import InfiniteSphere
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    p, d = _microstrip()
+    win = MainWindow()
+    try:
+        win.set_project(p)
+
+        def entries(fill):
+            m = QMenu()
+            fill(m)
+            return {a.text(): (a.isEnabled(), a.toolTip()) for a in m.actions()}
+        rep = entries(win._fill_report_menu)
+        assert rep["Create MoM Solution Data Report"][0]
+        assert not rep["Create Far Fields Report"][0] and "far field setup" in rep["Create Far Fields Report"][1]
+        assert not rep["Create Near Fields Report"][0] and "E and H fields" in rep["Create Near Fields Report"][1]
+        assert not rep["Create Fields Report"][0]
+        d.spheres.append(InfiniteSphere("Sphere1"))
+        d.setups[0].props["SaveFields"] = "True"
+        rep = entries(win._fill_report_menu)
+        assert rep["Create Far Fields Report"][0] and rep["Create Antenna Parameters Report"][0]
+        assert rep["Create Near Fields Report"][0]
+        win._sync_static_ui()
+        assert not any(i.isEnabled() for i, _ in win._no_planar) and not win._planar_ribbon[0].isHidden()
+        d.settings["SolutionType"] = "Modal"
+        rep = entries(win._fill_report_menu)
+        assert "Create Modal Solution Data Report" in rep and "Create MoM Solution Data Report" not in rep
+        win._sync_static_ui()
+        assert all(i.isEnabled() for i, _ in win._no_planar) and win._planar_ribbon[0].isHidden()
+    finally:
+        win.doc.dirty = False
+        win.close()

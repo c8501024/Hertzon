@@ -26,15 +26,17 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
+from ..model import schema
 from ..model.materials import debye, djordjevic_sarkar, is_conductor
 
-METAL_BOUNDARIES = ("Perfect E", "Finite Conductivity")
+METAL_BOUNDARIES = schema.PLANAR_BOUNDARIES
 UNUSED_BOUNDARIES = ("Radiation", "PML")          # the open half space of the planar solver replaces them
 SNAP = 1e-8                   # m: grid the outlines of metal faces are snapped to (curve ends meet within 1e-7)
 PLANE_COVER = 0.99            # a conductor covering this fraction of the board footprint is a ground plane
@@ -563,7 +565,7 @@ class Extractor:
         ev = self.ev
         out = []
         for e in self.design.ports():
-            if e.kind not in ("Lumped Port", "Wave Port"):
+            if e.kind not in schema.PLANAR_EXCITATIONS:
                 self.errors.append(f"Port '{e.name}': {e.kind}s are not supported by the planar solver")
                 continue
             faces = [f for _, f in self.faces_of(e)]
@@ -658,7 +660,7 @@ class Extractor:
         if des.mesh_ops:
             self.notes.append("Mesh operations not used (the planar solver meshes the metal itself)")
         for e in des.excitations:
-            if e.enabled and e.kind not in ("Lumped Port", "Wave Port"):
+            if e.enabled and e.kind not in schema.PLANAR_EXCITATIONS:
                 self.errors.append(f"Excitation '{e.name}': {e.kind} is not supported by the planar solver")
 
 
@@ -714,13 +716,14 @@ def check_design(project, design) -> list[tuple[str, str]]:
 # ================================================================================================
 # solve
 # ================================================================================================
-def planar_frequencies(setup, ev) -> tuple[float, list[tuple[str, np.ndarray]]]:
-    """The solution frequency and the frequencies of every enabled sweep."""
+def planar_frequencies(setup, ev, only: str | None = None) -> tuple[float, list[tuple[str, np.ndarray]]]:
+    """The solution frequency and the frequencies of every enabled sweep; only: of this sweep alone, enabled or
+    not ("LastAdaptive": of none)."""
     from .sweeps import sweep_frequencies
     f0 = float(np.real(ev.value(setup.props.get("Frequency", "5GHz"))))
     sweeps = []
     for sw in setup.sweeps:
-        if sw.props.get("Enabled", "True") != "True":
+        if (sw.name != only) if only else (sw.props.get("Enabled", "True") != "True"):
             continue
         fr = np.asarray(sweep_frequencies(sw.props, ev), float)
         if len(fr):
@@ -921,12 +924,28 @@ class PlanarRun:
                              "memory": peak_memory()})
         self.store.write_json("profile.json", self.profile)
 
+    def only_sweep(self, model_key: str) -> str | None:
+        """The one sweep to solve: the sweep of the goals in an optimization, or Analyze on a sweep while the other
+        sweeps on disk still belong to this model. None: every enabled sweep."""
+        goal = os.environ.get("HERTZON_GOAL_SWEEP", "")
+        if goal:
+            return goal
+        only = os.environ.get("HERTZON_ONLY_SWEEP", "")
+        if only and (self.store.read_json("status.json", {}) or {}).get("model_key") not in (None, model_key):
+            for sw in self.setup.sweeps:             # the model changed: the other sweeps are solved again too
+                if sw.name == only:
+                    sw.props["Enabled"] = "True"
+            return None
+        return only or None
+
     def run(self) -> None:
         from .bridge import emit, info, solver_threads, hard_exit, _mark_compiled
         from .keys import model_key, setup_key
         from .results import running_status
         keys = {"model_key": model_key(self.project, self.design, self.setup), "setup_key": setup_key(self.setup)}
         (self.out / "ABORT").unlink(missing_ok=True)
+        if os.environ.get("HERTZON_MESH_ONLY") == "1":
+            raise PlanarError("Generate Mesh is for 3D FEM: a planar design meshes its metal in every analysis")
         self.store.write_json("status.json", running_status())
         threads = solver_threads(self.setup)
         try:
@@ -937,7 +956,7 @@ class PlanarRun:
         info(f"Using {threads} core(s)")
         emit("progress", value=3, text="Reading the layered board")
         t = time.time()
-        f0, sweeps = planar_frequencies(self.setup, self.ev)
+        f0, sweeps = planar_frequencies(self.setup, self.ev, self.only_sweep(keys["model_key"]))
         model = extract(self.project, self.design, self.ev, f0)
         for n in model.notes:
             info(n)
@@ -945,6 +964,8 @@ class PlanarRun:
              f"{len(model.vias)} via(s), {len(model.ports)} port(s), "
              + ("PEC metal" if model.sigma is None else f"metal conductivity {model.sigma:.4g} S/m"))
         self.step("Geometry", t)
+        # written first: it marks the folder (Touchstone header, field plots) as planar; completed at the end
+        self.store.write_json("planar.json", {"notes": model.notes})
         port_map = [{"name": p["name"], "number": p["number"], "kind": p["kind"], "modes": 1, "mode_names": None,
                      "renorm": None, "renorm_ohm": None, "deembed": 0.0} for p in model.ports]
         self.store.write_json("ports.json", port_map)

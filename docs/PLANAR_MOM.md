@@ -33,6 +33,8 @@ Touchstone files as for the 3D designs.
 - **Field plots**: Plot Fields offers the surface current on the metal (*Mag_Jsurf*, *ComplexMag_Jsurf*,
   *Vector_Jsurf*) at the solution frequency, with the port excitations of Edit Sources (1 W incident into
   each driven port, the other ports matched).
+- **Reports**: Results > Create MoM Solution Data Report for S-parameters; far field and antenna parameter reports
+  with an infinite sphere. Entries that need 3D FEM are greyed out, the tooltip says why.
 - **E and H fields** (setup option *E and H fields*, off by default): Plot Fields also shows Mag_E,
   ComplexMag_E, Vector_E and the same for H on cut planes, faces and objects, in the layers and above the board,
   at the solution frequency. They are computed from the currents and charges on the metal with the Green's

@@ -1044,8 +1044,11 @@ class ReportWindow(QWidget):
         if report.kind in ("Radiation Pattern", "3D Polar Plot") + ANTENNA_KINDS:
             miss = sweeps_without_fields(doc)
             if miss:
-                hint = QLabel(f"Not in the list (no fields saved): {', '.join(miss)}. Far fields over frequency "
-                              "need a Discrete or Fast sweep with 'Save far fields (all frequencies)'.")
+                from ..model import schema
+                hint = QLabel(f"Not in the list (no fields saved): {', '.join(miss)}. " + (
+                    "Planar MoM computes the far field at the solution frequency of the setup."
+                    if schema.is_planar(doc.design) else "Far fields over frequency "
+                    "need a Discrete or Fast sweep with 'Save far fields (all frequencies)'."))
                 hint.setWordWrap(True)
                 hint.setStyleSheet("color:#7a6a00")
                 ll.addWidget(hint)

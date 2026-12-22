@@ -9,8 +9,21 @@ the GitHub release notes.
 - **Example and tutorial for Planar MoM.** File > Open Example > PlanarPatchArray_10G: a 1×4 patch array with its
   feed network at 10 GHz, solved in about 11 s, and the same model for 3D FEM. Tutorial chapter 18 goes through the
   board, the results, tuning and the comparison.
+- **Results menu of Planar MoM designs.** *Create MoM Solution Data Report* (Rectangular Plot, Smith Chart, Data
+  Table) plots the S-parameters like the Modal and Terminal reports do. What a planar design cannot show or use
+  (Fields Calculator, E and H without the setup option, far fields without an infinite sphere, eigenmode setup,
+  mesh operations, radiation boundaries, lumped elements ...) is greyed out in the menus and the ribbon, and the
+  tooltip says why. Solution Data shows the layers and the size of the planar mesh instead of adaptive passes.
 
 ### Fixed
+- Planar MoM: *Animate* works on the surface current (it stopped with "No field data saved for this solution").
+- Planar MoM: a field plot of E or H on XY without a cut position lies just above the metal; it floated far above
+  the board.
+- Planar MoM: Near Field Line reports work with the setup option *E and H fields*.
+- Planar MoM: *Analyze* on a sweep and every evaluation of an optimization solve only that sweep. An optimization
+  with *Derivative Trust Region* says at the start that it needs a 3D FEM design.
+- Planar MoM: Validate no longer asks for a radiation boundary for a far field setup; Touchstone files name the
+  method of moments as their solver.
 - Planar MoM: some metal sheets with many edges were read as empty ("No metal on the layers") although the model was
   right.
 - Radiation patterns of planar designs start at a useful value; the directions below the infinite ground plane

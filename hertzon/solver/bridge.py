@@ -5498,6 +5498,7 @@ def run(project_path: str, design: str, setup: str, out_dir: str) -> int:
             from .planar import PlanarRun     # layered board: 2.5D method of moments (hertzon-mom)
             PlanarRun(proj, des, st, Path(out_dir)).run()
             return 0
+        (Path(out_dir) / "planar.json").unlink(missing_ok=True)      # of an earlier run as a planar design
         while True:
             try:
                 cls = Bridge
