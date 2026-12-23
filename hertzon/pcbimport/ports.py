@@ -1,4 +1,5 @@
-"""Lumped ports on the pads of a KiCad board, from the pad down to the reference plane (docs/PCB_IMPORT.md).
+"""Lumped ports on the pads of a KiCad board, from the pad down to the reference plane or across the gap between two
+pads of a part (docs/PCB_IMPORT.md).
 
 :func:`place` finds for every chosen pad the edge the port sits on and the copper layer below it that has the
 reference net there, or says why no port can be made. It only looks at what the import loads (nets, area), so the
@@ -8,6 +9,8 @@ Lumped Ports to the design.
 The edge is the inner one, towards the middle of the part, as for the pad ports of the circuit board view. Where the
 middle does not tell the edge (a single pad, a signal pad between ground pads), it is the edge opposite to the one
 the track leaves the pad at, so that the port sits at the end of the line.
+
+A port between two pads is a flat sheet in the gap, as wide as the narrower of the two edges that face each other.
 """
 from __future__ import annotations
 
@@ -20,7 +23,7 @@ from functools import cached_property, partial
 import numpy as np
 import shapely
 from shapely import affinity
-from shapely.geometry import LineString, Point, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 GROUP = "PCB Ports"
@@ -93,10 +96,17 @@ class Placed:
     line: tuple[tuple[float, float], tuple[float, float]] | None = None     # top edge of the sheet, file coordinates
     plane: int = 0                                        # copper layer of the reference
     note: str = ""
+    to: Pad | None = None                                 # port between two pads: the other pad, then line goes from it to
+    sheet: tuple[tuple[float, float], ...] = ()           # pad across the gap and sheet has the corners of the port
+    cut: bool = False                                     # the sheet reaches over copper of the pads (round pads)
 
     @property
     def width(self) -> float:
-        return math.dist(*self.line) if self.line else 0.0
+        return math.dist(*(self.sheet[:2] if self.sheet else self.line)) if self.line else 0.0
+
+    @property
+    def name(self) -> str:
+        return f"{self.pad.id} to {self.to.id}" if self.to else self.pad.id
 
 
 # ------------------------------------------------------------------------------------------------
@@ -250,20 +260,23 @@ class _Board:
         on = tree.geometries[tree.query(line, predicate="intersects")]
         return float(shapely.length(shapely.intersection(on, line)).sum())
 
-    def under(self, k: int, line: LineString) -> dict[str, float]:
-        """The imported nets on layer k and the length of the line each of them covers."""
+    def near(self, k: int, g: BaseGeometry) -> list[tuple[str, BaseGeometry]]:
+        """The imported copper shapes of layer k near g, with their nets."""
         if k not in self._nets:
             got = [(m, p) for m, g in self.pl.imported_nets(self.files[k]).items() for p in getattr(g, "geoms", [g])]
             shapely.prepare([p for _, p in got])
             self._nets[k] = shapely.STRtree([p for _, p in got]), [m for m, _ in got]
         tree, names = self._nets[k]
+        return [(names[i], tree.geometries[i]) for i in tree.query(g)]
+
+    def under(self, k: int, line: LineString) -> dict[str, float]:
+        """The imported nets on layer k and the length of the line each of them covers."""
         out: Counter = Counter()
-        for i in tree.query(line):
-            g = tree.geometries[i]
+        for m, g in self.near(k, line):
             if g.covers(line):
-                out[names[i]] += line.length
+                out[m] += line.length
             elif g.intersects(line):
-                out[names[i]] += g.intersection(line).length
+                out[m] += g.intersection(line).length
         return out
 
     def plane(self, pad: Pad, line: LineString, reference: str) -> tuple[int, str]:
@@ -281,18 +294,164 @@ class _Board:
                 return 0, f"{reference} on {self.names[k - 1]} is only under a part of the pad edge"
         return 0, f"no copper of {reference} under the pad edge"
 
-    def hole_in(self, line: LineString, a: int, b: int) -> bool:
-        """A plated hole between the layers a and b goes through the sheet or touches it."""
+    def hole_in(self, g: BaseGeometry, a: int, b: int) -> bool:
+        """A plated hole goes through the port or touches it: g is its line between the layers a and b, or the sheet on
+        layer a = b."""
         if self._holes is None:
-            got = [(LineString([(h.x, h.y), (h.x1, h.y1)]) if h.slot else Point(h.x, h.y), h.d / 2,
-                    *sorted(f.drill.span or (1, self.n)))
-                   for f in self.pl.drills() for h in f.drill.holes
+            got = [(h, h.d / 2, *sorted(f.drill.span or (1, self.n))) for f in self.pl.drills() for h in f.drill.holes
                    if h.plated and self.pl.inside(h) and self.pl.hole_wanted(h)]
-            self._holes = shapely.STRtree([q[0] for q in got]), got, max((q[1] for q in got), default=0.0)
+            at = shapely.points(np.array([(q[0].x, q[0].y) for q in got]).reshape(-1, 2))
+            for i, (h, *_) in enumerate(got):
+                if h.slot:
+                    at[i] = LineString([(h.x, h.y), (h.x1, h.y1)])
+            self._holes = shapely.STRtree(at), got, max((q[1] for q in got), default=0.0)
         tree, holes, r_max = self._holes
         a, b = min(a, b), max(a, b)
-        return any(holes[i][0].distance(line) < holes[i][1] + TOL and min(b, holes[i][3]) > max(a, holes[i][2])
-                   for i in tree.query(line, predicate="dwithin", distance=r_max + TOL))
+        return any(tree.geometries[i].distance(g) < holes[i][1] + TOL
+                   and (min(b, holes[i][3]) > max(a, holes[i][2]) or holes[i][2] <= a == b <= holes[i][3])
+                   for i in tree.query(g, predicate="dwithin", distance=r_max + TOL))
+
+
+# ------------------------------------------------------------------------------------------------
+# the gap between two pads
+# ------------------------------------------------------------------------------------------------
+def _facing(a: Pad, b: Pad) -> tuple[int, int] | None:
+    """The side of pad a that faces pad b, None when they lie diagonally or on each other."""
+    x0, y0, x1, y1 = a.outline.bounds
+    u0, v0, u1, v1 = a.local(b.shape).bounds
+    beside, above = min(y1, v1) - max(y0, v0) > TOL, min(x1, u1) - max(x0, u0) > TOL
+    if beside and not above:
+        return (1 if u0 > x0 else -1), 0
+    if above and not beside:
+        return 0, (1 if v0 > y0 else -1)
+    return None
+
+
+def _across(r: Placed, board: _Board) -> None:
+    """The sheet of a port between two pads, or the reason why there is none."""
+    a, b = r.pad, r.to
+    turned = (b.angle - a.angle + 45) % 90 - 45
+    side = _facing(a, b) if abs(turned) < 1e-3 else None
+    if side is None:
+        r.reason = "the pads do not face each other"
+        return
+    turn = math.radians(round((a.angle - b.angle) / 90) * 90)
+    c, s = round(math.cos(turn)), round(math.sin(turn))
+    edges = _edge_line(a, side), _edge_line(b, (-(c * side[0] - s * side[1]), -(s * side[0] + c * side[1])))
+    if None in edges:
+        r.reason = f"{(a if edges[0] is None else b).id} has no copper wide enough for a port at this side"
+        return
+    # along x from pad a to pad b
+    ahead = math.degrees(math.atan2(side[1], side[0]))
+
+    def local(g: BaseGeometry) -> BaseGeometry:
+        return affinity.rotate(a.local(g), -ahead, origin=(0, 0))
+
+    def file(g: BaseGeometry) -> BaseGeometry:
+        return a.file(affinity.rotate(g, ahead, origin=(0, 0)))
+    (xa, a0, _, a1), (xb, b0, _, b1) = (local(e).bounds for e in edges)
+    y0, y1 = max(a0, b0), min(a1, b1)
+    if y1 - y0 < 0.5 * min(a1 - a0, b1 - b0):
+        r.reason = "the pads face each other over less than half of their width"
+        return
+    strip = box(xa, y0, xb, y1)
+    # the copper of the layer in the gap: joined to pad a, joined to pad b, any other
+    zone, found, joined, other, across = file(strip.buffer(1e-6)), [], ([], []), [], set()
+    for m, g in board.near(a.layer, zone):
+        at = [k for k, p in enumerate((a, b)) if g.intersects(p.shape)]     # the net alone does not tell
+        if len(at) == 2:
+            across.add(m)
+            continue
+        g = local(g.intersection(zone))
+        (joined[at[0]] if at else other).append(g)
+        found.append(((a, b)[at[0]].net or (a, b)[at[0]].id if at else m, g))
+    if across:
+        r.reason = f"copper of {' and '.join(sorted(across))} joins the two pads"
+        return
+    # the ends of the pads count as straight: where they are round the sheet follows them (Placed.cut)
+    fa, fb = local(a.shape).bounds[2], local(b.shape).bounds[0]
+    ends = [shapely.union_all([*q, box(*e)]) for q, e in zip(joined, ((xa - 1e-6, y0, fa, y1), (fb, y0, xb + 1e-6, y1)))]
+    lane = _lane(strip, *ends, other)
+    if lane is None or lane[3] - lane[1] < 0.5 * (y1 - y0) - TOL:
+        gap = box(fa, y0, fb, y1)
+        nets = " and ".join(sorted({m for m, g in found if g.intersection(gap).area > TOL * (y1 - y0)}))
+        r.reason = f"copper of {nets} in the gap between the pads leaves less than half of its width free" if nets else \
+            "the pads have no straight gap between them"
+        return
+    x0, v0, x1, v1 = lane
+    notes = []
+    if x1 - x0 < fb - fa - TOL:
+        notes.append(f"copper joined to the pads makes the gap shorter ({(x1 - x0) * 1e3:.4g} of {(fb - fa) * 1e3:.4g} mm)")
+    if v1 - v0 < y1 - y0 - TOL:
+        notes.append(f"copper beside the port makes it narrower ({(v1 - v0) * 1e3:.4g} of {(y1 - y0) * 1e3:.4g} mm)")
+    r.note = " and ".join(notes)
+    # round pads: from the straight front of the pad back to where the sheet is on its copper at full width
+    sheet = box(xa if x0 < fa + TOL else x0, v0, xb if x1 > fb - TOL else x1, v1)
+    metal = shapely.union_all([*joined[0], *joined[1]])
+    r.cut = bool(sheet.intersection(metal).area > TOL * (v1 - v0))
+    m = (v0 + v1) / 2
+    line = LineString([(sheet.bounds[2], m), (sheet.bounds[0], m)])                      # from pad b to pad a
+    rest = [sheet]
+    if r.cut:
+        line, rest = line.difference(metal), sheet.difference(metal)
+        rest = [q for q in getattr(rest, "geoms", [rest]) if q.area > TOL * (v1 - v0)]
+    if line.geom_type != "LineString" or len(rest) != 1:
+        r.reason = "the pads have no straight gap between them"
+        return
+    if board.hole_in(file(rest[0]), a.layer, a.layer):
+        r.reason = "a plated hole goes through the gap between the pads"
+        return
+    r.line = tuple(file(line).coords)
+    x0, v0, x1, v1 = sheet.bounds
+    r.sheet = tuple(file(Polygon([(x0, v0), (x0, v1), (x1, v1), (x1, v0)])).exterior.coords)[:4]
+
+
+def _lane(strip: BaseGeometry, a: BaseGeometry, b: BaseGeometry, other: list[BaseGeometry]) \
+        -> tuple[float, float, float, float] | None:
+    """The widest rectangle around the middle of the strip that reaches from copper a (at the left) to copper b and has
+    no other copper in it. Next to copper it keeps a tenth of the strip's width away, so that nothing shorts the side of
+    the port. None when the middle is not free."""
+    x0, y0, x1, y1 = strip.bounds
+    others = shapely.union_all(other)
+    metal = shapely.union_all([a, b, others])
+
+    def free(u: float, v: float) -> tuple[float, float] | None:
+        """From where to where the rows between u and v (no corner of the copper between them) are free."""
+        got = []
+        for y in (u + (v - u) * 0.01, v - (v - u) * 0.01):
+            row = LineString([(x0, y), (x1, y)])
+            if row.intersection(others).length > TOL:             # also behind copper that is joined to a pad
+                return None
+            row = row.difference(metal)
+            ends = [q.bounds[::2] for q in getattr(row, "geoms", [row]) if q.length > TOL]
+            ends = [e for e in ends if a.distance(Point(e[0], y)) < TOL and b.distance(Point(e[1], y)) < TOL]
+            if len(ends) != 1:
+                return None
+            got += ends
+        return got[0] if max(abs(p - q) for p, q in zip(*got)) < TOL else None
+
+    ys = shapely.get_coordinates(metal.intersection(strip))[:, 1]
+    ys = np.unique(np.concatenate([[y0, y1], ys[(ys > y0 + TOL) & (ys < y1 - TOL)]]))      # not the rounding at the sides
+    ys = ys[np.concatenate([[True], np.diff(ys) > 1e-12])]
+    lo = hi = min(int(np.searchsorted(ys, (y0 + y1) / 2, side="right")), len(ys) - 1)
+    lo -= 1                                                     # ys[lo] to ys[hi]: the rows around the middle
+    x = free(ys[lo], ys[hi])
+    if x is None:
+        return None
+
+    def same(u: float, v: float) -> bool:
+        e = free(u, v)
+        return e is not None and max(abs(p - q) for p, q in zip(x, e)) < TOL
+    while lo > 0 and same(ys[lo - 1], ys[lo]):
+        lo -= 1
+    while hi < len(ys) - 1 and same(ys[hi], ys[hi + 1]):
+        hi += 1
+    keep = 0.1 * (y1 - y0)
+
+    def beside(y: float) -> bool:
+        return LineString([(x[0] + 2e-6, y), (x[1] - 2e-6, y)]).intersection(metal).length > TOL
+    return (x[0], ys[lo] + (keep if lo > 0 or beside(y0 - 5e-7) else 0),
+            x[1], ys[hi] - (keep if hi < len(ys) - 1 or beside(y1 + 5e-7) else 0))
 
 
 # ------------------------------------------------------------------------------------------------
@@ -309,22 +468,51 @@ def place(pl) -> list[Placed]:
     for p in pads:
         parts[p.footprint, p.part].append(p)
     parts = {k: _Part(v) for k, v in parts.items()}
-    out = []
-    for name in dict.fromkeys(pl.ports):
-        pad = by_id.get(name)
-        if pad is None:
+    out: list[Placed] = []
+
+    def find(name: str) -> Pad:
+        if name not in by_id:
             raise ValueError(_unknown(name, pads))
+        return by_id[name]
+
+    def unusable(pad: Pad) -> str:
+        if pad.drilled:
+            return "it is a through-hole pad"
+        if pad.layer not in board.files or pad.layer > board.n:
+            return "its copper layer is not loaded"
+        if not pl.net_wanted(pad.net):
+            return f"its net {pad.net} is not imported" if pad.net else "it has no net, and only some nets are imported"
+        if area is not None and not area.covers(pad.shape):
+            return "it is not fully inside the import area"
+        return ""
+    for name in dict.fromkeys(p if isinstance(p, str) else tuple(p) for p in pl.ports):
+        if not isinstance(name, str):
+            if len(name) != 2 or name[0] == name[1]:
+                raise ValueError(f"A port between pads needs two different pads, not {', '.join(name) or 'none'}")
+            a, b = r_pads = find(name[0]), find(name[1])
+            r = Placed(a, to=b)
+            why = next((f"{p.id}: {unusable(p)}" for p in r_pads if unusable(p)), "")
+            if why:
+                r.reason = why
+            elif (a.footprint, a.part) != (b.footprint, b.part):
+                r.reason = "the pads belong to different parts"
+            elif a.layer != b.layer:
+                r.reason = "the pads are on different layers"
+            elif a.net and a.net == b.net:
+                r.reason = f"both pads are on the net {a.net}"
+            elif any(q.pad is b and q.to is a and not q.reason for q in out):
+                r.reason = "the same two pads have a port already"
+            else:
+                _across(r, board)
+            out.append(r)
+            continue
+        pad = find(name)
         r = Placed(pad)
         out.append(r)
-        if pad.drilled:
-            r.reason = "it is a through-hole pad"
-        elif pad.layer not in board.files or pad.layer > board.n:
-            r.reason = "its copper layer is not loaded"
-        elif not pl.net_wanted(pad.net):
-            r.reason = f"its net {pad.net} is not imported" if pad.net else "it has no net, and only some nets are imported"
-        elif area is not None and not area.covers(pad.shape):
-            r.reason = "it is not fully inside the import area"
-        elif not reference:
+        r.reason = unusable(pad)
+        if r.reason:
+            continue
+        if not reference:
             r.reason = f"the board has no net {REFERENCE}: choose the reference net of the ports"
         elif reference not in nets:
             r.reason = f"the board has no copper of the reference net {reference}"
@@ -365,18 +553,23 @@ def _unknown(name: str, pads: list[Pad]) -> str:
 def describe(r: Placed, layers: list[str], reference: str) -> str:
     """One line of the report."""
     p = r.pad
+    if r.to:
+        nets = f"{r.name} ({p.net or 'no net'} to {r.to.net or 'no net'})"
+        return f"{nets}: no port, {r.reason}" if r.reason else \
+            (f"{nets}: on {layers[p.layer - 1]} across the gap between the pads, {math.dist(*r.line) * 1e3:.4g} mm long, "
+             f"{r.width * 1e3:.4g} mm wide")
     if r.reason:
         return f"{p.id} ({p.net or 'no net'}): no port, {r.reason}"
     return (f"{p.id} ({p.net or 'no net'}): from {layers[p.layer - 1]} to {reference} on {layers[r.plane - 1]}, "
             f"{r.edge} of the pad ({r.why}), {r.width * 1e3:.4g} mm wide")
 
 
-def make(des, pl, placed: list[Placed], rep, names: list[str], fmt) -> None:
+def make(des, pl, placed: list[Placed], rep, names: list[str], fmt, copper: dict[int, list[tuple[str, Polygon]]]) -> None:
     """The sheets and Lumped Ports in the design. names: stackup names of the copper layers, fmt: a length in m as
-    text in design units."""
+    text in design units, copper: the copper objects of each layer with their shapes (from the origin)."""
     from ..model import schema
     from ..model import stackup as S
-    from ..model.design import Assignment
+    from ..model.design import Assignment, Command
     if not placed:
         return
     reference = pl.port_reference()
@@ -394,28 +587,43 @@ def make(des, pl, placed: list[Placed], rep, names: list[str], fmt) -> None:
             r.reason = "this solution type has no Lumped Ports"
         if r.reason:
             rep.warnings.append(describe(r, layers, reference) + ".")
-            rep.ports_not_made.append({"pad": r.pad.id, "net": r.pad.net, "reason": r.reason})
+            rep.ports_not_made.append({"pad": r.pad.id, **({"to_pad": r.to.id} if r.to else {}), "net": r.pad.net,
+                                       "reason": r.reason})
             continue
-        down = r.plane > r.pad.layer
-        z0, z1 = height(r.plane, down), height(r.pad.layer, not down)
         a, b = (f"{fmt(x - ox)},{fmt(y - oy)}" for x, y in r.line)
-        m = f"{fmt((r.line[0][0] + r.line[1][0]) / 2 - ox)},{fmt((r.line[0][1] + r.line[1][1]) / 2 - oy)}"
+        if r.to:                                                  # flat, on the face of the pads towards the board
+            z = height(r.pad.layer, r.pad.layer == len(cu))
+            points = ";".join(f"{fmt(x - ox)},{fmt(y - oy)},{z}" for x, y in r.sheet)
+            line = f"{a},{z};{b},{z}"
+        else:
+            down = r.plane > r.pad.layer
+            z0, z1 = height(r.plane, down), height(r.pad.layer, not down)
+            points = f"{a},{z0};{b},{z0};{b},{z1};{a},{z1}"
+            m = f"{fmt((r.line[0][0] + r.line[1][0]) / 2 - ox)},{fmt((r.line[0][1] + r.line[1][1]) / 2 - oy)}"
+            line = f"{m},{z0};{m},{z1}"
         base = re.sub(r"\W+", "_", r.pad.part, flags=re.ASCII).strip("_") or "Pad"
-        num = re.sub(r"\W+", "_", r.pad.id[len(r.pad.part) + 1:], flags=re.ASCII).strip("_")
+        num = "_".join(re.sub(r"\W+", "_", p.id[len(p.part) + 1:], flags=re.ASCII).strip("_")
+                       for p in (r.pad, r.to) if p)
         o = des.add_object("CreatePolyline", des.unique_name(f"{base}_P{num}"), material="vacuum",
-                           Points=f"{a},{z0};{b},{z0};{b},{z1};{a},{z1}", Closed="True", Covered="True")
+                           Points=points, Closed="True", Covered="True")
         o.orientation = S.BOARD_CS
         o.group = GROUP
         o.color = schema.EXCITATION_COLORS["Lumped Port"]
+        if r.cut:
+            area = affinity.translate(Polygon(r.sheet), -ox, -oy)
+            tools = [n for n, g in copper.get(r.pad.layer, []) if g.intersection(area).area > TOL * r.width]
+            o.history.append(Command.new("Subtract", Tools=",".join(tools), KeepOriginals="True"))
         props = schema.defaults(schema.EXCITATIONS["Lumped Port"])
         number = des.next_port_number()
-        props.update(PortNumber=str(number), Impedance=IMPEDANCE, IntegrationLine=f"{m},{z0};{m},{z1}")
+        props.update(PortNumber=str(number), Impedance=IMPEDANCE, IntegrationLine=line)
         name = des.unique_name(f"{base}_pad{num}")
         des.excitations.append(Assignment(name, "Lumped Port", props, objects=[o.name]))
         rep.lines.append(f"Port {number} ({name}): {describe(r, layers, reference)}, {IMPEDANCE}.")
         if r.note:
-            rep.warnings.append(f"{r.pad.id}: {r.note}.")
+            rep.warnings.append(f"{r.name}: {r.note}.")
         rep.ports.append({"number": number, "name": name, "object": o.name, "pad": r.pad.id, "net": r.pad.net,
-                          "layer": layers[r.pad.layer - 1], "reference_layer": layers[r.plane - 1],
-                          "edge": r.edge, "edge_from": r.why, "width_mm": round(r.width * 1e3, 6)})
+                          "layer": layers[r.pad.layer - 1],
+                          **({"to_pad": r.to.id, "to_net": r.to.net, "length_mm": round(math.dist(*r.line) * 1e3, 6)}
+                             if r.to else {"reference_layer": layers[r.plane - 1], "edge": r.edge, "edge_from": r.why}),
+                          "width_mm": round(r.width * 1e3, 6)})
     rep.made["ports"] = len(rep.ports)

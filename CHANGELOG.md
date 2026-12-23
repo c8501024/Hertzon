@@ -23,6 +23,8 @@ the GitHub release notes.
   Gerber files first. *Only these nets* (`GND, /RF/*`) imports a part of the board. See docs/PCB_IMPORT.md.
 - **PCB import: lumped ports on the pads of a KiCad board** (#824). Check pads in the import dialog (`ports` and
   `reference_net` in the MCP tool `import_pcb`): each gets a 50 Ω port down to the nearest copper of the reference net.
+- **PCB import: lumped ports between two pads of a part** (#824), e.g. where a series capacitor sits: a flat sheet in the
+  gap between the pads.
 
 ### Changed
 - **Round copper sheets are solved round.** The rim of a disc, ring or curved track that is a sheet with a Finite
