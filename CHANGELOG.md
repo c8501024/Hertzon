@@ -32,6 +32,8 @@ the GitHub release notes.
   the board edge came out too small, or the board itself was too small or too large (#808).
 - **"The outline crosses itself" for an outline that does not.** Two edges of a covered polyline that lie almost, but not
   exactly, on one line were taken for crossing edges even when they are far apart (#810).
+- **Interpolating sweep: "not enough arguments for format string".** Fitting the sweep could fail with this error
+  when two pole pairs of the fit had exactly the same real part, for example next to a waveguide cutoff.
 
 ## 0.4.23 (2026-12-22)
 
