@@ -62,9 +62,9 @@ copper of the layer thickness.
 * **Origin**: the lower left corner of the board (or of the import area) becomes the board origin, or the
   origin of the files (option). The report gives the file point used.
 * **Copper**: one covered polyline per copper island, its holes in the *Holes* property, on the coordinate
-  system `stk_<layer>` of its layer (group *PCB &lt;layer&gt;*). Arcs and circles are made of straight
-  segments (*Segments per circle*, 48 by default).
-* **True arcs** (option *True arcs in the copper*, off by default): round pads, track ends, arc tracks,
+  system `stk_<layer>` of its layer (group *PCB &lt;layer&gt;*). Without true arcs, arcs and circles are
+  made of straight segments (*Segments per circle*, 48 by default).
+* **True arcs** (option *True arcs in the copper*, on by default): round pads, track ends, arc tracks,
   clearances and curved edges of the copper become arcs. Shapes are still merged and cut as polygons; then
   corners that lie on one circle in small equal steps become an arc again, everything else stays straight. A
   curve that the CAD tool itself wrote as many short lines becomes an arc too. A shape whose arcs would touch

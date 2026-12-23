@@ -434,6 +434,7 @@ def test_import_dialog(tmp_path):
     p = Project()
     dlg = PcbImportDialog(None, Doc(p), [str(_four_layer(tmp_path / "rf"))])
     assert dlg.table.rowCount() == 8 and dlg.ok.isEnabled()
+    assert dlg.arcs.isChecked() and dlg.plan.arcs            # true arcs are the default
     text = dlg.report.toPlainText()
     assert "F.Cu (L1): rf-F_Cu.gbr" in text and "rf-F_Mask.gbr (solder mask)" in text
     # change what a file is: the silkscreen as copper of layer 3 replaces In2.Cu

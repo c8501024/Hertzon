@@ -290,6 +290,7 @@ def test_dialog(tmp_path):
     text = dlg.report.toPlainText()
     assert "F.Cu (L1): rf.kicad_pcb: F.Cu, 5 shapes" in text and "zone VCC is not filled" in text
     assert dlg.job_label.text().startswith("KiCad board: rf.kicad_pcb") and dlg.nets.isEnabled()
+    assert dlg.arcs.isChecked() and dlg.plan.arcs            # true arcs are the default
     dlg.nets.setText("GND, /RF/*")
     dlg._update()
     dlg.nets.setText("GND, NET 1")
@@ -320,5 +321,6 @@ def test_mcp_import_with_nets(tmp_path, monkeypatch):
     assert "No net" in error(srv, "import_pcb", files=[board], nets=["NOPE"])
     r = call(srv, "import_pcb", files=[board], nets=["GND"])
     assert "geometry_errors" not in r and any("2 other nets" in x for x in r["not_loaded"])
+    assert any("true arcs" in x for x in r["report"])       # the default
     names = [o["name"] for o in call(srv, "get_project")["objects"]]
     assert "F_Cu_GND_1" in names and not any("VCC" in n or "RF_IN" in n for n in names)

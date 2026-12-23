@@ -151,6 +151,7 @@ class PcbImportDialog(QDialog):
         self.segments.editingFinished.connect(self._reload)
         f.addRow("Segments per circle", self.segments)
         self.arcs = QCheckBox("True arcs in the copper")
+        self.arcs.setChecked(True)
         self.arcs.setToolTip("Round pads, track ends, arc tracks and curved edges of the copper become arcs instead of "
                              "segments: fewer edges and a smaller mesh. The board outline stays in segments.")
         self.arcs.toggled.connect(self._reload)
