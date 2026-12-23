@@ -11,6 +11,8 @@ the GitHub release notes.
   line types (e.g. the microstrip width for 50 ohm) with the same values and warnings as the window (#809).
 - Material choices (ribbon, Properties, object and assignment dialogs) list the materials of the project first:
   those defined or used in it, with vacuum, pec and copper. "Material Library..." opens the full library (#755).
+- The colour of the selection, its outline and the background of the 3D view can be chosen in Tools > Options >
+  Modeler, with a button for the default colours (#757).
 
 ## 0.4.23 (2026-12-22)
 

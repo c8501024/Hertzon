@@ -6,7 +6,7 @@ import copy
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QBrush
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit, QDialogButtonBox, QLabel,
+from PySide6.QtWidgets import (QColorDialog, QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit, QDialogButtonBox, QLabel,
                                QTableWidget, QTableWidgetItem, QHeaderView, QPushButton, QComboBox, QCheckBox,
                                QTabWidget, QWidget, QMessageBox, QTreeWidget, QTreeWidgetItem, QGroupBox,
                                QRadioButton, QAbstractItemView, QDoubleSpinBox, QListWidget, QStyledItemDelegate,
@@ -1616,6 +1616,19 @@ class OptionsDialog(QDialog):
                                    "Drag a legend with the mouse to move it.")
         self.legend_box.setChecked(s.value("modeler/legend_box", True, type=bool))
         f.addRow("", self.legend_box)
+        from .viewer import APPEARANCE
+        self.colors = {k: s.value(f"appearance/{k}", v) for k, v in APPEARANCE.items()}
+        self.color_buttons = {}
+        for key, label in (("selection", "Selection colour"), ("outline", "Selection outline"),
+                           ("bg_top", "Background, top"), ("bg_bottom", "Background, bottom")):
+            b = QPushButton()
+            b.clicked.connect(lambda _=False, k=key: self._pick_appearance(k))
+            self.color_buttons[key] = b
+            f.addRow(label, b)
+        reset = QPushButton("Default Colours")
+        reset.clicked.connect(lambda: self._set_colors(dict(APPEARANCE)))
+        f.addRow("", reset)
+        self._set_colors(self.colors)
         tabs.addTab(mod, "Modeler")
 
         gen = QWidget()
@@ -2262,6 +2275,18 @@ class OptionsDialog(QDialog):
             text += f". This computer runs {__version__}; install the same version on both."
         self.remote_state.setText(text)
 
+    def _set_colors(self, colors: dict) -> None:
+        self.colors = colors
+        for k, b in self.color_buttons.items():
+            c = QColor(colors[k])
+            b.setText(c.name())
+            b.setStyleSheet(f"background: {c.name()}; color: {'#000000' if c.lightness() > 110 else '#ffffff'};")
+
+    def _pick_appearance(self, key: str) -> None:
+        c = QColorDialog.getColor(QColor(self.colors[key]), self)
+        if c.isValid():
+            self._set_colors(self.colors | {key: c.name()})
+
     def apply(self) -> None:
         s, w = self.win.settings, self.win
         s.setValue("hpc/cores", 0 if self.all_cores.isChecked() else self.cores.value())
@@ -2311,6 +2336,13 @@ class OptionsDialog(QDialog):
         w._toggle_edit_new(self.edit_new.isChecked())
         s.setValue("modeler/legend_box", self.legend_box.isChecked())
         w.view.set_legend_box(self.legend_box.isChecked())
+        from .viewer import APPEARANCE
+        for k, v in self.colors.items():
+            if v == APPEARANCE[k]:
+                s.remove(f"appearance/{k}")          # keeps following the default
+            else:
+                s.setValue(f"appearance/{k}", v)
+        w.view.set_appearance(self.colors)
         w.a_editnew.setChecked(self.edit_new.isChecked())
         if self.quality.currentText() != w.doc.display_quality:
             w.set_quality(self.quality.currentText())

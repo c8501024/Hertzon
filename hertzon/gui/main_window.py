@@ -26,7 +26,7 @@ from ..model.expr import LENGTH_UNITS, clean_length, clean_point
 from ..model.materials import is_conductor, normalize_color
 from ..solver.results import results_dir, ResultStore
 from .doc import Document, Pick, material_targets, result_dir
-from .viewer import ModelerView, PLANE_NORMAL, SNAP_MODES
+from .viewer import ModelerView, APPEARANCE, PLANE_NORMAL, SNAP_MODES
 from .trees import ProjectTree, ModelTree, ROLE as TREE_ROLE, solution_state
 from .panels import PropertiesPanel, MessageManager, ProgressPanel, SolutionDataDialog, rename_object
 from .dialogs import (edit_assignment, edit_setup, edit_sweep, edit_sphere, ObjectPropertiesDialog, VariablesDialog,
@@ -115,6 +115,7 @@ class MainWindow(QMainWindow):
         self._eq_page: int | None = None         # its page of the ribbon, shown while the tab is open
         self.view = ModelerView(self.doc)
         self.view.legend_box = self.settings.value("modeler/legend_box", True, type=bool)
+        self.view.set_appearance({k: self.settings.value(f"appearance/{k}", v) for k, v in APPEARANCE.items()})
         self.model_tree = ModelTree(self.doc)
         split = QSplitter()
         split.addWidget(self.model_tree)
