@@ -6,7 +6,7 @@ import copy
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QBrush
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit, QDialogButtonBox, QLabel,
+from PySide6.QtWidgets import (QColorDialog, QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit, QDialogButtonBox, QLabel,
                                QTableWidget, QTableWidgetItem, QHeaderView, QPushButton, QComboBox, QCheckBox,
                                QTabWidget, QWidget, QMessageBox, QTreeWidget, QTreeWidgetItem, QGroupBox,
                                QRadioButton, QAbstractItemView, QDoubleSpinBox, QListWidget, QStyledItemDelegate,
@@ -325,7 +325,7 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", back
     if ports:
         props = [p for p in props if p.name != "IntegrationLine"]          # in the Modes tab
     dlg = NamedPropsDialog(f"{a.kind} {'Boundary' if family == 'boundary' else ''}".strip(), a.name, props, a.props,
-                           doc.evaluator(), [m.name for m in doc.project.all_materials()], parent, info)
+                           doc.evaluator(), MaterialList(doc), parent, info)
     dlg.draw_mode = 0
     if ports:
         modes = ModesTab(dlg, a, terminal=doc.design.settings.get("SolutionType") == "Terminal")
@@ -606,7 +606,7 @@ class ObjectPropertiesDialog(QDialog):
                             "DisplayWireframe": str(obj.wireframe), "Orientation": obj.orientation}
         self.attr = PropertyGrid(show_evaluated=False)
         self.attr.set(object_attributes(doc, obj.name), self.attr_values, None,
-                      materials=[m.name for m in doc.project.all_materials()],
+                      materials=MaterialList(doc, self),
                       readonly=("SolveInside",) if metal else ())
         tabs.addTab(self.attr, "Attribute")
         lay.addWidget(tabs)
@@ -1037,6 +1037,23 @@ class MaterialEditDialog(QDialog):
                         permeability_tensor=self.ut.text() if self.aniso.isChecked() else "",
                         loss_tangent_tensor=self.tt.text() if self.aniso.isChecked() else "",
                         emsutil_key=self.mat.emsutil_key)
+
+
+LIBRARY_ENTRY = "Material Library..."
+
+
+class MaterialList(list):
+    """The entries of a material choice (#755): the materials of the project, then "Material Library...", which
+    opens the full library; pick(current) returns the material chosen there, None if cancelled."""
+
+    def __init__(self, doc, parent=None):
+        super().__init__(doc.project.used_material_names() + [LIBRARY_ENTRY])
+        self.doc = doc
+        self.parent = parent
+
+    def pick(self, current: str, parent=None) -> str | None:
+        dlg = MaterialsDialog(self.doc, parent or self.parent, current)
+        return dlg.selected() if dlg.exec() == QDialog.Accepted else None
 
 
 class MaterialsDialog(QDialog):
@@ -1594,6 +1611,24 @@ class OptionsDialog(QDialog):
         f.addRow("Default units of new designs", self.units)
         f.addRow("Display quality", self.quality)
         f.addRow("", self.edit_new)
+        self.legend_box = QCheckBox("Light box behind the legends of field plots")
+        self.legend_box.setToolTip("Keeps the colour legend readable over dark fields and models.\n"
+                                   "Drag a legend with the mouse to move it.")
+        self.legend_box.setChecked(s.value("modeler/legend_box", True, type=bool))
+        f.addRow("", self.legend_box)
+        from .viewer import APPEARANCE
+        self.colors = {k: s.value(f"appearance/{k}", v) for k, v in APPEARANCE.items()}
+        self.color_buttons = {}
+        for key, label in (("selection", "Selection colour"), ("outline", "Selection outline"),
+                           ("bg_top", "Background, top"), ("bg_bottom", "Background, bottom")):
+            b = QPushButton()
+            b.clicked.connect(lambda _=False, k=key: self._pick_appearance(k))
+            self.color_buttons[key] = b
+            f.addRow(label, b)
+        reset = QPushButton("Default Colours")
+        reset.clicked.connect(lambda: self._set_colors(dict(APPEARANCE)))
+        f.addRow("", reset)
+        self._set_colors(self.colors)
         tabs.addTab(mod, "Modeler")
 
         gen = QWidget()
@@ -2240,6 +2275,18 @@ class OptionsDialog(QDialog):
             text += f". This computer runs {__version__}; install the same version on both."
         self.remote_state.setText(text)
 
+    def _set_colors(self, colors: dict) -> None:
+        self.colors = colors
+        for k, b in self.color_buttons.items():
+            c = QColor(colors[k])
+            b.setText(c.name())
+            b.setStyleSheet(f"background: {c.name()}; color: {'#000000' if c.lightness() > 110 else '#ffffff'};")
+
+    def _pick_appearance(self, key: str) -> None:
+        c = QColorDialog.getColor(QColor(self.colors[key]), self)
+        if c.isValid():
+            self._set_colors(self.colors | {key: c.name()})
+
     def apply(self) -> None:
         s, w = self.win.settings, self.win
         s.setValue("hpc/cores", 0 if self.all_cores.isChecked() else self.cores.value())
@@ -2287,6 +2334,15 @@ class OptionsDialog(QDialog):
                 autostart(self.share_auto.isChecked(), [])
         s.setValue("modeler/default_units", self.units.currentText())
         w._toggle_edit_new(self.edit_new.isChecked())
+        s.setValue("modeler/legend_box", self.legend_box.isChecked())
+        w.view.set_legend_box(self.legend_box.isChecked())
+        from .viewer import APPEARANCE
+        for k, v in self.colors.items():
+            if v == APPEARANCE[k]:
+                s.remove(f"appearance/{k}")          # keeps following the default
+            else:
+                s.setValue(f"appearance/{k}", v)
+        w.view.set_appearance(self.colors)
         w.a_editnew.setChecked(self.edit_new.isChecked())
         if self.quality.currentText() != w.doc.display_quality:
             w.set_quality(self.quality.currentText())
@@ -2551,7 +2607,7 @@ class EquationCurveDialog(QDialog):
                             "DisplayWireframe": str(obj.wireframe), "Orientation": obj.orientation}
         self.attr = PropertyGrid(show_evaluated=False)
         self.attr.set(object_attributes(doc, obj.name), self.attr_values, None,
-                      materials=[m.name for m in doc.project.all_materials()],
+                      materials=MaterialList(doc, self),
                       readonly=("SolveInside",) if metal else ())
         tabs.addTab(self.attr, "Attribute")
         lay.addWidget(tabs)

@@ -225,10 +225,15 @@ class PropertyGrid(QWidget):
                         pass
                 combo.addItems(opts)
                 if val not in opts:
-                    combo.addItem(val)
+                    combo.insertItem(0, val)
                 combo.setCurrentText(val)
                 combo.setEnabled(not ro)
-                combo.currentTextChanged.connect(lambda v, n=p.name: self._set(n, v, rebuild=True))
+                if hasattr(opts, "pick"):              # material choice: its last entry opens the library
+                    combo.insertSeparator(combo.count() - 1)
+                    combo.currentTextChanged.connect(
+                        lambda v, n=p.name, c=combo, old=val, m=opts: self._set_material(n, v, c, old, m))
+                else:
+                    combo.currentTextChanged.connect(lambda v, n=p.name: self._set(n, v, rebuild=True))
                 t.setCellWidget(r, 1, combo)
             elif p.type == "color":
                 btn = QPushButton(val)
@@ -252,6 +257,19 @@ class PropertyGrid(QWidget):
                     ev_it.setForeground(QBrush(QColor("#c0392b")))
                 t.setItem(r, 2, ev_it)
         self._loading = False
+
+    def _set_material(self, name: str, value: str, combo: QComboBox, old: str, materials) -> None:
+        if value != materials[-1]:                     # the last entry: "Material Library..."
+            self._set(name, value, rebuild=True)
+            return
+        chosen = materials.pick(old, self.window())
+        combo.blockSignals(True)
+        if chosen and combo.findText(chosen) < 0:
+            combo.insertItem(0, chosen)
+        combo.setCurrentText(chosen or old)
+        combo.blockSignals(False)
+        if chosen and chosen != old:
+            self._set(name, chosen, rebuild=True)
 
     def _pick_color(self, name: str, btn: QPushButton) -> None:
         c = QColorDialog.getColor(QColor(self.values.get(name, "#808080")), self)
