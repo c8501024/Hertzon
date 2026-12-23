@@ -13,6 +13,10 @@ the GitHub release notes.
   those defined or used in it, with vacuum, pec and copper. "Material Library..." opens the full library (#755).
 - The colour of the selection, its outline and the background of the 3D view can be chosen in Tools > Options >
   Modeler, with a button for the default colours (#757).
+### Fixed
+- **PCB import: outlines drawn with several line widths.** Every contour of the outline is now measured from the centre
+  of its own line. The most used width of the file was taken for all of them, so a cut-out drawn with a wider line than
+  the board edge came out too small, or the board itself was too small or too large (#808).
 
 ## 0.4.23 (2026-12-22)
 
