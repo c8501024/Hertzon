@@ -5,6 +5,9 @@ the GitHub release notes.
 
 ## Unreleased
 
+- MCP tool `line_calc`: Tools > Transmission Line Calculator for AI agents, analysis and synthesis of all its
+  line types (e.g. the microstrip width for 50 ohm) with the same values and warnings as the window (#809).
+
 ## 0.4.23 (2026-12-22)
 
 ### Added

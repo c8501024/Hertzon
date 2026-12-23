@@ -410,7 +410,7 @@ Design Wizard, all three optimizers with *Apply to Design*, derivative tuning, c
 (schematic, analysis, 3D layout and back, 3D designs from other projects), exports (Touchstone, STEP, Gerber,
 EMerge script), PCB import and the stackup, the board of a circuit (Auto Place, Connect, Match Phase), where
 analyses run (`cloud`), post-processing on the saved fields (`evaluate_fields`, `get_power_budget`, port modes),
-pictures drawn by Hertzon (`show_result`), issue reports for the developers (`report_issue`) and the examples. The full list is in the
+pictures drawn by Hertzon (`show_result`), issue reports for the developers (`report_issue`), the line calculator (`line_calc`) and the examples. The full list is in the
 [tutorial](docs/TUTORIAL.md#53-what-the-assistant-can-do).
 
 ## Design principles
