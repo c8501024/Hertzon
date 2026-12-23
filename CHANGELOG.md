@@ -5,6 +5,11 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Fixed
+- **PCB import: outlines drawn with several line widths.** Every contour of the outline is now measured from the centre
+  of its own line. The most used width of the file was taken for all of them, so a cut-out drawn with a wider line than
+  the board edge came out too small, or the board itself was too small or too large (#808).
+
 ## 0.4.23 (2026-12-22)
 
 ### Added
