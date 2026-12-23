@@ -6,7 +6,7 @@ virus scanner (Windows) or the system's code check (macOS) before it loads, and 
 first start minutes longer (issue #474)."""
 from vtkmodules.vtkCommonCore import vtkPoints, vtkUnsignedCharArray  # noqa: F401
 from vtkmodules.vtkCommonDataModel import (VTK_QUADRATIC_TETRA, VTK_TETRA, vtkCellArray,  # noqa: F401
-                                           vtkNonMergingPointLocator, vtkPlane, vtkPolyData)
+                                           vtkImageData, vtkNonMergingPointLocator, vtkPlane, vtkPolyData)
 from vtkmodules.vtkCommonMath import vtkMatrix4x4  # noqa: F401
 from vtkmodules.vtkFiltersCore import vtkCutter  # noqa: F401
 from vtkmodules.vtkFiltersModeling import vtkPolyDataPointSampler  # noqa: F401
@@ -15,4 +15,4 @@ from vtkmodules.vtkInteractionStyle import vtkInteractorStyleTrackballCamera  # 
 from vtkmodules.vtkRenderingAnnotation import vtkAxesActor  # noqa: F401
 from vtkmodules.vtkRenderingCore import (VTK_SURFACE, vtkActor, vtkActor2D, vtkCellPicker, vtkDataSetMapper,  # noqa: F401
                                          vtkPointPicker, vtkPolyDataMapper2D, vtkProp3D, vtkRenderer,
-                                         vtkTextActor)
+                                         vtkTextActor, vtkTexture, vtkTexturedActor2D)

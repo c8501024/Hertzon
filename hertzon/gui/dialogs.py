@@ -1616,6 +1616,19 @@ class OptionsDialog(QDialog):
                                    "Drag a legend with the mouse to move it.")
         self.legend_box.setChecked(s.value("modeler/legend_box", True, type=bool))
         f.addRow("", self.legend_box)
+        from .viewcube import DEFAULTS as NAVCUBE, POSITIONS, SIZES
+        self.cube = {k: s.value(f"navcube/{k}", v, type=type(v)) for k, v in NAVCUBE.items()}
+        self.cube_size = QComboBox()
+        self.cube_size.addItems(["Off", *SIZES])
+        self.cube_size.setCurrentText(self.cube["size"] if self.cube["show"] else "Off")
+        self.cube_position = QComboBox()
+        self.cube_position.addItems(list(POSITIONS))
+        self.cube_position.setCurrentText(self.cube["position"])
+        self.cube_buttons = QCheckBox("Zoom, fit and pan buttons under the navigation cube")
+        self.cube_buttons.setChecked(self.cube["buttons"])
+        f.addRow("Navigation cube", self.cube_size)
+        f.addRow("Navigation cube position", self.cube_position)
+        f.addRow("", self.cube_buttons)
         from .viewer import APPEARANCE
         self.colors = {k: s.value(f"appearance/{k}", v) for k, v in APPEARANCE.items()}
         self.color_buttons = {}
@@ -2336,6 +2349,12 @@ class OptionsDialog(QDialog):
         w._toggle_edit_new(self.edit_new.isChecked())
         s.setValue("modeler/legend_box", self.legend_box.isChecked())
         w.view.set_legend_box(self.legend_box.isChecked())
+        size = self.cube_size.currentText()
+        cube = {"show": size != "Off", "size": self.cube["size"] if size == "Off" else size,
+                "position": self.cube_position.currentText(), "buttons": self.cube_buttons.isChecked()}
+        for k, v in cube.items():
+            s.setValue(f"navcube/{k}", v)
+        w.view.set_cube(**cube)
         from .viewer import APPEARANCE
         for k, v in self.colors.items():
             if v == APPEARANCE[k]:

@@ -14,6 +14,7 @@ from PySide6.QtCore import Qt, Signal, QPoint
 from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout
 
 from .doc import Document, Pick
+from .viewcube import FACES, ViewCube
 from ..model.schema import BOUNDARY_COLORS, EXCITATION_COLORS, STATIC_BOUNDARY_COLORS, MS_BOUNDARY_COLORS
 from ..model.materials import normalize_color
 from ..model.arcs import angular_arc
@@ -703,8 +704,9 @@ class ModelerView(QWidget):
         except Exception:  # noqa: BLE001
             pass
         p.add_axes(interactive=False, line_width=2, color="#3b4558", xlabel="X", ylabel="Y", zlabel="Z")
-        self._cube_widget = self._view_cube()
-        self._cube_press = False
+        self.cube = ViewCube(p, lambda: self.plotter.interactor.devicePixelRatioF(), lambda: self.nav_mode == "pan")
+        self._cube_press = None          # (target, start, dragged) while the left mouse is down on the cube
+        self._cube_cursor = False
         self.scale_bar = ScaleBar(p.renderer, lambda: self.length_unit, self._scale_center,
                                   lambda: self.plotter.interactor.devicePixelRatioF())
         p.renderer.AddObserver("ResetCameraClippingRangeEvent", lambda *a: self._clipping_reset())
@@ -925,79 +927,120 @@ class ModelerView(QWidget):
         self.point_picker = vtk.vtkPointPicker()
         self.point_picker.SetTolerance(0.01)
 
-    CUBE_VIEWPORT = (0.88, 0.78, 1.0, 1.0)
-
-    def _view_cube(self):
-        """Orientation cube at the top right; a click on a face turns the view to that side."""
-        try:
-            from vtkmodules.vtkInteractionWidgets import vtkOrientationMarkerWidget
-            from vtkmodules.vtkRenderingAnnotation import vtkAnnotatedCubeActor
-        except ImportError:
-            return None
-        a = vtkAnnotatedCubeActor()
-        for side, text in (("XPlus", "Right"), ("XMinus", "Left"), ("YPlus", "Back"), ("YMinus", "Front"),
-                           ("ZPlus", "Top"), ("ZMinus", "Bottom")):
-            getattr(a, f"Set{side}FaceText")(text)
-            fp = getattr(a, f"Get{side}FaceProperty")()
-            fp.SetColor(0.30, 0.34, 0.42)
-            fp.SetAmbient(1.0)
-            fp.SetDiffuse(0.0)
-        a.GetZPlusFaceProperty().SetColor(0.72, 0.50, 0.12)
-        a.SetFaceTextScale(0.21)
-        a.SetTextEdgesVisibility(False)
-        cp = a.GetCubeProperty()
-        cp.SetColor(0.97, 0.975, 0.985)
-        cp.SetAmbient(0.75)
-        cp.SetDiffuse(0.35)
-        cp.SetEdgeVisibility(True)
-        cp.SetEdgeColor(0.72, 0.75, 0.80)
-        w = vtkOrientationMarkerWidget()
-        w.SetOrientationMarker(a)
-        w.SetInteractor(self.plotter.iren.interactor)
-        w.SetViewport(*self.CUBE_VIEWPORT)
-        w.SetEnabled(1)
-        w.InteractiveOff()
-        return w
-
-    def _cube_face(self, x: float, y: float) -> str | None:
-        """View name for a click at widget pixel (x, y) on the orientation cube, None outside it."""
-        if self._cube_widget is None:
-            return None
-        W, H = self.plotter.interactor.width(), self.plotter.interactor.height()
-        x0, y0, x1, y1 = self.CUBE_VIEWPORT
-        cx, cy = (x0 + x1) / 2 * W, (1 - (y0 + y1) / 2) * H
-        r = min((x1 - x0) * W, (y1 - y0) * H) / 2
-        u, v = (x - cx) / r, (cy - y) / r
-        if u * u + v * v > 1.0 or r <= 0:
-            return None
-        cam = self.plotter.camera
-        f = np.subtract(cam.focal_point, cam.position)
-        f /= np.linalg.norm(f)
-        up = np.asarray(cam.up, float)
-        up = up - f * up.dot(f)
-        up /= np.linalg.norm(up)
-        right = np.cross(f, up)
-        n = right * u + up * v - f * math.sqrt(max(0.0, 1 - u * u - v * v))
-        i = int(np.argmax(np.abs(n)))
-        return [("left", "right"), ("front", "back"), ("bottom", "top")][i][int(n[i] > 0)]
-
     def eventFilter(self, obj, ev):
         from PySide6.QtCore import QEvent
-        if ev.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease) and ev.button() == Qt.LeftButton:
-            pos = ev.position()
-            face = self._cube_face(pos.x(), pos.y()) if self.draw is None else None
-            if ev.type() == QEvent.MouseButtonPress and face:
-                self._cube_press = True
-                return True
-            if ev.type() == QEvent.MouseButtonRelease and self._cube_press:
-                self._cube_press = False
-                if face:
-                    self.view(face)
-                return True
+        if self._cube_event(ev):
+            return True
         if self.draw is not None and ev.type() == QEvent.KeyPress and ev.key() in (Qt.Key_Tab, Qt.Key_Backtab):
             self.tabPressed.emit()
             return True
         return super().eventFilter(obj, ev)
+
+    # ------------------------------------------------------------------------------------------
+    # navigation cube (not while drawing: a click there enters a point)
+    # ------------------------------------------------------------------------------------------
+    def _cube_event(self, ev) -> bool:
+        """Mouse events on the navigation cube and its buttons; True when the cube takes the event."""
+        from PySide6.QtCore import QEvent
+        if getattr(self, "cube", None) is None:      # events while the view is being made
+            return False
+        kind = ev.type()
+        if kind == QEvent.Leave:
+            self._cube_hover(None)
+            return False
+        if kind not in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick, QEvent.MouseMove,
+                        QEvent.MouseButtonRelease):
+            return False
+        if kind != QEvent.MouseMove and ev.button() != Qt.LeftButton:
+            return False
+        x, y = ev.position().x(), ev.position().y()
+        target = self.cube.target(x, y) if self.draw is None else None
+        if kind in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
+            if target is None:
+                return False
+            self._cube_press = (target, (x, y), False)
+            return True
+        if self._cube_press is None:
+            if kind == QEvent.MouseButtonRelease or ev.buttons() != Qt.NoButton:
+                return False                        # a drag that began on the model passes over the cube
+            self._cube_hover(target)
+            return target is not None
+        pressed, start, dragged = self._cube_press
+        if kind == QEvent.MouseMove:
+            if not dragged and abs(x - start[0]) + abs(y - start[1]) > 4:
+                dragged = True
+                if pressed[0] == "part":
+                    self._rot_last = self._display_pos(*start)
+                elif pressed == ("button", "pan"):
+                    self._focus_depth(self._view_centre())
+                    self._cube_pan_last = self._display_pos(*start)
+            self._cube_press = (pressed, start, dragged)
+            if dragged and pressed[0] == "part":
+                self._rotate_view(self._display_pos(x, y))
+            elif dragged and pressed == ("button", "pan"):
+                self._pan_by(self._cube_pan_last, self._display_pos(x, y))
+                self._cube_pan_last = self._display_pos(x, y)
+            return True
+        self._cube_press = None
+        self._rot_last = None
+        if not dragged and target == pressed:
+            self._cube_click(*pressed)
+        return True
+
+    def _cube_hover(self, target) -> None:
+        if self.cube.hover(target):
+            self.request_render()
+        if target is not None:
+            self._hover_timer.stop()                # no pre-highlight of the body under the cube
+            self._hover_pos = None
+            self._clear_hover()
+            self.plotter.interactor.setCursor(Qt.PointingHandCursor)
+            self._cube_cursor = True
+        elif self._cube_cursor:
+            self._cube_cursor = False
+            if self.nav_mode:
+                self.plotter.interactor.setCursor(Qt.SizeAllCursor if self.nav_mode == "pan" else Qt.OpenHandCursor)
+            else:
+                self.plotter.interactor.unsetCursor()
+
+    def _cube_click(self, kind: str, what) -> None:
+        if kind == "part":
+            if what in FACES:
+                self.view(FACES[what][0])
+            else:
+                self.look_from(what)
+        elif what == "fit":
+            self.fit_all()
+        elif what == "pan":
+            self.set_nav_mode("pan")
+        else:
+            self.zoom_at_cursor(1.25 if what == "zoom_in" else 1 / 1.25, self._view_centre())
+        self.request_render()
+
+    def set_cube(self, **settings) -> None:
+        """Show, size, position and buttons of the navigation cube (keys of viewcube.DEFAULTS)."""
+        self.cube.configure(**settings)
+        self.request_render()
+
+    def _display_pos(self, x: float, y: float) -> tuple[float, float]:
+        """VTK display position (pixels from the bottom left) of a Qt position in the view."""
+        r = self.plotter.interactor.devicePixelRatioF()
+        return x * r, self.plotter.render_window.GetSize()[1] - y * r
+
+    def _view_centre(self) -> tuple[float, float]:
+        w, h = self.plotter.render_window.GetSize()
+        return w / 2, h / 2
+
+    def _pan_by(self, last, pos) -> None:
+        """Move the view so that what lies on the focal plane follows the mouse from last to pos."""
+        ren = self.plotter.renderer
+        cam = ren.GetActiveCamera()
+        fp = np.array(cam.GetFocalPoint())
+        d = self._focal_plane_point(ren, fp, last) - self._focal_plane_point(ren, fp, pos)
+        cam.SetPosition(*(np.array(cam.GetPosition()) + d))
+        cam.SetFocalPoint(*(fp + d))
+        ren.ResetCameraClippingRange()
+        self.request_render()
 
     def _on_key(self, obj, ev):
         key = self.plotter.iren.interactor.GetKeySym() or ""
@@ -1053,6 +1096,7 @@ class ModelerView(QWidget):
         self.ensure_style()
         self._navigating.clear()
         self._bar_drag = None
+        self._cube_press = None
         self._dolly = False
         self._panning = False
         self._mid_mode = None
@@ -1165,7 +1209,12 @@ class ModelerView(QWidget):
         self.style.StartDolly()
 
     def _start_pan(self) -> None:
-        """Before a pan: the focal plane goes through the surface under the cursor (through the model centre over empty space);
+        """Before a pan: see _focus_depth."""
+        ModelerView._focus_depth(self, self._event_pos())
+        self.style.OnMiddleButtonDown()
+
+    def _focus_depth(self, pos) -> None:
+        """Before a pan: the focal plane goes through the surface under pos (through the model centre over empty space);
         the view does not change. VTK's pan moves what lies on the focal plane 1:1 with the mouse and everything farther away
         slower. The wheel zoom puts the focal plane on the surface next to the camera (down to a ten-thousandth of the model
         size), and after some work the model followed the mouse at a hundredth of its speed or less."""
@@ -1175,7 +1224,7 @@ class ModelerView(QWidget):
             if not cam.GetParallelProjection():
                 cp = np.array(cam.GetPosition())
                 dop = np.array(cam.GetDirectionOfProjection())
-                S = self._surface_point(self._event_pos(), see_through=True)
+                S = self._surface_point(pos, see_through=True)
                 depth = float(np.dot(S - cp, dop)) if S is not None else 0.0
                 if not depth > 1e-9:
                     c = self._scale_center()
@@ -1185,7 +1234,6 @@ class ModelerView(QWidget):
                     ren.ResetCameraClippingRange()
         except Exception:  # noqa: BLE001 - a pan must start whatever went wrong here
             pass
-        self.style.OnMiddleButtonDown()
 
     def _on_middle_press(self, obj, ev):
         # middle drag rotates (also while drawing, the snap stays active),
@@ -2400,6 +2448,12 @@ class ModelerView(QWidget):
                                               b[:, 2].min(), b[:, 5].max()), render=False)
             self.request_render()
 
+    def look_from(self, direction) -> None:
+        """View from an edge or corner of the navigation cube: direction from the model to the camera, Z up."""
+        d = np.asarray(direction, float)
+        self.plotter.view_vector(tuple(d / np.linalg.norm(d)), viewup=(0.0, 0.0, 1.0))
+        self.request_render()
+
     def view(self, which: str) -> None:
         p = self.plotter
         {"iso": p.view_isometric, "top": p.view_xy, "bottom": lambda: p.view_xy(negative=True),
@@ -2538,6 +2592,7 @@ class ModelerView(QWidget):
         else:
             self.plotter.interactor.unsetCursor()
         self.navModeChanged.emit(mode)
+        self.request_render()                        # the Pan button of the navigation cube
 
     def start_draw(self, kind: str) -> None:
         if self.nav_mode:
