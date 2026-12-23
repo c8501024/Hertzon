@@ -135,8 +135,8 @@ Interpreting results (before you name a cause)
 - State a cause as confirmed only after a test that could have refuted it; otherwise call it a hypothesis.
 
 Files and boards
-- export: Touchstone, STEP, Gerber (with drills) or a stand-alone EMerge script. import_pcb reads Gerber,
-  Excellon and job files into the design; set_stackup defines the PCB layer stack (stk_ variables, one
+- export: Touchstone, STEP, Gerber (with drills) or a stand-alone EMerge script. import_pcb reads a
+  KiCad board (.kicad_pcb, with nets) or Gerber, Excellon and job files into the design; set_stackup defines the PCB layer stack (stk_ variables, one
   coordinate system per copper layer). list_examples / open_example start from a shipped example.
 """
 

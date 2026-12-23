@@ -1113,7 +1113,7 @@ Eagle work the same way. The reference of the import is [PCB_IMPORT.md](PCB_IMPO
 
 1. Write the files of `examples/GerberTestBoard.hzn` as in section 6 into a folder.
 2. **File > New**, **3D FEM**, units **mm**, **Create**.
-3. **File > Import PCB (Gerber, Excellon)...** (also **Import PCB** on the ribbon). Press **Add folder...** and
+3. **File > Import PCB (KiCad, Gerber, Excellon)...** (also **Import PCB** on the ribbon). Press **Add folder...** and
    choose the folder. A zip archive or single files work too.
 4. The table says what each file is and how it was found (*Found by*: X2 attribute, job file, file name). Here
    the two copper layers and the outline come from their X2 attributes, the two drill files are Excellon, and

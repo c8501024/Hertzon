@@ -47,7 +47,7 @@ def test_every_package_of_uv_lock_has_a_wheel_for_each_system():
         t = O.TARGETS[system]
         reqs = O.requirements(t, extras)
         names = {n for n, _ in reqs}
-        assert {"emerge", "numpy", "pyside6", "gmsh"} <= names
+        assert {"emerge", "numpy", "pyside6", "gmsh", "kicad-prism-geometry"} <= names
         assert ("pywin32" in names or "colorama" in names) == (system == "win")
         assert ("emerge-aasds" in names) == (system == "macos")
         for name, ver in reqs:

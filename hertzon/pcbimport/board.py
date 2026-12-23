@@ -1,4 +1,4 @@
-"""PCB import: a set of Gerber, Excellon and job files becomes copper, vias, holes and substrate of a design.
+"""PCB import: a KiCad board or a set of Gerber, Excellon and job files becomes copper, vias, holes and substrate of a design.
 
 Steps (each can be checked and changed in the import dialog before anything is made):
 
@@ -27,6 +27,7 @@ import numpy as np
 import shapely
 from shapely import affinity
 from shapely.geometry import Polygon, box
+from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import orient
 
 from ..model import stackup as S
@@ -34,6 +35,7 @@ from ..model.expr import LENGTH_UNITS
 from . import arcs as A
 from . import excellon as E
 from . import gerber as G
+from . import kicad as K
 
 COPPER, PROFILE, DRILL, MASK, LEGEND, PASTE, OTHER, JOB = (
     "Copper", "Outline", "Drill", "Solder mask", "Legend", "Paste", "Other", "Job file")
@@ -55,6 +57,12 @@ class SourceFile:
     image: G.Image | None = None
     drill: E.Drill | None = None
     error: str = ""
+    nets: dict[str, BaseGeometry] | None = None       # copper by net name (KiCad boards; None: not known)
+    outline: list[Polygon] | None = None              # board shape as areas (KiCad boards), else from the image
+
+    def board_polygons(self, segments: int) -> list[Polygon]:
+        """The board shape of an outline file."""
+        return self.outline if self.outline is not None else G.outline_polygons(self.image, segments)
 
     @property
     def label(self) -> str:
@@ -66,16 +74,19 @@ class SourceFile:
 # ------------------------------------------------------------------------------------------------
 # reading the files
 # ------------------------------------------------------------------------------------------------
+AUTOSAVE = "_autosave-"       # KiCad's copy of an open board, next to the board itself
+
+
 def _texts(paths) -> list[tuple[str, str]]:
     out = []
     for p in paths:
         p = Path(p)
         if p.is_dir():
-            out += _texts(sorted(q for q in p.iterdir() if q.is_file()))
+            out += _texts(sorted(q for q in p.iterdir() if q.is_file() and not q.name.startswith(AUTOSAVE)))
         elif p.suffix.lower() == ".zip":
             with zipfile.ZipFile(p) as z:
                 for n in sorted(z.namelist()):
-                    if not n.endswith("/") and not Path(n).name.startswith("."):
+                    if not n.endswith("/") and not Path(n).name.startswith((".", AUTOSAVE)):
                         out.append((Path(n).name, z.read(n).decode("utf-8", errors="replace")))
         else:
             out.append((p.name, p.read_text(encoding="utf-8", errors="replace")))
@@ -131,17 +142,33 @@ def load(paths, segments: int = G.DEFAULT_SEGMENTS, arcs: bool = False) -> tuple
         segments = 4 * math.ceil(max(segments, A.MIN_SEGMENTS) / 4)
     files: list[SourceFile] = []
     job, job_name = None, ""
+    boards = 0
     for name, text in _texts(paths):
+        if name.lower().endswith(K.SUFFIX):
+            boards += 1
+            try:
+                if boards > 1:
+                    raise K.KicadError("only one KiCad board can be imported at a time")
+                made, kjob = K.read(text, name, segments)
+            except Exception as e:  # noqa: BLE001
+                why = str(e) if isinstance(e, K.KicadError) else f"the board cannot be read: {type(e).__name__}: {e}"
+                files.append(SourceFile(name, "", OTHER, how="KiCad board", error=why))
+                continue
+            files += made
+            job, job_name = kjob, name
+            continue
         if name.lower().endswith(".gbrjob") or (text.lstrip().startswith("{") and '"Header"' in text[:2000]):
             try:
-                job, job_name = json.loads(text), name
+                read = json.loads(text)
+                if not (job and "KicadBoard" in job):        # the board itself knows its stackup best
+                    job, job_name = read, name
             except json.JSONDecodeError as e:
                 files.append(SourceFile(name, "", OTHER, error=f"job file cannot be read: {e}"))
             continue
         files.append(SourceFile(name, text))
     jobf = _job_functions(job) if job else {}
     for f in files:
-        if f.error:
+        if f.error or f.how == "KiCad board":
             continue
         low = f.name.lower()
         try:
@@ -179,6 +206,11 @@ def load(paths, segments: int = G.DEFAULT_SEGMENTS, arcs: bool = False) -> tuple
         f.how = how
         if f.kind == DRILL and f.image is not None:     # X2 drill file written as Gerber
             f.drill = _drill_from_gerber(f.image)
+    # the board has all layers and holes itself: its plotted files next to it would double them
+    if any(f.how == "KiCad board" and not f.error for f in files):
+        for f in files:
+            if f.how != "KiCad board" and not f.error:
+                f.kind, f.layer, f.how = OTHER, None, "in the KiCad board"
     # bottom copper (-1) becomes the last layer
     n = copper_count(files, job)
     for f in files:
@@ -225,6 +257,28 @@ class Plan:
     arcs: bool = False                                        # copper arcs and circles as true arcs
     job_name: str = ""
     notes: list[str] = field(default_factory=list)
+    nets: list[str] | None = None          # only copper and plated holes of these nets (* and ?); None: all
+
+    def net_names(self) -> list[str]:
+        """The nets of the copper, when the files tell them."""
+        return sorted({n for f in self.copper_files().values() for n in f.nets or {}})
+
+    def net_wanted(self, name: str) -> bool:
+        if self.nets is None:
+            return True
+        return any(re.fullmatch(re.escape(p).replace(r"\*", ".*").replace(r"\?", "."), name) for p in self.nets)
+
+    def copper(self, f: SourceFile) -> list[Polygon]:
+        """Copper of a file that is imported: all of it, or the wanted nets with the copper drawn without a net
+        that touches them (a printed antenna, a solder jumper)."""
+        if self.nets is None or f.nets is None:
+            return f.image.polygons()
+        got = shapely.union_all([g for n, g in f.nets.items() if self.net_wanted(n)])
+        drawn = [p for p in G.polygons_of(f.nets.get(K.NO_NET)) if p.intersects(got)]
+        return G.polygons_of(G._clean(shapely.union_all([got, *drawn])))
+
+    def hole_wanted(self, h: E.Hole) -> bool:
+        return not h.plated or not h.net or self.net_wanted(h.net)
 
     def copper_files(self) -> dict[int, SourceFile]:
         out: dict[int, SourceFile] = {}
@@ -250,7 +304,7 @@ class Plan:
     def board_shape(self) -> list[Polygon]:
         """Board polygons in file coordinates, cropped: the outline, else the extent of the copper."""
         prof = self.profile()
-        polys = G.outline_polygons(prof.image, self.segments) if prof else []
+        polys = prof.board_polygons(self.segments) if prof else []
         if not polys:
             ext = self.extent(outline=False)
             polys = [box(*ext)] if ext else []
@@ -263,12 +317,26 @@ class Plan:
         geo = []
         prof = self.profile()
         if outline and prof:
-            geo += G.outline_polygons(prof.image, self.segments)
+            geo += prof.board_polygons(self.segments)
         if not geo:
             geo += [p for f in self.copper_files().values() for p in f.image.polygons()]
         if not geo:
             return None
         return shapely.union_all(geo).bounds
+
+
+def _kicad_stackup(job: dict) -> tuple[S.Stackup, list[str]]:
+    """Stackup of a KiCad board (its job file form, see :mod:`.kicad`) and what to check in it."""
+    name = job["KicadBoard"]
+    st, issues = S.read_gbrjob(job)
+    st.source = f"KiCad board {name}"
+    if "MaterialStackup" not in job:
+        notes = [f"{name} has no stackup (Board Setup > Physical Stackup in KiCad): a usual "
+                 f"{len(st.copper())}-layer stack of {st.nominal_thickness or '1.6mm'} is assumed. Check it in the "
+                 "stackup editor."]
+    else:
+        notes = [i.text for i in issues]
+    return st, notes
 
 
 def plan(files: list[SourceFile], job: dict | None = None, job_name: str = "", stackup: S.Stackup | None = None,
@@ -277,7 +345,10 @@ def plan(files: list[SourceFile], job: dict | None = None, job_name: str = "", s
     fits, else a usual stack for the copper files. The board origin is the lower left of the board."""
     notes: list[str] = []
     n = copper_count(files, job)
-    if job:
+    if job and "KicadBoard" in job:
+        st, kn = _kicad_stackup(job)
+        notes += kn
+    elif job:
         st, issues = S.read_gbrjob(job)
         st.source = f"job file {job_name}" if job_name else st.source
         notes += [i.text for i in issues]
@@ -531,6 +602,15 @@ def build(project, des, pl: Plan) -> Report:
     rep.lines.append(f"Board origin: file point ({ox * 1e3:.6g}, {oy * 1e3:.6g}) mm.")
     rep.lines.append(f"Stackup: {len(cu_idx)} copper layers, {st.source}.")
 
+    if pl.nets is not None:
+        names_all = pl.net_names()
+        got = [n for n in names_all if pl.net_wanted(n)]
+        if not got:
+            raise ValueError(f"No net of the board matches {', '.join(pl.nets) or 'the empty selection'}.")
+        rep.lines.append(f"Nets: {', '.join(got[:12])}" + (f" and {len(got) - 12} more" if len(got) > 12 else "") + ".")
+        others = len([n for n in names_all if n not in got and n != K.NO_NET])
+        rep.not_loaded.append(f"copper of {K._plural(others, 'other net')}")
+
     # copper
     clip = box(*pl.crop) if pl.crop else None
     copper_objs: dict[int, list[str]] = {}
@@ -541,7 +621,7 @@ def build(project, des, pl: Plan) -> Report:
             continue
         i = cu_idx[k - 1]
         L, s = st.layers[i], names[i]
-        polys = f.image.polygons()
+        polys = pl.copper(f)
         if clip is not None:
             polys = [q for p in polys for q in G.polygons_of(p.intersection(clip))]
         fixed: list[tuple[Polygon, str]] = []
@@ -555,13 +635,18 @@ def build(project, des, pl: Plan) -> Report:
             n_failed += failed
         else:
             curved = [A.straight_shape(p, _ring) for p in polys]
+        nets_of = _net_finder(pl, f, clip, ox, oy)
         for p, c in zip(polys, curved):
+            nets = nets_of(p)
+            if len(nets) > 1:
+                rep.warnings.append(f"{L.name}: the nets {', '.join(nets)} are one piece of copper (a net tie, a "
+                                    "short or a zone fill that is out of date).")
             if not c.outer.points:
                 continue
             n_arcs += c.n_arcs
             pts, kinds = c.outer.path()
             holes = [h.path() for h in c.holes]
-            o = des.add_object("CreatePolyline", des.unique_name(f"{s}_{len(objs) + 1}"),
+            o = des.add_object("CreatePolyline", des.unique_name(_copper_name(s, nets, len(objs) + 1)),
                                material="copper" if solid else "vacuum", Points=_points(pts, u, z), Closed="True",
                                Covered="True", Holes="|".join(_points(q, u, z) for q, _ in holes),
                                **({"SegmentTypes": kinds} if kinds else {}),
@@ -603,7 +688,7 @@ def build(project, des, pl: Plan) -> Report:
             rep.warnings.append(f"No copper file for {st.layers[cu_idx[k - 1]].name} (L{k}): the layer is empty.")
 
     # holes
-    vias, npth, outside = [], [], 0
+    vias, npth, outside, other_net = [], [], 0, 0
     zs = [f"{S.VAR_PREFIX}{names[i]}_zs" for i in cu_idx]
     for f in pl.drills():
         d = f.drill
@@ -612,6 +697,9 @@ def build(project, des, pl: Plan) -> Report:
         for h in d.holes:
             if not pl.inside(h):
                 outside += 1
+                continue
+            if not pl.hole_wanted(h):
+                other_net += 1
                 continue
             x, y = h.x - ox, h.y - oy
             if h.plated:
@@ -635,6 +723,8 @@ def build(project, des, pl: Plan) -> Report:
             rep.warnings.append(f"{f.name} does not say whether its holes are plated: read as plated.")
     if outside:
         rep.not_loaded.append(f"{outside} holes that are not fully inside the selected area")
+    if other_net:
+        rep.not_loaded.append(f"{other_net} plated holes of nets that are not selected (no hole in the substrate either)")
     tools = vias + npth
     if tools:
         for o in des.objects:
@@ -663,8 +753,28 @@ def build(project, des, pl: Plan) -> Report:
             if m.level != "info":
                 rep.warnings.append(f"{f.name}: {m.text}")
     for n in st.not_simulated:
-        rep.not_loaded.append(f"{n.get('name', S.MASK)} ({n.get('side', '')}) of the job file stackup")
+        rep.not_loaded.append(f"{n.get('name', S.MASK)} ({n.get('side', '')}) of the stackup")
     return rep
+
+
+def _copper_name(layer: str, nets: list[str], k: int) -> str:
+    net = re.sub(r"\W+", "_", nets[0], flags=re.ASCII).strip("_") if nets and nets[0] != K.NO_NET else ""
+    return f"{layer}_{net}_{k}" if net else f"{layer}_{k}"
+
+
+def _net_finder(pl: Plan, f: SourceFile, clip, ox: float, oy: float):
+    """Function that gives the nets of a copper shape of the model (a list, empty when they are not known)."""
+    if not f.nets:
+        return lambda p: []
+    names, pts = [], []
+    for n, g in f.nets.items():
+        if pl.net_wanted(n) and n != K.NO_NET:
+            for q in G.polygons_of(g if clip is None else g.intersection(clip)):
+                if q.area > 0:
+                    names.append(n)
+                    pts.append(affinity.translate(q.representative_point(), -ox, -oy))
+    tree = shapely.STRtree(pts)
+    return lambda p: sorted({names[i] for i in tree.query(p, predicate="contains")})
 
 
 def _hole_object(des, name: str, h: E.Hole, x: float, y: float, u: float, z: str, height: str, mat: str):

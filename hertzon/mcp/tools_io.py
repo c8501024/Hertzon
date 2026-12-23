@@ -109,10 +109,16 @@ def t_import_pcb(args):
         arcs = bool(args.get("true_arcs"))
         files, job, jn = B.load(paths, segments=seg, arcs=arcs)
         pl = B.plan(files, job, jn, stackup=ctx.des.stackup, segments=seg, arcs=arcs)
+        if args.get("nets"):
+            if not pl.net_names():
+                raise ToolError("nets needs a KiCad board (.kicad_pcb): Gerber files are read without nets")
+            pl.nets = [str(n) for n in args["nets"]]
         if args.get("crop_mm"):
             x0, y0, x1, y1 = (float(v) * 1e-3 for v in args["crop_mm"])
             pl.crop = (pl.origin[0] + x0, pl.origin[1] + y0, pl.origin[0] + x1, pl.origin[1] + y1)
         rep = B.build(ctx.proj, ctx.des, pl)
+    except ToolError:
+        raise
     except Exception as e:  # noqa: BLE001
         raise ToolError(f"The board cannot be made: {e}") from None
     errors = commit(ctx, "pcb import")
@@ -249,16 +255,18 @@ TOOLS = [
                   "plane": {"type": "string", "enum": ["XY", "YZ", "ZX"]},
                   "base": {"type": "string", "description": "file name base of the Gerber files"}},
                  ["kind", "path"]), t_export, True),
-    Tool("import_pcb", "Import a PCB from Gerber, Excellon and job files (files, folders or zip archives): the "
-         "stackup (from the job file, the design's stackup or a usual stack), the substrate in the board shape, "
-         "copper on its layers, plated vias and holes. crop_mm [x0, y0, x1, y1] from the board's lower left "
+    Tool("import_pcb", "Import a PCB from a KiCad board (.kicad_pcb, with its stackup and nets) or from Gerber, "
+         "Excellon and job files (files, folders or zip archives): the stackup (from the board or job file, "
+         "the design's stackup or a usual stack), the substrate in the board shape, copper on its layers, plated vias and holes. crop_mm [x0, y0, x1, y1] from the board's lower left "
          "imports only a part. arc_segments: straight segments per full circle for arcs, round pads and outlines "
          "(default 48; fewer make a lighter model). true_arcs: round pads, track ends, arc tracks and curved "
-         "edges of the copper become arcs instead of segments (fewer edges, smaller mesh).",
+         "edges of the copper become arcs instead of segments (fewer edges, smaller mesh). nets: only the copper "
+         "and vias of these nets of a KiCad board (* and ? as wildcards); name the reference planes too, usually GND.",
          _schema({"files": {"type": "array", "items": {"type": "string"}},
                   "crop_mm": {"type": "array", "items": {"type": "number"}},
                   "arc_segments": {"type": "integer"},
                   "true_arcs": {"type": "boolean"},
+                  "nets": {"type": "array", "items": {"type": "string"}},
                   "timeout_s": {"type": "number", "description": "time limit of the copper check build (s)"}},
                  ["files"]), t_import_pcb),
     Tool("set_stackup", "PCB stackup of the design: a usual stack (copper_layers, thickness, material of the "
