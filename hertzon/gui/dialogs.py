@@ -325,7 +325,7 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", back
     if ports:
         props = [p for p in props if p.name != "IntegrationLine"]          # in the Modes tab
     dlg = NamedPropsDialog(f"{a.kind} {'Boundary' if family == 'boundary' else ''}".strip(), a.name, props, a.props,
-                           doc.evaluator(), [m.name for m in doc.project.all_materials()], parent, info)
+                           doc.evaluator(), MaterialList(doc), parent, info)
     dlg.draw_mode = 0
     if ports:
         modes = ModesTab(dlg, a, terminal=doc.design.settings.get("SolutionType") == "Terminal")
@@ -606,7 +606,7 @@ class ObjectPropertiesDialog(QDialog):
                             "DisplayWireframe": str(obj.wireframe), "Orientation": obj.orientation}
         self.attr = PropertyGrid(show_evaluated=False)
         self.attr.set(object_attributes(doc, obj.name), self.attr_values, None,
-                      materials=[m.name for m in doc.project.all_materials()],
+                      materials=MaterialList(doc, self),
                       readonly=("SolveInside",) if metal else ())
         tabs.addTab(self.attr, "Attribute")
         lay.addWidget(tabs)
@@ -1037,6 +1037,23 @@ class MaterialEditDialog(QDialog):
                         permeability_tensor=self.ut.text() if self.aniso.isChecked() else "",
                         loss_tangent_tensor=self.tt.text() if self.aniso.isChecked() else "",
                         emsutil_key=self.mat.emsutil_key)
+
+
+LIBRARY_ENTRY = "Material Library..."
+
+
+class MaterialList(list):
+    """The entries of a material choice (#755): the materials of the project, then "Material Library...", which
+    opens the full library; pick(current) returns the material chosen there, None if cancelled."""
+
+    def __init__(self, doc, parent=None):
+        super().__init__(doc.project.used_material_names() + [LIBRARY_ENTRY])
+        self.doc = doc
+        self.parent = parent
+
+    def pick(self, current: str, parent=None) -> str | None:
+        dlg = MaterialsDialog(self.doc, parent or self.parent, current)
+        return dlg.selected() if dlg.exec() == QDialog.Accepted else None
 
 
 class MaterialsDialog(QDialog):
@@ -2558,7 +2575,7 @@ class EquationCurveDialog(QDialog):
                             "DisplayWireframe": str(obj.wireframe), "Orientation": obj.orientation}
         self.attr = PropertyGrid(show_evaluated=False)
         self.attr.set(object_attributes(doc, obj.name), self.attr_values, None,
-                      materials=[m.name for m in doc.project.all_materials()],
+                      materials=MaterialList(doc, self),
                       readonly=("SolveInside",) if metal else ())
         tabs.addTab(self.attr, "Attribute")
         lay.addWidget(tabs)

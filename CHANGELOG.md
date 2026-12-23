@@ -9,6 +9,8 @@ the GitHub release notes.
   and can be dragged with the mouse to another place (#771). The box can be switched off in Tools > Options.
 - MCP tool `line_calc`: Tools > Transmission Line Calculator for AI agents, analysis and synthesis of all its
   line types (e.g. the microstrip width for 50 ohm) with the same values and warnings as the window (#809).
+- Material choices (ribbon, Properties, object and assignment dialogs) list the materials of the project first:
+  those defined or used in it, with vacuum, pec and copper. "Material Library..." opens the full library (#755).
 
 ## 0.4.23 (2026-12-22)
 
