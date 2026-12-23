@@ -17,6 +17,9 @@ the GitHub release notes.
 - **PCB import: outlines drawn with several line widths.** Every contour of the outline is now measured from the centre
   of its own line. The most used width of the file was taken for all of them, so a cut-out drawn with a wider line than
   the board edge came out too small, or the board itself was too small or too large (#808).
+### Fixed
+- **"The outline crosses itself" for an outline that does not.** Two edges of a covered polyline that lie almost, but not
+  exactly, on one line were taken for crossing edges even when they are far apart (#810).
 
 ## 0.4.23 (2026-12-22)
 
