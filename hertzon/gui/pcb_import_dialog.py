@@ -149,6 +149,11 @@ class PcbImportDialog(QDialog):
         self.segments.setToolTip("Arcs and circles of the files are made of this many straight segments per circle")
         self.segments.editingFinished.connect(self._reload)
         f.addRow("Segments per circle", self.segments)
+        self.arcs = QCheckBox("True arcs in the copper")
+        self.arcs.setToolTip("Round pads, track ends, arc tracks and curved edges of the copper become arcs instead of "
+                             "segments: fewer edges and a smaller mesh. The board outline stays in segments.")
+        self.arcs.toggled.connect(self._reload)
+        f.addRow("", self.arcs)
         self.origin = QComboBox()
         self.origin.addItems(["Lower left of the board", "Origin of the files"])
         self.origin.currentIndexChanged.connect(self._update)
@@ -211,7 +216,7 @@ class PcbImportDialog(QDialog):
 
     def _reload(self) -> None:
         try:
-            files, job, jn = B.load(self.paths, self.segments.value())
+            files, job, jn = B.load(self.paths, self.segments.value(), self.arcs.isChecked())
         except Exception as e:  # noqa: BLE001
             QMessageBox.warning(self, "Import PCB", f"The files cannot be read:\n{e}")
             return
@@ -220,7 +225,8 @@ class PcbImportDialog(QDialog):
 
     def _replan(self, keep_stackup: bool = False) -> None:
         old = self.plan.stackup if (self.plan and (keep_stackup or self.stackup_edited)) else None
-        self.plan = B.plan(self.files, self.job, self.job_name, self.des.stackup, self.segments.value())
+        self.plan = B.plan(self.files, self.job, self.job_name, self.des.stackup, self.segments.value(),
+                           self.arcs.isChecked())
         if old is not None and len(old.copper()) == len(self.plan.stackup.copper()):
             self.plan.stackup = old
         ext = self.plan.extent()
@@ -419,7 +425,8 @@ def preview_text(p: B.Plan, des) -> str:
     if allh:
         out.append(f"Holes: {sum(nh)} plated (copper cylinders), {len(nh) - sum(nh)} non-plated (cut out)"
                    + (f"; {len(allh) - len(nh)} not fully inside the area are left out" if p.crop else "") + ".")
-    out.append(f"Arcs: {p.segments} segments per circle.")
+    out.append(f"Arcs: true arcs in the copper, {p.segments} segments per circle in the board outline." if p.arcs
+               else f"Arcs: {p.segments} segments per circle.")
     skipped = [f"{f.name} ({f.kind.lower()})" for f in p.files if f.kind in B.NOT_SIMULATED]
     skipped += [f"{n.get('name', S.MASK)} of the job file stackup" for n in st.not_simulated]
     if skipped:

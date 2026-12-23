@@ -127,6 +127,20 @@ def _segment_types(spec: str, n: int) -> list[tuple[str, int, list[str]]]:
     return out
 
 
+def _reversed_types(spec: str, n: int) -> str:
+    """Segment types of the same curve through n points run backwards."""
+    out, i = [], 0
+    for kind, cnt, args in _segment_types(spec, n):
+        if i >= n - 1:
+            break
+        i += cnt - 1
+        if kind == "AngularArc":
+            out.append(":".join([kind, f"-({args[0]})" if args and args[0] else "0", *args[1:]]))
+        else:
+            out.append(f"Spline:{cnt}" if kind == "Spline" else kind)
+    return ",".join((["Line"] * max(0, n - 1 - i) + out[::-1]))
+
+
 def polygon_crossing(pts) -> tuple[int, int] | None:
     """The first pair of edges (i, j) of the closed polygon through pts (edge i runs from point i to point i + 1)
     that cross or touch although they are not neighbours, else None. A covered polyline whose outline crosses
@@ -603,53 +617,59 @@ def _create(cmd: Command, ctx: BuildContext) -> list[tuple[int, int]]:
         if len(pts) < 2:
             raise GeometryError("A polyline needs at least two points")
         closed = p.get("Closed") == "True"
-        ptags = [o.addPoint(*q) for q in pts]
-        n = len(ptags)
-        ends_on_start = n > 2 and np.allclose(pts[-1], pts[0])
-        if ends_on_start:   # curved closing segment: the last point is the start point
-            o.remove([(0, ptags[-1])])
-            ptags[-1] = ptags[0]
-        segs = []
-        i = 0
-        # segment types: Line (2 points), 3 Point Arc (3), Spline (n points), Center Point Arc (start, center,
-        # end); points are shared
-        for kind, cnt, args in _segment_types(p.get("SegmentTypes", ""), n):
-            j = min(n - 1, i + cnt - 1)
-            if j <= i:
-                break
-            if kind == "AngularArc" and j - i == 2:
-                # AngularArc: the angle decides the end point, the stored end point is only a copy of it
-                ang = ev.angle(args[0]) if args and args[0] else 0.0
-                plane = args[1] if len(args) > 1 else "XY"
-                arc = angular_arc(pts[i], pts[i + 1], ang, plane)
-                ctr = arc_center(pts[i], pts[i + 1], plane)
-                tol = 1e-9 * max(np.abs(arc).max(), 1e-30)
-                if abs(ang) < 1e-12 or np.linalg.norm(arc[0] - ctr) < tol:
-                    raise GeometryError("A center point arc needs a start point off its center and an angle")
-                if not np.allclose(arc[-1], pts[j], rtol=0, atol=tol):
-                    ptags[j] = o.addPoint(*arc[-1])
-                    pts[j] = tuple(arc[-1])
-                    if j == n - 1:
-                        ends_on_start = np.allclose(arc[-1], pts[0], rtol=0, atol=tol)
-                        if ends_on_start:
-                            ptags[j] = ptags[0]
-                c = o.addPoint(*ctr)
-                tags = [ptags[i]] + [o.addPoint(*q) for q in arc[1:-1]] + [ptags[j]]
-                segs += [o.addCircleArc(p0, c, p1) for p0, p1 in zip(tags, tags[1:])]
-            elif kind == "Arc" and j - i == 2:
-                if _collinear(pts[i], pts[i + 1], pts[j]):
-                    segs.append(o.addLine(ptags[i], ptags[j]))
+        def chain(pts, types, closed):
+            """Curves through the points, and whether the last point is the first one again."""
+            ptags = [o.addPoint(*q) for q in pts]
+            n = len(ptags)
+            ends_on_start = n > 2 and np.allclose(pts[-1], pts[0])
+            if ends_on_start:   # curved closing segment: the last point is the start point
+                o.remove([(0, ptags[-1])])
+                ptags[-1] = ptags[0]
+            segs = []
+            i = 0
+            # segment types: Line (2 points), 3 Point Arc (3), Spline (n points), Center Point Arc (start, center,
+            # end); points are shared
+            for kind, cnt, args in _segment_types(types, n):
+                j = min(n - 1, i + cnt - 1)
+                if j <= i:
+                    break
+                if kind == "AngularArc" and j - i == 2:
+                    # AngularArc: the angle decides the end point, the stored end point is only a copy of it
+                    ang = ev.angle(args[0]) if args and args[0] else 0.0
+                    plane = args[1] if len(args) > 1 else "XY"
+                    arc = angular_arc(pts[i], pts[i + 1], ang, plane)
+                    ctr = arc_center(pts[i], pts[i + 1], plane)
+                    tol = 1e-9 * max(np.abs(arc).max(), 1e-30)
+                    if abs(ang) < 1e-12 or np.linalg.norm(arc[0] - ctr) < tol:
+                        raise GeometryError("A center point arc needs a start point off its center and an angle")
+                    if not np.allclose(arc[-1], pts[j], rtol=0, atol=tol):
+                        ptags[j] = o.addPoint(*arc[-1])
+                        pts[j] = tuple(arc[-1])
+                        if j == n - 1:
+                            ends_on_start = np.allclose(arc[-1], pts[0], rtol=0, atol=tol)
+                            if ends_on_start:
+                                ptags[j] = ptags[0]
+                    c = o.addPoint(*ctr)
+                    tags = [ptags[i]] + [o.addPoint(*q) for q in arc[1:-1]] + [ptags[j]]
+                    segs += [o.addCircleArc(p0, c, p1) for p0, p1 in zip(tags, tags[1:])]
+                elif kind == "Arc" and j - i == 2:
+                    if _collinear(pts[i], pts[i + 1], pts[j]):
+                        segs.append(o.addLine(ptags[i], ptags[j]))
+                    else:
+                        segs.append(o.addCircleArc(ptags[i], ptags[i + 1], ptags[j], center=False))
+                elif kind == "Spline" and j - i >= 2:
+                    segs.append(o.addSpline(ptags[i:j + 1]))
                 else:
-                    segs.append(o.addCircleArc(ptags[i], ptags[i + 1], ptags[j], center=False))
-            elif kind == "Spline" and j - i >= 2:
-                segs.append(o.addSpline(ptags[i:j + 1]))
-            else:
-                segs += [o.addLine(ptags[q], ptags[q + 1]) for q in range(i, j)]
-            i = j
-        if i < n - 1:
-            segs += [o.addLine(ptags[q], ptags[q + 1]) for q in range(i, n - 1)]
-        if closed and not ends_on_start:
-            segs.append(o.addLine(ptags[-1], ptags[0]))
+                    segs += [o.addLine(ptags[q], ptags[q + 1]) for q in range(i, j)]
+                i = j
+            if i < n - 1:
+                segs += [o.addLine(ptags[q], ptags[q + 1]) for q in range(i, n - 1)]
+            if closed and not ends_on_start:
+                segs.append(o.addLine(ptags[-1], ptags[0]))
+            return segs, ends_on_start
+
+        n = len(pts)
+        segs, ends_on_start = chain(pts, p.get("SegmentTypes", ""), closed)
         if closed and p.get("Covered") == "True":
             straight = all(kind == "Line" for kind, _, _ in _segment_types(p.get("SegmentTypes", ""), n))
             hit = polygon_crossing(pts) if straight and n <= 20000 else None
@@ -670,9 +690,12 @@ def _create(cmd: Command, ctx: BuildContext) -> list[tuple[int, int]]:
                 q = np.asarray(q, float)
                 return np.cross(q, np.roll(q, -1, axis=0)).sum(axis=0)
             n_out = newell(pts)
-            for text in (p.get("Holes") or "").split("|"):
+            hole_types = (p.get("HoleSegmentTypes") or "").split("|")
+            for h, text in enumerate((p.get("Holes") or "").split("|")):
                 hp = ev.points(text) if text.strip() else []
-                if len(hp) >= 3 and np.allclose(hp[-1], hp[0]):
+                types = hole_types[h] if h < len(hole_types) else ""
+                curved = any(kind != "Line" for kind, _, _ in _segment_types(types, len(hp)))
+                if not curved and len(hp) >= 3 and np.allclose(hp[-1], hp[0]):
                     hp = hp[:-1]
                 if len(hp) < 3:
                     if text.strip():
@@ -680,8 +703,8 @@ def _create(cmd: Command, ctx: BuildContext) -> list[tuple[int, int]]:
                     continue
                 if float(np.dot(newell(hp), n_out)) < 0:   # OCC takes the holes with the outer orientation
                     hp = hp[::-1]
-                ht = [o.addPoint(*q) for q in hp]
-                loops.append(o.addCurveLoop([o.addLine(a, b) for a, b in zip(ht, ht[1:] + ht[:1])]))
+                    types = _reversed_types(types, len(hp)) if curved else ""
+                loops.append(o.addCurveLoop(chain(hp, types if curved else "", True)[0]))
             return [(2, o.addPlaneSurface(loops))]
         return [(1, s) for s in segs]
     if k == "CreateBondwire":

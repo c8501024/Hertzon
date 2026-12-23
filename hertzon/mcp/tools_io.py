@@ -106,8 +106,9 @@ def t_import_pcb(args):
     if not 8 <= seg <= 720:
         raise ToolError("arc_segments is 8 to 720 (straight segments per full circle)")
     try:
-        files, job, jn = B.load(paths, segments=seg)
-        pl = B.plan(files, job, jn, stackup=ctx.des.stackup, segments=seg)
+        arcs = bool(args.get("true_arcs"))
+        files, job, jn = B.load(paths, segments=seg, arcs=arcs)
+        pl = B.plan(files, job, jn, stackup=ctx.des.stackup, segments=seg, arcs=arcs)
         if args.get("crop_mm"):
             x0, y0, x1, y1 = (float(v) * 1e-3 for v in args["crop_mm"])
             pl.crop = (pl.origin[0] + x0, pl.origin[1] + y0, pl.origin[0] + x1, pl.origin[1] + y1)
@@ -252,10 +253,12 @@ TOOLS = [
          "stackup (from the job file, the design's stackup or a usual stack), the substrate in the board shape, "
          "copper on its layers, plated vias and holes. crop_mm [x0, y0, x1, y1] from the board's lower left "
          "imports only a part. arc_segments: straight segments per full circle for arcs, round pads and outlines "
-         "(default 48; fewer make a lighter model).",
+         "(default 48; fewer make a lighter model). true_arcs: round pads, track ends, arc tracks and curved "
+         "edges of the copper become arcs instead of segments (fewer edges, smaller mesh).",
          _schema({"files": {"type": "array", "items": {"type": "string"}},
                   "crop_mm": {"type": "array", "items": {"type": "number"}},
                   "arc_segments": {"type": "integer"},
+                  "true_arcs": {"type": "boolean"},
                   "timeout_s": {"type": "number", "description": "time limit of the copper check build (s)"}},
                  ["files"]), t_import_pcb),
     Tool("set_stackup", "PCB stackup of the design: a usual stack (copper_layers, thickness, material of the "

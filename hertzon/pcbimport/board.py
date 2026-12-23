@@ -31,6 +31,7 @@ from shapely.geometry.polygon import orient
 
 from ..model import stackup as S
 from ..model.expr import LENGTH_UNITS
+from . import arcs as A
 from . import excellon as E
 from . import gerber as G
 
@@ -123,8 +124,11 @@ def _job_functions(job: dict) -> dict[str, list[str]]:
     return out
 
 
-def load(paths, segments: int = G.DEFAULT_SEGMENTS) -> tuple[list[SourceFile], dict | None, str]:
-    """Read and classify the files. Returns the files, the job file data (or None) and its name."""
+def load(paths, segments: int = G.DEFAULT_SEGMENTS, arcs: bool = False) -> tuple[list[SourceFile], dict | None, str]:
+    """Read and classify the files. Returns the files, the job file data (or None) and its name. arcs: for a plan
+    with true arcs (at least arcs.MIN_SEGMENTS segments per circle, on the quarter turns)."""
+    if arcs:
+        segments = 4 * math.ceil(max(segments, A.MIN_SEGMENTS) / 4)
     files: list[SourceFile] = []
     job, job_name = None, ""
     for name, text in _texts(paths):
@@ -148,7 +152,7 @@ def load(paths, segments: int = G.DEFAULT_SEGMENTS) -> tuple[list[SourceFile], d
             if not G.looks_like_gerber(f.text):
                 f.kind, f.how = OTHER, "not a Gerber or drill file"
                 continue
-            f.image = G.read(f.text, segments)
+            f.image = G.read(f.text, segments, arcs)
         except Exception as e:  # noqa: BLE001
             f.kind, f.error = OTHER, str(e)
             continue
@@ -218,6 +222,7 @@ class Plan:
     crop: tuple[float, float, float, float] | None = None     # x0, y0, x1, y1 in file coordinates (m)
     origin: tuple[float, float] = (0.0, 0.0)                  # file point that becomes the board origin
     segments: int = G.DEFAULT_SEGMENTS
+    arcs: bool = False                                        # copper arcs and circles as true arcs
     job_name: str = ""
     notes: list[str] = field(default_factory=list)
 
@@ -267,7 +272,7 @@ class Plan:
 
 
 def plan(files: list[SourceFile], job: dict | None = None, job_name: str = "", stackup: S.Stackup | None = None,
-         segments: int = G.DEFAULT_SEGMENTS) -> Plan:
+         segments: int = G.DEFAULT_SEGMENTS, arcs: bool = False) -> Plan:
     """Stackup and matching: the job file's stackup, else the given one (the design's) if its copper count
     fits, else a usual stack for the copper files. The board origin is the lower left of the board."""
     notes: list[str] = []
@@ -283,7 +288,7 @@ def plan(files: list[SourceFile], job: dict | None = None, job_name: str = "", s
         st = S.template(n, "1.6mm", origin="assumed")
         st.source = "assumed"
         notes.append(f"No job file: a usual {n}-layer stack of 1.6 mm is assumed. Check it in the stackup editor.")
-    p = Plan(files, st, segments=segments, job_name=job_name, notes=notes)
+    p = Plan(files, st, segments=segments, arcs=arcs, job_name=job_name, notes=notes)
     ext = p.extent()
     if ext:
         p.origin = (ext[0], ext[1])
@@ -298,21 +303,28 @@ def _fmt(v: float) -> str:
     return "0" if s in ("-0", "") else s
 
 
-MIN_EDGE = 0.1e-6            # m: shorter edges are merged (the kernel cannot make them)
+MIN_EDGE = A.MIN_EDGE        # m: shorter edges are merged (the kernel cannot make them)
 
 
-def _loop(coords, u: float, z: str | None = None) -> str:
+def _ring(coords) -> list:
+    """The corners of a ring without edges shorter than MIN_EDGE; empty when no area is left."""
     pts = []
     for q in coords:
         if not pts or math.hypot(q[0] - pts[-1][0], q[1] - pts[-1][1]) >= MIN_EDGE:
             pts.append(q)
     while len(pts) > 1 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < MIN_EDGE:
         pts = pts[:-1]
-    if len(pts) < 3:
-        return ""
+    return pts if len(pts) >= 3 else []
+
+
+def _points(pts, u: float, z: str | None = None) -> str:
     if z is None:
         return ";".join(f"{_fmt(x / u)},{_fmt(y / u)}" for x, y in pts)
     return ";".join(f"{_fmt(x / u)},{_fmt(y / u)},{z}" for x, y in pts)
+
+
+def _loop(coords, u: float, z: str | None = None) -> str:
+    return _points(_ring(coords), u, z)
 
 
 TOUCH = 1e-6                 # m: parts of a copper shape closer than this touch for the kernel
@@ -522,6 +534,7 @@ def build(project, des, pl: Plan) -> Report:
     # copper
     clip = box(*pl.crop) if pl.crop else None
     copper_objs: dict[int, list[str]] = {}
+    n_arcs = n_failed = 0
     for k, f in sorted(pl.copper_files().items()):
         if k > len(cu_idx):
             rep.not_loaded.append(f"{f.name}: copper layer L{k}, but the stackup has {len(cu_idx)} copper layers")
@@ -537,13 +550,23 @@ def build(project, des, pl: Plan) -> Report:
         solid = L.representation == S.SOLID
         z = f"{S.VAR_PREFIX}{s}_z-{S.VAR_PREFIX}{s}_zs" if solid else "0"
         objs = []
-        for p in polys:
-            pts = _loop(p.exterior.coords, u, z)
-            if not pts:
+        if pl.arcs:
+            curved, failed = A.curves(polys, _ring, pinches, TOUCH, board.boundary)
+            n_failed += failed
+        else:
+            curved = [A.straight_shape(p, _ring) for p in polys]
+        for p, c in zip(polys, curved):
+            if not c.outer.points:
                 continue
+            n_arcs += c.n_arcs
+            pts, kinds = c.outer.path()
+            holes = [h.path() for h in c.holes]
             o = des.add_object("CreatePolyline", des.unique_name(f"{s}_{len(objs) + 1}"),
-                               material="copper" if solid else "vacuum", Points=pts, Closed="True", Covered="True",
-                               Holes="|".join(h for h in (_loop(h.coords, u, z) for h in p.interiors) if h))
+                               material="copper" if solid else "vacuum", Points=_points(pts, u, z), Closed="True",
+                               Covered="True", Holes="|".join(_points(q, u, z) for q, _ in holes),
+                               **({"SegmentTypes": kinds} if kinds else {}),
+                               **({"HoleSegmentTypes": "|".join(t for _, t in holes)}
+                                  if any(t for _, t in holes) else {}))
             o.orientation = f"{S.VAR_PREFIX}{s}"
             o.group = group
             if solid:
@@ -621,7 +644,15 @@ def build(project, des, pl: Plan) -> Report:
                          f"layers; non-plated holes: {len(npth)}, cut out of the board.")
     rep.made["vias"] = len(vias)
     rep.made["holes"] = len(npth)
-    rep.lines.append(f"Arcs and circles are made of {pl.segments} straight segments per full circle.")
+    if pl.arcs:
+        rep.made["arcs"] = n_arcs
+        rep.lines.append(f"Arcs and circles of the copper are true arcs ({n_arcs}). The board outline is made of "
+                         f"{pl.segments} straight segments per full circle.")
+        if n_failed:
+            rep.lines.append(f"{n_failed} copper shapes keep straight segments in places: their arcs would touch "
+                             "copper next to them.")
+    else:
+        rep.lines.append(f"Arcs and circles are made of {pl.segments} straight segments per full circle.")
 
     for f in pl.files:
         if f.kind in NOT_SIMULATED:
