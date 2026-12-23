@@ -16,11 +16,14 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QPlainTextEdit, QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
+from ..model import schema
 from ..model import stackup as S
 from ..pcbimport import board as B
+from ..pcbimport import ports as P
 from .stackup_dialog import LayerView
 
 COLS = ["File", "Content", "Found by", "Notes"]
+PORT_COLOR = schema.EXCITATION_COLORS["Lumped Port"]
 KINDS_FIXED = [B.PROFILE, B.DRILL, B.MASK, B.LEGEND, B.PASTE, B.OTHER]
 FILE_FILTER = "PCB files (*.kicad_pcb *.gbr *.ger *.gtl *.gbl *.g? *.g?? *.gko *.gm1 *.gml *.drl *.xln *.exc *.txt *.zip *.gbrjob " \
               "*.cmp *.sol *.ly* *.dim *.nc);;KiCad board (*.kicad_pcb);;All files (*)"
@@ -32,6 +35,7 @@ class PreviewView(LayerView):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.holes: list[tuple[float, float, float, bool]] = []
+        self.ports: list[tuple[tuple[float, float], tuple[float, float]]] = []       # port edges on the pads
         self.crop: tuple[float, float, float, float] | None = None
         self.on_crop = None
         self._crop_start = None
@@ -69,6 +73,9 @@ class PreviewView(LayerView):
             p.setPen(QPen(QColor("#ffffff" if plated else "#ff8a80"), 1))
             p.setBrush(QColor(0, 0, 0, 160))
             p.drawEllipse(c, r, r)
+        for a, b in self.ports:
+            p.setPen(QPen(QColor(PORT_COLOR), 4, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(self.to_screen(a), self.to_screen(b))
         if self.crop:
             a, b = self.to_screen(self.crop[:2]), self.to_screen(self.crop[2:])
             p.setPen(QPen(QColor("#4fc3f7"), 2, Qt.DashLine))
@@ -179,6 +186,7 @@ class PcbImportDialog(QDialog):
         self.nets.editingFinished.connect(self._update)
         f.addRow("Only these nets", self.nets)
         low.addWidget(g, 1)
+        low.addWidget(self._ports_box(), 1)
         g = QGroupBox("What will be made")
         vl = QVBoxLayout(g)
         self.report = QPlainTextEdit()
@@ -197,6 +205,88 @@ class PcbImportDialog(QDialog):
             self.add_paths(paths)
         else:
             self._update()
+
+    # ---- ports --------------------------------------------------------------------------------
+    def _ports_box(self) -> QGroupBox:
+        """The pads that get a lumped port: a filter, the list and the reference net."""
+        g = QGroupBox("Ports on pads")
+        g.setToolTip("A 50 ohm lumped port from each checked pad down to the reference net below it. Needs a KiCad board.")
+        v = QVBoxLayout(g)
+        self.port_filter = QLineEdit()
+        self.port_filter.setPlaceholderText("Filter by pad or net")
+        self.port_filter.setClearButtonEnabled(True)
+        self.port_filter.textChanged.connect(self._filter_pads)
+        v.addWidget(self.port_filter)
+        self.pads = QTableWidget(0, 3)
+        self.pads.setHorizontalHeaderLabels(["Pad", "Net", "Layer"])
+        self.pads.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.pads.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.pads.verticalHeader().hide()
+        for c, mode in enumerate((QHeaderView.ResizeToContents, QHeaderView.Stretch, QHeaderView.ResizeToContents)):
+            self.pads.horizontalHeader().setSectionResizeMode(c, mode)
+        self.pads.itemChanged.connect(self._pad_checked)
+        v.addWidget(self.pads, 1)
+        f = QFormLayout()
+        self.reference = QComboBox()
+        self.reference.setToolTip("The ports go to the nearest copper layer below the pad that has this net there")
+        self.reference.currentIndexChanged.connect(self._update)
+        f.addRow("Reference net", self.reference)
+        v.addLayout(f)
+        self.port_ids: list[str] = []             # the checked pads, in the order they were checked
+        self._pad_rows: list[tuple] = []
+        return g
+
+    def _fill_pads(self) -> None:
+        """The pads on the imported nets. A checked pad that leaves the list stays checked for when it is back."""
+        p = self.plan
+        pads = p.pads() if p else []
+        layers = [p.stackup.layers[i].name for i in p.stackup.copper()] if p else []
+        rows = [(q.id, q.net, "through" if q.drilled else layers[q.layer - 1], q.drilled) for q in pads
+                if p.net_wanted(q.net) and q.layer <= len(layers)] if p else []
+        nets = [n for n in p.net_names() if n != B.K.NO_NET] if p else []
+        if nets != [self.reference.itemText(i) for i in range(self.reference.count())]:
+            was = self.reference.currentText()
+            self.reference.blockSignals(True)
+            self.reference.clear()
+            self.reference.addItems(nets)
+            self.reference.setCurrentIndex(nets.index(was) if was in nets else
+                                           nets.index(P.REFERENCE) if P.REFERENCE in nets else -1)
+            self.reference.blockSignals(False)
+        for w in (self.port_filter, self.pads, self.reference):
+            w.setEnabled(bool(pads))
+        if rows == self._pad_rows:
+            return
+        self._pad_rows = rows
+        self.pads.blockSignals(True)
+        self.pads.setRowCount(len(rows))
+        for k, (pid, net, layer, drilled) in enumerate(rows):
+            it = QTableWidgetItem(pid)
+            it.setFlags(Qt.ItemIsSelectable if drilled else Qt.ItemIsSelectable | Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked if pid in self.port_ids else Qt.Unchecked)
+            if drilled:
+                it.setToolTip("Through-hole pad: ports are made on surface pads only")
+            self.pads.setItem(k, 0, it)
+            for c, t in ((1, net or B.K.NO_NET), (2, layer)):
+                it = QTableWidgetItem(t)
+                it.setFlags(Qt.ItemIsSelectable if drilled else Qt.ItemIsSelectable | Qt.ItemIsEnabled)
+                self.pads.setItem(k, c, it)
+        self.pads.blockSignals(False)
+        self._filter_pads()
+
+    def _filter_pads(self, *_) -> None:
+        t = self.port_filter.text().strip().lower()
+        for k, (pid, net, *_) in enumerate(self._pad_rows):
+            self.pads.setRowHidden(k, t not in pid.lower() and t not in net.lower())
+
+    def _pad_checked(self, it: QTableWidgetItem) -> None:
+        if it.column() != 0:
+            return
+        on, pid = it.checkState() == Qt.Checked, it.text()
+        if on and pid not in self.port_ids:
+            self.port_ids.append(pid)
+        elif not on and pid in self.port_ids:
+            self.port_ids.remove(pid)
+        self._update()
 
     # ---- files --------------------------------------------------------------------------------
     def _add_files(self) -> None:
@@ -382,6 +472,7 @@ class PcbImportDialog(QDialog):
             self.st_label.setText("No files yet.")
             self.report.setPlainText("Add a KiCad board, or the Gerber and drill files of a board.")
             self.ok.setEnabled(False)
+            self._fill_pads()
             return
         p = self.plan
         p.crop = self.crop()
@@ -391,6 +482,11 @@ class PcbImportDialog(QDialog):
         p.nets = ([n.strip() for n in text.split(",") if n.strip()] if "," in text else text.split()) or None
         if not names:
             p.nets = None
+        self._fill_pads()
+        listed = {r[0] for r in self._pad_rows if not r[3]}
+        p.ports, p.reference = [i for i in self.port_ids if i in listed], self.reference.currentText()
+        placed = P.place(p)
+        self.view.ports = [r.line for r in placed if r.line]
         self.view.crop = p.crop
         self.view.update()
         ext = p.extent()
@@ -405,14 +501,21 @@ class PcbImportDialog(QDialog):
         names = ", ".join(st.layers[i].name for i in cu)
         self.st_label.setText(f"{len(cu)} copper layers ({names}), {st.source}"
                               + (", edited" if self.stackup_edited else "") + ".\n" + "\n".join(p.notes[:4]))
-        self.report.setPlainText(preview_text(p, self.des))
+        self.report.setPlainText(preview_text(p, self.des, placed))
         self.ok.setEnabled(bool(p.copper_files()) or p.profile() is not None)
+
+    def keyPressEvent(self, e) -> None:
+        """Enter in a field ends the typing there; it does not start the import."""
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter) and isinstance(self.focusWidget(), (QLineEdit, QSpinBox)):
+            e.accept()
+            return
+        super().keyPressEvent(e)
 
     def result(self) -> tuple[B.Plan, list]:
         return self.plan, list(self.new_materials)
 
 
-def preview_text(p: B.Plan, des) -> str:
+def preview_text(p: B.Plan, des, placed: list[P.Placed] = ()) -> str:
     """What the import will make and leave out, before it is made."""
     st = p.stackup
     cu = st.copper()
@@ -448,6 +551,12 @@ def preview_text(p: B.Plan, des) -> str:
                    + (f"; {len(allh) - len(nh)} not fully inside the area are left out" if p.crop else "") + ".")
     out.append(f"Arcs: true arcs in the copper, {p.segments} segments per circle in the board outline." if p.arcs
                else f"Arcs: {p.segments} segments per circle.")
+    if placed:
+        layers = [st.layers[i].name for i in cu]
+        out.append("Ports (50 ohm):")
+        for r in placed:
+            out.append(("  " if not r.reason else "  CHECK ") + P.describe(r, layers, p.port_reference())
+                       + (f". CHECK: {r.note}" if r.note else ""))
     skipped = [f"{f.name} ({f.kind.lower()})" for f in p.files if f.kind in B.NOT_SIMULATED]
     skipped += [f"{n.get('name', S.MASK)} of the stackup" for n in st.not_simulated]
     if skipped:

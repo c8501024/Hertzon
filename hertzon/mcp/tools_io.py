@@ -113,6 +113,11 @@ def t_import_pcb(args):
             if not pl.net_names():
                 raise ToolError("nets needs a KiCad board (.kicad_pcb): Gerber files are read without nets")
             pl.nets = [str(n) for n in args["nets"]]
+        if args.get("ports"):
+            if not pl.pads():
+                raise ToolError("ports needs a KiCad board (.kicad_pcb): Gerber files do not say which pads there are")
+            pl.ports = [str(p) for p in args["ports"]]
+            pl.reference = str(args.get("reference_net") or "")
         if args.get("crop_mm"):
             x0, y0, x1, y1 = (float(v) * 1e-3 for v in args["crop_mm"])
             pl.crop = (pl.origin[0] + x0, pl.origin[1] + y0, pl.origin[0] + x1, pl.origin[1] + y1)
@@ -131,6 +136,7 @@ def t_import_pcb(args):
             rep.warnings.append(f"The copper could not be checked: {e}")
     rep.check_built(errors)
     return {"report": rep.lines, "warnings": rep.warnings, "not_loaded": rep.not_loaded, "notes": pl.notes,
+            **({"ports": rep.ports, "ports_not_made": rep.ports_not_made} if pl.ports else {}),
             "files": [{"name": f.name, "kind": f.kind, **({"layer": f.layer} if f.layer else {}),
                        **({"error": f.error} if f.error else {})} for f in files],
             "stackup": _stackup_summary(ctx.des), **({"geometry_errors": errors} if errors else {})}
@@ -262,12 +268,17 @@ TOOLS = [
          "(default true): round pads, track ends, arc tracks and curved edges of the copper become arcs; false "
          "makes them of straight segments. arc_segments: straight segments per full circle for the board outline, "
          "and for the copper without true_arcs (default 48). nets: only the copper and vias of these nets of a "
-         "KiCad board (* and ? as wildcards); name the reference planes too, usually GND.",
+         "KiCad board (* and ? as wildcards); name the reference planes too, usually GND. ports: surface pads of a "
+         "KiCad board as part.number, e.g. [\"J1.1\", \"U3.12\"]; each gets a 50 ohm lumped port down to the nearest "
+         "copper of reference_net (default GND) below it. The result lists the ports with the pad edge they sit on, and the "
+         "pads without a port with the reason.",
          _schema({"files": {"type": "array", "items": {"type": "string"}},
                   "crop_mm": {"type": "array", "items": {"type": "number"}},
                   "arc_segments": {"type": "integer"},
                   "true_arcs": {"type": "boolean"},
                   "nets": {"type": "array", "items": {"type": "string"}},
+                  "ports": {"type": "array", "items": {"type": "string"}},
+                  "reference_net": {"type": "string"},
                   "timeout_s": {"type": "number", "description": "time limit of the copper check build (s)"}},
                  ["files"]), t_import_pcb),
     Tool("set_stackup", "PCB stackup of the design: a usual stack (copper_layers, thickness, material of the "

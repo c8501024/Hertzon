@@ -42,6 +42,30 @@ The board file (KiCad 7 to 10) needs no plotting and says more than its Gerber f
 
 Gerber and drill files in the same folder are not used, the board has everything they say.
 
+### Ports on pads
+
+*Ports on pads* in the import dialog lists the pads on the imported nets by part, pad number and net, with a filter. Every
+checked pad gets a **Lumped Port** of 50 Ω, already in place: a vertical sheet from the pad to the nearest copper
+layer below it (above it for a pad on the bottom) that has the *Reference net* there, with the integration line from the
+plane to the pad. The reference net is one for all ports, `GND` when the board has it. The preview shows the ports as
+orange lines on the pads, and the report names the edge and the layer of each. In MCP `import_pcb` they are
+`ports` (`["J1.1", "U3.12"]`) and `reference_net`. Where a part has several pads of one number, they are called
+`J1.2#1`, `J1.2#2` ..., counted from the top left.
+
+* **Edge**: the port sits on the inner edge of the pad, towards the middle of the part, as in the board view of a
+  circuit. At the end of a long row of pins two edges face the middle; the port takes the one with more room before
+  the next pad. On a connector the middle of the part does not tell the edge (a single pad, or a signal pad with
+  ground pads around it): there it is the edge opposite to the one the track leaves the pad at, so the port sits at
+  the end of the line. Without tracks, the copper that goes on from the pad counts.
+* **Width**: the straight part of the pad edge, so the whole edge of a rectangular pad. On round and oval pads the
+  port is half as wide as the pad and sits just inside its edge, where the copper is wide enough (*Planar MoM* does
+  not take such a port, it needs a straight edge).
+* **No port** is made, and the report says so, for: through-hole pads, pads outside the import area or on a net that is not
+  imported, no copper of the reference net under the whole pad edge, other copper between the pad and the plane, a
+  plated hole through the place of the port, pads of a shape with no edge to sit on, and connector pads where nothing tells the edge.
+
+The import makes no air region: add one before the solve, so that the ports lie inside the model.
+
 The file is read by the package `kicad-prism-geometry`, which is installed with Hertzon on Windows (x64), Linux
 (x86_64) and macOS (Apple silicon). Elsewhere the dialog says that it is missing, and the Gerber files of the board
 can be imported instead.
@@ -77,9 +101,10 @@ copper of the layer thickness.
 * **Import area**: Shift + drag in the preview, or the four values. Copper is cut at its edges, holes that
   are not fully inside are left out (and counted in the report).
 
-Importing again replaces the objects of the earlier PCB import. Changing the stackup later moves and
+Importing again replaces the objects of the earlier PCB import, with the ports it made on pads. Changing the stackup later moves and
 resizes everything through the `stk_` variables.
 
 ## Not yet
 
-True arcs in the board outline (now segments), back-drilled holes, ports from the pads of a KiCad board.
+True arcs in the board outline (now segments), back-drilled holes, ports between two pads of a KiCad board, ports on
+its through-hole pads.
