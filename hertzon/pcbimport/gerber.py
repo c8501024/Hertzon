@@ -19,6 +19,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
+import numpy as np
 import shapely
 from shapely import affinity
 from shapely.geometry import LineString, MultiLineString, MultiPolygon, Polygon, box
@@ -703,12 +704,23 @@ def looks_like_gerber(text: str) -> bool:
     return ("%FS" in head or "%MO" in head or "%ADD" in head or "G04" in head) and "M48" not in head[:200]
 
 
-def _drawn_width(ring: BaseGeometry, img: Image) -> float:
-    """Width of the lines whose edge the ring is (m): of several widths the one along most of it. The most used
+def _drawn_widths(rings: list[BaseGeometry], img: Image) -> list[float]:
+    """Width of the lines whose edge each ring is (m): of several widths the one along most of it. The most used
     width of the file when the lines are not known (drawn in a step and repeat)."""
-    along = {w: ring.intersection(c.buffer(w / 2 * (1 + 1e-3) + 1e-9)).length for w, c in img.lines.items()}
-    best = max(along, key=along.get, default=0.0)
-    return best if along.get(best) else img.line_width
+    ends = [shapely.get_coordinates(r) for r in rings]
+    mids = [shapely.points((p[:-1] + p[1:]) / 2) for p in ends]     # middles and lengths of the ring edges
+    lens = [np.hypot(*(p[1:] - p[:-1]).T) for p in ends]
+    best, out = np.zeros(len(rings)), np.full(len(rings), img.line_width)
+    for w, lines in img.lines.items():
+        # a tree of single segments: only the lines near an edge are looked at (boards with many cut-outs)
+        tree = shapely.STRtree([LineString(c[k:k + 2]) for c in map(shapely.get_coordinates, lines.geoms)
+                                for k in range(len(c) - 1)])
+        for i, (m, length) in enumerate(zip(mids, lens)):
+            near = tree.query(m, predicate="dwithin", distance=w / 2 * (1 + 1e-3) + 1e-9)[0]
+            along = length[np.unique(near)].sum()
+            if along > best[i]:
+                best[i], out[i] = along, w
+    return out.tolist()
 
 
 def outline_polygons(img: Image, segments: int = DEFAULT_SEGMENTS) -> list[Polygon]:
@@ -719,8 +731,8 @@ def outline_polygons(img: Image, segments: int = DEFAULT_SEGMENTS) -> list[Polyg
     holes = [Polygon(r) for p in strokes for r in p.interiors]
     if not holes:
         return polygons_of(_clean(shapely.union_all(strokes))) if strokes else []
-    holes = [h.buffer(_drawn_width(h.exterior, img) / 2, quad_segs=max(2, segments // 4), join_style="mitre")
-             for h in holes]
+    holes = [h.buffer(w / 2, quad_segs=max(2, segments // 4), join_style="mitre") if w > 0 else h
+             for h, w in zip(holes, _drawn_widths([h.exterior for h in holes], img))]
     out: BaseGeometry = Polygon()
     for h in sorted(holes, key=lambda q: -q.area):
         out = out.symmetric_difference(h)
