@@ -221,6 +221,7 @@ def test_exports_stackup_pcb_designs_and_examples(server, tmp_path):
     call(server, "set_design", new_design="Imported")
     imp = call(server, "import_pcb", design="Imported", files=g["written"])
     assert imp["stackup"] and imp["report"]
+    assert "true arcs" in json.dumps(imp["report"])           # the default
     names = [o["name"] for o in call(server, "get_project", design="Imported")["objects"]]
     assert len(names) > 1
     # copy and delete designs

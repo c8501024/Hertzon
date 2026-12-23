@@ -12,10 +12,10 @@ the GitHub release notes.
   line types (e.g. the microstrip width for 50 ohm) with the same values and warnings as the window (#809).
 - The colour of the selection, its outline and the background of the 3D view can be chosen in Tools > Options >
   Modeler, with a button for the default colours (#757).
-- **PCB import: true arcs** (#812). With *True arcs in the copper* in the import dialog (`true_arcs` in the MCP tool
-  `import_pcb`), round pads, track ends, arc tracks, clearances and curved edges become arcs instead of 48 segments per
-  circle: fewer edges and a smaller mesh. Off by default. Holes of a covered polyline can have arcs too
-  (*Hole segment types*).
+- **PCB import: true arcs** (#812). Round pads, track ends, arc tracks, clearances and curved edges become arcs
+  instead of 48 segments per circle: fewer edges and a mesh that is 10 to 20 % smaller at the same accuracy. Clear
+  *True arcs in the copper* in the import dialog (`true_arcs` in the MCP tool `import_pcb`) for segments. Holes of a
+  covered polyline can have arcs too (*Hole segment types*).
 
 ### Changed
 - **Round copper sheets are solved round.** The rim of a disc, ring or curved track that is a sheet with a Finite

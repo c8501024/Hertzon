@@ -106,7 +106,7 @@ def t_import_pcb(args):
     if not 8 <= seg <= 720:
         raise ToolError("arc_segments is 8 to 720 (straight segments per full circle)")
     try:
-        arcs = bool(args.get("true_arcs"))
+        arcs = bool(args.get("true_arcs", True))
         files, job, jn = B.load(paths, segments=seg, arcs=arcs)
         pl = B.plan(files, job, jn, stackup=ctx.des.stackup, segments=seg, arcs=arcs)
         if args.get("crop_mm"):
@@ -252,9 +252,9 @@ TOOLS = [
     Tool("import_pcb", "Import a PCB from Gerber, Excellon and job files (files, folders or zip archives): the "
          "stackup (from the job file, the design's stackup or a usual stack), the substrate in the board shape, "
          "copper on its layers, plated vias and holes. crop_mm [x0, y0, x1, y1] from the board's lower left "
-         "imports only a part. arc_segments: straight segments per full circle for arcs, round pads and outlines "
-         "(default 48; fewer make a lighter model). true_arcs: round pads, track ends, arc tracks and curved "
-         "edges of the copper become arcs instead of segments (fewer edges, smaller mesh).",
+         "imports only a part. true_arcs (default true): round pads, track ends, arc tracks and curved edges of "
+         "the copper become arcs; false makes them of straight segments. arc_segments: straight segments per full "
+         "circle for the board outline, and for the copper without true_arcs (default 48).",
          _schema({"files": {"type": "array", "items": {"type": "string"}},
                   "crop_mm": {"type": "array", "items": {"type": "number"}},
                   "arc_segments": {"type": "integer"},
