@@ -18,6 +18,11 @@ the GitHub release notes.
   (*Hole segment types*).
 
 ### Changed
+- **Round copper sheets are solved round.** The rim of a disc, ring or curved track that is a sheet with a Finite
+  Conductivity boundary was solved as the polygon of its mesh edges, up to 0.14 mm beside the circle for a ring of 6 mm
+  radius. It is now curved like every other round face (EMerge 4924479). Narrow curved tracks of conducting sheets also
+  start with shorter mesh edges along both rims. A ring drawn with circles now resonates where the same ring made of
+  48 segments does (#812).
 - Material choices (ribbon, Properties, object and assignment dialogs) list the materials of the project first:
   those defined or used in it, with vacuum, pec and copper. "Material Library..." opens the full library (#755).
 

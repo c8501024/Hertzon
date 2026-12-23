@@ -46,9 +46,8 @@ copper of the layer thickness.
   corners that lie on one circle in small equal steps become an arc again, everything else stays straight. A
   curve that the CAD tool itself wrote as many short lines becomes an arc too. A shape whose arcs would touch
   themselves or the copper next to it keeps its segments (the report counts them). The board outline stays in
-  segments. The model has far fewer edges and its mesh is 15 to 25 % smaller. For copper made as a sheet, use
-  it with enough adaptive passes: the solver takes the rim of a round sheet as straight between mesh nodes, so
-  after few passes a ring or disc is less accurate than with 48 segments.
+  segments. The model has far fewer edges and its mesh is 10 to 20 % smaller at the same accuracy as
+  with 48 segments.
 * **Plated holes**: copper cylinders of the finished hole size between the copper layers they connect,
   filled (group *PCB Vias*); plated slots as swept stadiums. They are cut out of the substrate slabs.
 * **Non-plated holes**: cut out of the substrate (the hole objects in *PCB Holes* are not in the model).
