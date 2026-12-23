@@ -5,6 +5,10 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Fixed
+- **Interpolating sweep: "not enough arguments for format string".** Fitting the sweep could fail with this error
+  when two pole pairs of the fit had exactly the same real part, for example next to a waveguide cutoff.
+
 - MCP tool `line_calc`: Tools > Transmission Line Calculator for AI agents, analysis and synthesis of all its
   line types (e.g. the microstrip width for 50 ohm) with the same values and warnings as the window (#809).
 
