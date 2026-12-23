@@ -5,6 +5,10 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Fixed
+- **"The outline crosses itself" for an outline that does not.** Two edges of a covered polyline that lie almost, but not
+  exactly, on one line were taken for crossing edges even when they are far apart (#810).
+
 ## 0.4.23 (2026-12-22)
 
 ### Added
