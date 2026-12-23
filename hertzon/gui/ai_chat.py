@@ -240,6 +240,9 @@ class ClaudeRunner(QObject):
         env = QProcessEnvironment.systemEnvironment()
         for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):    # Hertzon itself may run inside a Claude Code shell
             env.remove(k)
+        if os.name != "nt":                     # node for npm's claude, git, ... (apps get a short PATH)
+            from ..mcp.clients import program_path
+            env.insert("PATH", program_path())
         for k, v in self.extra_env.items():
             env.insert(k, v)
         p.setProcessEnvironment(env)

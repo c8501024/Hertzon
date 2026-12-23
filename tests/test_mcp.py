@@ -275,3 +275,22 @@ def test_claude_terminal_command(monkeypatch):
     """The sign-in terminal starts the claude found, else the official installer and then claude."""
     assert "claude" in clients.claude_terminal_command("/x/claude")
     assert "install" in clients.claude_terminal_command(None)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="login shell of macOS and Linux")
+def test_claude_found_on_login_shell_path(tmp_path, monkeypatch):
+    """An app started from the Dock gets a short PATH; claude on the login shell's PATH is found anyway."""
+    bindir = tmp_path / "nvm-bin"
+    bindir.mkdir()
+    exe = bindir / "claude"
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    monkeypatch.setattr(clients.Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setattr(clients, "_LOGIN_PATH", None)
+    shell = tmp_path / "sh"
+    shell.write_text(f"#!/bin/sh\nPATH={bindir}:/usr/bin:/bin\nprintf '\\n__HZPATH__%s' \"$PATH\"\n")
+    shell.chmod(0o755)
+    monkeypatch.setenv("SHELL", str(shell))
+    assert clients._claude_cli() == str(exe)
+    assert str(bindir) in clients.program_path().split(os.pathsep)

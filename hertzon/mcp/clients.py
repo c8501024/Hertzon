@@ -50,6 +50,33 @@ def _windows_path() -> str:
     return os.pathsep.join(p for p in parts if p)
 
 
+_LOGIN_PATH: str | None = None
+
+
+def login_path() -> str:
+    """PATH of the user's login shell (macOS, Linux). Apps started from the Dock, Finder or a desktop menu get
+    only a short system PATH, without what ~/.zprofile, ~/.zshrc or nvm add, where npm and Homebrew put claude
+    (and node, which npm's claude needs). Asked once, empty when the shell does not answer."""
+    global _LOGIN_PATH
+    if _LOGIN_PATH is None:
+        _LOGIN_PATH = ""
+        if os.name != "nt":
+            shell = os.environ.get("SHELL") or ("/bin/zsh" if sys.platform == "darwin" else "/bin/bash")
+            try:
+                r = subprocess.run([shell, "-ilc", 'printf "\\n__HZPATH__%s" "$PATH"'], capture_output=True,
+                                   text=True, timeout=8, stdin=subprocess.DEVNULL)
+                _LOGIN_PATH = r.stdout.rsplit("__HZPATH__", 1)[1].strip() if "__HZPATH__" in r.stdout else ""
+            except (OSError, subprocess.SubprocessError):
+                pass
+    return _LOGIN_PATH
+
+
+def program_path() -> str:
+    """PATH for programs Hertzon starts (claude and what it starts): this process's PATH plus the login shell's."""
+    parts = [p for p in (os.environ.get("PATH", "") + os.pathsep + login_path()).split(os.pathsep) if p]
+    return os.pathsep.join(dict.fromkeys(parts))
+
+
 def _newest(files: list[Path]) -> str | None:
     files = [f for f in files if f.is_file()]
     return str(max(files, key=lambda f: f.stat().st_mtime)) if files else None
@@ -86,7 +113,15 @@ def _claude_cli() -> str | None:
         return cli
     home = Path.home()
     cands = [home / ".local" / "bin" / "claude", home / ".claude" / "local" / "claude",
-             home / ".npm-global" / "bin" / "claude", Path("/opt/homebrew/bin/claude"), Path("/usr/local/bin/claude")]
+             home / ".npm-global" / "bin" / "claude", Path("/opt/homebrew/bin/claude"), Path("/usr/local/bin/claude"),
+             home / ".bun" / "bin" / "claude", home / ".volta" / "bin" / "claude",
+             *sorted((home / ".nvm" / "versions" / "node").glob("*/bin/claude"), reverse=True),
+             *sorted((home / ".local" / "share" / "fnm" / "node-versions").glob("*/installation/bin/claude"),
+                     reverse=True)]
+    if os.name != "nt":
+        cli = shutil.which("claude", path=login_path() or None) if login_path() else None
+        if cli:
+            return cli
     if os.name == "nt":
         cli = shutil.which("claude", path=_windows_path() or None)
         if cli:
