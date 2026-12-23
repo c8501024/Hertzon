@@ -5,6 +5,9 @@ the GitHub release notes.
 
 ## Unreleased
 
+- Material choices (ribbon, Properties, object and assignment dialogs) list the materials of the project first:
+  those defined or used in it, with vacuum, pec and copper. "Material Library..." opens the full library (#755).
+
 ## 0.4.23 (2026-12-22)
 
 ### Added
