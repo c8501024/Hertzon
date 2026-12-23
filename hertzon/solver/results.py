@@ -430,6 +430,9 @@ def _rational_fit(ff: np.ndarray, y: np.ndarray):
         try:
             for _ in range(10):
                 poles = vf.vectfit_step(ys, s, poles)
+                # conjugate pairs must stay neighbours: EMerge sorts by real part, then imaginary part, which
+                # mixes two pairs of exactly the same real part (the order is the same otherwise)
+                poles = poles[np.lexsort((poles.imag, np.abs(poles.imag), poles.real))]
             if k > 1 and np.linalg.cond(_pole_basis(s, poles)) > FIT_MAX_COND:
                 break
             res, d, h = vf.calculate_residues(ys, s, poles)

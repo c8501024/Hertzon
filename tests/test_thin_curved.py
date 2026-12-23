@@ -57,3 +57,18 @@ def test_flat_model_untouched(occ):
     occ.addBox(5, 5, 0.5, 10, 2, 0.035)
     occ.synchronize()
     assert thin_curved.sizes(10) == ({}, {})
+
+
+def test_narrow_ring_of_a_conducting_sheet_gets_shorter_segments(occ):
+    ring, _ = occ.cut([(2, occ.addDisk(0, 0, 0, 3.11, 3.11))], [(2, occ.addDisk(0, 0, 0, 2.89, 2.89))])
+    occ.synchronize()
+    f = ring[0][1]
+    plain, sheet = thin_curved.sizes(10)[1], thin_curved.sizes(10, {f})[1]
+    assert sorted(plain.values()) == pytest.approx([math.sqrt(2.89 * 0.22), math.sqrt(3.11 * 0.22)], rel=0.02)
+    assert sheet == pytest.approx({c: thin_curved.SHEET * h for c, h in plain.items()})
+
+
+def test_disc_of_a_conducting_sheet_keeps_curvature_sizing(occ):
+    f = occ.addDisk(0, 0, 0, 5, 5)
+    occ.synchronize()
+    assert thin_curved.sizes(10, {f}) == ({}, {})

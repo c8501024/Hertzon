@@ -41,6 +41,13 @@ copper of the layer thickness.
 * **Copper**: one covered polyline per copper island, its holes in the *Holes* property, on the coordinate
   system `stk_<layer>` of its layer (group *PCB &lt;layer&gt;*). Arcs and circles are made of straight
   segments (*Segments per circle*, 48 by default).
+* **True arcs** (option *True arcs in the copper*, off by default): round pads, track ends, arc tracks,
+  clearances and curved edges of the copper become arcs. Shapes are still merged and cut as polygons; then
+  corners that lie on one circle in small equal steps become an arc again, everything else stays straight. A
+  curve that the CAD tool itself wrote as many short lines becomes an arc too. A shape whose arcs would touch
+  themselves or the copper next to it keeps its segments (the report counts them). The board outline stays in
+  segments. The model has far fewer edges and its mesh is 10 to 20 % smaller at the same accuracy as
+  with 48 segments.
 * **Plated holes**: copper cylinders of the finished hole size between the copper layers they connect,
   filled (group *PCB Vias*); plated slots as swept stadiums. They are cut out of the substrate slabs.
 * **Non-plated holes**: cut out of the substrate (the hole objects in *PCB Holes* are not in the model).
@@ -52,4 +59,4 @@ resizes everything through the `stk_` variables.
 
 ## Not yet
 
-KiCad `.kicad_pcb` directly (with nets), net filters, true arcs in the model (now segments).
+KiCad `.kicad_pcb` directly (with nets), net filters, true arcs in the board outline (now segments).

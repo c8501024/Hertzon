@@ -14,8 +14,17 @@ the GitHub release notes.
   line types (e.g. the microstrip width for 50 ohm) with the same values and warnings as the window (#809).
 - The colour of the selection, its outline and the background of the 3D view can be chosen in Tools > Options >
   Modeler, with a button for the default colours (#757).
+- **PCB import: true arcs** (#812). With *True arcs in the copper* in the import dialog (`true_arcs` in the MCP tool
+  `import_pcb`), round pads, track ends, arc tracks, clearances and curved edges become arcs instead of 48 segments per
+  circle: fewer edges and a smaller mesh. Off by default. Holes of a covered polyline can have arcs too
+  (*Hole segment types*).
 
 ### Changed
+- **Round copper sheets are solved round.** The rim of a disc, ring or curved track that is a sheet with a Finite
+  Conductivity boundary was solved as the polygon of its mesh edges, up to 0.14 mm beside the circle for a ring of 6 mm
+  radius. It is now curved like every other round face (EMerge 4924479). Narrow curved tracks of conducting sheets also
+  start with shorter mesh edges along both rims. A ring drawn with circles now resonates where the same ring made of
+  48 segments does (#812).
 - Material choices (ribbon, Properties, object and assignment dialogs) list the materials of the project first:
   those defined or used in it, with vacuum, pec and copper. "Material Library..." opens the full library (#755).
 
@@ -25,6 +34,8 @@ the GitHub release notes.
   the board edge came out too small, or the board itself was too small or too large (#808).
 - **"The outline crosses itself" for an outline that does not.** Two edges of a covered polyline that lie almost, but not
   exactly, on one line were taken for crossing edges even when they are far apart (#810).
+- **Interpolating sweep: "not enough arguments for format string".** Fitting the sweep could fail with this error
+  when two pole pairs of the fit had exactly the same real part, for example next to a waveguide cutoff.
 
 ## 0.4.23 (2026-12-22)
 

@@ -392,7 +392,7 @@ class Bridge:
         emit("progress", value=8, text="Mapping boundaries to the solver model")
         self.samples = facematch.final_face_samples()
         self.assign_mesh_ops()
-        self.resolve_thin_curved()
+        self.resolve_thin_curved(self.conductor_sheet_faces())
         layers = self.thin_layers()
         self.set_frequencies_for_mesh()
         self.assign_boundaries()
@@ -1756,16 +1756,29 @@ class Bridge:
                 mesher.set_face_size(sel, size)
             info(f"Mesh operation '{op.name}' applied")
 
-    def resolve_thin_curved(self) -> None:
+    def conductor_sheet_faces(self) -> set[int]:
+        """Faces of the sheet objects with a Perfect E or Finite Conductivity boundary (printed copper)."""
+        tags: set[int] = set()
+        for b in self.design.boundaries:
+            if not b.enabled or b.kind not in ("Perfect E", "Finite Conductivity"):
+                continue
+            for name in {*b.objects, *(f.obj for f in b.faces)}:
+                g, t = self.geos.get(name), self.tess.get(name)
+                if g is not None and t is not None and t.dim == 2:
+                    tags |= {int(x) for x in g.selection.tags}
+        return tags
+
+    def resolve_thin_curved(self, sheets=()) -> None:
         """Thin curved walls and narrow flat rings get elements short enough for the curved geometry
-        (thin_curved.sizes): no crossing facets of a thin round wall, no flattened rim edges."""
+        (thin_curved.sizes): no crossing facets of a thin round wall, no flattened rim edges, and enough
+        segments along the narrow curved tracks of the conducting ``sheets`` (face tags)."""
         try:
             from . import curvilinear as CV
             if not CV.enabled():
                 return
             from . import thin_curved
             mesher = self.m.mesher
-            faces, curves = thin_curved.sizes(float(getattr(mesher, "curved_boundary_segments", 10) or 10))
+            faces, curves = thin_curved.sizes(float(getattr(mesher, "curved_boundary_segments", 10) or 10), sheets)
             thin_curved.apply(mesher, faces, curves)
             if faces or curves:
                 info(f"Thin curved walls and narrow rings: shorter elements on {len(faces)} face(s) and "

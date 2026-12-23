@@ -85,7 +85,10 @@ GEOMETRY: dict[str, list[Prop]] = {
                        P("Covered", "bool", "False", help="Closed and covered polylines become sheets"),
                        P("Holes", "text", "", visible_if=("Covered", "True"),
                          help="Holes in the covered sheet: closed loops of points joined by straight lines, "
-                              "loops separated by '|' (the PCB import writes them)")],
+                              "loops separated by '|' (the PCB import writes them)"),
+                       P("HoleSegmentTypes", "text", "", visible_if=("Covered", "True"), label="Hole segment types",
+                         help="Segment types of each hole, separated by '|', as for the outline; a hole with arcs "
+                              "ends on its first point; empty = all lines")],
     "CreateHelix": [P("CenterPosition", "point", "0,0,0"), P("Axis", "choice", "Z", choices=AXES),
                     P("Radius", "length", "1"), P("Pitch", "length", "0.5"), P("Turns", "expr", "3"),
                     P("RightHanded", "bool", "True", label="Right handed"),
