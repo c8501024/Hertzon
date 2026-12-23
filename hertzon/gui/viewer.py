@@ -702,6 +702,9 @@ class ModelerView(QWidget):
         self.direction_actors: list = []                 # Thicken sheet preview arrows
         self.overlay_actors: dict[str, list] = {}
         self.overlay_bars: dict[str, list[str]] = {}     # colour bar titles per overlay
+        self.legend_box = True                           # light box behind the colour bars (Tools > Options)
+        self.bar_positions: dict[str, tuple[float, float]] = {}  # colour bars the user has dragged, per overlay
+        self._bar_drag: tuple[str, float, float] | None = None   # overlay, grab offset in view fractions
         self.overlay_focus: set[str] | None = None       # overlays drawn full, the others half transparent
         self.grid_actor = None
         self.origin_actor = None
@@ -1034,6 +1037,7 @@ class ModelerView(QWidget):
         """Release any camera interaction and pressed-button state (Escape also calls this)."""
         self.ensure_style()
         self._navigating.clear()
+        self._bar_drag = None
         self._dolly = False
         self._panning = False
         self._mid_mode = None
@@ -1198,6 +1202,12 @@ class ModelerView(QWidget):
 
     def _on_left_press(self, obj, ev):
         self._press_pos = self._event_pos()
+        self._bar_drag = None
+        if self.draw is None and self.overlay_bars:
+            self._bar_drag = self._bar_at(self._press_pos)
+            if self._bar_drag is not None:      # drag the colour bar: no rotation, pan or selection
+                self._navigating.discard("left")
+                return
         if self.draw is None:
             self._navigating.discard("left")
         if self.draw is not None:
@@ -1238,6 +1248,10 @@ class ModelerView(QWidget):
             self._band = (self._press_pos, None, None)
 
     def _on_left_release(self, obj, ev):
+        if self._bar_drag is not None:
+            self._bar_drag = None
+            self._press_pos = None
+            return
         pos = self._event_pos()
         moved = self._press_pos is None or abs(pos[0] - self._press_pos[0]) + abs(pos[1] - self._press_pos[1]) > 3
         self._press_pos = None
@@ -1360,6 +1374,9 @@ class ModelerView(QWidget):
         self.request_render()
 
     def _on_move(self, obj, ev):
+        if self._bar_drag is not None:
+            self._drag_bar(self._event_pos())
+            return
         if getattr(self, "_rot_last", None) is not None:
             self._rotate_view(self._event_pos())
             return
@@ -2239,7 +2256,8 @@ class ModelerView(QWidget):
                     pass
 
     def _layout_bars(self) -> None:
-        """Colour bars of several overlays side by side from the right edge."""
+        """Colour bars of several overlays side by side from the right edge; a bar the user has dragged stays
+        where it was put. Each on a light box, so that its text reads over any field or model colour (#771)."""
         try:
             have = dict(self.plotter.scalar_bars.items())
         except Exception:  # noqa: BLE001
@@ -2251,10 +2269,67 @@ class ModelerView(QWidget):
                 if bar is None:
                     continue
                 try:
-                    bar.SetPosition(max(0.0, 0.86 - 0.13 * i), 0.12)   # below the view cube
+                    self._style_bar(bar)
+                    bar.SetPosition(*self.bar_positions.get(name, (max(0.0, 0.86 - 0.13 * i), 0.12)))  # below the cube
                 except Exception:  # noqa: BLE001
                     pass
                 i += 1
+
+    def _style_bar(self, bar) -> None:
+        bar.SetDrawBackground(self.legend_box)
+        bar.SetDrawFrame(self.legend_box)
+        if self.legend_box:
+            back = bar.GetBackgroundProperty()
+            back.SetColor(1.0, 1.0, 1.0)
+            back.SetOpacity(0.85)
+            bar.GetFrameProperty().SetColor(0.45, 0.48, 0.55)
+            bar.SetTextPad(6)
+        # the box is wider than the colour strip, so that the title lies inside it
+        bar.SetWidth(0.11 if self.legend_box else 0.05)
+        bar.SetBarRatio(0.22 if self.legend_box else 0.375)
+
+    def set_legend_box(self, on: bool) -> None:
+        self.legend_box = bool(on)
+        self._layout_bars()
+        self.request_render()
+
+    def _bar_at(self, pos) -> tuple[str, float, float] | None:
+        """(overlay, dx, dy) of the colour bar under the event position, dx/dy from its corner in view
+        fractions; None outside every bar."""
+        w, h = self.plotter.renderer.GetSize()
+        if w <= 0 or h <= 0:
+            return None
+        x, y = pos[0] / w, pos[1] / h
+        try:
+            have = dict(self.plotter.scalar_bars.items())
+        except Exception:  # noqa: BLE001
+            return None
+        for name in reversed(list(self.overlay_actors)):
+            for t in self.overlay_bars.get(name, []):
+                bar = have.get(t)
+                if bar is None or not bar.GetVisibility():
+                    continue
+                x0, y0 = bar.GetPosition()
+                if x0 <= x <= x0 + bar.GetWidth() and y0 <= y <= y0 + bar.GetHeight():
+                    return name, x - x0, y - y0
+        return None
+
+    def _drag_bar(self, pos) -> None:
+        name, dx, dy = self._bar_drag
+        w, h = self.plotter.renderer.GetSize()
+        try:
+            have = dict(self.plotter.scalar_bars.items())
+        except Exception:  # noqa: BLE001
+            return
+        for t in self.overlay_bars.get(name, []):
+            bar = have.get(t)
+            if bar is None or w <= 0 or h <= 0:
+                continue
+            x = min(max(pos[0] / w - dx, 0.0), max(0.0, 1.0 - bar.GetWidth()))
+            y = min(max(pos[1] / h - dy, 0.0), max(0.0, 1.0 - bar.GetHeight()))
+            self.bar_positions[name] = (x, y)
+            bar.SetPosition(x, y)
+        self.request_render()
 
     # ------------------------------------------------------------------------------------------
     # view

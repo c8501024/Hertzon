@@ -5,6 +5,8 @@ the GitHub release notes.
 
 ## Unreleased
 
+- Legends of field plots sit on a light box with a frame, so they stay readable over dark fields and models,
+  and can be dragged with the mouse to another place (#771). The box can be switched off in Tools > Options.
 - MCP tool `line_calc`: Tools > Transmission Line Calculator for AI agents, analysis and synthesis of all its
   line types (e.g. the microstrip width for 50 ohm) with the same values and warnings as the window (#809).
 
