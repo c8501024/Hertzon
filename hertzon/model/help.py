@@ -43,6 +43,7 @@ HELP: dict[str, str] = {
     "Closed": "Connect the last point with the first one.",
     "Covered": "Fill a closed polyline with a sheet.",
     "Holes": "Holes in a covered polyline sheet: loops of points separated by |.",
+    "HoleSegmentTypes": "Edge types of the holes, one list per hole separated by |, as Segment types; empty = lines.",
     "PaddingType": "Region padding: percentage of the model size or absolute offset per direction.",
     "+X": "Region padding in +X.", "-X": "Region padding in -X", "+Y": "Region padding in +Y.",
     "-Y": "Region padding in -Y.", "+Z": "Region padding in +Z.", "-Z": "Region padding in -Z.",
