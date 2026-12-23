@@ -1,4 +1,6 @@
 """Navigation cube (#756): faces, edges and corners turn the view, a drag rotates it, buttons zoom, fit and pan."""
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -17,8 +19,7 @@ from PySide6.QtTest import QTest                             # noqa: E402
 from hertzon.gui import viewcube as C                        # noqa: E402
 
 
-@pytest.fixture()
-def view():
+def make_view():
     from hertzon.gui.doc import Document
     from hertzon.gui.viewer import ModelerView
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
@@ -28,6 +29,12 @@ def view():
     app.processEvents()
     v.view("front")
     v.plotter.render()
+    return v
+
+
+@pytest.fixture()
+def view():
+    v = make_view()
     yield v
     v.close()
 
@@ -131,7 +138,10 @@ def test_settings_size_position_and_hidden(view):
     assert view.cube.target(left + side / 2, top + side / 2) is None
 
 
-def test_the_cube_is_in_the_picture_and_off_while_drawing(view):
+def picture_check():
+    """The cube is in the screenshot (exports show the view as it is) and gone when it is switched off."""
+    view = make_view()
+
     def corner():
         view.plotter.render()
         img = view.plotter.screenshot(return_img=True)
@@ -141,6 +151,20 @@ def test_the_cube_is_in_the_picture_and_off_while_drawing(view):
     assert np.abs(shown - corner()).max() > 60
     view.set_cube(show=True)
     assert np.abs(shown - corner()).max() < 5
+    view.close()
+
+
+def test_the_cube_is_in_the_picture():
+    # in its own process: other test files put the whole run on Qt's "offscreen" platform, which draws no 2D items
+    env = dict(os.environ)
+    env.pop("QT_QPA_PLATFORM", None)
+    if sys.platform.startswith("linux"):
+        env["QT_QPA_PLATFORM"] = "xcb"
+    r = subprocess.run([sys.executable, __file__], env=env, capture_output=True, text=True, timeout=180)
+    assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-4000:]
+
+
+def test_the_cube_is_off_while_drawing(view):
     before = direction(view)
     view.start_draw("CreateBox")
     click(view, where(view, (1, -1, 0)))                     # a point of the box, not a view change
@@ -169,3 +193,9 @@ def test_options_dialog_sets_the_cube(view, tmp_path, monkeypatch):
         monkeypatch.setattr(w, "maybe_save", lambda *a, **k: True)
         w.close()
         w.deleteLater()
+
+
+if __name__ == "__main__":
+    picture_check()
+    sys.stdout.flush()
+    os._exit(0)            # as in conftest.py: Qt and VTK can crash while the interpreter tears them down
