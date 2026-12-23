@@ -1,7 +1,7 @@
-# PCB import (Gerber, Excellon)
+# PCB import (KiCad, Gerber, Excellon)
 
-**File > Import PCB (Gerber, Excellon)...** (also in the Modeler menu and as *Import PCB* in the ribbon)
-turns the manufacturing files of a board into a simulation model: the stackup with its `stk_` variables,
+**File > Import PCB (KiCad, Gerber, Excellon)...** (also in the Modeler menu and as *Import PCB* in the ribbon)
+turns a KiCad board or the manufacturing files of a board into a simulation model: the stackup with its `stk_` variables,
 the substrate in the board shape, the copper of every layer, the vias and the holes.
 
 The rule of the import: **what is loaded is simulated**. Solder mask, legend (silkscreen), paste and files
@@ -14,6 +14,7 @@ Add single files, a folder or a zip archive. Read are:
 
 | File | What is read |
 |---|---|
+| KiCad board (.kicad_pcb), see [below](#kicad-boards) | copper of every layer with its nets (pads, tracks, arcs, vias, filled zones, copper text and graphics), holes and slots incl. blind/buried, outline with cut-outs, stackup (thicknesses, εr, tan δ, core/prepreg) |
 | Gerber X2 and RS-274X | apertures C, R, O, P (with holes), aperture macros (primitives 1, 2/20, 21, 22, 4, 5, 6, 7, variables and arithmetic), block apertures (AB), flashes, lines, arcs (G75 and single quadrant G74), regions with several contours and cut-ins, clear polarity, LM/LR/LS, step and repeat; deprecated: G70/G71, G90/G91, G54/G55, MI/OF/SF, trailing zero omission, coordinates without an operation code |
 | Excellon | METRIC/INCH, LZ/TZ, `FILE_FORMAT`, tool table, hits, G85 slots, routed slots (G00/M15/G01/M16), plated/non-plated per tool (KiCad `;TYPE=`), the layer span of the X2 comment (`Plated,1,2,Blind`) |
 | Gerber job file (.gbrjob) | stackup (thicknesses, εr, tan δ, materials), board thickness, which file is which layer |
@@ -22,6 +23,28 @@ What each file is comes from, in this order: its X2 attribute (`%TF.FileFunction
 file names (KiCad `-F_Cu`, `-In1_Cu`, `-B_Cu`, `-Edge_Cuts`; Altium/Protel `.GTL`, `.GBL`, `.G1`, `.GKO`;
 Eagle `.cmp`, `.sol`). The column *Found by* says which; every entry can be changed. One file per copper
 layer: giving a layer to a file takes it from the file that had it.
+
+## KiCad boards
+
+The board file (KiCad 7 to 10) needs no plotting and says more than its Gerber files:
+
+* **Nets**: copper objects carry the net in their name (`F_Cu_GND_3`). *Only these nets* imports the copper and
+  the plated holes of the named nets (`GND, /RF/*`); `*` and `?` stand for any characters. Nothing of the other
+  nets is in the model, also not their holes in the substrate, so name the reference planes too. Copper drawn
+  without a net (a printed antenna, a solder jumper) comes along where it touches a named net.
+* **Stackup**: from *Board Setup > Physical Stackup*, always with εr and tan δ. (KiCad writes them into the Gerber
+  job file only for boards marked as impedance controlled.) Without a stackup a usual stack is assumed.
+* **Zones** are taken as they are filled in the file. Fill them (key **B**) and save before the import; a zone
+  without a fill is reported, its copper is missing.
+* Copper of different nets that touches (net ties, shorts, a zone filled before the last changes) is one object, and
+  the report names the nets.
+* Back-drills, counterbores, countersinks and castellated edges are made as plain holes, with a warning.
+
+Gerber and drill files in the same folder are not used, the board has everything they say.
+
+The file is read by the package `kicad-prism-geometry`, which is installed with Hertzon on Windows (x64), Linux
+(x86_64) and macOS (Apple silicon). Elsewhere the dialog says that it is missing, and the Gerber files of the board
+can be imported instead.
 
 ## Stackup
 
@@ -60,4 +83,4 @@ resizes everything through the `stk_` variables.
 
 ## Not yet
 
-KiCad `.kicad_pcb` directly (with nets), net filters, true arcs in the board outline (now segments).
+True arcs in the board outline (now segments), back-drilled holes, ports from the pads of a KiCad board.

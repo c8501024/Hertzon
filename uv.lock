@@ -1075,6 +1075,9 @@ dependencies = [
     { name = "hertzon-mom" },
     { name = "hfsynpy" },
     { name = "keyring" },
+    { name = "kicad-prism-geometry", version = "0.1.0", source = { url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-macosx_11_0_arm64.whl" }, marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
+    { name = "kicad-prism-geometry", version = "0.1.0", source = { url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "kicad-prism-geometry", version = "0.1.0", source = { url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-win_amd64.whl" }, marker = "platform_machine == 'AMD64' and sys_platform == 'win32'" },
     { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "numba" },
@@ -1112,6 +1115,9 @@ requires-dist = [
     { name = "hertzon-mom", url = "https://github.com/c8501024/hertzon-mom/archive/8db9b034f08473796708b821efb71569ac0f002c.zip" },
     { name = "hfsynpy", specifier = ">=0.1.3" },
     { name = "keyring", specifier = ">=24" },
+    { name = "kicad-prism-geometry", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-macosx_11_0_arm64.whl" },
+    { name = "kicad-prism-geometry", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" },
+    { name = "kicad-prism-geometry", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-win_amd64.whl" },
     { name = "matplotlib", specifier = ">=3.7" },
     { name = "numba", specifier = ">=0.60" },
     { name = "numpy" },
@@ -1381,6 +1387,48 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/43/4b/674af6ef2f97d56f0ab5153bf0bfa28ccb6c3ed4d1babf4305449668807b/keyring-25.7.0.tar.gz", hash = "sha256:fe01bd85eb3f8fb3dd0405defdeac9a5b4f6f0439edbb3149577f244a2e8245b", size = 63516, upload-time = "2025-11-16T16:26:09.482Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/81/db/e655086b7f3a705df045bf0933bdd9c2f79bb3c97bfef1384598bb79a217/keyring-25.7.0-py3-none-any.whl", hash = "sha256:be4a0b195f149690c166e850609a477c532ddbfbaed96a404d4e43f8d5e2689f", size = 39160, upload-time = "2025-11-16T16:26:08.402Z" },
+]
+
+[[package]]
+name = "kicad-prism-geometry"
+version = "0.1.0"
+source = { url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-macosx_11_0_arm64.whl" }
+resolution-markers = [
+    "python_full_version >= '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "python_full_version == '3.12.*' and platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "python_full_version == '3.11.*' and platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "python_full_version < '3.11' and platform_machine == 'arm64' and sys_platform == 'darwin'",
+]
+wheels = [
+    { url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:5accfa55ec4cedd08b87ce7615e363008e4134b220a492493bef4df0fbc78963" },
+]
+
+[[package]]
+name = "kicad-prism-geometry"
+version = "0.1.0"
+source = { url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" }
+resolution-markers = [
+    "python_full_version >= '3.13' and platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "python_full_version == '3.11.*' and platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "python_full_version < '3.11' and platform_machine == 'x86_64' and sys_platform == 'linux'",
+]
+wheels = [
+    { url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:42becc00d5c8962d8e99632d5c2d26f8e0aa7320c78c0c3527d6d36e4324e880" },
+]
+
+[[package]]
+name = "kicad-prism-geometry"
+version = "0.1.0"
+source = { url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-win_amd64.whl" }
+resolution-markers = [
+    "python_full_version >= '3.13' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version == '3.11.*' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version < '3.11' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+]
+wheels = [
+    { url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-win_amd64.whl", hash = "sha256:9906bda81065baec1c3c46a4f131512e4bd869c4bdc59c20a074ebbee415de62" },
 ]
 
 [[package]]
