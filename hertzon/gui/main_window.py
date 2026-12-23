@@ -114,6 +114,7 @@ class MainWindow(QMainWindow):
         self.calc_window = None                  # the Equations tab (Fields Calculator), made when first opened
         self._eq_page: int | None = None         # its page of the ribbon, shown while the tab is open
         self.view = ModelerView(self.doc)
+        self.view.legend_box = self.settings.value("modeler/legend_box", True, type=bool)
         self.model_tree = ModelTree(self.doc)
         split = QSplitter()
         split.addWidget(self.model_tree)

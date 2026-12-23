@@ -5,6 +5,9 @@ the GitHub release notes.
 
 ## Unreleased
 
+- Legends of field plots sit on a light box with a frame, so they stay readable over dark fields and models,
+  and can be dragged with the mouse to another place (#771). The box can be switched off in Tools > Options.
+
 ## 0.4.23 (2026-12-22)
 
 ### Added

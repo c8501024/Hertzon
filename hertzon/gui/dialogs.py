@@ -1594,6 +1594,11 @@ class OptionsDialog(QDialog):
         f.addRow("Default units of new designs", self.units)
         f.addRow("Display quality", self.quality)
         f.addRow("", self.edit_new)
+        self.legend_box = QCheckBox("Light box behind the legends of field plots")
+        self.legend_box.setToolTip("Keeps the colour legend readable over dark fields and models.\n"
+                                   "Drag a legend with the mouse to move it.")
+        self.legend_box.setChecked(s.value("modeler/legend_box", True, type=bool))
+        f.addRow("", self.legend_box)
         tabs.addTab(mod, "Modeler")
 
         gen = QWidget()
@@ -2287,6 +2292,8 @@ class OptionsDialog(QDialog):
                 autostart(self.share_auto.isChecked(), [])
         s.setValue("modeler/default_units", self.units.currentText())
         w._toggle_edit_new(self.edit_new.isChecked())
+        s.setValue("modeler/legend_box", self.legend_box.isChecked())
+        w.view.set_legend_box(self.legend_box.isChecked())
         w.a_editnew.setChecked(self.edit_new.isChecked())
         if self.quality.currentText() != w.doc.display_quality:
             w.set_quality(self.quality.currentText())
