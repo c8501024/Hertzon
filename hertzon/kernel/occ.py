@@ -165,14 +165,12 @@ def polygon_crossing(pts) -> tuple[int, int] | None:
         s1, s2 = o1 / max(li, 1e-300), o2 / max(li, 1e-300)
         s3, s4 = o3 / np.maximum(lj, 1e-300), o4 / np.maximum(lj, 1e-300)
         hit = (s1 * s2 <= tol * tol) & (s3 * s4 <= tol * tol)
-        # collinear edges: only an overlap of their extents counts
         col = (np.abs(s1) <= tol) & (np.abs(s2) <= tol)
-        if col.any():
-            t0 = (aj - a[i]) @ d[i] / max(li * li, 1e-300)
-            t1 = (aj + dj - a[i]) @ d[i] / max(li * li, 1e-300)
-            e = tol / max(li, 1e-300)
-            overlap = (np.maximum(t0, t1) >= -e) & (np.minimum(t0, t1) <= 1 + e)
-            hit = np.where(col, overlap, hit)
+        # their extents must overlap as well: edges almost in line pass the test above however far apart they are
+        t0 = (aj - a[i]) @ d[i] / max(li * li, 1e-300)
+        t1 = (aj + dj - a[i]) @ d[i] / max(li * li, 1e-300)
+        e = tol / max(li, 1e-300)
+        hit = (hit | col) & (np.maximum(t0, t1) >= -e) & (np.minimum(t0, t1) <= 1 + e)
         k = np.flatnonzero(hit)
         if len(k):
             return i, int(js[k[0]])

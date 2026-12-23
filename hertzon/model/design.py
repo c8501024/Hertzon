@@ -384,6 +384,19 @@ class Project:
         local = {m.name for m in self.materials}
         return list(self.materials) + [m for m in library_materials() if m.name not in local]
 
+    def used_material_names(self) -> list[str]:
+        """The materials of this project: those defined in it and those an object, boundary or stackup layer
+        of any design uses, with vacuum, pec and copper; sorted. The short list of the material choices."""
+        names = {"vacuum", "pec", "copper"} | {m.name for m in self.materials}
+        for d in self.designs:
+            names.update(o.material for o in d.objects if o.dim == 3)
+            for a in [*d.boundaries, *d.excitations, *d.mesh_ops]:
+                names.add(a.props.get("Material", ""))
+            for layer in (d.stackup.layers if d.stackup else []):
+                names.update((layer.material, layer.fill))
+        known = {m.name for m in self.all_materials()}
+        return sorted((n for n in names if n in known), key=str.lower)
+
     def design(self, name: str) -> Design:
         for d in self.designs:
             if d.name == name:

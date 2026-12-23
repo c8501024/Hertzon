@@ -56,9 +56,10 @@ class PropertiesPanel(QWidget):
         self.target = None
 
     def _grid(self, title: str, props, values: dict, on_change, ev=True, readonly=()) -> PropertyGrid:
+        from .dialogs import MaterialList
         g = PropertyGrid(show_evaluated=ev)
         g.set(props, values, self.doc.evaluator() if ev else None,
-              materials=[m.name for m in self.doc.project.all_materials()], readonly=readonly)
+              materials=MaterialList(self.doc, self), readonly=readonly)
         g.changed.connect(on_change)
         self.tabs.addTab(g, title)
         return g

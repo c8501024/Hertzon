@@ -19,9 +19,10 @@ import math
 import re
 from dataclasses import dataclass, field
 
+import numpy as np
 import shapely
 from shapely import affinity
-from shapely.geometry import LineString, MultiPolygon, Polygon, box
+from shapely.geometry import LineString, MultiLineString, MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 UNIT = {"MM": 1e-3, "IN": 25.4e-3}
@@ -48,6 +49,7 @@ class Image:
     unit: str = "MM"
     comments: list[str] = field(default_factory=list)
     line_width: float = 0.0     # the most used width of drawn lines (m)
+    lines: dict[float, BaseGeometry] = field(default_factory=dict)     # width of drawn lines (m): their centres (m)
 
     @property
     def function(self) -> list[str]:
@@ -323,6 +325,7 @@ class _Reader:
         self.legacy_mirror = (False, False)
         self.used_legacy: set[str] = set()
         self.widths: dict[float, int] = {}
+        self.lines: dict[float, list[LineString]] = {}     # width -> centre lines
 
     # ---- coordinates ---------------------------------------------------------------------------
     def _coord(self, s: str, axis: str) -> float:
@@ -397,6 +400,8 @@ class _Reader:
             else:
                 self._emit(LineString(pts).buffer(d / 2, quad_segs=max(2, self.n // 4)))
                 self.widths[d] = self.widths.get(d, 0) + 1
+                if len(self.out) == 1:       # not inside a repeated block
+                    self.lines.setdefault(d, []).append(LineString(pts))
             return
         if ap.kind == "R":
             # rectangle drawn along a path (deprecated, but found in old files): the swept area
@@ -672,9 +677,11 @@ def read(text: str, segments: int = DEFAULT_SEGMENTS) -> Image:
     ox, oy = r.legacy_offset
     sx, sy = r.legacy_scale
     mx, my = r.legacy_mirror
-    geom = affinity.scale(geom, s * sx * (-1 if mx else 1), s * sy * (-1 if my else 1), origin=(0, 0))
-    if ox or oy:
-        geom = affinity.translate(geom, ox * s, oy * s)
+
+    def to_metres(g: BaseGeometry) -> BaseGeometry:
+        g = affinity.scale(g, s * sx * (-1 if mx else 1), s * sy * (-1 if my else 1), origin=(0, 0))
+        return affinity.translate(g, ox * s, oy * s) if ox or oy else g
+    geom = to_metres(geom)
     if r.image_neg:
         r.msgs.append(Msg("error", "The file is a negative image (IPNEG): it is not loaded"))
         geom = Polygon()
@@ -683,7 +690,8 @@ def read(text: str, segments: int = DEFAULT_SEGMENTS) -> Image:
     for what in sorted(r.used_legacy):
         r.msgs.append(Msg("info", f"The file uses deprecated Gerber: {what}"))
     lw = max(r.widths, key=r.widths.get) * s if r.widths else 0.0
-    return Image(geom, r.attrs, flashes, r.msgs, unit, r.comments, lw)
+    lines = {w * s: to_metres(MultiLineString(p)) for w, p in r.lines.items()}
+    return Image(geom, r.attrs, flashes, r.msgs, unit, r.comments, lw, lines)
 
 
 def read_file(path, segments: int = DEFAULT_SEGMENTS) -> Image:
@@ -696,16 +704,35 @@ def looks_like_gerber(text: str) -> bool:
     return ("%FS" in head or "%MO" in head or "%ADD" in head or "G04" in head) and "M48" not in head[:200]
 
 
+def _drawn_widths(rings: list[BaseGeometry], img: Image) -> list[float]:
+    """Width of the lines whose edge each ring is (m): of several widths the one along most of it. The most used
+    width of the file when the lines are not known (drawn in a step and repeat)."""
+    ends = [shapely.get_coordinates(r) for r in rings]
+    mids = [shapely.points((p[:-1] + p[1:]) / 2) for p in ends]     # middles and lengths of the ring edges
+    lens = [np.hypot(*(p[1:] - p[:-1]).T) for p in ends]
+    best, out = np.zeros(len(rings)), np.full(len(rings), img.line_width)
+    for w, lines in img.lines.items():
+        # a tree of single segments: only the lines near an edge are looked at (boards with many cut-outs)
+        tree = shapely.STRtree([LineString(c[k:k + 2]) for c in map(shapely.get_coordinates, lines.geoms)
+                                for k in range(len(c) - 1)])
+        for i, (m, length) in enumerate(zip(mids, lens)):
+            near = tree.query(m, predicate="dwithin", distance=w / 2 * (1 + 1e-3) + 1e-9)[0]
+            along = length[np.unique(near)].sum()
+            if along > best[i]:
+                best[i], out[i] = along, w
+    return out.tolist()
+
+
 def outline_polygons(img: Image, segments: int = DEFAULT_SEGMENTS) -> list[Polygon]:
     """The board shape of a profile (outline) layer, in metres. Profiles are drawn as lines: the board edge
-    is the centre of the drawn line. The areas the lines enclose are nested even-odd (board, cut-out,
-    island in a cut-out, ...). A profile drawn as filled regions (no enclosed areas) is the board itself."""
+    is the centre of the drawn line, whose width can differ from contour to contour. The areas the lines
+    enclose are nested even-odd (board, cut-out, island in a cut-out, ...). A profile drawn as filled regions (no enclosed areas) is the board itself."""
     strokes = img.polygons()
     holes = [Polygon(r) for p in strokes for r in p.interiors]
     if not holes:
         return polygons_of(_clean(shapely.union_all(strokes))) if strokes else []
-    w = img.line_width
-    holes = [h.buffer(w / 2, quad_segs=max(2, segments // 4), join_style="mitre") if w > 0 else h for h in holes]
+    holes = [h.buffer(w / 2, quad_segs=max(2, segments // 4), join_style="mitre") if w > 0 else h
+             for h, w in zip(holes, _drawn_widths([h.exterior for h in holes], img))]
     out: BaseGeometry = Polygon()
     for h in sorted(holes, key=lambda q: -q.area):
         out = out.symmetric_difference(h)

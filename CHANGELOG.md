@@ -5,12 +5,26 @@ the GitHub release notes.
 
 ## Unreleased
 
-### Fixed
-- **Interpolating sweep: "not enough arguments for format string".** Fitting the sweep could fail with this error
-  when two pole pairs of the fit had exactly the same real part, for example next to a waveguide cutoff.
-
+### Added
+- Legends of field plots sit on a light box with a frame, so they stay readable over dark fields and models,
+  and can be dragged with the mouse to another place (#771). The box can be switched off in Tools > Options.
 - MCP tool `line_calc`: Tools > Transmission Line Calculator for AI agents, analysis and synthesis of all its
   line types (e.g. the microstrip width for 50 ohm) with the same values and warnings as the window (#809).
+- The colour of the selection, its outline and the background of the 3D view can be chosen in Tools > Options >
+  Modeler, with a button for the default colours (#757).
+
+### Changed
+- Material choices (ribbon, Properties, object and assignment dialogs) list the materials of the project first:
+  those defined or used in it, with vacuum, pec and copper. "Material Library..." opens the full library (#755).
+
+### Fixed
+- **PCB import: outlines drawn with several line widths.** Every contour of the outline is now measured from the centre
+  of its own line. The most used width of the file was taken for all of them, so a cut-out drawn with a wider line than
+  the board edge came out too small, or the board itself was too small or too large (#808).
+- **"The outline crosses itself" for an outline that does not.** Two edges of a covered polyline that lie almost, but not
+  exactly, on one line were taken for crossing edges even when they are far apart (#810).
+- **Interpolating sweep: "not enough arguments for format string".** Fitting the sweep could fail with this error
+  when two pole pairs of the fit had exactly the same real part, for example next to a waveguide cutoff.
 
 ## 0.4.23 (2026-12-22)
 
