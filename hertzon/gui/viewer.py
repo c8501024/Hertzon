@@ -27,6 +27,10 @@ def _alt_key() -> bool:
 HIGHLIGHT = "#e8b04a"          # selected objects, faces, edges
 HIGHLIGHT_METAL = "#ffcf66"    # selected conductors: brighter than copper
 SEL_EDGE = "#b06f00"           # dark gold outline of the selection: easy to see what was hit
+HOVER = "#ffb000"              # pre-highlight under the mouse
+BACKGROUND = ("#dfe3e8", "#f1f3f6")        # 3D view, bottom and top
+# the colours of the 3D view the user can change (Tools > Options > Modeler), with their defaults (#757)
+APPEARANCE = {"selection": HIGHLIGHT, "outline": SEL_EDGE, "bg_bottom": BACKGROUND[0], "bg_top": BACKGROUND[1]}
 PRESELECT = "#ffd27f"
 PLANE_NORMAL = {"XY": 2, "YZ": 0, "XZ": 1, "ZX": 1}     # names XZ; ZX kept for old settings
 
@@ -521,6 +525,11 @@ def pixels_per_world(ren, center=None) -> float:
     return float(np.linalg.norm(b - a)) / delta
 
 
+def _colors(view) -> dict:
+    """The view's colours; the defaults for a view that was never given any."""
+    return getattr(view, "colors", APPEARANCE)
+
+
 class ScaleBar:
     """length ruler at the bottom of the 3D view: alternating black/white blocks with
     0 / half / full length labels in the model unit, rescaled on every render (zoom, rotation, window size,
@@ -558,6 +567,11 @@ class ScaleBar:
             self.labels.append(t)
         self.visible = True
         renderer.AddObserver("StartEvent", lambda *a: self.update())
+
+    def set_ink(self, color: str) -> None:
+        """Colour of the labels."""
+        for t in self.labels:
+            t.GetTextProperty().SetColor(*_rgb(color))
 
     def set_visible(self, on: bool) -> None:
         self.visible = on
@@ -679,7 +693,8 @@ class ModelerView(QWidget):
         lay.addWidget(self.plotter.interactor)
         self.plotter.interactor.installEventFilter(self)
         p = self.plotter
-        p.set_background("#dfe3e8", top="#f1f3f6")
+        self.colors = dict(APPEARANCE)
+        p.set_background(self.colors["bg_bottom"], top=self.colors["bg_top"])
         p.enable_anti_aliasing("ssaa") if hasattr(p, "enable_anti_aliasing") else None
         sorted_translucency(p)
         render_on_change(p)
@@ -841,9 +856,9 @@ class ModelerView(QWidget):
         edge = a.edge_mesh.extract_cells([0])
         point = pv.PolyData(pts[:1])
         # the pre-highlight styles of _update_hover
-        hover = [self._plain_actor(a.mesh, HIGHLIGHT, opacity=0.45), self._plain_actor(face, HIGHLIGHT, opacity=0.6),
-                 self._plain_actor(edge, HIGHLIGHT, line_width=4),
-                 self._plain_actor(point, HIGHLIGHT, point_size=12, spheres=True)]
+        hover = [self._plain_actor(a.mesh, HOVER, opacity=0.45), self._plain_actor(face, HOVER, opacity=0.6),
+                 self._plain_actor(edge, HOVER, line_width=4),
+                 self._plain_actor(point, HOVER, point_size=12, spheres=True)]
         for act in hover:
             act.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
             act.GetMapper().SetRelativeCoincidentTopologyPolygonOffsetParameters(-2, -2)
@@ -853,12 +868,12 @@ class ModelerView(QWidget):
         self._add_highlight_mesh(face, HIGHLIGHT)
         acts += hover + self.highlight_actors[n:]
         del self.highlight_actors[n:]
-        rim = self._plain_actor(edge, SEL_EDGE, line_width=2.5)
+        rim = self._plain_actor(edge, _colors(self)["outline"], line_width=2.5)
         rim.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
         rim.GetMapper().SetRelativeCoincidentTopologyLineOffsetParameters(-2, -300)
-        acts += [rim, self._plain_actor(a.edge_mesh, SEL_EDGE, line_width=2.5),
-                 self._plain_actor(edge, SEL_EDGE, line_width=5),
-                 self._plain_actor(point, SEL_EDGE, point_size=14, spheres=True)]
+        acts += [rim, self._plain_actor(a.edge_mesh, _colors(self)["outline"], line_width=2.5),
+                 self._plain_actor(edge, _colors(self)["outline"], line_width=5),
+                 self._plain_actor(point, _colors(self)["outline"], point_size=14, spheres=True)]
         cullers = [ren.GetCullers().GetItemAsObject(i) for i in range(ren.GetCullers().GetNumberOfItems())]
         ren.GetCullers().RemoveAllItems()       # the tiny objects must be drawn, not culled
         swap = rw.GetSwapBuffers()
@@ -1514,7 +1529,7 @@ class ModelerView(QWidget):
             if a is None:
                 continue
             mode = self.doc.selection_mode
-            color = "#ffb000"
+            color = HOVER if _colors(self)["selection"] == HIGHLIGHT else _colors(self)["selection"]
             if mode == "object" and a.mesh is not None:
                 self._hover_actors.append(self._plain_actor(a.mesh, color, opacity=0.45))
             elif mode == "face" and a.mesh is not None:
@@ -1724,7 +1739,7 @@ class ModelerView(QWidget):
             for act, opacity in ((fill, 0.12), (line, 0.9)):
                 m = vtk.vtkPolyDataMapper2D()
                 act.SetMapper(m)
-                act.GetProperty().SetColor(*_rgb(SEL_EDGE))
+                act.GetProperty().SetColor(*_rgb(_colors(self)["outline"]))
                 act.GetProperty().SetOpacity(opacity)
                 act.PickableOff()
                 ren.AddViewProp(act)
@@ -1970,7 +1985,7 @@ class ModelerView(QWidget):
                     if s.obj in objs and objs[s.obj].transparency > 0.5:
                         self._add_highlight_mesh(a.mesh, hl, opacity=0.35)
                 if a.edges is not None:
-                    a.edges.GetProperty().SetColor(*_rgb(SEL_EDGE))
+                    a.edges.GetProperty().SetColor(*_rgb(_colors(self)["outline"]))
                     a.edges.GetProperty().SetLineWidth(2.5)
             elif self.doc.selection_mode == "face" and a.mesh is not None:
                 sub = a.mesh.extract_cells(np.where(a.mesh.cell_data["face"] == s.index)[0])
@@ -1979,7 +1994,7 @@ class ModelerView(QWidget):
                     rim = sub.extract_surface(algorithm="dataset_surface").extract_feature_edges(boundary_edges=True, feature_edges=False,
                                                                       manifold_edges=False, non_manifold_edges=False)
                     if rim.n_cells:
-                        act = self._plain_actor(rim, SEL_EDGE, line_width=2.5)
+                        act = self._plain_actor(rim, _colors(self)["outline"], line_width=2.5)
                         act.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
                         act.GetMapper().SetRelativeCoincidentTopologyLineOffsetParameters(-2, -300)
                         self.highlight_actors.append(act)
@@ -1987,23 +2002,25 @@ class ModelerView(QWidget):
                     pass
             elif self.doc.selection_mode == "edge" and a.edge_mesh is not None:
                 sub = a.edge_mesh.extract_cells(np.where(a.edge_mesh.cell_data["edge"] == s.index)[0])
-                self.highlight_actors.append(self._plain_actor(sub, SEL_EDGE, line_width=5))
+                self.highlight_actors.append(self._plain_actor(sub, _colors(self)["outline"], line_width=5))
             elif self.doc.selection_mode == "vertex":
                 t = self.doc.tess.get(s.obj)
                 if t is not None and s.index < len(t.vertices):
                     self.highlight_actors.append(self._plain_actor(
-                        pv.PolyData(np.asarray(t.vertices[s.index], float).reshape(1, 3)), SEL_EDGE,
+                        pv.PolyData(np.asarray(t.vertices[s.index], float).reshape(1, 3)), _colors(self)["outline"],
                         point_size=14, spheres=True))
         self.request_render()
 
     def _highlight_color(self, name: str) -> str:
-        """Selection colour: copper for conductors (as before), #8080ff for everything else."""
+        """Selection colour: a brighter gold for conductors; a colour chosen in the Options is used for both."""
         try:
             from ..model.materials import is_conductor
             o = self.doc.design.obj(name)
-            return HIGHLIGHT_METAL if is_conductor(self.doc.project.material(o.material)) else HIGHLIGHT
+            if _colors(self)["selection"] == HIGHLIGHT and is_conductor(self.doc.project.material(o.material)):
+                return HIGHLIGHT_METAL
         except Exception:  # noqa: BLE001
-            return HIGHLIGHT
+            pass
+        return _colors(self)["selection"]
 
     def _add_highlight_mesh(self, mesh, color, opacity=1.0) -> None:
         if mesh is None or mesh.n_cells == 0:
@@ -2237,6 +2254,22 @@ class ModelerView(QWidget):
                     act.GetProperty().SetOpacity(getattr(act, "_hzn_opacity", 1.0) * f)
                 except Exception:  # noqa: BLE001
                     pass
+
+    def set_appearance(self, colors: dict) -> None:
+        """Colours of the 3D view (keys of APPEARANCE; missing ones keep their default). On a dark background
+        the scale bar and the axes are labelled white."""
+        new = APPEARANCE | {k: v for k, v in colors.items() if k in APPEARANCE and v}
+        if new == self.colors:
+            return
+        self.colors = new
+        p = self.plotter
+        p.set_background(new["bg_bottom"], top=new["bg_top"])
+        dark = sum(w * c for w, c in zip((0.2126, 0.7152, 0.0722), _rgb(new["bg_bottom"]))) < 0.4
+        self.scale_bar.set_ink("#ffffff" if dark else "#000000")
+        p.add_axes(interactive=False, line_width=2, color="#ffffff" if dark else "#3b4558",
+                   xlabel="X", ylabel="Y", zlabel="Z")
+        self.restyle_all()
+        self.request_render()
 
     def _layout_bars(self) -> None:
         """Colour bars of several overlays side by side from the right edge."""

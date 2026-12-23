@@ -5,6 +5,9 @@ the GitHub release notes.
 
 ## Unreleased
 
+- The colour of the selection, its outline and the background of the 3D view can be chosen in Tools > Options >
+  Modeler, with a button for the default colours (#757).
+
 ## 0.4.23 (2026-12-22)
 
 ### Added
