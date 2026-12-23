@@ -6,6 +6,8 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- The navigation cube of the 3D view has clickable edges and corners, can be dragged to rotate the view and has
+  buttons to zoom, fit and pan. Size, corner and buttons are set in Tools > Options > Modeler (#756).
 - Legends of field plots sit on a light box with a frame, so they stay readable over dark fields and models,
   and can be dragged with the mouse to another place (#771). The box can be switched off in Tools > Options.
 - MCP tool `line_calc`: Tools > Transmission Line Calculator for AI agents, analysis and synthesis of all its

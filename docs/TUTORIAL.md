@@ -86,6 +86,11 @@ A plain left drag does not move the view, it draws the selection box. Without a 
 until you press Esc or click the button again. **View > Fit All** (or the ribbon button) brings
 everything into view.
 
+The **navigation cube** in the corner of the 3D view turns the view: click a face, an edge or a corner to look from
+there, or drag the cube to rotate freely. The buttons under it zoom in, zoom out, fit everything into view and pan
+(drag the button, or click it to switch the Pan mode on and off). Its size and corner, the buttons or the whole cube
+are set in **Tools > Options > Modeler**. While you draw, the cube is inactive.
+
 **Drawing with exact values.** You can draw by clicking on the grid, or type a coordinate into the
 X/Y/Z fields of the status bar and press Enter. For the tutorials it is easiest to draw roughly and then
 type the exact values: in the **3D Modeler** tree next to the view, expand the object and click its
