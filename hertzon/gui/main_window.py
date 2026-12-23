@@ -331,7 +331,7 @@ class MainWindow(QMainWindow):
         m.addAction("New Window", self.new_window)
         m.addSeparator()
         m.addAction(self.a_import)
-        m.addAction("Import PCB (Gerber, Excellon)...", self.import_pcb)
+        m.addAction("Import PCB (KiCad, Gerber, Excellon)...", self.import_pcb)
         ex = m.addMenu("Export")
         ex.addAction("Geometry (STEP)...", self.export_step)
         ex.addAction("Touchstone...", self.export_touchstone)
@@ -429,7 +429,7 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&Modeler")
         m.addAction("Import...", self.import_geometry)
         m.addAction("PCB Stackup...", self.edit_stackup)
-        m.addAction("Import PCB (Gerber, Excellon)...", self.import_pcb)
+        m.addAction("Import PCB (KiCad, Gerber, Excellon)...", self.import_pcb)
         b = m.addMenu("Boolean")
         for a in (self.a_unite, self.a_subtract, self.a_intersect):
             b.addAction(a)

@@ -24,6 +24,7 @@ class Hole:
     x1: float | None = None       # slot end (None: round hole)
     y1: float | None = None
     tool: str = ""
+    net: str = ""                 # net of a plated hole, when the file tells it (KiCad boards)
 
     @property
     def slot(self) -> bool:

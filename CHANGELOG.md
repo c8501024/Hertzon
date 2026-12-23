@@ -16,6 +16,9 @@ the GitHub release notes.
   instead of 48 segments per circle: fewer edges and a mesh that is 10 to 20 % smaller at the same accuracy. Clear
   *True arcs in the copper* in the import dialog (`true_arcs` in the MCP tool `import_pcb`) for segments. Holes of a
   covered polyline can have arcs too (*Hole segment types*).
+- **KiCad boards are imported directly.** File > Import PCB (and MCP `import_pcb`) reads a `.kicad_pcb`: copper of
+  every layer with its nets, vias, slots and holes, the outline and the stackup with εr and tan δ, without plotting
+  Gerber files first. *Only these nets* (`GND, /RF/*`) imports a part of the board. See docs/PCB_IMPORT.md.
 
 ### Changed
 - **Round copper sheets are solved round.** The rim of a disc, ring or curved track that is a sheet with a Finite
@@ -32,6 +35,8 @@ the GitHub release notes.
   the board edge came out too small, or the board itself was too small or too large (#808).
 - **"The outline crosses itself" for an outline that does not.** Two edges of a covered polyline that lie almost, but not
   exactly, on one line were taken for crossing edges even when they are far apart (#810).
+- **Interpolating sweep: "not enough arguments for format string".** Fitting the sweep could fail with this error
+  when two pole pairs of the fit had exactly the same real part, for example next to a waveguide cutoff.
 
 ## 0.4.23 (2026-12-22)
 
