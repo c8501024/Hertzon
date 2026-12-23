@@ -108,6 +108,45 @@ def _claude_cli() -> str | None:
     return _claude_app_cli()
 
 
+INSTALL_PS = "irm https://claude.ai/install.ps1 | iex"          # the official installers of Claude Code
+INSTALL_SH = "curl -fsSL https://claude.ai/install.sh | bash"
+
+
+def claude_terminal_command(cli: str | None) -> str:
+    """What the sign-in terminal runs: claude itself (it asks to sign in on its first start), or, where it is
+    missing, the official installer first and then the program it installed."""
+    if os.name == "nt":
+        run = "& '" + cli.replace("'", "''") + "'" if cli else (f"{INSTALL_PS}; & \"$env:USERPROFILE\\.local\\bin\\claude.exe\"")
+    else:
+        run = "'" + cli.replace("'", "'\\''") + "'" if cli else f"{INSTALL_SH} && ~/.local/bin/claude"
+    return run
+
+
+def open_claude_terminal(cli: str | None) -> str | None:
+    """Open a terminal window in which the user signs in to Claude Code (and installs it, if cli is None).
+    Hertzon never sees what is typed there. None if the window opened, else what to run by hand."""
+    run = claude_terminal_command(cli)
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
+    try:
+        if os.name == "nt":
+            subprocess.Popen(["powershell.exe", "-NoExit", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                              run], creationflags=0x00000010, env=env, cwd=str(Path.home()))   # CREATE_NEW_CONSOLE
+            return None
+        if sys.platform == "darwin":
+            script = run.replace("\\", "\\\\").replace('"', '\\"')
+            subprocess.Popen(["osascript", "-e", f'tell application "Terminal" to do script "{script}"',
+                              "-e", 'tell application "Terminal" to activate'], env=env)
+            return None
+        for term, args in (("x-terminal-emulator", ["-e"]), ("gnome-terminal", ["--"]), ("konsole", ["-e"]),
+                           ("xfce4-terminal", ["-x"]), ("xterm", ["-e"])):
+            if shutil.which(term):
+                subprocess.Popen([term, *args, "bash", "-lc", run + "; exec bash"], env=env, cwd=str(Path.home()))
+                return None
+    except OSError:
+        pass
+    return run
+
+
 def _run(cmd: list[str], timeout: float = 60) -> subprocess.CompletedProcess:
     kw = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **kw)

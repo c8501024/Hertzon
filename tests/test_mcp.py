@@ -269,3 +269,9 @@ def test_claude_cli_of_the_claude_app(tmp_path, monkeypatch):
     local.parent.mkdir(parents=True)
     local.write_text("x")
     assert clients._claude_cli() == str(local)              # a standalone install comes first
+
+
+def test_claude_terminal_command(monkeypatch):
+    """The sign-in terminal starts the claude found, else the official installer and then claude."""
+    assert "claude" in clients.claude_terminal_command("/x/claude")
+    assert "install" in clients.claude_terminal_command(None)

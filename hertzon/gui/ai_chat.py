@@ -31,6 +31,7 @@ SETTING = "ai/chat_enabled"
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_DIR = ROOT / "claude-plugin"
 SETUP_URL = "https://code.claude.com/docs/en/setup"
+ACTIONS = {"sign_in": "Sign in…", "install": "Install and sign in…"}      # buttons under a note
 
 # status of a chat, with the colour of its dot
 STATUS = {"idle": ("#a5abb6", "ready"), "working": ("#2f6db5", "working"),
@@ -207,8 +208,8 @@ class StreamParser:
 def sign_in_hint(text: str) -> str | None:
     low = text.lower()
     if any(k in low for k in ("/login", "not logged in", "invalid api key", "authentication", "oauth", "log in")):
-        return ("Claude Code is not signed in. Open a terminal, run claude once and sign in there (Claude "
-                "subscription or your own API key); then send the message again.")
+        return ("Claude Code is not signed in yet. Click Sign in: a terminal opens with Claude Code, sign in there "
+                "(Claude subscription or your own API key), close it and send the message again.")
     return None
 
 
@@ -566,6 +567,7 @@ class ChatView(QScrollArea):
         self.verticalScrollBar().rangeChanged.connect(lambda _a, b: self.verticalScrollBar().setValue(b))
         self._text_label: QLabel | None = None
         self._text = ""
+        self.on_action = None                     # the button of a note (sign in, install) calls this
         self._group: _ToolGroup | None = None
         self.tool_group: dict[str, _ToolGroup] = {}
         self._render = QTimer(self)
@@ -592,10 +594,28 @@ class ChatView(QScrollArea):
         lab.setMinimumWidth(min(340, longest + 30))      # short messages one line, long ones wrap at 340
         self._add(lab, align=Qt.AlignRight)
 
-    def note(self, text: str, color: str | None = None) -> None:
+    def note(self, text: str, color: str | None = None, action: str | None = None) -> None:
         self.close_text()
         self._group = None
-        self._add(_label(text, f"color:{color or theme.MUTED};font-size:12px"))
+        lab = _label(text, f"color:{color or theme.MUTED};font-size:12px")
+        if not action or action not in ACTIONS or self.on_action is None:
+            self._add(lab)
+            return
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(6)
+        v.addWidget(lab)
+        b = QToolButton()
+        b.setText(ACTIONS[action])
+        b.setStyleSheet(f"QToolButton{{border:1px solid {theme.LINE};border-radius:4px;padding:4px 12px;"
+                        f"background:{theme.NAVY};color:white}}")
+        b.clicked.connect(lambda _=False: self.on_action(action))
+        row = QHBoxLayout()
+        row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
+        self._add(box)
 
     def close_text(self) -> None:
         if self._text_label is not None:
@@ -696,7 +716,7 @@ class ChatView(QScrollArea):
             elif t == "text":
                 self.text(it.get("text", ""))
             elif t == "note":
-                self.note(it.get("text", ""), it.get("color"))
+                self.note(it.get("text", ""), it.get("color"), it.get("action"))
             elif t == "tools":
                 self.close_text()
                 self._group = None
@@ -733,6 +753,7 @@ class Chat(QObject):
         self.handover = d.get("handover") or ""      # the earlier chat of another agent, sent with the 1st message
         self.runner = None                 # ClaudeRunner or ai_agents.AcpRunner
         self.view = ChatView()
+        self.view.on_action = panel.claude_terminal
         self._calls: dict[str, dict] = {}
         self._tools: dict | None = None
         if self.log:
@@ -763,10 +784,11 @@ class Chat(QObject):
         self.changed.emit(self)
 
     # ---- what happens ---------------------------------------------------------------------------------------
-    def note(self, text: str, color: str | None = None) -> None:
+    def note(self, text: str, color: str | None = None, action: str | None = None) -> None:
         self._tools = None
-        self.log.append({"t": "note", "text": text, **({"color": color} if color else {})})
-        self.view.note(text, color)
+        self.log.append({"t": "note", "text": text, **({"color": color} if color else {}),
+                         **({"action": action} if action else {})})
+        self.view.note(text, color, action)
 
     def send(self, text: str, runner_factory) -> bool:
         if self.busy:
@@ -831,7 +853,8 @@ class Chat(QObject):
                 self.cost = float(cost)
             self.updated = _now()
             if not ok:
-                self.note(sign_in_hint(text) or f"Claude stopped: {text}", STATUS["error"][0])
+                hint = sign_in_hint(text)
+                self.note(hint or f"Claude stopped: {text}", STATUS["error"][0], "sign_in" if hint else None)
                 self.set_status("error")
             else:
                 self.set_status("idle" if self.panel.watching(self) else "done")
@@ -891,7 +914,9 @@ class Chat(QObject):
             if c["call"]["ok"] is None:
                 c["call"]["ok"] = False
         if err:
-            self.note(sign_in_hint(err) or f"{self.agent_title} ended: {_short(err, 300)}", STATUS["error"][0])
+            hint = sign_in_hint(err) if self.agent == "claude" else None
+            self.note(hint or sign_in_hint(err) or f"{self.agent_title} ended: {_short(err, 300)}",
+                      STATUS["error"][0], "sign_in" if hint else None)
             self.set_status("error")
             self.finished.emit(self)
         elif self.status in ("working", "solving"):
@@ -1254,6 +1279,20 @@ class ChatPanel(QWidget):
         if self.current is not None:
             self.current.note(text, color)
 
+    def claude_terminal(self, action: str = "sign_in") -> None:
+        """Open a terminal with Claude Code (installed first where it is missing) for the user to sign in; the next
+        message starts Claude Code anew, so it uses the new sign-in."""
+        from ..mcp.clients import open_claude_terminal
+        cli = self.program or claude_cli()
+        manual = open_claude_terminal(cli)
+        for chat in self.chats:
+            if chat.agent == "claude" and chat.runner is not None and not chat.busy:
+                chat.runner.shutdown()
+                chat.runner = None
+        if manual:
+            self.note("No terminal could be opened. Run this in a terminal, sign in, then send the message again:\n"
+                      + manual, STATUS["error"][0])
+
     def _chat_changed(self, chat: Chat) -> None:
         if chat is self.current:
             self._show_head()
@@ -1416,9 +1455,10 @@ class ChatPanel(QWidget):
             return self._make_acp_runner(chat)
         program = self.program or claude_cli()
         if not program:
-            chat.note(f"Claude Code was not found on this computer (neither on the PATH nor in the usual install "
-                      f"folders). Install it ({SETUP_URL}), run claude once in a terminal and sign in there, then "
-                      "send the message again.", STATUS["error"][0])
+            chat.note("Claude Code was not found on this computer. Click Install and sign in: a terminal opens, "
+                      f"installs Claude Code with its official installer ({SETUP_URL}) and starts it, so you only "
+                      "have to sign in there. Then close it and send the message again.", STATUS["error"][0],
+                      "install")
             chat.set_status("error")
             return None
         d = Path(os.environ.get("HERTZON_HOME") or (Path.home() / ".hertzon")) / "ai"
