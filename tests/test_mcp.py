@@ -265,6 +265,12 @@ def test_claude_cli_of_the_claude_app(tmp_path, monkeypatch):
         f.write_text("x")
         os.utime(f, (1000 + i, 1000 + i))
     assert clients._claude_cli() == str(new)
+    if os.name != "nt":                   # macOS keeps it in an app bundle below a hash folder
+        mac = base / "2.1.300" / "ade3ec381d7f" / "claude.app" / "Contents" / "MacOS" / "claude"
+        mac.parent.mkdir(parents=True)
+        mac.write_text("x")
+        os.utime(mac, (2000, 2000))
+        assert clients._claude_cli() == str(mac)
     local = tmp_path / ".local" / "bin" / ("claude.exe" if os.name == "nt" else "claude")
     local.parent.mkdir(parents=True)
     local.write_text("x")

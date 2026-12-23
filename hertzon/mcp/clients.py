@@ -96,11 +96,10 @@ def _claude_app_cli() -> str | None:
         roots = [home / "Library" / "Application Support" / "Claude" / "claude-code",
                  home / ".config" / "Claude" / "claude-code"]
         names = ("claude",)
-    found = []
+    found = []            # e.g. <version>\claude.exe, <version>/<hash>/claude.app/Contents/MacOS/claude
     for r in roots:
         if r.is_dir():
-            for depth in ("*", "*/*", "*/*/*", "*/*/*/*"):
-                found += [f for n in names for f in r.glob(f"{depth}/{n}")]
+            found += [f for n in names for f in r.rglob(n) if len(f.relative_to(r).parts) <= 7]
     return _newest(found)
 
 
