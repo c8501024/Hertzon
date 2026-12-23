@@ -65,6 +65,9 @@ def find_program(a: Agent) -> str | None:
     home = Path.home()
     for name in a.programs:
         p = shutil.which(name)
+        if not p and os.name != "nt":
+            from ..mcp.clients import login_path
+            p = shutil.which(name, path=login_path() or None) if login_path() else None
         if p:
             return p
         if os.name == "nt":
@@ -186,6 +189,9 @@ class AcpRunner(QObject):
         env = QProcessEnvironment.systemEnvironment()
         for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
             env.remove(k)
+        if os.name != "nt":                     # node for npm-installed agents (apps get a short PATH)
+            from ..mcp.clients import program_path
+            env.insert("PATH", program_path())
         p.setProcessEnvironment(env)
         if self.cwd:
             p.setWorkingDirectory(self.cwd)

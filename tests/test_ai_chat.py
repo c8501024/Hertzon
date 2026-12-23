@@ -313,6 +313,33 @@ def test_missing_claude_is_explained(tmp_path, monkeypatch):
     app.processEvents()
     assert panel.status == "error"
     assert any("Claude Code was not found" in w.text() for w in panel.findChildren(QLabel))
+    # the note carries a button that opens a terminal to install Claude Code and sign in
+    from PySide6.QtWidgets import QToolButton
+    from hertzon.mcp import clients
+    opened = []
+    monkeypatch.setattr(clients, "open_claude_terminal", lambda cli: opened.append(cli))
+    btn = next(b for b in panel.findChildren(QToolButton) if b.text() == ai_chat.ACTIONS["install"])
+    btn.click()
+    assert opened == [None]
+    assert panel.current.log[-1]["action"] == "install"
+
+
+def test_sign_in_button_after_sign_in_error(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QToolButton
+    from hertzon.mcp import clients
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(ai_chat, "claude_cli", lambda: "/x/claude")
+    opened = []
+    monkeypatch.setattr(clients, "open_claude_terminal", lambda cli: opened.append(cli))
+    panel = ai_chat.ChatPanel(_Win(None))
+    if panel.current is None:
+        panel.new_chat()
+    chat = panel.current
+    chat.on_event(("result", False, "Not logged in · Please run /login", None))
+    app.processEvents()
+    btn = next(b for b in panel.findChildren(QToolButton) if b.text() == ai_chat.ACTIONS["sign_in"])
+    btn.click()
+    assert opened == ["/x/claude"]
 
 
 @pytest.mark.parametrize("on", [False, True])
