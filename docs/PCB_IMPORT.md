@@ -53,8 +53,8 @@ orange lines on the pads, and the report names the edge and the layer of each. I
 `J1.2#1`, `J1.2#2` ..., counted from the top left.
 
 * **Edge**: the port sits on the inner edge of the pad, towards the middle of the part, as in the board view of a
-  circuit. At the end of a long row of pins two edges face the middle; the port takes the one with more room before
-  the next pad. On a connector the middle of the part does not tell the edge (a single pad, or a signal pad with
+  circuit. At the end of a long row of pins two edges face the middle; the port takes the short edge, across the lead
+  (on a pad about as long as wide the one with more room before the next pin). On a connector the middle of the part does not tell the edge (a single pad, or a signal pad with
   ground pads around it): there it is the edge opposite to the one the track leaves the pad at, so the port sits at
   the end of the line. Without tracks, the copper that goes on from the pad counts.
 * **Width**: the straight part of the pad edge, so the whole edge of a rectangular pad. On round and oval pads the

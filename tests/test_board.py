@@ -5,6 +5,7 @@ import pytest
 from test_circuit_layout import C, P, _box, _circuit, _line
 
 from hertzon.model import board as BD
+from hertzon.model import circuit as CK
 from hertzon.model import circuit_layout as CL
 
 
@@ -16,6 +17,55 @@ def _amp():
                     _line("MS2", 300, 0, L="5mm", W="0.6mm"), P("Port2", 340, 0),
                     _line("MS3", 140, 50, rot=90, L="1mm", W="0.6mm"),
                     C("V1", "MVIA", 140, 110, 0, {"Subst": "Sub1", "D": "0.3mm", "N": "1", "P": "1mm"}))
+
+
+# land patterns of the KiCad library: pins, pitch, middle of the row, pad length and width, exposed pad (mm)
+PACKAGES = {
+    "SOIC-8": (8, 1.27, 2.475, 1.95, 0.6, 0), "SSOP-16": (16, 0.65, 2.9, 1, 0.4, 0),
+    "SOIC-16": (16, 1.27, 2.475, 1.95, 0.6, 0), "TSSOP-28": (28, 0.65, 2.8625, 1.475, 0.4, 0),
+    "QFN-24": (24, 0.5, 1.9375, 0.825, 0.25, 2.6),
+    "module, square pads": (16, 1.27, 4, 0.9, 0.9, 0), "QFN, square pads": (24, 0.6, 1.9, 0.35, 0.35, 2.9)}
+
+
+def _package(tmp_path, n, pitch, at, length, width, ep):
+    """A circuit with a device of n pins in two rows (with an exposed pad: in four), and the side at which the lead
+    leaves each pad."""
+    pads, out = [], {}
+    sides = [(-1, 0), (0, -1), (1, 0), (0, 1)] if ep else [(-1, 0), (1, 0)]            # counter-clockwise from the left
+    k = n // len(sides)
+    for i in range(n):
+        dx, dy = sides[i // k]
+        t = (i % k - (k - 1) / 2) * pitch
+        x, y = dx * at - dy * t, dy * at + dx * t
+        w, h = (length, width) if dx else (width, length)
+        pads.append(f'(pad "{i + 1}" smd rect (at {x:.5f} {-y:.5f}) (size {w} {h}) (layers "F.Cu"))')     # y points down
+        out[str(i + 1)] = dx, dy
+    if ep:
+        pads.append(f'(pad "{n + 1}" smd rect (at 0 0) (size {ep} {ep}) (layers "F.Cu"))')
+    f = tmp_path / "U.kicad_mod"
+    f.write_text(f'(footprint "U" (layer "F.Cu") (attr smd) {" ".join(pads)})')
+    names = [f"p{i + 1}" for i in range(len(pads))]
+    q = C("Q1", "DEVICE", 200, 0, 0, {"Kind": "Verilog-A", "Pins": " ".join(names), "Footprint": str(f),
+                                      "Pads": "; ".join(f"{t}={t[1:]}" for t in names)})
+    x, y = CK.pins(q)[0]
+    return _circuit(P("Port1", x - 80, y), _line("MS1", x - 40, y, L="5mm", W="0.4mm"), q), out
+
+
+@pytest.mark.parametrize("package", PACKAGES)
+def test_lines_leave_a_package_along_its_leads(tmp_path, package):
+    """Every line leaves its pad to the outside, also near the ends of a long row, and every pad port is on the inner,
+    short edge; in the board view and in the automatic layout (#829)."""
+    (p, d), out = _package(tmp_path, *PACKAGES[package])
+    width = PACKAGES[package][4]
+    bp = BD.board_parts(p, d)[0]["Q1"]
+    assert {q.pad: (-q.d[0], -q.d[1]) for q in bp.ports if q.pad in out} == out
+    assert [bp.pins[int(q) - 1].d for q in out] == list(out.values())
+    assert {round(q.w, 6) for q in bp.ports if q.pad in out} == {width}
+    L, _ = CL.layout_design(p, d)
+    ev = L.evaluator(p)
+    for q in out:
+        sheet = L.obj(f"Q1_P{q}").history[0].props
+        assert ev.length(sheet["YSize" if sheet["Axis"] == "X" else "XSize"]) == pytest.approx(width * 1e-3)
 
 
 def test_auto_place_follows_the_schematic_and_leaves_nothing_open():

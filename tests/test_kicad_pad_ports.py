@@ -168,6 +168,20 @@ def test_pins_at_the_end_of_a_long_row_do_not_face_their_neighbour(tmp_path, n, 
     assert [r.edge for r in P.place(pl)] == ["right edge"] * k + ["left edge"] * k
 
 
+def test_pins_beside_an_exposed_pad_face_it(tmp_path):
+    """The exposed pad of a QFN is nearer than the next pin, but the port still belongs on the inner, short edge."""
+    pads, want = [_pad(25, 0, 0, 2.6, 2.6, "GND")], []
+    for side, (dx, dy) in {"right": (-1, 0), "upper": (0, 1), "left": (1, 0), "lower": (0, -1)}.items():       # y down
+        for i in range(6):
+            t = (i - 2.5) * 0.5
+            w, h = (.825, .25) if dx else (.25, .825)
+            pads.append(_pad(len(pads), dx * 1.9375 + dy * t, dy * 1.9375 - dx * t, w, h, "SIG"))
+            want.append((f"{side} edge", pytest.approx(0.25e-3)))
+    pl = _plan(tmp_path, _part("U1", 120, 115, *pads))
+    pl.ports = [f"U1.{i + 1}" for i in range(24)]
+    assert [(r.edge, r.width) for r in P.place(pl)] == want
+
+
 def _connector(*extra):
     """Signal pad between two longer ground pads, as of an SMA connector at the left board edge."""
     return _part("J1", 102, 115, _pad(1, 0, 0, 3, 1, "RF"), _pad(2, 0, -3, 4, 1.5, "GND"), _pad(2, 0, 3, 4, 1.5, "GND"),

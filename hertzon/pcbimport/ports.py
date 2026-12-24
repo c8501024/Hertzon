@@ -26,6 +26,8 @@ from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
+from ..model.footprints import inner_side
+
 GROUP = "PCB Ports"
 REFERENCE = "GND"
 IMPEDANCE = "50ohm"
@@ -158,27 +160,11 @@ class _Part:
 
 
 def _inner_side(pad: Pad, part: _Part) -> tuple[int, int] | None:
-    """The side towards the middle of the part, None when the middle lies in the pad. Of two such sides (a pin at the
-    end of a long row) the one with more room before the next pad of the part."""
+    """The side towards the middle of the part, None when the middle lies in the pad."""
     ends, me = part.ends(pad), next(k for k, p in enumerate(part.pads) if p is pad)
-    ends = ends - np.tile((ends[me, :2] + ends[me, 2:]) / 2, 2)
     x0, y0, x1, y1 = ends[me]
-    a0, b0, a1, b1 = np.delete(ends, me, axis=0).T
     mx, my = (ends[:, 0].min() + ends[:, 2].max()) / 2, (ends[:, 1].min() + ends[:, 3].max()) / 2
-    if abs(mx) <= x1 and abs(my) <= y1:
-        return None
-
-    def room(s) -> float:
-        if s[0]:
-            facing, gap = (b0 < y1) & (b1 > y0), (a0 - x1) if s[0] > 0 else (x0 - a1)
-        else:
-            facing, gap = (a0 < x1) & (a1 > x0), (b0 - y1) if s[1] > 0 else (y0 - b1)
-        return gap[facing & (gap > -TOL)].min(initial=math.inf)
-    sx, sy = (1 if mx > 0 else -1, 0), (0, 1 if my > 0 else -1)
-    first, second = (sx, sy) if abs(mx) >= abs(my) else (sy, sx)
-    if min(abs(mx), abs(my)) < TOL:
-        return first
-    return second if room(second) > room(first) + TOL else first
+    return None if x0 <= mx <= x1 and y0 <= my <= y1 else inner_side(ends, me, (mx, my), TOL)
 
 
 def _side(pad: Pad, part: _Part, reference: str, copper):
