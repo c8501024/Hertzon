@@ -56,6 +56,23 @@ def model_label(key: str) -> str:
     return dict(MODELS).get(key, key)
 
 
+DEFAULT_MODEL_SEEN = "ai/chat_default_model"      # the model Claude Code took for the last chat without --model
+
+
+def model_title(name: str) -> str:
+    """A short name for a model id as Claude Code reports it: claude-opus-5-5 -> Opus 5.5, opus -> Opus."""
+    if not name:
+        return ""
+    if name in dict(MODELS) and name not in ("opus", "sonnet", "haiku"):
+        return dict(MODELS)[name]
+    m = re.fullmatch(r"(?:claude-)?(fable|opus|sonnet|haiku)(?:-(\d+)(?:-(\d{1,2}))?)?(?:-\d{8})?(\[1m\])?", name)
+    if not m:
+        return name
+    fam, major, minor, big = m.groups()
+    ver = f" {major}" + (f".{minor}" if minor else "") if major else ""
+    return f"{fam.capitalize()}{ver}{' (1M)' if big else ''}"
+
+
 def chat_enabled(settings) -> bool:
     return settings.value(SETTING, False, type=bool)
 
@@ -175,6 +192,8 @@ class StreamParser:
             self.session = sid
             out.append(("session", sid))
         parent = msg.get("parent_tool_use_id")
+        if t == "system" and msg.get("subtype") == "init" and msg.get("model"):
+            out.append(("model", str(msg["model"])))
         if t == "stream_event":
             ev = msg.get("event") or {}
             d = ev.get("delta") or {}
@@ -819,6 +838,9 @@ class Chat(QObject):
         v = self.view
         if kind == "session":
             self.session = ev[1]
+        elif kind == "model":
+            if not self.model and self.agent == "claude":
+                self.panel.default_model_seen(ev[1])
         elif kind == "text_delta":
             v.text_delta(ev[1])
         elif kind == "text":
@@ -1132,13 +1154,29 @@ class ChatPanel(QWidget):
         self.model.blockSignals(True)
         self.model.clear()
         for key, text in MODELS:
-            self.model.addItem(text, key)
+            self.model.addItem(self.default_model_text() if key == "" else text, key)
         for key in self._custom_models():
             self.model.addItem(key, key)
         self.model.addItem("Other model …", OTHER_MODEL)
         self.model.setItemData(self.model.count() - 1, "Type the name of any model Claude Code accepts, "
                                "e.g. claude-opus-5-6 or opus[1m]", Qt.ToolTipRole)
         self.model.blockSignals(False)
+
+    def default_model_text(self) -> str:
+        """ "Default model (Opus 5.5)": the model Claude Code takes without --model, from its settings or, where
+        it chooses by itself (by plan), as it reported it for the last chat; plain "Default model" before that."""
+        from ..mcp.clients import claude_default_model
+        name = claude_default_model() or self.win.settings.value(DEFAULT_MODEL_SEEN, "") or ""
+        return f"Default model ({model_title(str(name))})" if name else "Default model"
+
+    def default_model_seen(self, name: str) -> None:
+        if name and name != self.win.settings.value(DEFAULT_MODEL_SEEN, ""):
+            self.win.settings.setValue(DEFAULT_MODEL_SEEN, name)
+        i = self.model.findData("")
+        if i >= 0 and self.model.itemText(i) != self.default_model_text():
+            self.model.setItemText(i, self.default_model_text())
+            self._hug(self.model)
+        self._show_head()
 
     def _select_model(self, key: str) -> None:
         """Show a model in the combo; a name not in the list yet is added (a chat saved with a typed name)."""
@@ -1249,7 +1287,8 @@ class ChatPanel(QWidget):
         self.dot.setStyleSheet(f"background:{color}; border-radius:4px; margin:3px;")
         self.head_title.setText(c.title if c else "New chat")
         claude = c is None or c.agent == "claude"
-        model = model_label(c.model) if c and c.model and claude else ""
+        model = (model_label(c.model) if c.model else model_title(str(self.win.settings.value(
+            DEFAULT_MODEL_SEEN, "") or ""))) if c and claude else ""
         who = "Claude" if c is None else c.agent_short
         self.head_sub.setText(f"{who}{' ' + model if model else ''} · {text}")
         self._busy_button(st in ("working", "solving", "waiting"))
@@ -1295,6 +1334,61 @@ class ChatPanel(QWidget):
         if manual:
             self.note("No terminal could be opened. Run this in a terminal, sign in, then send the message again:\n"
                       + manual, STATUS["error"][0])
+        else:
+            self.note("A window for signing in to Claude Code is open. Hertzon shows here when the sign-in worked.")
+        self._watch_sign_in()
+
+    SIGN_IN_POLL_MS = 3000
+    SIGN_IN_MAX_S = 15 * 60
+
+    def _watch_sign_in(self) -> None:
+        """Ask "claude auth status" every few seconds until it reports a sign-in (shown in the chat in green) or
+        15 minutes are over. Runs in the background, the window stays usable."""
+        if getattr(self, "_auth_timer", None) is None:
+            self._auth_timer = QTimer(self)
+            self._auth_timer.setInterval(self.SIGN_IN_POLL_MS)
+            self._auth_timer.timeout.connect(self._poll_sign_in)
+            self._auth_proc = None
+        self._auth_until = time.monotonic() + self.SIGN_IN_MAX_S
+        self._auth_timer.start()
+
+    def _poll_sign_in(self) -> None:
+        if time.monotonic() > self._auth_until:
+            self._auth_timer.stop()
+            self.note("No sign-in to Claude Code was seen. Click Sign in again to retry.", STATUS["waiting"][0],
+                      "sign_in")
+            return
+        if self._auth_proc is not None:
+            return
+        cli = self.program or claude_cli()
+        if not cli:
+            return                                  # still installing
+        from .ai_agents import command
+        p = QProcess(self)
+        env = QProcessEnvironment.systemEnvironment()
+        for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
+            env.remove(k)
+        p.setProcessEnvironment(env)
+        p.finished.connect(lambda *_: self._sign_in_status(p))
+        p.errorOccurred.connect(lambda *_: self._sign_in_status(p))
+        self._auth_proc = p
+        p.start(*command(cli, ["auth", "status", "--json"]))
+
+    def _sign_in_status(self, p) -> None:
+        if self._auth_proc is not p:
+            return
+        self._auth_proc = None
+        from ..mcp.clients import parse_auth_status
+        d = parse_auth_status(bytes(p.readAllStandardOutput()).decode("utf-8", "replace"))
+        p.deleteLater()
+        if not d.get("loggedIn") or not self._auth_timer.isActive():
+            return
+        self._auth_timer.stop()
+        who = d.get("email") or d.get("account") or ""
+        plan = d.get("subscriptionType") or d.get("authMethod") or ""
+        extra = ", ".join(str(x) for x in (who, plan) if x and x != "none")
+        self.note(f"✓ Signed in to Claude Code{' (' + extra + ')' if extra else ''}. You can send your message now.",
+                  STATUS["done"][0])
 
     def _chat_changed(self, chat: Chat) -> None:
         if chat is self.current:
