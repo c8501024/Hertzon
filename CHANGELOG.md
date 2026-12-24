@@ -5,6 +5,8 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.26 (2026-12-25)
+
 ### Changed
 - SPARTA 0.3.9 instead of 0.3.2 (the optional matrix solver, "Auto" on a Mac where it is installed): 5 to 34 % less
   memory with the same results, so the memory guard lets larger models take more passes.
