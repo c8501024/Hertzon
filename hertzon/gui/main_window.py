@@ -24,7 +24,7 @@ from ..model.design import (Project, Design, Command, Assignment, FaceRef, Setup
                             FieldPlot, circuit_setup, design_from_dict)
 from ..model.expr import LENGTH_UNITS, clean_length, clean_point
 from ..model.materials import is_conductor, normalize_color
-from ..solver.results import results_dir, ResultStore
+from ..solver.results import results_dir
 from .doc import Document, Pick, material_targets, result_dir
 from .viewer import ModelerView, APPEARANCE, PLANE_NORMAL, SNAP_MODES
 from .viewcube import DEFAULTS as NAVCUBE
