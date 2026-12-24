@@ -6,6 +6,8 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- A step-by-step guide for the installation on a Mac, for users who have never used Terminal, with updates, removal and
+  common problems: docs/INSTALL_MACOS.md, linked from the README, the website and the release notes.
 - **3D patterns on the model at any frequency.** A radiation pattern under Field Overlays has its own quantity,
   solution and frequency: every solution with far field data, such as a Discrete or Fast sweep with *Save far fields*.
   The legend shows the frequency.

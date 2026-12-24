@@ -73,6 +73,8 @@ jobs:
             echo
             echo 'Windows installer (`Hertzon-Setup-*.exe`), Linux package (`Hertzon-*-linux.tar.gz`) and macOS package for Apple Silicon (`Hertzon-*-macos-arm64.tar.gz`).'
             echo
+            echo 'New to the Mac package? The [step-by-step guide](https://c8501024.github.io/Hertzon/docs/install-macos.html) shows the installation, no experience with Terminal needed.'
+            echo
             echo 'For computers without internet access: offline packages with Python and all packages included (`Hertzon-*-windows-offline.zip`, `Hertzon-*-linux-offline.tar.gz`, `Hertzon-*-macos-arm64-offline.tar.gz`, about 1 GB each; they are added to this release a few minutes after the others).'
           } >> notes.md
           cat notes.md
