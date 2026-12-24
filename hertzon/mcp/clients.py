@@ -147,24 +147,30 @@ INSTALL_SH = "curl -fsSL https://claude.ai/install.sh | bash"
 
 
 def claude_terminal_command(cli: str | None) -> str:
-    """What the sign-in terminal runs: claude itself (it asks to sign in on its first start), or, where it is
-    missing, the official installer first and then the program it installed."""
+    """What the sign-in window runs: "claude auth login" only (no Claude Code session), or, where Claude Code is
+    missing, the official installer first. The window closes by itself after a successful sign-in and stays open
+    with the message when something went wrong."""
     if os.name == "nt":
-        run = "& '" + cli.replace("'", "''") + "'" if cli else (f"{INSTALL_PS}; & \"$env:USERPROFILE\\.local\\bin\\claude.exe\"")
-    else:
-        run = "'" + cli.replace("'", "'\\''") + "'" if cli else f"{INSTALL_SH} && ~/.local/bin/claude"
-    return run
+        exe = "& '" + cli.replace("'", "''") + "'" if cli else '& "$env:USERPROFILE\\.local\\bin\\claude.exe"'
+        first = "" if cli else INSTALL_PS + "; "
+        return (f"{first}{exe} auth login; if ($LASTEXITCODE -ne 0) {{ Read-Host 'Sign-in did not finish. "
+                "Press Enter to close' }")
+    exe = "'" + cli.replace("'", "'\\''") + "'" if cli else "~/.local/bin/claude"
+    first = "" if cli else INSTALL_SH + " && "
+    return f"{first}{exe} auth login && exit || read -p 'Sign-in did not finish. Press Enter to close. '"
 
 
 def open_claude_terminal(cli: str | None) -> str | None:
-    """Open a terminal window in which the user signs in to Claude Code (and installs it, if cli is None).
-    Hertzon never sees what is typed there. None if the window opened, else what to run by hand."""
+    """Open a window in which the user signs in to Claude Code (and installs it, if cli is None). Hertzon never
+    sees what is typed there. None if the window opened, else what to run by hand."""
     run = claude_terminal_command(cli)
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
+    if os.name != "nt":
+        env["PATH"] = program_path()
     try:
         if os.name == "nt":
-            subprocess.Popen(["powershell.exe", "-NoExit", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
-                              run], creationflags=0x00000010, env=env, cwd=str(Path.home()))   # CREATE_NEW_CONSOLE
+            subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", run],
+                             creationflags=0x00000010, env=env, cwd=str(Path.home()))   # CREATE_NEW_CONSOLE
             return None
         if sys.platform == "darwin":
             script = run.replace("\\", "\\\\").replace('"', '\\"')
@@ -174,11 +180,35 @@ def open_claude_terminal(cli: str | None) -> str | None:
         for term, args in (("x-terminal-emulator", ["-e"]), ("gnome-terminal", ["--"]), ("konsole", ["-e"]),
                            ("xfce4-terminal", ["-x"]), ("xterm", ["-e"])):
             if shutil.which(term):
-                subprocess.Popen([term, *args, "bash", "-lc", run + "; exec bash"], env=env, cwd=str(Path.home()))
+                subprocess.Popen([term, *args, "bash", "-lc", run], env=env, cwd=str(Path.home()))
                 return None
     except OSError:
         pass
     return run
+
+
+def parse_auth_status(text: str) -> dict:
+    """The JSON of "claude auth status" ({} when it is not JSON)."""
+    try:
+        d = json.loads(text[text.index("{"):text.rindex("}") + 1])
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
+
+
+def claude_default_model() -> str:
+    """The model Claude Code uses without --model when the user has chosen one (ANTHROPIC_MODEL, or "model" in
+    the user settings of Claude Code); "" when Claude Code picks it by itself (then the chat learns it from the
+    first answer)."""
+    if os.environ.get("ANTHROPIC_MODEL"):
+        return os.environ["ANTHROPIC_MODEL"]
+    d = os.environ.get("CLAUDE_CONFIG_DIR")
+    f = (Path(d) if d else Path.home() / ".claude") / "settings.json"
+    try:
+        m = _jsonc(f.read_text(encoding="utf-8")).get("model")
+        return m if isinstance(m, str) else ""
+    except (OSError, ValueError, AttributeError):
+        return ""
 
 
 def _run(cmd: list[str], timeout: float = 60) -> subprocess.CompletedProcess:
