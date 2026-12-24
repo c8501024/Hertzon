@@ -5,6 +5,8 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.25 (2026-12-24)
+
 ### Added
 - A step-by-step guide for the installation on a Mac, for users who have never used Terminal, with updates, removal and
   common problems: docs/INSTALL_MACOS.md, linked from the README, the website and the release notes.
@@ -20,6 +22,8 @@ the GitHub release notes.
 
 ### Changed
 - Close in the animation player draws the plots with their own settings again instead of leaving the last frame.
+- AI chat: *Default model* names the model it stands for. The sign-in window only signs in, closes by itself when that
+  worked, and the chat confirms the sign-in (#835).
 
 ### Fixed
 - The 3D pattern on the model is turned with the coordinate system of its infinite sphere; it was always drawn along the
