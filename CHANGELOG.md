@@ -5,6 +5,8 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.24 (2026-12-24)
+
 ### Added
 - The navigation cube of the 3D view has clickable edges and corners, can be dragged to rotate the view and has
   buttons to zoom, fit and pan. Size, corner and buttons are set in Tools > Options > Modeler (#756).
@@ -39,6 +41,7 @@ the GitHub release notes.
 - **Board view and 3D layout: pins of long packages point outwards.** On a package that is longer than wide (SO-16,
   TSSOP-28) the pins near the ends of the rows were turned by 90°: their lines left across the next pin, and their pad
   ports sat on the long edge. The side now follows the lead and not only the position of the pad (#829).
+  In saved boards with such packages the lines of these pins have to be connected again; Hertzon warns about them.
 - **PCB import: outlines drawn with several line widths.** Every contour of the outline is now measured from the centre
   of its own line. The most used width of the file was taken for all of them, so a cut-out drawn with a wider line than
   the board edge came out too small, or the board itself was too small or too large (#808).
