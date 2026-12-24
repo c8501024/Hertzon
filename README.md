@@ -123,12 +123,18 @@ of some package cannot change an installation. An update only downloads the pack
 Installations up to 0.4.13 used a Python of the computer: the first update after that sets up the Python
 environment once again (about 1 GB download, a few minutes); SPARTA is installed again if it was there.
 
-**macOS (Apple Silicon):** unpack `Hertzon-<version>-macos-arm64.tar.gz` (double-click it in Finder) and run
-`./install.sh` in Terminal from the unpacked folder. No Python is needed beforehand. It installs for your user
-into `~/Library/Application Support/Hertzon`, creates `Hertzon.app` in `/Applications` (Finder, Launchpad,
-Spotlight, Dock; without administrator rights it asks for the password or uses `~/Applications`), the command `hertzon` in `~/.local/bin` and opens `.hzn` projects with Hertzon. The app is made by the
-script on your Mac, so Gatekeeper does not block it. Run `install.sh` of a newer package to update,
-`~/Library/Application\ Support/Hertzon/uninstall.sh` to remove it. On an Intel Mac use the manual route below.
+**macOS (Apple Silicon):** 📖 **[Step-by-step guide for the Mac](docs/INSTALL_MACOS.md)**, no experience with Terminal
+needed. In short:
+
+1. Download `Hertzon-<version>-macos-arm64.tar.gz` and double-click it in Finder.
+2. Open Terminal, type `bash` and a space, drag `install.sh` from the unpacked folder into the window and press Return.
+3. Open Hertzon from the Applications folder.
+
+No Python is needed beforehand. It installs for your user into `~/Library/Application Support/Hertzon`, creates
+`Hertzon.app` in `/Applications` (without administrator rights it asks for the password or uses `~/Applications`) and the
+command `hertzon` in `~/.local/bin`, and opens `.hzn` projects with Hertzon. The app is made by the script on your Mac, so
+Gatekeeper does not block it. The guide also covers updates, removal and common problems. On an Intel Mac use the manual
+route below.
 
 **SPARTA (optional):** all three installers offer [SPARTA](https://github.com/FennisRobert/SPARTA), the GPU/CPU
 sparse direct solver of EMerge's author. It is a separate program under the AGPL-3.0, so it is installed only when

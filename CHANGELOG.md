@@ -5,6 +5,10 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- A step-by-step guide for the installation on a Mac, for users who have never used Terminal, with updates, removal and
+  common problems: docs/INSTALL_MACOS.md, linked from the README, the website and the release notes.
+
 ## 0.4.24 (2026-12-24)
 
 ### Added

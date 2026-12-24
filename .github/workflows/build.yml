@@ -273,13 +273,13 @@ jobs:
         with:
           name: ${{ inputs.artifact || 'dist' }}
           path: dist
-      - name: Unpack the package (with the quarantine flag a browser download gets) and run install.sh
+      - name: Unpack the package (with the quarantine flag a browser download gets) and install it like docs/INSTALL_MACOS.md
         run: |
           mkdir -p "$RUNNER_TEMP/pkg"
           tar -C "$RUNNER_TEMP/pkg" -xzf dist/Hertzon-*-macos-arm64.tar.gz
           cd "$RUNNER_TEMP"/pkg/Hertzon-*
           find . -type f -exec xattr -w com.apple.quarantine "0081;00000000;Safari;" {} +
-          ./install.sh </dev/null
+          cd "$HOME" && bash "$(echo "$RUNNER_TEMP"/pkg/Hertzon-*/install.sh)" </dev/null
       - name: Check Hertzon.app, the command and the .hzn file type
         run: |
           DEST="$HOME/Library/Application Support/Hertzon"
