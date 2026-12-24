@@ -1674,7 +1674,17 @@ def t_set_field_plot(args):
                             + (f"; it has {have}" if have else " (its ports have one mode each: give port only)"))
         args = {**args, "port": hit["number"]}
     for key, prop in (("port", "port"), ("freq_index", "freq"), ("phase_deg", "phase")):
-        if args.get(key) is not None:
+        if key == "freq_index" and args.get(key) is not None and fp.quantity == "RadiationField":
+            # a pattern stores its frequency itself; the index counts its far fields by frequency
+            from ..solver.farfield_post import stored_frequencies
+            from ..solver.results import ResultStore
+            setup, _, label = [x.strip() for x in fp.solution.partition(":")]
+            fs = stored_frequencies(ResultStore(_out_dir(ctx, setup)), label, fp.props.get("sphere", "")) if label else []
+            if not 0 <= int(args[key]) < len(fs):
+                raise ToolError(f"freq_index of '{fp.solution}': 0 to {len(fs) - 1}" if fs else
+                                f"'{fp.solution}' has no far field data; give a solution that has")
+            fp.props[prop] = f"{fs[int(args[key])][1]:.12g}"
+        elif args.get(key) is not None:
             fp.props[prop] = f"{float(args[key]):g}" if key == "phase_deg" else str(int(args[key]))
     for k, v in (args.get("attributes") or {}).items():
         if k not in ATTR_DEFAULTS:

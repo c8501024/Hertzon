@@ -164,6 +164,25 @@ def compute_sphere(huy: dict, props: dict, ev, design=None, plane_wave=None, pro
     return res
 
 
+def stored_frequencies(src, label: str = "LastAdaptive", sphere: str = "") -> list[tuple[int, float]]:
+    """(index k, frequency in Hz) of the far fields of a solution, sorted by frequency. src: the far field data, or a
+    result store, of which only the frequencies are read (the far fields need not be computed yet)."""
+    if isinstance(src, dict):
+        data = {k: float(src[k][0]) for k in src if k.startswith("freq_")}
+    else:
+        data = {}
+        for name in (f"huygens_{label}.npz", f"farfield_{sphere}_{label}.npz"):
+            p = src.folder / name
+            if p.exists():
+                try:
+                    with np.load(p, allow_pickle=False) as d:
+                        data = {k: float(d[k][0]) for k in d.files if k.startswith("freq_")}
+                    break
+                except (OSError, ValueError, EOFError):      # the solver is writing it right now
+                    pass
+    return sorted(((int(k.split("_")[1]), f) for k, f in data.items()), key=lambda x: x[1])
+
+
 # the GUI replaces this with a runner that computes in a worker thread and shows a progress bar
 RUN = lambda text, fn: fn(None)  # noqa: E731
 
