@@ -17,10 +17,13 @@ so in its source, because its pads are a typical land pattern and not the manufa
 from __future__ import annotations
 
 import glob
+import math
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+
+import numpy as np
 
 from .kicad import Footprint, KicadError, Pad, Symbol, read_footprint, read_symbols
 
@@ -404,6 +407,33 @@ def check(name: str, terminals: list[str], fp: Footprint, m: dict[str, list[str]
 # ---- a circuit part on the board -----------------------------------------------------------------------------
 BOARD_TYPES = ("R", "L", "C", "SRLC", "PRLC", "DEVICE", "SNP")
 PROPS = ("Footprint", "Symbol", "Pads")
+
+
+def inner_side(boxes, k: int, middle: tuple[float, float] = (0.0, 0.0), tol: float = 1e-6) -> tuple[int, int]:
+    """The side of pad k towards the middle of the part, as a direction along x or y; its line leaves at the other side.
+    boxes: x0, y0, x1, y1 of every pad of the part. Near the corner of a part and at the end of a long row two sides
+    face the middle. The lead lies along the pad, so it is the one of the two short sides; on a pad about as long as
+    wide the side with more room before the next pad, as the other one faces the next pin of the row (an exposed pad
+    can be nearer than that pin and does not count)."""
+    ends = np.asarray(boxes, float)
+    x0, y0, x1, y1 = ends[k]
+    w, h = x1 - x0, y1 - y0
+    mx, my = middle[0] - (x0 + x1) / 2, middle[1] - (y0 + y1) / 2
+    sx, sy = (1 if mx > tol else -1, 0), (0, 1 if my > 0 else -1)
+    first, second = (sx, sy) if abs(mx) >= abs(my) - tol else (sy, sx)
+    if min(abs(mx), abs(my)) < tol or x0 <= middle[0] <= x1 and y0 <= middle[1] <= y1:
+        return first
+    if max(w, h) >= 1.25 * min(w, h):
+        return sx if w > h else sy
+    a0, b0, a1, b1 = np.delete(ends, k, axis=0).T
+
+    def room(s) -> float:
+        if s[0]:
+            facing, gap = (b0 < y1) & (b1 > y0) & (b1 - b0 <= 1.5 * h), (a0 - x1) if s[0] > 0 else (x0 - a1)
+        else:
+            facing, gap = (a0 < x1) & (a1 > x0) & (a1 - a0 <= 1.5 * w), (b0 - y1) if s[1] > 0 else (y0 - b1)
+        return gap[facing & (gap > -tol)].min(initial=math.inf)
+    return second if room(second) > room(first) + tol else first
 
 
 def terminals(c) -> list[str]:

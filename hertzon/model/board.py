@@ -389,22 +389,19 @@ def _pads(bp: BoardPart, c, board: FPS.OnBoard, ports: bool = False) -> None:
     else:
         bp.body = rect(x0 - cx, y0 - cy, x1 - cx, y1 - cy)
     anchors: dict[int, list[Pin]] = {}
-    for q in fp.pads:
-        if not q.copper or not q.number:
+    copper = [q for q in fp.pads if q.copper]
+    boxes = [bbox([(x - cx, y - cy) for x, y in q.outline(2)]) for q in copper]
+    for i, q in enumerate(copper):
+        if not q.number:
             continue
         t = board.terminal_of(q.number)
         k = ts.index(t) if t in ts else None
         pts = [(x - cx, y - cy) for x, y in q.outline(2)]
         bp.copper.append(Copper(pts, k, f"{c.name}_Pad{q.number}"))
-        bx0, by0, bx1, by1 = bbox(pts)
+        bx0, by0, bx1, by1 = boxes[i]
         mx, my = (bx0 + bx1) / 2, (by0 + by1) / 2
-        # outward: from the footprint centre towards the pad (the dominant axis)
-        if abs(mx) < 1e-9 and abs(my) < 1e-9:
-            out = (1, 0)
-        elif abs(mx) >= abs(my):
-            out = (1 if mx > 0 else -1, 0)
-        else:
-            out = (0, 1 if my > 0 else -1)
+        d = FPS.inner_side(boxes, i)
+        out = (-d[0], -d[1])
         if out[0]:
             edge, w = (bx1 if out[0] > 0 else bx0, my), by1 - by0
             inner = (bx0 if out[0] > 0 else bx1, my)
@@ -414,7 +411,7 @@ def _pads(bp: BoardPart, c, board: FPS.OnBoard, ports: bool = False) -> None:
         if k is not None:
             anchors.setdefault(k, []).append(Pin(edge[0], edge[1], out, w, (bx0, by0, bx1, by1)))
             if ports:
-                bp.ports.append(PadPort(k, t, q.number, inner, (-out[0], -out[1]), w))
+                bp.ports.append(PadPort(k, t, q.number, inner, d, w))
         if q.plated_hole and k is not None:
             bp.vias.append((q.x - cx, q.y - cy, q.drill, k))
     bp.pins = []

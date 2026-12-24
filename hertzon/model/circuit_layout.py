@@ -981,7 +981,8 @@ def _place_device(c, k, node, here, comps, nodes, placed, node_dirs, rects, dev_
     ts = FPS.terminals(c)
     cx0, cy0, cx1, cy1 = fp.bbox()
     fc = ((cx0 + cx1) / 2, (cy0 + cy1) / 2)
-    copper = [q for q in fp.pads if q.copper and q.number]
+    every = [q for q in fp.pads if q.copper]
+    copper = [q for q in every if q.number]
 
     def term_pads(t):
         return [q for q in copper if q.number in board.pads.get(t, [])]
@@ -1011,6 +1012,12 @@ def _place_device(c, k, node, here, comps, nodes, placed, node_dirs, rects, dev_
         pts = [_turn_q((x - fc[0], y - fc[1]), qt) for x in (b[0], b[2]) for y in (b[1], b[3])]
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         return min(xs), min(ys), max(xs), max(ys)
+
+    boxes = [rbox(q) for q in every]
+
+    def inward(q):
+        """The side of a pad towards the middle of the package (turned frame); of an exposed pad in the middle the left."""
+        return FPS.inner_side(boxes, next(i for i, p in enumerate(every) if p is q))
 
     def edge(q, dd):
         """Middle of the pad's edge on the side dd (turned frame, mm) and the pad's extent across dd."""
@@ -1044,8 +1051,8 @@ def _place_device(c, k, node, here, comps, nodes, placed, node_dirs, rects, dev_
             continue
         dj = _next_dir(nj, c, users, nodes, placed)
         if dj is None:                              # outward from the package at that pad
-            cx, cy = _turn_q(centre(qs[0]), qt)
-            dj = (1 if cx > 0 else -1, 0) if abs(cx) >= abs(cy) else (0, 1 if cy > 0 else -1)
+            dx, dy = inward(qs[0])
+            dj = (-dx, -dy)
         q = pick(qs, dj)
         (px, py), acr = edge(q, dj)
         cx, cy = _turn_q(centre(q), qt)
@@ -1068,20 +1075,14 @@ def _place_device(c, k, node, here, comps, nodes, placed, node_dirs, rects, dev_
                            const((y1 - y0) * 1e-3), (n,) if n else ()))
         if not t or t == FPS.NC:
             continue
-        cx, cy = _turn_q(centre(q), qt)
-        if abs(cx) < 1e-9 and abs(cy) < 1e-9:
-            inward = (-1, 0)                        # a pad in the middle (exposed pad): its left edge
-        elif abs(cx) >= abs(cy):
-            inward = (-1 if cx > 0 else 1, 0)
-        else:
-            inward = (0, -1 if cy > 0 else 1)
-        (px, py), acr = edge(q, inward)
+        d = inward(q)
+        (px, py), acr = edge(q, d)
         holes = []
         if q.plated_hole:
             hx, hy = _turn_q((q.x - fc[0], q.y - fc[1]), qt)
             pt = at(hx, hy)
             holes.append((pt.x, pt.y, q.drill / 2 * 1e-3))
-        dev_pads.append({"part": c.name, "terminal": t, "pad": q.number, "edge": at(px, py), "inward": inward,
+        dev_pads.append({"part": c.name, "terminal": t, "pad": q.number, "edge": at(px, py), "inward": d,
                          "across": const(acr * 1e-3), "holes": holes})
     placed.add(c.name)
 
