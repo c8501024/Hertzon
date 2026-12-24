@@ -279,8 +279,8 @@ def test_claude_cli_of_the_claude_app(tmp_path, monkeypatch):
 
 def test_claude_terminal_command(monkeypatch):
     """The sign-in terminal starts the claude found, else the official installer and then claude."""
-    assert "claude" in clients.claude_terminal_command("/x/claude")
-    assert "install" in clients.claude_terminal_command(None)
+    assert "'/x/claude' auth login" in clients.claude_terminal_command("/x/claude")      # only the sign-in
+    assert "install" in clients.claude_terminal_command(None) and "auth login" in clients.claude_terminal_command(None)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="login shell of macOS and Linux")

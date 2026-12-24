@@ -22,6 +22,9 @@ the GitHub release notes.
 ### Fixed
 - The 3D pattern on the model is turned with the coordinate system of its infinite sphere; it was always drawn along the
   global axes.
+- The ranking of the benchmark site fits the window of a laptop: the score follows the system instead of
+  sitting in the last columns, which were cut off, and the page is wider. The runs of a system show their total
+  scores first.
 
 ## 0.4.24 (2026-12-24)
 
