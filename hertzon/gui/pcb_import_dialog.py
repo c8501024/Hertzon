@@ -210,7 +210,8 @@ class PcbImportDialog(QDialog):
     def _ports_box(self) -> QGroupBox:
         """The pads that get a lumped port: a filter, the list and the reference net."""
         g = QGroupBox("Ports on pads")
-        g.setToolTip("A 50 ohm lumped port from each checked pad down to the reference net below it. Needs a KiCad board.")
+        g.setToolTip("A 50 ohm lumped port from each checked pad down to the reference net below it, or across the gap "
+                     "between two pads. Needs a KiCad board.")
         v = QVBoxLayout(g)
         self.port_filter = QLineEdit()
         self.port_filter.setPlaceholderText("Filter by pad or net")
@@ -225,15 +226,23 @@ class PcbImportDialog(QDialog):
         for c, mode in enumerate((QHeaderView.ResizeToContents, QHeaderView.Stretch, QHeaderView.ResizeToContents)):
             self.pads.horizontalHeader().setSectionResizeMode(c, mode)
         self.pads.itemChanged.connect(self._pad_checked)
+        self.pads.itemSelectionChanged.connect(self._pads_selected)
         v.addWidget(self.pads, 1)
+        self.between = QPushButton("Port between the two selected pads")
+        self.between.setToolTip("Select two pads of a part in the list (Ctrl + click), e.g. those of a series capacitor: the "
+                                "port is a flat sheet in the gap between them")
+        self.between.setAutoDefault(False)
+        self.between.clicked.connect(self._port_between)
+        v.addWidget(self.between)
         f = QFormLayout()
         self.reference = QComboBox()
         self.reference.setToolTip("The ports go to the nearest copper layer below the pad that has this net there")
         self.reference.currentIndexChanged.connect(self._update)
         f.addRow("Reference net", self.reference)
         v.addLayout(f)
-        self.port_ids: list[str] = []             # the checked pads, in the order they were checked
-        self._pad_rows: list[tuple] = []
+        self.port_ids: list[str | tuple] = []     # the checked pads and pairs of pads, in the order they were checked
+        self.pairs: list[tuple[str, str]] = []    # pads with a port between them: rows above the pads
+        self._pad_rows: list[tuple] = []          # pad or pair, text, net, layer, through-hole
         return g
 
     def _fill_pads(self) -> None:
@@ -241,8 +250,11 @@ class PcbImportDialog(QDialog):
         p = self.plan
         pads = p.pads() if p else []
         layers = [p.stackup.layers[i].name for i in p.stackup.copper()] if p else []
-        rows = [(q.id, q.net, "through" if q.drilled else layers[q.layer - 1], q.drilled) for q in pads
+        rows = [(q.id, q.id, q.net or B.K.NO_NET, "through" if q.drilled else layers[q.layer - 1], q.drilled) for q in pads
                 if p.net_wanted(q.net) and q.layer <= len(layers)] if p else []
+        of = {r[0]: r for r in rows}
+        rows = [((a, b), f"{a} to {b}", f"{of[a][2]}, {of[b][2]}", of[a][3], False) for a, b in self.pairs
+                if a in of and b in of] + rows
         nets = [n for n in p.net_names() if n != B.K.NO_NET] if p else []
         if nets != [self.reference.itemText(i) for i in range(self.reference.count())]:
             was = self.reference.currentText()
@@ -259,29 +271,53 @@ class PcbImportDialog(QDialog):
         self._pad_rows = rows
         self.pads.blockSignals(True)
         self.pads.setRowCount(len(rows))
-        for k, (pid, net, layer, drilled) in enumerate(rows):
-            it = QTableWidgetItem(pid)
+        for k, (pid, text, net, layer, drilled) in enumerate(rows):
+            it = QTableWidgetItem(text)
             it.setFlags(Qt.ItemIsSelectable if drilled else Qt.ItemIsSelectable | Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
             it.setCheckState(Qt.Checked if pid in self.port_ids else Qt.Unchecked)
             if drilled:
                 it.setToolTip("Through-hole pad: ports are made on surface pads only")
             self.pads.setItem(k, 0, it)
-            for c, t in ((1, net or B.K.NO_NET), (2, layer)):
+            for c, t in ((1, net), (2, layer)):
                 it = QTableWidgetItem(t)
                 it.setFlags(Qt.ItemIsSelectable if drilled else Qt.ItemIsSelectable | Qt.ItemIsEnabled)
                 self.pads.setItem(k, c, it)
         self.pads.blockSignals(False)
         self._filter_pads()
+        self._pads_selected()
 
     def _filter_pads(self, *_) -> None:
         t = self.port_filter.text().strip().lower()
-        for k, (pid, net, *_) in enumerate(self._pad_rows):
-            self.pads.setRowHidden(k, t not in pid.lower() and t not in net.lower())
+        for k, (_, text, net, *_) in enumerate(self._pad_rows):
+            self.pads.setRowHidden(k, t not in text.lower() and t not in net.lower())
+
+    def _selected_pads(self) -> list[str]:
+        """The selected surface pads that the filter shows, from the top."""
+        rows = sorted({i.row() for i in self.pads.selectedIndexes() if not self.pads.isRowHidden(i.row())})
+        return [r[0] for r in (self._pad_rows[k] for k in rows) if isinstance(r[0], str) and not r[4]]
+
+    def _pads_selected(self) -> None:
+        self.between.setEnabled(len(self._selected_pads()) == 2)
+
+    def _port_between(self) -> None:
+        pair = tuple(self._selected_pads())
+        if len(pair) != 2:
+            return
+        if pair not in self.pairs:
+            self.pairs.append(pair)
+        if pair not in self.port_ids:
+            self.port_ids.append(pair)
+        self.pads.clearSelection()
+        self._pad_rows = []                       # the check mark, too, when the row is there already
+        self._update()
+        k = next((k for k, r in enumerate(self._pad_rows) if r[0] == pair), None)
+        if k is not None:
+            self.pads.scrollToItem(self.pads.item(k, 0))
 
     def _pad_checked(self, it: QTableWidgetItem) -> None:
         if it.column() != 0:
             return
-        on, pid = it.checkState() == Qt.Checked, it.text()
+        on, pid = it.checkState() == Qt.Checked, self._pad_rows[it.row()][0]
         if on and pid not in self.port_ids:
             self.port_ids.append(pid)
         elif not on and pid in self.port_ids:
@@ -307,6 +343,7 @@ class PcbImportDialog(QDialog):
 
     def _clear(self) -> None:
         self.files, self.job, self.job_name, self.paths = [], None, "", []
+        self.port_ids, self.pairs = [], []        # the next board can have pads of the same names
         self._replan()
 
     def add_paths(self, paths) -> None:
@@ -483,7 +520,7 @@ class PcbImportDialog(QDialog):
         if not names:
             p.nets = None
         self._fill_pads()
-        listed = {r[0] for r in self._pad_rows if not r[3]}
+        listed = {r[0] for r in self._pad_rows if not r[4]}
         p.ports, p.reference = [i for i in self.port_ids if i in listed], self.reference.currentText()
         placed = P.place(p)
         self.view.ports = [r.line for r in placed if r.line]

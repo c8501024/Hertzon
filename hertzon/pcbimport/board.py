@@ -260,7 +260,8 @@ class Plan:
     job_name: str = ""
     notes: list[str] = field(default_factory=list)
     nets: list[str] | None = None          # only copper and plated holes of these nets (* and ?); None: all
-    ports: list[str] = field(default_factory=list)            # pads that get a lumped port to the reference net (J1.1)
+    # pads that get a lumped port to the reference net (J1.1), and pairs with a port between them (C1.1, C1.2)
+    ports: list[str | tuple[str, str]] = field(default_factory=list)
     reference: str = ""                                       # reference net of the ports; empty: GND when there is one
 
     def net_names(self) -> list[str]:
@@ -641,6 +642,7 @@ def build(project, des, pl: Plan) -> Report:
     # copper
     clip = box(*pl.crop) if pl.crop else None
     copper_objs: dict[int, list[str]] = {}
+    copper_shapes: dict[int, list[tuple[str, Polygon]]] = {}
     n_arcs = n_failed = 0
     for k, f in sorted(pl.copper_files().items()):
         if k > len(cu_idx):
@@ -689,6 +691,7 @@ def build(project, des, pl: Plan) -> Report:
             else:
                 o.color = "#d8a040"
             objs.append(o.name)
+            copper_shapes.setdefault(k, []).append((o.name, p))
             note = next((t for q, t in fixed if q is p), "")
             rep.shapes[o.name] = (L.name, p.area * 1e6)
             if note:
@@ -771,7 +774,7 @@ def build(project, des, pl: Plan) -> Report:
     else:
         rep.lines.append(f"Arcs and circles are made of {pl.segments} straight segments per full circle.")
 
-    P.make(des, pl, placed, rep, [names[i] for i in cu_idx], lambda v: _fmt(v / u))
+    P.make(des, pl, placed, rep, [names[i] for i in cu_idx], lambda v: _fmt(v / u), copper_shapes)
     lost = [n for n in old_ports if n not in {e.name for e in des.excitations}]
     if lost:
         rep.warnings.append(f"Ports of the earlier import that this one does not make are removed: {', '.join(lost)}.")

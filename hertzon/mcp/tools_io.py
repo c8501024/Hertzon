@@ -116,7 +116,7 @@ def t_import_pcb(args):
         if args.get("ports"):
             if not pl.pads():
                 raise ToolError("ports needs a KiCad board (.kicad_pcb): Gerber files do not say which pads there are")
-            pl.ports = [str(p) for p in args["ports"]]
+            pl.ports = [tuple(str(q) for q in p) if isinstance(p, (list, tuple)) else str(p) for p in args["ports"]]
             pl.reference = str(args.get("reference_net") or "")
         if args.get("crop_mm"):
             x0, y0, x1, y1 = (float(v) * 1e-3 for v in args["crop_mm"])
@@ -270,14 +270,17 @@ TOOLS = [
          "and for the copper without true_arcs (default 48). nets: only the copper and vias of these nets of a "
          "KiCad board (* and ? as wildcards); name the reference planes too, usually GND. ports: surface pads of a "
          "KiCad board as part.number, e.g. [\"J1.1\", \"U3.12\"]; each gets a 50 ohm lumped port down to the nearest "
-         "copper of reference_net (default GND) below it. The result lists the ports with the pad edge they sit on, and the "
+         "copper of reference_net (default GND) below it. Two pads of a part as a pair, e.g. [\"C1.1\", \"C1.2\"], get a "
+         "port across the gap between them instead. The result lists the ports with the pad edge they sit on, and the "
          "pads without a port with the reason.",
          _schema({"files": {"type": "array", "items": {"type": "string"}},
                   "crop_mm": {"type": "array", "items": {"type": "number"}},
                   "arc_segments": {"type": "integer"},
                   "true_arcs": {"type": "boolean"},
                   "nets": {"type": "array", "items": {"type": "string"}},
-                  "ports": {"type": "array", "items": {"type": "string"}},
+                  "ports": {"type": "array", "items": {"anyOf": [
+                      {"type": "string"},
+                      {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}]}},
                   "reference_net": {"type": "string"},
                   "timeout_s": {"type": "number", "description": "time limit of the copper check build (s)"}},
                  ["files"]), t_import_pcb),

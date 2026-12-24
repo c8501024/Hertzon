@@ -64,6 +64,21 @@ orange lines on the pads, and the report names the edge and the layer of each. I
   imported, no copper of the reference net under the whole pad edge, other copper between the pad and the plane, a
   plated hole through the place of the port, pads of a shape with no edge to sit on, and connector pads where nothing tells the edge.
 
+**Between two pads.** Select two pads of a part in the list (Ctrl + click) and press *Port between the two selected
+pads*, e.g. where a series capacitor sits. In MCP a pair of pads is such a port: `["J1.1", ["C1.1", "C1.2"]]`. The port is a
+flat sheet in the gap between the two pads, on the face of the copper towards the board, with the integration line from the
+second pad to the first. It needs no reference net.
+
+* **Width**: the straight part of the two edges that face each other, as far as both have it. On round and oval pads
+  the port is half as wide as the narrower pad and follows the round copper.
+* **Other copper in the gap**: where a track or a zone reaches into the gap beside the port, the port gets narrower
+  and keeps away from it. Where the zone around one of the pads comes closer than the pad, the port ends at the zone.
+  The report says both.
+* **No port** is made, and the report says so, for: through-hole pads, pads of different parts or on different layers, two pads on
+  one net, pads that do not face each other or are turned against each other, copper that joins the two pads, a plated
+  hole in the gap, and a gap with less than half of its width free.
+* *Planar MoM* does not take these ports, it needs a ground plane below the port.
+
 The import makes no air region: add one before the solve, so that the ports lie inside the model.
 
 The file is read by the package `kicad-prism-geometry`, which is installed with Hertzon on Windows (x64), Linux
@@ -106,5 +121,5 @@ resizes everything through the `stk_` variables.
 
 ## Not yet
 
-True arcs in the board outline (now segments), back-drilled holes, ports between two pads of a KiCad board, ports on
-its through-hole pads.
+True arcs in the board outline (now segments), back-drilled holes, ports on the through-hole pads of a KiCad
+board.
