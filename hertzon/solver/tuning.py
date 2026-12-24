@@ -312,11 +312,8 @@ class Assembly:
 def _memory_allows(nnz: int, states: int = 8) -> bool:
     """Room for the cached matrices of all states (two complex arrays of nnz entries each)?"""
     need = states * 2 * 16 * nnz
-    try:
-        import psutil
-        return need < 0.3 * psutil.virtual_memory().available
-    except Exception:  # noqa: BLE001
-        return need < 2 * 2 ** 30
+    free = free_memory()
+    return need < 0.3 * free if free > 0 else need < 2 * 2 ** 30
 
 
 def s_functionals(mw, freq: float, W: np.ndarray, NF: int, ids: np.ndarray, mats, powers: dict):
@@ -655,10 +652,8 @@ class BandModel:
         n = len(self.V)
         nnz = E0.nnz + B0.nnz
         need = len(self.states) * nnz * 12 + n * nnz * 20 + 2 * nnz * 20
-        try:
-            import psutil
-            free = psutil.virtual_memory().available
-        except Exception:  # noqa: BLE001
+        free = free_memory()
+        if free <= 0:
             return
         self.log(f"Tuning model of {n} variables: about {need / 2 ** 30:.1f} GB for the volume matrices of "
                  f"{len(self.states)} mesh states ({free / 2 ** 30:.1f} GB free)")
@@ -1179,11 +1174,8 @@ def memory_estimate(n: int, unknowns: float, band: bool = False) -> float:
 
 def free_memory() -> float:
     """Memory that a new process can take now (bytes), 0 if unknown."""
-    try:
-        import psutil
-        return float(psutil.virtual_memory().available)
-    except Exception:  # noqa: BLE001
-        return 0.0
+    from .sysmem import free_memory as system_free
+    return system_free()
 
 
 def solved_unknowns(results: Path) -> int:

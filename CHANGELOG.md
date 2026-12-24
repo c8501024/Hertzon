@@ -13,6 +13,9 @@ the GitHub release notes.
 - The ranking of the benchmark site fits the window of a laptop: the score follows the system instead of
   sitting in the last columns, which were cut off, and the page is wider. The runs of a system show their total
   scores first.
+- macOS: the memory guard stopped adaptive refinements, and with them Hertzon Bench tests, with memory left. The
+  solver's own memory was unknown there and counted as that of other programs, and the file cache as used. Fast
+  sweeps, parallel sweeps, Derivative Tuning and the check for the workstation tests use the corrected figures too.
 
 ## 0.4.24 (2026-12-24)
 

@@ -31,12 +31,12 @@ BYTES_PER_TET = 140e3         # second-order elements + direct solver (solver.br
 
 def free_memory() -> float:
     """Memory free for a new solver process on this computer (bytes; 0 if unknown)."""
-    try:
-        import psutil
-        return float(psutil.virtual_memory().available)
-    except Exception:  # noqa: BLE001
-        from ..solver.bridge import available_memory
-        return available_memory()
+    from ..solver.sysmem import free_memory as system_free
+    free = system_free()
+    if free > 0:
+        return free
+    from ..solver.bridge import available_memory
+    return available_memory()
 
 
 def previous_need(out: Path) -> tuple[float, int]:
