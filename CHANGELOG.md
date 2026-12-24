@@ -21,6 +21,8 @@ the GitHub release notes.
 - **KiCad boards are imported directly.** File > Import PCB (and MCP `import_pcb`) reads a `.kicad_pcb`: copper of
   every layer with its nets, vias, slots and holes, the outline and the stackup with εr and tan δ, without plotting
   Gerber files first. *Only these nets* (`GND, /RF/*`) imports a part of the board. See docs/PCB_IMPORT.md.
+- **PCB import: lumped ports on the pads of a KiCad board** (#824). Check pads in the import dialog (`ports` and
+  `reference_net` in the MCP tool `import_pcb`): each gets a 50 Ω port down to the nearest copper of the reference net.
 
 ### Changed
 - **Round copper sheets are solved round.** The rim of a disc, ring or curved track that is a sheet with a Finite

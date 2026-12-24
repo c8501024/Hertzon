@@ -36,6 +36,7 @@ from . import arcs as A
 from . import excellon as E
 from . import gerber as G
 from . import kicad as K
+from . import ports as P
 
 COPPER, PROFILE, DRILL, MASK, LEGEND, PASTE, OTHER, JOB = (
     "Copper", "Outline", "Drill", "Solder mask", "Legend", "Paste", "Other", "Job file")
@@ -59,6 +60,7 @@ class SourceFile:
     error: str = ""
     nets: dict[str, BaseGeometry] | None = None       # copper by net name (KiCad boards; None: not known)
     outline: list[Polygon] | None = None              # board shape as areas (KiCad boards), else from the image
+    pads: list[P.Pad] = field(default_factory=list)   # pads on this layer (KiCad boards)
 
     def board_polygons(self, segments: int) -> list[Polygon]:
         """The board shape of an outline file."""
@@ -258,10 +260,19 @@ class Plan:
     job_name: str = ""
     notes: list[str] = field(default_factory=list)
     nets: list[str] | None = None          # only copper and plated holes of these nets (* and ?); None: all
+    ports: list[str] = field(default_factory=list)            # pads that get a lumped port to the reference net (J1.1)
+    reference: str = ""                                       # reference net of the ports; empty: GND when there is one
 
     def net_names(self) -> list[str]:
         """The nets of the copper, when the files tell them."""
         return sorted({n for f in self.copper_files().values() for n in f.nets or {}})
+
+    def pads(self) -> list[P.Pad]:
+        """The pads of the board, when the files tell them."""
+        return P.in_order([p for f in self.files for p in f.pads])
+
+    def port_reference(self) -> str:
+        return self.reference or (P.REFERENCE if P.REFERENCE in self.net_names() else "")
 
     def net_wanted(self, name: str) -> bool:
         if self.nets is None:
@@ -273,9 +284,19 @@ class Plan:
         that touches them (a printed antenna, a solder jumper)."""
         if self.nets is None or f.nets is None:
             return f.image.polygons()
-        got = shapely.union_all([g for n, g in f.nets.items() if self.net_wanted(n)])
-        drawn = [p for p in G.polygons_of(f.nets.get(K.NO_NET)) if p.intersects(got)]
-        return G.polygons_of(G._clean(shapely.union_all([got, *drawn])))
+        return G.polygons_of(G._clean(shapely.union_all(list(self.imported_nets(f).values()))))
+
+    def imported_nets(self, f: SourceFile) -> dict[str, BaseGeometry]:
+        """The copper of a file that is imported, by net (empty when the file does not tell the nets)."""
+        if self.nets is None or f.nets is None:
+            return f.nets or {}
+        got = {n: g for n, g in f.nets.items() if self.net_wanted(n)}
+        if K.NO_NET not in got and K.NO_NET in f.nets:
+            wanted = shapely.union_all(list(got.values()))
+            drawn = [p for p in G.polygons_of(f.nets[K.NO_NET]) if p.intersects(wanted)]
+            if drawn:
+                got[K.NO_NET] = shapely.union_all(drawn)
+        return got
 
     def hole_wanted(self, h: E.Hole) -> bool:
         return not h.plated or not h.net or self.net_wanted(h.net)
@@ -532,6 +553,8 @@ class Report:
     not_loaded: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     shapes: dict[str, tuple[str, float]] = field(default_factory=dict)   # copper object: layer, area (mm²)
+    ports: list[dict] = field(default_factory=list)                      # lumped ports on pads
+    ports_not_made: list[dict] = field(default_factory=list)             # pad and reason
 
     def check_built(self, errors: dict) -> list[str]:
         """Warnings for copper shapes the kernel could not build (errors: object -> message); also added
@@ -550,16 +573,19 @@ class Report:
         return "\n".join(out)
 
 
-def _remove_previous(des) -> None:
-    """Objects and assignments of an earlier import (groups 'PCB ...')."""
+def _remove_previous(des) -> list[str]:
+    """Objects and assignments of an earlier import (groups 'PCB ...'); the names of its excitations."""
     gone = {o.name for o in des.objects if o.group and o.group.startswith(GROUP_PREFIX)}
     if not gone:
-        return
+        return []
+    ports = [e.name for e in des.excitations if e.objects and set(e.objects) <= gone]
     des.objects = [o for o in des.objects if o.name not in gone]
     des.boundaries = [b for b in des.boundaries if not (b.objects and set(b.objects) <= gone)]
+    des.excitations = [e for e in des.excitations if not (e.objects and set(e.objects) <= gone)]
     for o in des.objects:
         o.history = [c for c in o.history if not (c.kind == "Subtract" and set(
             t.strip() for t in c.props.get("Tools", "").split(",") if t.strip()) <= gone)]
+    return ports
 
 
 def build(project, des, pl: Plan) -> Report:
@@ -572,7 +598,8 @@ def build(project, des, pl: Plan) -> Report:
     names = S.slugs(st)
     u = LENGTH_UNITS.get(des.units, 1e-3)
     ox, oy = (round(v, 9) + 0.0 for v in pl.origin)      # nm grid: no -6e-18 in the report
-    _remove_previous(des)
+    placed = P.place(pl)                                 # raises for an unknown pad: before anything is changed
+    old_ports = _remove_previous(des)
 
     # stackup, variables, coordinate systems, substrate in the board shape
     shape = _prepare(pl.board_shape(), ox, oy)
@@ -743,6 +770,11 @@ def build(project, des, pl: Plan) -> Report:
                              "copper next to them.")
     else:
         rep.lines.append(f"Arcs and circles are made of {pl.segments} straight segments per full circle.")
+
+    P.make(des, pl, placed, rep, [names[i] for i in cu_idx], lambda v: _fmt(v / u))
+    lost = [n for n in old_ports if n not in {e.name for e in des.excitations}]
+    if lost:
+        rep.warnings.append(f"Ports of the earlier import that this one does not make are removed: {', '.join(lost)}.")
 
     for f in pl.files:
         if f.kind in NOT_SIMULATED:

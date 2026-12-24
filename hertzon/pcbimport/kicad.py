@@ -24,6 +24,7 @@ from shapely.geometry.base import BaseGeometry
 
 from . import excellon as E
 from . import gerber as G
+from . import ports as P
 
 SUFFIX = ".kicad_pcb"
 NM = 1e-9
@@ -281,6 +282,45 @@ def _unfilled(doc: dict, source: dict[int, dict]) -> dict[str, list[str]]:
     return out
 
 
+def _pads(doc: dict, source: dict[int, dict], order: dict[str, int], net_name: dict[str, str], n: int) -> list[P.Pad]:
+    """The numbered copper pads with the tracks of their net that reach them, for ports."""
+    footprint = {p["source_uid"]: f["source_uid"] for f in (doc.get("design_facts") or {}).get("footprint_pads", [])
+                 for p in f["pads"]}
+    shapes: dict[tuple[str, int], list[dict]] = defaultdict(list)
+    first: dict[tuple[str, int], dict] = {}
+    drilled, lines, line_of = set(), [], []
+    for i, op in enumerate(doc["operations"]):
+        b = source.get(i, {})
+        kind = b.get("source_kind")
+        if op["kind"] == "hole" and kind == "pad":
+            drilled.add(b["source_uid"])
+        if op["kind"] != "surface" or op["material"] != "copper":
+            continue
+        k = order[op["slice_key"]]
+        if kind == "pad" and b.get("pad_number"):
+            shapes[(b["source_uid"], k)].append(op)
+            first.setdefault((b["source_uid"], k), b)
+        elif kind in ("track", "track_arc") and op["shape"]["kind"] == "swept_path_2d":
+            s = op["shape"]
+            lines.append(_to_file(LineString(_points(s["start_nm"], s["segments"], n)), op["affine"]))
+            line_of.append((k, op.get("net_key", "")))
+    tree = shapely.STRtree(lines)
+    out, done = [], set()
+    for (uid, k), ops in sorted(shapes.items(), key=lambda q: q[0][1]):
+        if uid in drilled and uid in done:
+            continue                                    # a through-hole pad is one pad, not one per layer
+        done.add(uid)
+        t, key = ops[0]["affine"], ops[0].get("net_key", "")
+        g = _material(ops, n)
+        if g.is_empty:
+            continue
+        near = [lines[i] for i in tree.query(g, predicate="intersects") if line_of[i] == (k, key)]
+        out.append(P.Pad(first[uid, k].get("refdes") or "?", first[uid, k]["pad_number"],
+                         net_name.get(key, key) if key else "", k, g, math.degrees(math.atan2(-t["m21"], t["m11"])),
+                         footprint.get(uid, ""), uid in drilled, near))
+    return P.name_pads(out)
+
+
 def _job(doc: dict, name: str, copper: list[dict]) -> dict:
     """The stack of the board in the form of a Gerber job file (what the stackup reader understands)."""
     stack = doc["stack"]
@@ -342,6 +382,8 @@ def read(text: str, name: str, segments: int = G.DEFAULT_SEGMENTS) -> tuple[list
         img = G.Image(G._clean(shapely.union_all(list(nets.values()))), messages=msgs)
         files.append(SourceFile(f"{name}: {s.get('kicad_layer') or s['key']}", "", COPPER, k,
                                 {1: "Top", len(copper): "Bot"}.get(k, "Inr"), how, img, nets=nets))
+    for p in _pads(doc, source, order, net_name, segments):
+        files[p.layer - 1].pads.append(p)
     for d in doc["diagnostics"]:
         if d["severity"] != "info" and d["code"] != "stackup_absent" and files:
             files[0].image.messages.append(G.Msg("warning", d["message"]))

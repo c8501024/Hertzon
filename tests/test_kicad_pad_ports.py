@@ -1,0 +1,391 @@
+"""Lumped ports on the pads of a KiCad board (#824): which edge, down to which layer, and why there is none."""
+import math
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).parent))
+
+pytest.importorskip("kicad_prism_geometry")
+
+from test_kicad_import import STACKUP  # noqa: E402
+from test_pcb_import import _bbox, _build  # noqa: E402
+
+from hertzon.model import stackup as S  # noqa: E402
+from hertzon.model.design import Project  # noqa: E402
+from hertzon.model.objframe import global_points  # noqa: E402
+from hertzon.pcbimport import board as B  # noqa: E402
+from hertzon.pcbimport import ports as P  # noqa: E402
+
+NETS = ["", "GND", "RF", "SIG", "VCC"]
+
+
+def _pad(n, x, y, w, h, net, shape="rect", kind="smd", more="", layers='"F.Cu"', angle=0):
+    return (f'(pad "{n}" {kind} {shape} (at {x} {y} {angle}) (size {w} {h}) (layers {layers}) {more} '
+            f'(net {NETS.index(net)} "{net}"))')
+
+
+def _part(ref, x, y, *pads, angle=0, layer="F.Cu"):
+    return (f'(footprint "t:{ref}" (layer "{layer}") (at {x} {y} {angle}) (property "Reference" "{ref}" (at 0 0) '
+            f'(layer "F.SilkS")) {" ".join(pads)})')
+
+
+def _track(x0, y0, x1, y1, net, w=0.3, layer="F.Cu"):
+    return f'(segment (start {x0} {y0}) (end {x1} {y1}) (width {w}) (layer "{layer}") (net {NETS.index(net)}))'
+
+
+def _zone(layer, net, x0, y0, x1, y1):
+    pts = f"(xy {x0} {y0}) (xy {x1} {y0}) (xy {x1} {y1}) (xy {x0} {y1})"
+    return (f'(zone (net {NETS.index(net)}) (net_name "{net}") (layer "{layer}") (hatch edge 0.5) (min_thickness 0.2) '
+            f'(fill yes) (polygon (pts {pts})) (filled_polygon (layer "{layer}") (pts {pts})))')
+
+
+def _plan(tmp_path, *items, planes=(("In1.Cu", "GND"),), arcs=False, **kw):
+    """A board of 40 x 30 mm from (100, 100) with whole planes; KiCad's Y points down."""
+    f = tmp_path / "p.kicad_pcb"
+    f.write_text('(kicad_pcb (version 20241229) (generator "pcbnew") (general (thickness 1.525)) (paper "A4") '
+                 '(layers (0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" signal) (2 "B.Cu" signal) '
+                 '(5 "F.SilkS" user) (1 "F.Mask" user) (3 "B.Mask" user) (25 "Edge.Cuts" user)) ' + STACKUP
+                 + " ".join(f'(net {k} "{n}")' for k, n in enumerate(NETS))
+                 + '(gr_rect (start 100 100) (end 140 130) (stroke (width 0.05) (type default)) (fill no) '
+                   '(layer "Edge.Cuts"))' + " ".join(_zone(lay, n, 100, 100, 140, 130) for lay, n in planes)
+                 + " ".join(items) + ")", encoding="utf-8")
+    files, job, jn = B.load([f], arcs=arcs)
+    assert not [x.error for x in files if x.error]
+    pl = B.plan(files, job, jn, arcs=arcs)
+    for k, v in kw.items():
+        setattr(pl, k, v)
+    return pl
+
+
+def _one(pl, pad):
+    pl.ports = [pad]
+    return P.place(pl)[0]
+
+
+def _mm(line):
+    """The ends of a port edge in the coordinates of the KiCad file, sorted."""
+    return sorted((round(x * 1e3, 6), round(-y * 1e3, 6)) for x, y in line)
+
+
+R1 = _part("R1", 120, 115, _pad(1, -1, 0, 1, 1.2, "RF"), _pad(2, 1, 0, 1, 1.2, "SIG"))
+
+
+def test_port_sits_on_the_inner_edge_and_reaches_the_plane(tmp_path):
+    pl = _plan(tmp_path, R1, ports=["R1.1", "R1.2"])
+    p = Project()
+    d = p.designs[0]
+    d.units = "mm"
+    rep = B.build(p, d, pl)
+    assert not rep.ports_not_made and rep.made["ports"] == 2
+    assert [(q["number"], q["pad"], q["edge"], q["reference_layer"], q["width_mm"]) for q in rep.ports] == [
+        (1, "R1.1", "right edge", "In1.Cu", 1.2), (2, "R1.2", "left edge", "In1.Cu", 1.2)]
+    assert any("R1.1 (RF): from F.Cu to GND on In1.Cu, right edge of the pad" in x for x in rep.lines)
+    built, ev = _build(d, p), d.evaluator(p)
+    top, plane = ev.length("stk_F_Cu_zs"), ev.length("stk_In1_Cu_zs")
+    assert top - plane == pytest.approx(0.2175e-3)
+    for q, x in zip(rep.ports, (19.5, 20.5)):
+        assert _bbox(built[q["object"]]) == pytest.approx((x * 1e-3, 14.4e-3, plane, x * 1e-3, 15.6e-3, top), abs=2e-7)
+    e = d.assignment(rep.ports[0]["name"])
+    assert (e.kind, e.props["Impedance"], e.props["PortNumber"]) == ("Lumped Port", "50ohm", "1")
+    a, b = global_points(d, e, "IntegrationLine", ev)                   # from the plane to the pad
+    assert tuple(a) == pytest.approx((19.5e-3, 15e-3, plane)) and tuple(b) == pytest.approx((19.5e-3, 15e-3, top))
+
+
+def test_importing_again_replaces_the_ports(tmp_path):
+    p = Project()
+    d = p.designs[0]
+    pl = _plan(tmp_path, R1, ports=["R1.1", "R1.2"])
+    B.build(p, d, pl)
+    pl.ports = ["R1.2"]
+    rep = B.build(p, d, pl)
+    assert [(e.name, e.props["PortNumber"]) for e in d.excitations] == [("R1_pad2", "1")]
+    assert [o.name for o in d.objects if o.group == P.GROUP] == ["R1_P2"]
+    assert [w for w in rep.warnings if "earlier import" in w and w.endswith("removed: R1_pad1.")]
+    pl.ports = ["R1.2", "R9.1"]                               # a wrong name changes nothing in the design
+    before = [o.name for o in d.objects]
+    with pytest.raises(ValueError, match="no part R9"):
+        B.build(p, d, pl)
+    assert [o.name for o in d.objects] == before and len(d.excitations) == 1
+
+
+def test_copper_without_a_net_counts_as_the_import_loads_it(tmp_path):
+    """With a net filter, copper without a net is imported where it touches a wanted net: no port through it."""
+    drawn = ('(gr_poly (pts (xy 118 114) (xy 122 114) (xy 122 116) (xy 118 116)) (stroke (width 0) (type solid)) '
+             '(fill yes) (layer "In1.Cu"))')
+    items = (R1, drawn, _track(121, 115, 130, 115, "SIG", layer="In1.Cu"))
+    for nets, reason in ((None, "(no net) on In1.Cu"), (["RF", "GND", "SIG"], "(no net) on In1.Cu"), (["RF", "GND"], "")):
+        r = _one(_plan(tmp_path, *items, planes=(("In2.Cu", "GND"),), nets=nets), "R1.1")
+        assert reason in r.reason and bool(r.line) == (not reason)
+
+
+def test_ports_on_solid_copper_end_on_its_faces(tmp_path):
+    pl = _plan(tmp_path, R1, ports=["R1.1"])
+    for L in pl.stackup.layers:
+        if L.kind == S.COPPER:
+            L.representation = S.SOLID
+    p = Project()
+    d = p.designs[0]
+    rep = B.build(p, d, pl)
+    b = _bbox(_build(d, p)[rep.ports[0]["object"]])
+    assert b[5] - b[2] == pytest.approx(0.2e-3, abs=3e-7)               # the dielectric between them
+
+
+def test_pad_on_the_bottom_goes_up(tmp_path):
+    part = _part("R1", 120, 115, _pad(1, -1, 0, 1, 1.2, "RF", layers='"B.Cu"'),
+                 _pad(2, 1, 0, 1, 1.2, "SIG", layers='"B.Cu"'), layer="B.Cu")
+    pl = _plan(tmp_path, part, planes=(("In2.Cu", "GND"), ("F.Cu", "GND")), ports=["R1.1"])
+    p = Project()
+    d = p.designs[0]
+    rep = B.build(p, d, pl)
+    assert (rep.ports[0]["layer"], rep.ports[0]["reference_layer"]) == ("B.Cu", "In2.Cu")
+    ev, b = d.evaluator(p), _bbox(_build(d, p)[rep.ports[0]["object"]])
+    assert (b[2], b[5]) == pytest.approx((ev.length("stk_B_Cu_zs"), ev.length("stk_In2_Cu_zs")), abs=2e-7)
+
+
+def test_turned_part(tmp_path):
+    """At 30 degrees: the pad edge, not its bounding box."""
+    part = _part("R1", 120, 115, _pad(1, -1, 0, 1, 1.2, "RF", angle=30), _pad(2, 1, 0, 1, 1.2, "SIG", angle=30), angle=30)
+    r = _one(_plan(tmp_path, part), "R1.1")
+    assert r.edge == "edge facing 30° (0° = right, counter-clockwise)" and r.width == pytest.approx(1.2e-3)
+    c, s = math.cos(math.radians(30)), math.sin(math.radians(30))
+    want = sorted((round(120 - 0.5 * c + q * s, 5), round(115 + 0.5 * s + q * c, 5)) for q in (-0.6, 0.6))
+    assert [tuple(round(v, 5) for v in q) for q in _mm(r.line)] == want
+
+
+@pytest.mark.parametrize("n, pitch", [(8, 1.27), (28, 0.65)])
+def test_pins_at_the_end_of_a_long_row_do_not_face_their_neighbour(tmp_path, n, pitch):
+    k = n // 2
+    y0 = -(k - 1) / 2 * pitch
+    pads = [_pad(i + 1, -2.8, y0 + i * pitch, 1.5, 0.4, "SIG") for i in range(k)]
+    pads += [_pad(k + i + 1, 2.8, -y0 - i * pitch, 1.5, 0.4, "SIG") for i in range(k)]
+    pl = _plan(tmp_path, _part("U1", 120, 115, *pads))
+    pl.ports = [f"U1.{i + 1}" for i in range(n)]
+    assert [r.edge for r in P.place(pl)] == ["right edge"] * k + ["left edge"] * k
+
+
+def _connector(*extra):
+    """Signal pad between two longer ground pads, as of an SMA connector at the left board edge."""
+    return _part("J1", 102, 115, _pad(1, 0, 0, 3, 1, "RF"), _pad(2, 0, -3, 4, 1.5, "GND"), _pad(2, 0, 3, 4, 1.5, "GND"),
+                 *extra)
+
+
+@pytest.mark.parametrize("track, edge, line", [
+    (_track(102, 115, 110, 115, "RF"), "left edge", [(100.5, 114.5), (100.5, 115.5)]),
+    (_track(102, 115, 102, 113.5, "RF") + _track(102, 113.5, 110, 113.5, "RF"), "lower edge",
+     [(100.5, 115.5), (103.5, 115.5)]),
+    ("(arc (start 103.4 115) (mid 104.5 115.5) (end 105 116.6) (width 0.3) (layer \"F.Cu\") (net 2))", "left edge",
+     [(100.5, 114.5), (100.5, 115.5)]),
+    (_zone("F.Cu", "RF", 103.5, 114.8, 110, 115.2), "left edge", [(100.5, 114.5), (100.5, 115.5)])],
+    ids=["straight", "bent", "arc", "filled zone"])
+def test_connector_port_is_opposite_to_its_line(tmp_path, track, edge, line):
+    r = _one(_plan(tmp_path, _connector(), track), "J1.1")
+    assert (r.reason, r.edge) == ("", edge) and _mm(r.line) == line
+    assert r.why == ("opposite to its copper" if "zone" in track else "opposite to its track")
+
+
+def test_ground_pads_beside_an_off_centre_signal_pad(tmp_path):
+    """The middle of this connector lies left of the signal pad, but the track leaves there too."""
+    con = _part("J1", 110, 115, _pad(1, 1.5, 0, 1, 1, "RF"), _pad(2, 0, -2, 2.2, 1, "GND"), _pad(3, 0, 2, 2.2, 1, "GND"))
+    pl = _plan(tmp_path, con, _track(111.5, 115, 104, 115, "RF"))
+    assert _one(pl, "J1.1").edge == "right edge"
+    pl = _plan(tmp_path, con, _track(111.5, 115, 118, 115, "RF"))
+    assert _one(pl, "J1.1").edge == "left edge"
+
+
+def test_single_pad(tmp_path):
+    tp = _part("TP1", 120, 115, _pad(1, 0, 0, 1, 1, "RF"))
+    assert _one(_plan(tmp_path, tp, _track(120, 115, 120, 110, "RF")), "TP1.1").edge == "lower edge"
+    r = _one(_plan(tmp_path, tp), "TP1.1")
+    assert r.line is None and "no track leaves the pad" in r.reason
+    both = _track(115, 115, 125, 115, "RF")
+    assert "do not leave it at one side only" in _one(_plan(tmp_path, tp, both), "TP1.1").reason
+
+
+def test_track_over_the_edge_of_the_port_is_reported(tmp_path):
+    r = _one(_plan(tmp_path, R1, _track(119, 115, 119.8, 115, "RF")), "R1.1")
+    assert r.edge == "right edge" and "not at the end of the line" in r.note
+
+
+@pytest.mark.parametrize("arcs", [False, True])
+@pytest.mark.parametrize("shape, more, width, at", [
+    ("roundrect", "(roundrect_rratio 0.25)", 0.7, 119.5), ("circle", "", 0.5, None), ("oval", "", 0.6, None)])
+def test_rounded_pads(tmp_path, shape, more, width, at, arcs):
+    """The straight part of a rounded pad; round ends: half the pad, a little inside, both ends on copper."""
+    w, h = (1, 1) if shape == "circle" else (1, 1.2) if shape == "roundrect" else (2, 1.2)
+    x = -1 if w == 1 else -1.5
+    part = _part("R1", 120, 115, _pad(1, x, 0, w, h, "RF", shape, more=more), _pad(2, -x, 0, w, h, "SIG", shape, more=more))
+    pl = _plan(tmp_path, part, arcs=arcs)
+    r = _one(pl, "R1.1")
+    assert r.width * 1e3 == pytest.approx(width, abs=1e-6)
+    (x0, _), (x1, _) = _mm(r.line)
+    assert x0 == x1 and (x0 == at if at else 119.5 > x0 > 119.5 - 0.12 * h)
+    assert r.pad.shape.buffer(1e-10).covers(B.shapely.LineString(r.line))
+    p = Project()
+    rep = B.build(p, p.designs[0], pl)
+    assert rep.made["ports"] == 1
+    _build(p.designs[0], p)
+
+
+CROSS = ("(options (clearance outline) (anchor circle)) (primitives (gr_poly (pts (xy -1 -0.1) (xy 1 -0.1) (xy 1 0.1) "
+         "(xy -1 0.1)) (width 0) (fill yes)) (gr_poly (pts (xy -0.1 -1) (xy 0.1 -1) (xy 0.1 1) (xy -0.1 1)) (width 0) "
+         "(fill yes)))")
+NO_PORT = {
+    "thin cross": ([_part("R1", 120, 115, _pad(1, -2, 0, 0.2, 0.2, "RF", "custom", more=CROSS),
+                          _pad(2, 2, 0, 1, 1, "SIG"))], {}, "R1.1", "no copper wide enough for a port at its right edge"),
+    "through-hole": ([_part("J2", 120, 115, _pad(1, 0, 0, 2, 2, "RF", "circle", "thru_hole", "(drill 1)", '"*.Cu"'))], {},
+                     "J2.1", "through-hole"),
+    "no plane": ([R1], {"planes": ()}, "R1.1", "the board has no copper of the reference net"),
+    "plane ends": ([R1, _zone("In1.Cu", "GND", 100, 100, 110, 130)], {"planes": ()}, "R1.1",
+                   "no copper of GND under the pad edge"),
+    "part of the edge": ([R1, _zone("In1.Cu", "GND", 100, 100, 140, 115)], {"planes": ()}, "R1.1",
+                         "GND on In1.Cu is only under a part of the pad edge"),
+    "copper between": ([R1, _track(110, 115, 130, 115, "SIG", layer="In1.Cu")], {"planes": (("In2.Cu", "GND"),)}, "R1.1",
+                       "copper of SIG on In1.Cu lies between the pad and GND"),
+    "area": ([R1], {"crop": (0.1, -0.13, 0.119, -0.1)}, "R1.1", "not fully inside the import area"),
+    "net": ([R1], {"nets": ["GND", "SIG"]}, "R1.1", "its net RF is not imported"),
+    "reference not imported": ([R1], {"nets": ["RF"]}, "R1.1", "the reference net GND is not imported"),
+    "unknown reference": ([R1], {"reference": "AGND"}, "R1.1", "no copper of the reference net AGND"),
+    "on the reference": ([_connector()], {}, "J1.2#1", "it is on the reference net GND"),
+    "via": ([R1, '(via (at 119.6 115) (size 0.5) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2))'], {}, "R1.1",
+            "a plated hole goes through the place of the port"),
+}
+
+
+@pytest.mark.parametrize("case", list(NO_PORT))
+def test_no_port_is_made_and_the_report_says_why(tmp_path, case):
+    items, kw, pad, why = NO_PORT[case]
+    if case == "no plane":
+        kw = {**kw, "reference": "GND"}
+    pl = _plan(tmp_path, *items, **kw)
+    pl.ports = [pad]
+    p = Project()
+    d = p.designs[0]
+    rep = B.build(p, d, pl)
+    assert not d.excitations and not [o for o in d.objects if o.group == P.GROUP] and not rep.ports
+    [no] = rep.ports_not_made
+    assert no["pad"] == pad and why in no["reason"]
+    assert any(w.startswith(pad) and why in w for w in rep.warnings)
+
+
+def test_reference_net(tmp_path):
+    pl = _plan(tmp_path, R1, planes=(("In1.Cu", "GND"), ("In2.Cu", "VCC")), reference="VCC")
+    assert "copper of GND on In1.Cu lies between" in _one(pl, "R1.1").reason
+    pl = _plan(tmp_path, R1, planes=(("In2.Cu", "VCC"),), reference="VCC")
+    r = _one(pl, "R1.1")
+    assert r.plane == 3 and not r.reason                     # nothing on In1 below the pad: down to In2
+    pl.reference = ""
+    assert "the board has no net GND" in _one(pl, "R1.1").reason
+
+
+def test_pad_names(tmp_path):
+    pl = _plan(tmp_path, _connector(), R1, _part("R1", 130, 115, _pad(1, 0, 0, 1, 1, "SIG")))
+    assert [q.id for q in pl.pads()] == ["J1.1", "J1.2#1", "J1.2#2", "R1.1#1", "R1.1#2", "R1.2"]
+    for name, why in (("J1.2", "J1 has J1.2#1, J1.2#2"), ("J1.9", "J1 has J1.1, J1.2#1, J1.2#2"), ("U7.1", "no part U7")):
+        pl.ports = [name]
+        with pytest.raises(ValueError, match=why):
+            P.place(pl)
+    dots = _plan(tmp_path, _part("A.1", 110, 115, _pad(2, 0, 0, 1, 1, "RF")),
+                 _part("A", 120, 115, _pad("1.2", 0, 0, 1, 1, "RF")))
+    assert [q.id for q in dots.pads()] == ["A.1.2#1", "A.1.2#2"]
+    # two parts of one name are two parts: the middle of the first one is between its own pads
+    pl.ports = ["R1.1#1"]
+    assert P.place(pl)[0].edge == "right edge"
+
+
+def test_layers_changed_in_the_dialog(tmp_path):
+    """A copper layer taken out of the stackup or a file taken out of the list: no port, no error."""
+    bottom = _part("R2", 120, 105, _pad(1, 0, 0, 1, 1, "RF", layers='"B.Cu"'), layer="B.Cu")
+    pl = _plan(tmp_path, R1, bottom, _track(120, 105, 125, 105, "RF", layer="B.Cu"), planes=(("In2.Cu", "GND"),))
+    assert _one(pl, "R2.1").edge == "left edge"
+    pl.stackup.layers = pl.stackup.layers[:-2]
+    assert "its copper layer is not loaded" in _one(pl, "R2.1").reason
+    pl = _plan(tmp_path, R1, bottom)
+    pl.files = [f for f in pl.files if f.layer != 1]
+    assert [q.id for q in pl.pads()] == ["R2.1"]
+
+
+def test_static_designs_get_no_ports(tmp_path):
+    p = Project()
+    d = p.designs[0]
+    d.settings["SolutionType"] = "Electrostatic"
+    rep = B.build(p, d, _plan(tmp_path, R1, ports=["R1.1"]))
+    assert not d.excitations and "no Lumped Ports" in rep.ports_not_made[0]["reason"]
+
+
+def test_dialog(tmp_path):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from hertzon.gui.pcb_import_dialog import PcbImportDialog
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    through = _part("J2", 130, 105, _pad(1, 0, 0, 2, 2, "RF", "circle", "thru_hole", "(drill 1)", '"*.Cu"'))
+    pl = _plan(tmp_path, R1, _connector(), through,
+               _track(102, 115, 119, 115, "RF"))
+    assert pl.pads()
+
+    class Doc:
+        project = Project()
+        design = project.designs[0]
+
+    dlg = PcbImportDialog(None, Doc, [str(tmp_path / "p.kicad_pcb")])
+    rows = {dlg.pads.item(k, 0).text(): dlg.pads.item(k, 0) for k in range(dlg.pads.rowCount())}
+    assert list(rows) == ["J1.1", "J1.2#1", "J1.2#2", "J2.1", "R1.1", "R1.2"]
+    assert dlg.plan.ports == [] and dlg.reference.currentText() == "GND"
+    assert not rows["J2.1"].flags() & Qt.ItemIsEnabled
+    rows["R1.2"].setCheckState(Qt.Checked)
+    rows["J1.1"].setCheckState(Qt.Checked)
+    text = dlg.report.toPlainText()
+    assert dlg.plan.ports == ["R1.2", "J1.1"] and len(dlg.view.ports) == 2
+    assert "R1.2 (SIG): from F.Cu to GND on In1.Cu, left edge" in text and "opposite to its track" in text
+    dlg.port_filter.setText("sig")
+    assert [t for t, it in rows.items() if not dlg.pads.isRowHidden(it.row())] == ["R1.2"]
+    dlg.resize(1400, 850)
+    dlg.show()
+    app.processEvents()
+    dlg.grab().save(os.environ.get("HZ_SHOT") or str(tmp_path / "ports.png"))
+    closed = []
+    dlg.finished.connect(closed.append)
+    for w in (dlg.port_filter, dlg.nets):                     # Enter in a field does not start the import
+        w.setFocus()
+        QTest.keyClick(w, Qt.Key_Return)
+    assert not closed and dlg.isVisible()
+    dlg.reference.setCurrentText("SIG")
+    assert "CHECK R1.2 (SIG): no port, it is on the reference net SIG" in dlg.report.toPlainText()
+    dlg.nets.setText("GND, RF")                       # R1.2 is not imported any more: out of the list
+    dlg._update()
+    assert dlg.plan.ports == ["J1.1"] and dlg.pads.rowCount() == 5
+    dlg.nets.setText("")                              # and back with its check mark
+    dlg._update()
+    assert dlg.plan.ports == ["R1.2", "J1.1"]
+    dlg._clear()
+    assert dlg.pads.rowCount() == 0 and not dlg.pads.isEnabled()
+    dlg.close()
+
+
+def test_mcp(tmp_path, monkeypatch):
+    from test_mcp_more import call, error
+
+    from hertzon.mcp import tools
+    from hertzon.mcp.protocol import Server
+    monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HERTZON_MCP_MODE", "file")
+    tools.S.default_path = None
+    tools.S.designs.clear()
+    srv = Server("hertzon", "test", tools.INSTRUCTIONS, tools.TOOLS)
+    call(srv, "create_project", path=str(tmp_path / "b.hzn"))
+    _plan(tmp_path, R1, _connector())
+    board = str(tmp_path / "p.kicad_pcb")
+    assert "R1 has R1.1, R1.2" in error(srv, "import_pcb", files=[board], ports=["R1.3"])
+    r = call(srv, "import_pcb", files=[board], ports=["R1.1", "J1.1"], reference_net="GND")
+    assert [(q["pad"], q["edge"], q["number"]) for q in r["ports"]] == [("R1.1", "right edge", 1)]
+    assert r["ports_not_made"][0]["pad"] == "J1.1" and "geometry_errors" not in r
+    (tmp_path / "g").mkdir()
+    (tmp_path / "g" / "a.gtl").write_text("%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,1*%\nD10*\nX0Y0D03*\nM02*\n")
+    assert "needs a KiCad board" in error(srv, "import_pcb", files=[str(tmp_path / "g")], ports=["R1.1"])
