@@ -157,6 +157,17 @@ def _wire_design(stype: str, ports_only: bool = False, wires=("1mm",), substrate
     return p, d, st
 
 
+@pytest.fixture(autouse=True)
+def _solver_process(monkeypatch):
+    """Solves that are compared must stop after the same pass: the memory guard takes its default per tetrahedron
+    instead of the peak of the test process, which holds the windows of earlier tests (see test_wave_port_line)."""
+    try:
+        from hertzon.solver import bridge as B
+    except ImportError:             # no EMerge: the tests that solve skip themselves
+        return
+    monkeypatch.setattr(B, "_peak_rss", lambda: 0.0)
+
+
 def _solve(tmp_path, stype, ports_only=False, wires=("1mm",), substrate=False):
     em = pytest.importorskip("emerge")
     from hertzon.solver import bridge as B

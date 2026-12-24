@@ -5,7 +5,14 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- A step-by-step guide for the installation on a Mac, for users who have never used Terminal, with updates, removal and
+  common problems: docs/INSTALL_MACOS.md, linked from the README, the website and the release notes.
+
 ### Fixed
+- The ranking of the benchmark site fits the window of a laptop: the score follows the system instead of
+  sitting in the last columns, which were cut off, and the page is wider. The runs of a system show their total
+  scores first.
 - macOS: the memory guard stopped adaptive refinements, and with them Hertzon Bench tests, with memory left. The
   solver's own memory was unknown there and counted as that of other programs, and the file cache as used. Fast
   sweeps, parallel sweeps, Derivative Tuning and the check for the workstation tests use the corrected figures too.

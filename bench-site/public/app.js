@@ -109,19 +109,19 @@ function rankingTable(rows) {
   const top = Math.max(...g.map((r) => r.score_med));
   const th = (k, label, cls = "") => `<th class="sort ${cls}${state.sort === k ? " on" : ""}" data-sort="${k}">${label}${state.sort === k ? " ↓" : ""}</th>`;
   const single = state.mode === "single";
-  return `<div class="tbl-wrap"><table class="rank-tbl"><thead><tr><th class="num">#</th><th>System</th><th class="opt">OS</th>
+  return `<div class="tbl-wrap"><table class="rank-tbl"><thead><tr><th class="num">#</th><th>System</th>${th("score", "Score")}<th class="opt">OS</th>
     ${th("memory", "Memory", "num opt")}${th("bandwidth", "Bandwidth", "num opt")}${th("cores", "Cores", "num")}<th class="opt">Solver</th>
-    ${th("version", "Hertzon", "opt")}${single ? `<th class="num opt">Speedup</th>` : ""}${th("score", "Score")}
+    ${th("version", "Hertzon", "opt")}${single ? `<th class="num opt">Speedup</th>` : ""}
     ${th("date", state.group ? "Runs" : "Date", "num opt")}</tr></thead><tbody>
     ${g.map((r, i) => `<tr><td class="num">${rankBadge(i)}</td>${systemCell(r)}
-      <td class="opt">${esc(r.platform)}<div class="sub">${esc(r.os || "")}</div></td>
-      <td class="num opt">${r.memory_gb ? fmt(r.memory_gb) + " GB" : ""}</td>
-      <td class="num opt">${r.bandwidth ? fmt(r.bandwidth, 1) + " GB/s" : ""}</td>
-      <td class="num">${r.cores}</td><td class="opt">${esc(r.solver)}</td><td class="opt">${esc(r.hertzon)}</td>
-      ${single ? `<td class="num opt">${speedupOf(r)}</td>` : ""}
       <td class="bar"><i style="width:${(100 * r.score_med / top).toFixed(1)}%"></i>
         <b><a href="${r.runs > 1 ? `#/system/${r.system_key}` : `#/result/${r.ids[0]}`}">${fmt(r.score_med)}</a></b>
         ${r.runs > 1 ? `<span class="sub">best ${fmt(r.score_best)}</span>` : ""}</td>
+      <td class="opt txt">${esc(r.platform)}<div class="sub">${esc(r.os || "")}</div></td>
+      <td class="num opt">${r.memory_gb ? fmt(r.memory_gb) + " GB" : ""}</td>
+      <td class="num opt">${r.bandwidth ? fmt(r.bandwidth, 1) + " GB/s" : ""}</td>
+      <td class="num">${r.cores}</td><td class="opt txt">${esc(r.solver)}</td><td class="opt">${esc(r.hertzon)}</td>
+      ${single ? `<td class="num opt">${speedupOf(r)}</td>` : ""}
       <td class="num opt">${state.group ? `<a href="#/system/${r.system_key}">${r.runs}</a>` : date(r.created)}</td></tr>`).join("")}
     </tbody></table></div>`;
 }
@@ -335,12 +335,12 @@ function viewSystem(key) {
     ${byVer.size > 1 ? `<div class="cards"><div class="card"><h3>Same hardware, other Hertzon versions</h3><dl class="kv">${[...byVer.entries()].sort((a, b) => vcmp(b[0], a[0]))
       .map(([v, x]) => `<dt>${esc(v)}</dt><dd>${fmt(median(x))} <span class="sub">(${x.length} run${x.length > 1 ? "s" : ""})</span></dd>`).join("")}</dl></div></div>` : ""}
     <h2>Runs</h2><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Name</th>
-      ${sp.tests.map((t) => `<th class="num opt">${esc(sp.titles[t.id])}</th>`).join("")}
-      ${parts(sp).map((p) => `<th class="num">${esc(p.title)}</th>`).join("")}<th class="num">Multi-core</th><th class="num">Single-core</th></tr></thead><tbody>
+      <th class="num">Multi-core</th><th class="num">Single-core</th>${parts(sp).map((p) => `<th class="num">${esc(p.title)}</th>`).join("")}
+      ${sp.tests.map((t) => `<th class="num opt test">${esc(sp.titles[t.id])}</th>`).join("")}</tr></thead><tbody>
     ${runs.map((r) => `<tr><td><a href="#/result/${r.id}">${date(r.created)}</a></td><td>${esc(r.name)}</td>
-      ${sp.tests.map((t) => { const x = (r.tests || []).find((y) => y.id === t.id); return `<td class="num opt">${x ? fmt(x.score) : ""}</td>`; }).join("")}
+      <td class="num"><b>${fmt(r.score)}</b></td><td class="num"><b>${fmt(r.single_core)}</b></td>
       ${parts(sp).map((p) => `<td class="num">${fmt(((r.parts || {})[p.id] || {}).score)}</td>`).join("")}
-      <td class="num"><b>${fmt(r.score)}</b></td><td class="num"><b>${fmt(r.single_core)}</b></td></tr>`).join("")}</tbody></table></div></div>`;
+      ${sp.tests.map((t) => { const x = (r.tests || []).find((y) => y.id === t.id); return `<td class="num opt">${x ? fmt(x.score) : ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div></div>`;
 }
 
 async function viewVersions() {
