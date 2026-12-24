@@ -4376,12 +4376,11 @@ def usable_memory() -> float:
 
 
 def _system_free_memory() -> float:
-    """Memory the system can hand out now (bytes; Linux MemAvailable, Windows ullAvailPhys), 0 if unknown."""
-    try:
-        import psutil
-        return float(psutil.virtual_memory().available)
-    except Exception:  # noqa: BLE001
-        pass
+    """Memory the system can hand out now (bytes; sysmem.free_memory), 0 if unknown."""
+    from .sysmem import free_memory
+    free = free_memory()
+    if free > 0:
+        return free
     try:
         with open("/proc/meminfo", encoding="ascii") as fh:
             for line in fh:
@@ -4774,13 +4773,16 @@ def _parallel_workers(m, nfreq: int, want: int) -> int:
 
 
 def _current_rss() -> float:
-    """Resident memory of this process now (bytes), 0 if unknown."""
+    """Resident memory of this process now (bytes), 0 if unknown. macOS has neither /proc nor the Windows API:
+    without psutil it was 0 there, usable_memory() took the solver's own memory for that of other programs and
+    the memory guard stopped the refinement with up to half of the memory unused."""
     try:
         with open("/proc/self/statm", encoding="ascii") as fh:
             return float(fh.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
     except Exception:  # noqa: BLE001
         pass
-    return _win_memory()[0]
+    from .sysmem import process_rss
+    return process_rss() or _win_memory()[0]
 
 
 class SweepProgress:

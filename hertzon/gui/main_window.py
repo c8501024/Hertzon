@@ -24,7 +24,7 @@ from ..model.design import (Project, Design, Command, Assignment, FaceRef, Setup
                             FieldPlot, circuit_setup, design_from_dict)
 from ..model.expr import LENGTH_UNITS, clean_length, clean_point
 from ..model.materials import is_conductor, normalize_color
-from ..solver.results import results_dir, ResultStore
+from ..solver.results import results_dir
 from .doc import Document, Pick, material_targets, result_dir
 from .viewer import ModelerView, APPEARANCE, PLANE_NORMAL, SNAP_MODES
 from .viewcube import DEFAULTS as NAVCUBE
@@ -103,6 +103,7 @@ class MainWindow(QMainWindow):
         self.report_tabs: dict[str, ReportWindow] = {}
         self.anim_timer = QTimer(self)
         self.anim_plot: str | None = None
+        self._drawn_plots: dict[str, str] = {}      # plot name -> the settings it was drawn with
         self._hidden_plots: set[str] = set()      # field plots hidden with Hide / Clear Overlays
         self._overlay_info: dict[str, str] = {}   # status bar text per drawn field plot
         self._plot_geom: dict[str, tuple] = {}    # non-model objects a drawn field plot lies on
@@ -1289,6 +1290,9 @@ class MainWindow(QMainWindow):
                                        "CoordinateSystem": lambda: self.des.cs_names(),
                                        "Reference": lambda: self.des.cs_names()})
         self.doc.geometryChanged.connect(self._sync_cs_combo)
+        self.props.plotEdited.connect(self._plot_edited)
+        self.props.sphereEdited.connect(self._redraw_patterns)
+        self.props.patternRequested.connect(self._pattern_requested)
         self.project_tree.itemSelectedData.connect(self._project_selected)
         self.project_tree.itemActivatedData.connect(self._project_activated)
         self.project_tree.contextRequested.connect(self._project_context)
@@ -1447,6 +1451,9 @@ class MainWindow(QMainWindow):
         self._update_sel_buttons()                 # a sheet may have become a solid (Thicken, Sweep)
         self._sync_overlays()
         self._follow_helper_plots()
+        self.props.follow_plots()
+        if what == "all":
+            QTimer.singleShot(0, self._redraw_changed_plots)
         if what in ("variables", "all", "model", "results"):
             self._follow_variation()
         if what in ("analysis", "all"):            # parametric setups added, removed or renamed (#701)
@@ -1905,6 +1912,10 @@ class MainWindow(QMainWindow):
                 gone = tgt[1] != des.name
             elif tgt[0] == "component":
                 gone = not any(c.name == tgt[1] for c in des.components)
+            elif tgt[0] == "fieldplot":
+                gone = not any(p.name == tgt[1] for p in des.field_plots)
+            elif tgt[0] == "sphere":
+                gone = not any(s.name == tgt[1] for s in des.spheres)
             else:
                 gone = False
         except Exception:  # noqa: BLE001
@@ -4686,23 +4697,11 @@ class MainWindow(QMainWindow):
             self.doc.commit("analysis", geometry=False)
 
     def _farfield(self, sphere: str | None = None):
-        if not self.des.spheres:
-            raise RuntimeError("Insert a far field setup (Infinite Sphere) and analyze first")
-        sph = sphere or self.des.spheres[0].name
-        setup = next((s.name for s in self.des.setups
-                      if (result_dir(self.doc, s.name) / "huygens_LastAdaptive.npz").exists()
-                      or (result_dir(self.doc, s.name) / f"farfield_{sph}_LastAdaptive.npz").exists()), None) \
-            if self.doc.project.path else None
-        if setup is None:
-            raise RuntimeError(f"No far field data for '{sph}': the solution has no radiation/PML boundary "
-                               "or was solved with an older version")
-        from ..solver.farfield_post import farfield
-        st = ResultStore(result_dir(self.doc, setup))
-        ff = farfield(st, self.des, sph, "LastAdaptive", self.doc.evaluator())
-        if ff is None:
-            raise RuntimeError(f"No far field data for '{sph}'")
+        """Far field quantities of the last adaptive pass at its (first) frequency, sphere name, setup name."""
         from ..solver.ffquant import excited_quantities
-        return excited_quantities(st, self.des, ff, "LastAdaptive", 0), sph, setup
+        from .radiation import load
+        st, ff, label, sph, setup = load(self.doc, "LastAdaptive", sphere)
+        return excited_quantities(st, self.des, ff, label, 0), sph, setup
 
     def antenna_parameters(self, sphere: str | None = None) -> None:
         """Radiation > Compute Antenna Parameters."""
@@ -4740,77 +4739,78 @@ class MainWindow(QMainWindow):
             self.view.remove_overlay(n)
         self.doc.commit("all", geometry=False)
 
-    def overlay_pattern(self, sphere: str | None = None, quantity: str = "dB(GainTotal)") -> None:
-        """Plot Radiation Field: a 3D pattern on the model, listed under Field Overlays."""
+    def overlay_pattern(self, sphere: str | None = None, quantity: str | None = None, ask: bool = True) -> None:
+        """Plot Radiation Field: a 3D pattern on the model, listed under Field Overlays. ask False: with the
+        default settings (Properties of the far field setup)."""
+        from . import radiation
         sphere = sphere or (self.des.spheres[0].name if self.des.spheres else "")
-        props = {"sphere": sphere, "trace": quantity, "transparency": "0.3", "range": "30", "scale": "0.6"}
-        if not self._radiation_dialog(props, "Plot Radiation Field"):
-            return
         names = {p.name for p in self.des.field_plots}
         i = 1
         while f"RadiationField{i}" in names:
             i += 1
+        fp = FieldPlot(f"RadiationField{i}", "RadiationField", radiation.resolve(self.doc, "LastAdaptive", sphere),
+                       props={"sphere": sphere, "trace": quantity or radiation.default_trace(self.des),
+                              **radiation.DEFAULTS})
+        if ask and not radiation.edit_dialog(self, self.doc, fp, "Plot Radiation Field"):
+            return
         self.doc.checkpoint()
-        self.des.field_plots.append(FieldPlot(f"RadiationField{i}", "RadiationField", "LastAdaptive", props=props))
-        self.doc.commit("all", geometry=False)
-        self.show_field_plot(f"RadiationField{i}")
+        self.des.field_plots.append(fp)
+        self.doc.commit("fields", geometry=False)
+        self.show_field_plot(fp.name)
 
-    def _radiation_dialog(self, props: dict, title: str) -> bool:
-        from PySide6.QtWidgets import QDoubleSpinBox, QFormLayout, QDialogButtonBox
-        dlg = QDialog(self)
-        dlg.setWindowTitle(title)
-        fl = QFormLayout(dlg)
-        fl.addRow("Far field:", QLabel(f"{props['sphere']}: {props['trace']}"))
+    def _pattern_requested(self, sphere: str) -> None:
+        """Properties of a far field setup > Show on the model."""
+        from . import radiation
+        if radiation.solutions(self.doc, sphere):
+            self.overlay_pattern(sphere, ask=False)
+        else:
+            self.msgs.add("info", f"No far field data for '{sphere}' yet: analyze the design first")
+        self.props.follow_plots(force=True)
 
-        def spin(lo, hi, val, step, suffix=""):
-            sb = QDoubleSpinBox()
-            sb.setRange(lo, hi)
-            sb.setSingleStep(step)
-            sb.setValue(float(val))
-            sb.setSuffix(suffix)
-            return sb
-        tr = spin(0, 1, props.get("transparency", "0.3"), 0.1)
-        rg = spin(3, 120, props.get("range", "30"), 5, " dB")
-        sc = spin(0.05, 10, props.get("scale", "0.6"), 0.1, " x model size")
-        fl.addRow("Transparency:", tr)
-        fl.addRow("Dynamic range:", rg)
-        fl.addRow("Size:", sc)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.accepted.connect(dlg.accept)
-        bb.rejected.connect(dlg.reject)
-        fl.addRow(bb)
-        if dlg.exec() != QDialog.Accepted:
-            return False
-        props.update(transparency=f"{tr.value():g}", range=f"{rg.value():g}", scale=f"{sc.value():g}")
-        return True
+    def _modify_radiation(self, fp) -> None:
+        from . import radiation
+        new = copy.deepcopy(fp)
+        if radiation.edit_dialog(self, self.doc, new, f"Modify {fp.name}"):
+            self.doc.checkpoint()
+            fp.solution, fp.props = new.solution, new.props
+            self.doc.commit("fields", geometry=False)
+            self.show_field_plot(fp.name)
 
-    def _radiation_meshes(self, props: dict):
-        import pyvista as pv
-        import re
-        from .reports import ff_db
-        q, sph, setup = self._farfield(props.get("sphere") or None)
-        th, ph = q["_theta"], q["_phi"]
-        mt = re.match(r"(\w+)\((\w+)\)", props.get("trace", "dB(GainTotal)"))
-        func, quantity = mt.groups() if mt else ("dB", props.get("trace"))
-        if quantity not in q:
-            raise RuntimeError(f"Unknown far field quantity {quantity}")
-        vv = ff_db(func if func in ("dB", "dB10", "dBsm") else "dB", quantity, q[quantity])
-        rng = float(props.get("range", "30"))
-        vmax = float(vv.max())
-        r = np.clip(vv - (vmax - rng), 0, None)
-        r = r / (r.max() or 1)
-        b = np.asarray(self.doc.model_bbox(), float)
-        c = (b[:3] + b[3:]) / 2
-        R = float(props.get("scale", "0.6")) * float(np.linalg.norm(b[3:] - b[:3]))
-        T, P = np.meshgrid(th, ph, indexing="ij")
-        grid = pv.StructuredGrid(c[0] + R * r * np.sin(T) * np.cos(P), c[1] + R * r * np.sin(T) * np.sin(P),
-                                 c[2] + R * r * np.cos(T))
-        name = f"dB({quantity})"
-        grid.point_data[name] = vv.ravel(order="F")
-        op = 1.0 - float(props.get("transparency", "0.3"))
-        meshes = [(grid, dict(scalars=name, cmap="jet", opacity=op, clim=[vmax - rng, vmax],
-                              show_scalar_bar=True, scalar_bar_args=F._bar(quantity, "dB") | {"fmt": "%.1f"}))]
-        return meshes, f"3D pattern of {sph}: max {name} = {vmax:.2f} dB ({rng:g} dB range shown)"
+    def _plot_edited(self, old: str, new: str) -> None:
+        """Settings of a plot changed in Properties: the view follows. Deferred, because the change comes from an
+        editor of the panel; several changes in a row are drawn once."""
+        if self.anim_plot == old:
+            self.anim_plot = new
+        todo = self.__dict__.setdefault("_plots_edited", {})
+        todo.pop(new, None)
+        todo[new] = True
+        QTimer.singleShot(0, self._draw_edited_plots)
+
+    def _draw_edited_plots(self) -> None:
+        todo, self._plots_edited = self.__dict__.get("_plots_edited", {}), {}
+        for n in todo:
+            self.show_field_plot(n)
+
+    def _redraw_patterns(self, sphere: str) -> None:
+        """The angles of a far field setup changed: its patterns on screen are computed again."""
+        def draw():
+            for p in list(self.des.field_plots):
+                if p.quantity == "RadiationField" and p.props.get("sphere") == sphere \
+                        and p.name in self.view.overlay_actors:
+                    self.show_field_plot(p.name, focus=False)
+        QTimer.singleShot(0, draw)
+
+    @staticmethod
+    def _plot_settings(fp) -> str:
+        return repr((fp.quantity, fp.solution, fp.faces, fp.objects, fp.plane, sorted(fp.props.items())))
+
+    def _redraw_changed_plots(self) -> None:
+        """After undo, redo or a change from outside: the plots on screen whose settings are others now."""
+        for p in list(self.des.field_plots):
+            if p.name in self.view.overlay_actors and self._drawn_plots.get(p.name) not in (None, self._plot_settings(p)):
+                if p.name in self.anim_bar.names:
+                    self.anim_bar.close_player()
+                self._draw_field_plot(p.name, loud=False)
 
     def add_sphere(self) -> None:
         sp = InfiniteSphere(f"Infinite Sphere{len(self.des.spheres) + 1}")
@@ -5739,6 +5739,7 @@ class MainWindow(QMainWindow):
             self._live_timer.stop()               # drawn below with the final solution
             self._live_todo = {"plots": False, "reports": False}
         self.project_tree.rebuild()
+        self.props.follow_plots(force=True)           # other solutions and frequencies to choose from
         if ok:
             self._pass_data(key, {})                  # field plots on screen show the final solution
         self._refresh_reports()
@@ -6327,12 +6328,7 @@ class MainWindow(QMainWindow):
             return
         rf = next((p for p in self.des.field_plots if p.name == name and p.quantity == "RadiationField"), None)
         if rf is not None:
-            props = dict(rf.props)
-            if self._radiation_dialog(props, f"Modify {name}"):
-                self.doc.checkpoint()
-                rf.props = props
-                self.doc.commit("all", geometry=False)
-                self.show_field_plot(name)
+            self._modify_radiation(rf)
             return
         from .fieldplot_dialogs import FieldPlotDialog
         fp = next((p for p in self.des.field_plots if p.name == name), None)
@@ -6378,12 +6374,7 @@ class MainWindow(QMainWindow):
             return
         rf = next((p for p in self.des.field_plots if p.name == name and p.quantity == "RadiationField"), None)
         if rf is not None:
-            props = dict(rf.props)
-            if self._radiation_dialog(props, f"Modify {name}"):
-                self.doc.checkpoint()
-                rf.props = props
-                self.doc.commit("all", geometry=False)
-                self.show_field_plot(name)
+            self._modify_radiation(rf)
             return
         from .fieldplot_dialogs import PlotAttributesDialog
         if not any(p.name == name for p in self.des.field_plots):
@@ -6437,11 +6428,13 @@ class MainWindow(QMainWindow):
         info = self._overlay_info.get(shown[-1], "") if len(shown) == 1 else \
             ", ".join(shown or [n for n in names if n in self.view.overlay_actors])
         self.hint.setText(info)
-        for n in reversed(shown or names):
-            if n in self.view.overlay_actors and not any(p.name == n and p.quantity in ("Mesh", "RadiationField")
-                                                         for p in self.des.field_plots):
-                self.anim_plot = n
-                break
+        # Animate acts on the selected plot; with none selected on a field plot rather than a radiation pattern
+        kind = {p.name: p.quantity for p in self.des.field_plots}
+        plots = [n for n in reversed(shown or names) if n in self.view.overlay_actors and kind[n] != "Mesh"]
+        if not shown:
+            plots.sort(key=lambda n: kind[n] == "RadiationField")
+        if plots:
+            self.anim_plot = plots[0]
 
     def _field_plot_setup(self, fp) -> str | None:
         """The setup whose solution a field plot shows ("Setup1 : LastAdaptive"; a radiation plot names only the
@@ -6479,6 +6472,7 @@ class MainWindow(QMainWindow):
             self._plots_waiting = getattr(self, "_plots_waiting", set()) | {name}
             self._live_refresh(plots=True)
             return False
+        self._drawn_plots[name] = self._plot_settings(fp)
         # computed in a worker thread (run_post): the window stays alive and shows the pulsing Hertzon symbol;
         # the plot reads copies of the display meshes it lies on, the view keeps drawing its own
         snap = F.ViewSnapshot(self.view, [*(fp.objects or []), *[r.obj for r in (fp.faces or [])]])
@@ -6495,7 +6489,8 @@ class MainWindow(QMainWindow):
             return True
         if fp.quantity == "RadiationField":
             try:
-                meshes, info = self._radiation_meshes(fp.props)
+                from .radiation import overlay
+                meshes, info = overlay(self.doc, fp)
             except Exception as e:  # noqa: BLE001
                 if loud:
                     self.msgs.add("error", f"{name}: {e}")
@@ -6602,19 +6597,38 @@ class MainWindow(QMainWindow):
         fp = next((p for p in self.des.field_plots if p.name == self.anim_plot), None)
         if fp is None:
             return
+        from . import radiation
         from .animation import AnimationSetupDialog, precompute
+        # every field plot on screen is animated together (local); mesh plots stay as they are, radiation patterns
+        # follow a frequency sweep when their solution has several frequencies
+        on = [p for p in self.des.field_plots if p.name in self.view.overlay_actors or p is fp]
+        patterns = [p for p in on if p.quantity == "RadiationField"
+                    and len(radiation.frequencies(self.doc, p.solution, p.props.get("sphere", ""))) > 1]
+        fps = [p for p in on if p.quantity not in ("Mesh", "RadiationField")]
+        pattern = fp.quantity == "RadiationField"
         try:
-            st, sol = F.store_for(self.doc, fp.solution)
-            flds = F.stored_fields(st, sol)
-            freqs, ports = F.frequencies(flds), F.ports(flds)
+            if pattern:
+                freqs = [f for _, f in radiation.frequencies(self.doc, fp.solution, fp.props.get("sphere", ""))]
+                if len(freqs) < 2:
+                    QMessageBox.information(self, "Animate", f"{fp.name} shows '{fp.solution}', which has the far field "
+                                            "at one frequency only. To animate the pattern over frequency choose a "
+                                            "sweep as its Solution: a Discrete or Fast sweep with 'Save far fields'.")
+                    return
+                fps = [p for p in fps if len(F.solution_frequencies(self.doc, p.solution)) > 1]
+                ports = []
+            else:
+                st, sol = F.store_for(self.doc, fp.solution)
+                flds = F.stored_fields(st, sol)
+                freqs, ports = F.frequencies(flds), F.ports(flds)
         except Exception as e:  # noqa: BLE001
             self.msgs.add("error", f"Animate: {e}")
             return
-        # every field plot on screen is animated together (local); mesh and radiation plots stay as they are
-        fps = [p for p in self.des.field_plots if p.quantity not in ("Mesh", "RadiationField")
-               and (p.name in self.view.overlay_actors or p is fp)]
-        dlg = AnimationSetupDialog(self, fp, freqs, ports)
-        if all(p.quantity.startswith("ComplexMag") for p in fps):
+        dlg = AnimationSetupDialog(self, fp, freqs, ports, phase=bool(fps))
+        if pattern:
+            dlg.var.setCurrentText("Frequency")
+            if fps:
+                dlg.var.removeItem(0)             # the phase does not change the selected plot
+        elif all(p.quantity.startswith("ComplexMag") for p in fps):
             dlg.var.removeItem(0)                 # a complex magnitude does not change with phase
             if dlg.var.count() == 0:
                 q = fp.quantity.replace("ComplexMag", "Mag")
@@ -6626,6 +6640,8 @@ class MainWindow(QMainWindow):
             return
         if fp.name not in self.view.overlay_actors:
             self.show_overlays([fp.name])
+        if dlg.var.currentText() == "Frequency":
+            fps = [*fps, *patterns]
         try:
             frames = precompute(self, fps, dlg.frames(fp))
         except Exception as e:  # noqa: BLE001
@@ -6660,6 +6676,7 @@ class MainWindow(QMainWindow):
         for n in gone:
             self.view.remove_overlay(n, render=False)
             self._overlay_info.pop(n, None)
+            self._drawn_plots.pop(n, None)
         self._hidden_plots &= names
         if self.anim_plot and self.anim_plot not in names:
             self.anim_plot = None
@@ -6727,7 +6744,8 @@ class MainWindow(QMainWindow):
         # Properties follows the Project Manager: several items or an item without properties (a group, a
         # report, a field overlay, nothing) leave it empty; deselecting the item shown empties it too
         kind0 = data[0] if isinstance(data, tuple) and data else None
-        if isinstance(data, list) or kind0 not in ("boundary", "excitation", "meshop", "setup", "sweep", "design"):
+        if isinstance(data, list) or kind0 not in ("boundary", "excitation", "meshop", "setup", "sweep", "design",
+                                                   "fieldplot", "sphere"):
             if data is not None or not self._props_shows_model():
                 self.props.clear()
         if isinstance(data, list):
@@ -6774,6 +6792,9 @@ class MainWindow(QMainWindow):
             self.doc.select([Pick(n) for n in pa.body + pa.footprint if self.des.has_obj(n)])
         elif kind == "fieldplot":
             self._focus_field_plot(data[1])
+            self.props.show_field_plot(data[1])
+        elif kind == "sphere":
+            self.props.show_sphere(data[1])
         elif data == ("group", "Field Overlays"):
             self.show_overlays(None)
 
@@ -6811,6 +6832,8 @@ class MainWindow(QMainWindow):
             sp = next(x for x in self.des.spheres if x.name == data[1])
             if edit_sphere(self, self.doc, sp):
                 self.doc.commit("radiation", geometry=False)
+                self._redraw_patterns(sp.name)
+                self.props.follow_plots()
         elif kind == "report":
             self.open_report(data[1])
         elif kind == "fieldplot":
@@ -7071,7 +7094,7 @@ class MainWindow(QMainWindow):
             m.addAction("Modify...", lambda: self.modify_field_plot(data[1]))
             m.addAction("Modify Attributes...", lambda: self.field_plot_attributes(data[1]))
             m.addSeparator()
-            if not any(p.name == data[1] and p.quantity in ("RadiationField", "Mesh") for p in self.des.field_plots):
+            if not any(p.name == data[1] and p.quantity == "Mesh" for p in self.des.field_plots):
                 m.addAction("Animate", lambda: (setattr(self, "anim_plot", data[1]), self.toggle_animation()))
             m.addAction("Hide", lambda: self.hide_overlay(data[1]))
             m.addAction("Delete", self._delete_project_items)

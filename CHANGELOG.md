@@ -5,6 +5,36 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.25 (2026-12-24)
+
+### Added
+- A step-by-step guide for the installation on a Mac, for users who have never used Terminal, with updates, removal and
+  common problems: docs/INSTALL_MACOS.md, linked from the README, the website and the release notes.
+- **3D patterns on the model at any frequency.** A radiation pattern under Field Overlays has its own quantity,
+  solution and frequency: every solution with far field data, such as a Discrete or Fast sweep with *Save far fields*.
+  The legend shows the frequency.
+- **Animate** runs a 3D pattern over frequency, with the player and the GIF export of the field plots. Colour scale and
+  size reference are the same in all frames. Field plots on screen with several frequencies run along.
+- **Plot settings in Properties.** Select a field plot, a radiation pattern or a mesh plot under Field Overlays: its
+  settings (quantity, solution, frequency, phase, excitation, cut position ...) are in the Properties panel and the
+  view follows every change, with undo. An infinite sphere under Radiation shows its angles and the settings of its
+  pattern there, or puts the pattern on the model.
+
+### Changed
+- Close in the animation player draws the plots with their own settings again instead of leaving the last frame.
+- AI chat: *Default model* names the model it stands for. The sign-in window only signs in, closes by itself when that
+  worked, and the chat confirms the sign-in (#835).
+
+### Fixed
+- The 3D pattern on the model is turned with the coordinate system of its infinite sphere; it was always drawn along the
+  global axes.
+- The ranking of the benchmark site fits the window of a laptop: the score follows the system instead of
+  sitting in the last columns, which were cut off, and the page is wider. The runs of a system show their total
+  scores first.
+- macOS: the memory guard stopped adaptive refinements, and with them Hertzon Bench tests, with memory left. The
+  solver's own memory was unknown there and counted as that of other programs, and the file cache as used. Fast
+  sweeps, parallel sweeps, Derivative Tuning and the check for the workstation tests use the corrected figures too.
+
 ## 0.4.24 (2026-12-24)
 
 ### Added

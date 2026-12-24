@@ -20,13 +20,14 @@ VARIABLES = ("Phase", "Frequency", "Excitation")
 class AnimationSetupDialog(QDialog):
     """Setup Animation - swept variable with start, stop and number of steps."""
 
-    def __init__(self, parent, fp, freqs: list[float], ports: list[int]):
+    def __init__(self, parent, fp, freqs: list[float], ports: list[int], phase: bool = True):
+        """phase False: only radiation patterns are animated, which have no phase."""
         super().__init__(parent)
         self.setWindowTitle(f"Setup Animation - {fp.name}")
         self.freqs, self.ports = freqs, ports
         lay = QFormLayout(self)
         self.var = QComboBox()
-        self.var.addItems([v for v in VARIABLES if v == "Phase" or (v == "Frequency" and len(freqs) > 1)
+        self.var.addItems([v for v in VARIABLES if (v == "Phase" and phase) or (v == "Frequency" and len(freqs) > 1)
                            or (v == "Excitation" and len(ports) > 1)])
         lay.addRow("Swept variable", self.var)
         self.stack = QStackedWidget()
@@ -63,7 +64,8 @@ class AnimationSetupDialog(QDialog):
         self.fph.setValue(float(fp.props.get("phase", 0)))
         f.addRow("From", self.f0)
         f.addRow("To", self.f1)
-        f.addRow("Phase", self.fph)
+        if phase:
+            f.addRow("Phase", self.fph)
         self.stack.addWidget(w)
         # excitation
         w = QWidget()
@@ -75,6 +77,8 @@ class AnimationSetupDialog(QDialog):
         # an empty list (the caller removes "Phase" for a complex magnitude, and there is no other variable) reports ""
         self.var.currentTextChanged.connect(lambda t: self.stack.setCurrentIndex(VARIABLES.index(t))
                                             if t in VARIABLES else None)
+        if self.var.count():
+            self.stack.setCurrentIndex(VARIABLES.index(self.var.currentText()))
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
@@ -83,7 +87,9 @@ class AnimationSetupDialog(QDialog):
     def frames(self, fp) -> list[tuple[str, dict]]:
         """(label, overrides of freq index / port / phase) per frame; "swept" names what changes, "fval" is
         the frequency (Hz) of a frequency frame."""
-        fi, port, ph = int(fp.props.get("freq", 0)), int(fp.props.get("port", 1)), float(fp.props.get("phase", 0))
+        # a radiation pattern stores its frequency in Hz, not as an index; only "fval" of its frames is used
+        fi = int(fp.props.get("freq", 0)) if getattr(fp, "quantity", "") != "RadiationField" else 0
+        port, ph = int(fp.props.get("port", 1)), float(fp.props.get("phase", 0))
         var = self.var.currentText()
         if var == "Phase":
             vals = np.linspace(self.ph0.value(), self.ph1.value(), self.nph.value())
@@ -148,7 +154,7 @@ class AnimationBar(QWidget):
         self.b_play.clicked.connect(self.play)
         self.b_pause.clicked.connect(self.pause)
         self.b_stop.clicked.connect(self.stop)
-        self.b_close.clicked.connect(self.close_player)
+        self.b_close.clicked.connect(self._closed)
         self.b_gif.clicked.connect(lambda: self.export_gif())
         self.slider.valueChanged.connect(self.show_frame)
         self.speed.valueChanged.connect(self._speed_changed)
@@ -214,6 +220,13 @@ class AnimationBar(QWidget):
 
     def is_playing(self) -> bool:
         return self.timer.isActive()
+
+    def _closed(self) -> None:
+        """Close: the plots are drawn with their own settings again, not the last frame and its colour scale."""
+        names = self.names
+        self.close_player()
+        for n in names:
+            self.win.show_field_plot(n, focus=False)
 
     def close_player(self) -> None:
         self.timer.stop()
@@ -309,7 +322,10 @@ def precompute(win, fps, frames: list[tuple[str, dict]]) -> list[tuple[str, dict
     prog.setWindowModality(Qt.WindowModal)
     prog.setMinimumDuration(300)
     freqs = {}
+    from . import radiation
     for fp in fps:
+        if fp.quantity == "RadiationField":
+            continue
         try:
             st, sol = F.store_for(win.doc, fp.solution)
             freqs[fp.name] = F.frequencies(F.stored_fields(st, sol))
@@ -317,6 +333,23 @@ def precompute(win, fps, frames: list[tuple[str, dict]]) -> list[tuple[str, dict
             freqs[fp.name] = []
     out = [(label, {}) for label, _ in frames]
     for j, fp in enumerate(fps):
+        if fp.quantity == "RadiationField":
+            def step(i, j=j, fp=fp):
+                prog.setValue(j * len(frames) + i)
+                prog.setLabelText(f"Computing animation frames ... {fp.name}: {frames[i][0]}")
+                QApplication.processEvents()
+                return not prog.wasCanceled()
+            try:
+                pattern = radiation.frames(win.doc, fp, [o["fval"] for _, o in frames], step)
+            except Exception:  # noqa: BLE001
+                if len(fps) == 1:
+                    raise
+                continue                         # no far field any more: the plot stays as it is on screen
+            if pattern is None:
+                return None
+            for (_, plots), meshes in zip(out, pattern):
+                plots[fp.name] = meshes
+            continue
         static = prep = snap = None
         fixed = fp.quantity.startswith("ComplexMag") and frames and frames[0][1].get("swept") == "phase"
         for i, (label, o) in enumerate(frames):

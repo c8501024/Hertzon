@@ -305,8 +305,8 @@ def sweeps_without_fields(doc) -> list[str]:
 
 def ff_frequencies(ff: dict) -> list[tuple[int, float]]:
     """(index k, frequency in Hz) of the far fields of a solution, sorted by frequency."""
-    ks = {int(k.split("_")[1]) for k in ff if k.startswith("freq_")}
-    return sorted(((k, float(ff[f"freq_{k}"][0])) for k in ks), key=lambda x: x[1])
+    from ..solver.farfield_post import stored_frequencies
+    return stored_frequencies(ff)
 
 
 def _rcs_solutions(st, setup: str) -> list[str]:

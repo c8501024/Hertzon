@@ -15,6 +15,7 @@ on:
       - ".github/workflows/hzmesh-macos.yml"
       - "pyproject.toml"
       - "hertzon/solver/hybrid_sweep.py"
+      - "hertzon/solver/sysmem.py"
   workflow_dispatch:
 
 permissions:
@@ -87,7 +88,7 @@ jobs:
         run: |
           source .venv/bin/activate
           python -m pytest -q tests/test_fast_sweep.py tests/test_sweep_solvers.py tests/test_waveguide_cutoff.py \
-            tests/test_mesh_gate.py
+            tests/test_mesh_gate.py tests/test_sysmem.py
       - name: Solve the Microstrip example
         run: |
           source .venv/bin/activate

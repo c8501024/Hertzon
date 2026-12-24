@@ -160,24 +160,13 @@ class FieldPlotDialog(QDialog):
             self.port.setCurrentIndex(i)
 
     def _load_freqs(self, text: str) -> None:
+        from ..model import schema
         self.freq.clear()
-        try:
-            st, sl = F.store_for(self.win.doc, text)
-            from ..solver.lazy_fields import frequencies
-            eigen = bool(st.read_json("eigenmodes.json"))
-            # an eigenmode solution has one frequency per mode: its eigenfrequency
-            freqs = frequencies(st, sl)
-            # the solver stores the frequencies in the order it solved them (a fast or parallel sweep: not ascending);
-            # the list shows them by frequency, each entry keeps the index of its stored field. Modes stay in order.
-            order = range(len(freqs)) if eigen else sorted(range(len(freqs)), key=lambda i: freqs[i])
-            from ..model import schema
-            if schema.is_static(self.win.doc.design):
-                freqs, order = [], []
-                self.freq.addItem("Static (DC)", 0)          # one solution, no frequency
-            for i in order:
-                self.freq.addItem((f"Mode {i + 1}: " if eigen else "") + f"{freqs[i] / 1e9:.6g} GHz", i)
-        except Exception:  # noqa: BLE001
-            eigen = False
+        items, eigen = F.frequency_choices(self.win.doc, text)
+        if items and schema.is_static(self.win.doc.design):
+            items = [("Static (DC)", 0)]             # one solution, no frequency
+        for txt, i in items:
+            self.freq.addItem(txt, i)
         if self.freq.count() == 0:
             self.freq.addItem("(first)")
         self._eigen(eigen)

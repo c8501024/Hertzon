@@ -30,6 +30,7 @@ BASE_URL = "https://c8501024.github.io/Hertzon/"
 # Navigation: (section title, [(source file relative to the repo root, page title)])
 NAV = [
     ("Get started", [
+        ("docs/INSTALL_MACOS.md", "Install on a Mac"),
         ("docs/TUTORIAL.md", "Tutorial"),
         ("docs/MCP.md", "AI co-design (MCP)"),
         ("claude-plugin/README.md", "Claude plugin"),
