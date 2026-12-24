@@ -15,12 +15,12 @@ from __future__ import annotations
 import platform
 import sys
 
-VERSION = "0.3.2"
+VERSION = "0.3.9"
 _RELEASE = f"https://github.com/FennisRobert/SPARTA/releases/download/v{VERSION}/sparta_solver-{VERSION}-cp39-abi3-"
 WHEELS = {     # (sys.platform, machine) -> platform tag of the release wheel (one abi3 wheel per platform)
     ("win32", "amd64"): "win_amd64",
-    ("linux", "x86_64"): "manylinux_2_17_x86_64.manylinux2014_x86_64",
-    ("linux", "aarch64"): "manylinux_2_17_aarch64.manylinux2014_aarch64",
+    ("linux", "x86_64"): "manylinux2014_x86_64.manylinux_2_17_x86_64",
+    ("linux", "aarch64"): "manylinux2014_aarch64.manylinux_2_17_aarch64",
     ("darwin", "arm64"): "macosx_11_0_arm64",
     ("darwin", "x86_64"): "macosx_10_12_x86_64",
 }
@@ -153,7 +153,7 @@ def warm_up(mode: str, symmetric: bool = True) -> float:
 
 
 def describe() -> str:
-    """'SPARTA 0.3.2, GPU: yes, BLAS: ...' of the package this process imports (solver log)."""
+    """'SPARTA 0.3.9, GPU: yes, BLAS: ...' of the package this process imports (solver log)."""
     try:
         import sparta
         gpu = "yes" if sparta.gpu_available() else "no"
