@@ -9,6 +9,11 @@ the GitHub release notes.
 - A step-by-step guide for the installation on a Mac, for users who have never used Terminal, with updates, removal and
   common problems: docs/INSTALL_MACOS.md, linked from the README, the website and the release notes.
 
+### Fixed
+- The ranking of the benchmark site fits the window of a laptop: the score follows the system instead of
+  sitting in the last columns, which were cut off, and the page is wider. The runs of a system show their total
+  scores first.
+
 ## 0.4.24 (2026-12-24)
 
 ### Added

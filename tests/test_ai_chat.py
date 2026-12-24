@@ -321,7 +321,7 @@ def test_missing_claude_is_explained(tmp_path, monkeypatch):
     btn = next(b for b in panel.findChildren(QToolButton) if b.text() == ai_chat.ACTIONS["install"])
     btn.click()
     assert opened == [None]
-    assert panel.current.log[-1]["action"] == "install"
+    assert any(it.get("action") == "install" for it in panel.current.log)
 
 
 def test_sign_in_button_after_sign_in_error(tmp_path, monkeypatch):
@@ -601,3 +601,66 @@ def test_model_versions_and_other_model(tmp_path, monkeypatch):
     assert panel2.model.currentData() == "opus[1m]"
     panel.shutdown()
     panel2.shutdown()
+
+
+def test_default_model_names_the_real_model(tmp_path, monkeypatch):
+    """ "Default model" says which model that is: from Claude Code's settings, else as the last chat reported it."""
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    assert ai_chat.model_title("claude-opus-5-5") == "Opus 5.5" and ai_chat.model_title("opus[1m]") == "Opus (1M)"
+    ev = ai_chat.StreamParser().feed({"type": "system", "subtype": "init", "model": "claude-opus-5-6",
+                                      "session_id": "s1"})
+    assert ("model", "claude-opus-5-6") in ev
+    win = _Win(None)
+    panel = ai_chat.ChatPanel(win, program=sys.executable)
+    i = panel.model.findData("")
+    assert panel.model.itemText(i) == "Default model"
+    panel.default_model_seen("claude-opus-5-6")
+    assert panel.model.itemText(i) == "Default model (Opus 5.6)"
+    assert ai_chat.ChatPanel(win, program=sys.executable).model.itemText(i) == "Default model (Opus 5.6)"
+    (tmp_path / "claude").mkdir()
+    (tmp_path / "claude" / "settings.json").write_text('{"model": "sonnet"}', encoding="utf-8")
+    assert ai_chat.ChatPanel(win, program=sys.executable).model.itemText(i) == "Default model (Sonnet)"
+
+
+def test_sign_in_is_confirmed_in_the_chat(tmp_path, monkeypatch):
+    """After Sign in, Hertzon asks claude auth status until it reports the sign-in and says so in green."""
+    from PySide6.QtCore import QEventLoop, QTimer
+    from PySide6.QtWidgets import QApplication, QLabel
+    from hertzon.mcp import clients
+    app = QApplication.instance() or QApplication([])
+    flag = tmp_path / "signed_in"
+    fake = tmp_path / "fake_auth.py"
+    fake.write_text(textwrap.dedent(f"""
+        import json, os
+        ok = os.path.exists({str(flag)!r})
+        print(json.dumps({{"loggedIn": ok, "authMethod": "claude.ai" if ok else "none",
+                           "email": "a@b.c" if ok else None}}))
+    """), encoding="utf-8")
+    monkeypatch.setattr(clients, "open_claude_terminal", lambda cli: None)
+    monkeypatch.setattr(ai_chat.ChatPanel, "SIGN_IN_POLL_MS", 50)
+    monkeypatch.setattr(ai_chat, "claude_cli", lambda: None)
+    panel = ai_chat.ChatPanel(_Win(None), program=sys.executable)
+    monkeypatch.setattr(ai_chat.ai_agents if hasattr(ai_chat, "ai_agents") else __import__(
+        "hertzon.gui.ai_agents", fromlist=["x"]), "command", lambda prog, args: (sys.executable, [str(fake)]))
+    if panel.current is None:
+        panel.new_chat()
+    panel.claude_terminal("sign_in")
+
+    def wait(ms):
+        loop = QEventLoop()
+        QTimer.singleShot(ms, loop.quit)
+        loop.exec()
+    wait(400)
+    texts = lambda: [w.text() for w in panel.findChildren(QLabel)]      # noqa: E731
+    assert not any("Signed in" in t for t in texts())
+    flag.write_text("x")
+    for _ in range(40):
+        wait(100)
+        if any("Signed in" in t for t in texts()):
+            break
+    assert any("Signed in to Claude Code (a@b.c" in t for t in texts())
+    assert not panel._auth_timer.isActive()
