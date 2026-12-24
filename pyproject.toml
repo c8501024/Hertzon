@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hertzon"
-version = "0.4.23"
+version = "0.4.24"
 description = "Electromagnetic AI Design Suite: open-source 3D full-wave FEM, circuits, PCBs and optimization for engineers and AI agents"
 readme = "README.md"
 license = {text = "GPL-2.0-or-later"}
@@ -13,10 +13,10 @@ dependencies = [
     # EMerge at the commit in packaging/emerge-commit, from the wheels .github/workflows/emerge-wheels.yml
     # built for it (release emerge-<short sha>); other platforms build that commit from source (Rust).
     # Brings emsutil (material library) with it.
-    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-76a5203/emerge-3.0.10.post202612191805-cp310-abi3-win_amd64.whl ; sys_platform == 'win32' and platform_machine == 'AMD64'",
-    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-76a5203/emerge-3.0.10.post202612191805-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl ; sys_platform == 'linux' and platform_machine == 'x86_64'",
-    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-76a5203/emerge-3.0.10.post202612191805-cp310-abi3-macosx_11_0_arm64.whl ; sys_platform == 'darwin' and platform_machine == 'arm64'",
-    "emerge @ git+https://github.com/FennisRobert/EMerge@76a5203f1122dbf3c944fd66568b4d228620f670 ; (sys_platform == 'darwin' and platform_machine != 'arm64') or (sys_platform == 'win32' and platform_machine != 'AMD64') or (sys_platform == 'linux' and platform_machine != 'x86_64')",
+    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-4924479/emerge-3.0.10.post202612232018-cp310-abi3-win_amd64.whl ; sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-4924479/emerge-3.0.10.post202612232018-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl ; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "emerge @ https://github.com/c8501024/Hertzon/releases/download/emerge-4924479/emerge-3.0.10.post202612232018-cp310-abi3-macosx_11_0_arm64.whl ; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "emerge @ git+https://github.com/FennisRobert/EMerge@4924479de4ae4bad46303182b9ff6645d95b7f3b ; (sys_platform == 'darwin' and platform_machine != 'arm64') or (sys_platform == 'win32' and platform_machine != 'AMD64') or (sys_platform == 'linux' and platform_machine != 'x86_64')",
     # gmsh 4.13 and 4.14 fail on some faces of the showcase example, and after such a failure later meshes of
     # the same session come out empty (4.13 stays locked: "I'm busy! Ask me that later"). EMerge allows 4.13.
     "gmsh>=4.15,<5",
@@ -30,6 +30,11 @@ dependencies = [
     "pymmg>=1.0",                 # mmg3d (LGPL) for the "Mmg" adaptive refinement
     "fast-simplification>=0.1",   # MIT, shape-preserving STL simplification on import
     "shapely>=2.0",               # BSD-3-Clause, 2D polygons of the PCB (Gerber) import
+    # Apache-2.0 and others (docs/THIRD_PARTY.md), reads the KiCad boards of the PCB import (Rust). On other platforms
+    # it is left out: the import then says so and takes the Gerber files of the board.
+    "kicad-prism-geometry @ https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-win_amd64.whl ; sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "kicad-prism-geometry @ https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl ; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "kicad-prism-geometry @ https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-macosx_11_0_arm64.whl ; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "hfsynpy>=0.1.3",             # GPL-2.0+, microstrip synthesis of the filter and antenna design tools
     "keyring>=24",                # MIT, API tokens and keys of Tools > Options in the key store of the OS
     # GPL-2.0+, the 2.5D method of moments of the experimental "Planar MoM" design type (pure Python + numba,

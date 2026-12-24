@@ -11,12 +11,17 @@ Curvature sizing gives a circle about ten segments. On a 12 mm balun sleeve with
 A curved face that comes within t of another, non-adjacent face gets elements of at most sqrt(8 R t / 3) (R its
 smallest radius), so its facets stay within t / 3 of the true surface. A curved edge of a flat face that comes within
 w of another, non-adjacent edge of that face gets segments of at most sqrt(R w): the tangent then turns by less than
-half the angle of a triangle across the face. Thick walls and wide faces keep the curvature sizing (only sizes below
+half the angle of a triangle across the face. On a conducting sheet (zero thickness: a printed ring or a curved
+track) the segments are half as long, SHEET * sqrt(R w): the current crowds at both rims, and triangles that are
+several track widths long follow it round the bend badly. On thin substrates the resonance of a narrow ring stayed
+1 % high for many passes, because the error estimate refines other places first. Thick walls and wide faces keep the curvature sizing (only sizes below
 0.9 x the curvature size are set).
 """
 from __future__ import annotations
 
 import numpy as np
+
+SHEET = 0.5         # rim segments of a conducting sheet, relative to sqrt(R w)
 
 
 def _gap(G, dim: int, pts: np.ndarray, others, box) -> float:
@@ -41,9 +46,9 @@ def _gap(G, dim: int, pts: np.ndarray, others, box) -> float:
     return best
 
 
-def sizes(nseg: float = 10.0) -> tuple[dict[int, float], dict[int, float]]:
+def sizes(nseg: float = 10.0, sheets=()) -> tuple[dict[int, float], dict[int, float]]:
     """(face tag -> size, curve tag -> size) for the current gmsh model, in model units; nseg is the curvature
-    sizing (segments per full turn)."""
+    sizing (segments per full turn), sheets the tags of the faces that are conducting sheets."""
     import gmsh
     G = gmsh.model
     ends: dict[int, set] = {}
@@ -78,6 +83,8 @@ def sizes(nseg: float = 10.0) -> tuple[dict[int, float], dict[int, float]]:
                 pts = np.asarray(G.getValue(1, c, u), float).reshape(-1, 3)
                 w = _gap(G, 1, pts, [c2 for c2 in bnd if c2 != c and not corners(c2) & corners(c)], box)
                 h = float(np.sqrt(R * w)) if np.isfinite(w) and w > 0 else np.inf
+                if f in sheets:
+                    h *= SHEET
                 # a straight edge stored as a spline has a tiny curvature: nothing to resolve
                 if h < 0.9 * 2 * np.pi * R / nseg and h < G.occ.getMass(1, c):
                     curve_size[c] = min(curve_size.get(c, np.inf), h)

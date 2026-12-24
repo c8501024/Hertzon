@@ -29,6 +29,13 @@ def test_crossing_edges_are_found():
     assert K.polygon_crossing([(0, 0, 0), (2, 0, 0), (2, 1, 0), (3, 1, 0), (1, 1, 0), (0, 1, 0)]) is not None
 
 
+def test_edges_almost_in_line_do_not_cross():
+    """Edges 0 and 4 lie on one line but for rounding, one length apart, with a step between them (#810)."""
+    step = _pts("0,0;0.577129518,-0.816652631;0.93755121,-0.806844302;1.110690066,-1.051840091;0.981120181,-1.388309472;"
+                "1.558249702,-2.204962101;3.19155496,-1.050703069;1.633305262,1.154259035")
+    assert K.polygon_crossing(step) is None
+
+
 def test_tilted_and_fine_polygons():
     t = np.linspace(0, 2 * np.pi, 4000, endpoint=False)
     ring = np.c_[np.cos(t), np.sin(t), 0.3 * np.cos(t)]           # a fine circle in a tilted plane

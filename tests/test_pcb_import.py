@@ -189,6 +189,28 @@ def test_legacy_gerber_features(tmp_path):
     assert sorted((f.name, f.label) for f in zfiles) == sorted((f.name, f.label) for f in files)
 
 
+@pytest.mark.parametrize("edge, cut", [(0.05, 0.2), (0.2, 0.05)])
+@pytest.mark.parametrize("more", ["", "X50000000Y0D02*\nX60000000Y0D01*\n" * 5])
+def test_outline_drawn_with_several_line_widths(edge, cut, more):
+    """Board 40 x 30 mm, cut-out 20 x 10 mm; ``more`` lines beside the board change the most used width."""
+    def rect(x0, y0, x1, y1):
+        return "".join(f"X{x}000000Y{y}000000D0{2 if i == 0 else 1}*\n" for i, (x, y) in enumerate(
+            [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]))
+    img = R.read(f"%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,{edge}*%\n%ADD11C,{cut}*%\nG01*\nD10*\n{rect(0, 0, 40, 30)}"
+                 f"D11*\n{rect(10, 10, 30, 20)}{more}M02*\n")
+    [board] = R.outline_polygons(img)
+    assert board.bounds == pytest.approx((0, 0, 0.04, 0.03), abs=1e-9)
+    assert Polygon(board.interiors[0]).bounds == pytest.approx((0.01, 0.01, 0.03, 0.02), abs=1e-9)
+
+
+def test_outline_in_a_step_and_repeat():
+    """Two boards of 10 x 10 mm from one drawing."""
+    [a, b] = R.outline_polygons(R.read(
+        "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.2*%\nG01*\nD10*\n%SRX2Y1I20.0J0*%\nX0Y0D02*\nX10000000Y0D01*\n"
+        "X10000000Y10000000D01*\nX0Y10000000D01*\nX0Y0D01*\n%SR*%\nM02*\n"))
+    assert [p.area / MM2 for p in (a, b)] == pytest.approx([100, 100], rel=1e-9)
+
+
 def test_excellon_variants(tmp_path):
     d = E.read(LEGACY["board.TXT"], "board.TXT")
     assert [(round(h.x / 0.0254, 6), round(h.y / 0.0254, 6), round(h.d / 0.0254, 6)) for h in d.holes] == [
@@ -412,6 +434,7 @@ def test_import_dialog(tmp_path):
     p = Project()
     dlg = PcbImportDialog(None, Doc(p), [str(_four_layer(tmp_path / "rf"))])
     assert dlg.table.rowCount() == 8 and dlg.ok.isEnabled()
+    assert dlg.arcs.isChecked() and dlg.plan.arcs            # true arcs are the default
     text = dlg.report.toPlainText()
     assert "F.Cu (L1): rf-F_Cu.gbr" in text and "rf-F_Mask.gbr (solder mask)" in text
     # change what a file is: the silkscreen as copper of layer 3 replaces In2.Cu

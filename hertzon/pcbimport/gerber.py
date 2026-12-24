@@ -19,9 +19,10 @@ import math
 import re
 from dataclasses import dataclass, field
 
+import numpy as np
 import shapely
 from shapely import affinity
-from shapely.geometry import LineString, MultiPolygon, Polygon, box
+from shapely.geometry import LineString, MultiLineString, MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 UNIT = {"MM": 1e-3, "IN": 25.4e-3}
@@ -48,6 +49,7 @@ class Image:
     unit: str = "MM"
     comments: list[str] = field(default_factory=list)
     line_width: float = 0.0     # the most used width of drawn lines (m)
+    lines: dict[float, BaseGeometry] = field(default_factory=dict)     # width of drawn lines (m): their centres (m)
 
     @property
     def function(self) -> list[str]:
@@ -88,11 +90,55 @@ def _clean(g: BaseGeometry) -> BaseGeometry:
     return shapely.union_all(polygons_of(g)) if not isinstance(g, (Polygon, MultiPolygon)) else g
 
 
-def _arc_points(p0, p1, c, ccw: bool, n: int) -> list[tuple[float, float]]:
-    """Points from p0 to p1 around centre c (p0 excluded, p1 included); equal ends = full circle."""
+def _steps(a0: float, sweep: float, n: int) -> list[float]:
+    """Angles from a0 over the sweep: both ends and the multiples of 360/n degrees between them. Circles of one
+    radius about one point then share their corners, so their union has all its corners on the circle."""
+    h, s = 2 * math.pi / n, 1 if sweep > 0 else -1
+    lo, hi = min(a0, a0 + sweep), max(a0, a0 + sweep)
+    grid = [k * h for k in range(math.ceil(lo / h - 1e-6), math.floor(hi / h + 1e-6) + 1)]
+    grid = [a for a in grid if lo + 1e-6 * h < a < hi - 1e-6 * h]
+    return [a0, *(grid if s > 0 else reversed(grid)), a0 + sweep]
+
+
+def _on_circle(c, r: float, angles) -> list[tuple[float, float]]:
+    return [(c[0] + r * math.cos(a), c[1] + r * math.sin(a)) for a in angles]
+
+
+def _line_track(p0, p1, w: float, n: int) -> Polygon:
+    """A line drawn with a round aperture of width w, all corners of its ends on the true circles."""
+    a = math.atan2(p1[1] - p0[1], p1[0] - p0[0])
+    return Polygon(_on_circle(p1, w / 2, _steps(a - math.pi / 2, math.pi, n))
+                   + _on_circle(p0, w / 2, _steps(a + math.pi / 2, math.pi, n)))
+
+
+def _arc_track(p0, c, sweep: float, w: float, n: int) -> BaseGeometry:
+    """An arc from p0 about c (sweep in radians) drawn with a round aperture of width w, all corners on the true
+    circles: both edges of the track and its round ends."""
+    r, a0 = math.hypot(p0[0] - c[0], p0[1] - c[1]), math.atan2(p0[1] - c[1], p0[0] - c[0])
+    ri, ro = r - w / 2, r + w / 2
+    if abs(sweep) >= 2 * math.pi - 1e-9:
+        ring = _circle(*c, 2 * ro, n)
+        return ring.difference(_circle(*c, 2 * ri, n)) if ri > 0 else ring
+    t, half = _steps(a0, sweep, n), math.copysign(math.pi, sweep)
+    a1, m0, m1 = a0 + sweep, tuple(p0), _on_circle(c, r, [a0 + sweep])[0]
+    if ri > 0:                   # one ring: outer edge, round end, inner edge, round end
+        ring = Polygon(_on_circle(c, ro, t) + _on_circle(m1, w / 2, _steps(a1, half, n))[1:-1]
+                       + _on_circle(c, ri, reversed(t)) + _on_circle(m0, w / 2, _steps(a0 + half, half, n))[1:-1])
+        if ring.is_valid:
+            return ring
+    # the ends overlap (nearly a full turn) or the line is wider than the turn: the parts are merged; each end
+    # overlaps the first step of the track, with the same corners
+    inner = _on_circle(c, ri, t) if ri > 0 else [tuple(c)] * len(t)
+    outer = _on_circle(c, ro, t)
+    end0 = [inner[1], *_on_circle(m0, w / 2, _steps(a0 + half, half, n)), outer[1]]
+    end1 = [outer[-2], *_on_circle(m1, w / 2, _steps(a1, half, n)), inner[-2]]
+    return shapely.union_all([Polygon(q).buffer(0) for q in (outer + inner[::-1], end0, end1)])
+
+
+def _sweep(p0, p1, c, ccw: bool) -> float:
+    """Angle of the arc from p0 to p1 around centre c, counter-clockwise positive; equal ends = full circle."""
     a0 = math.atan2(p0[1] - c[1], p0[0] - c[0])
     a1 = math.atan2(p1[1] - c[1], p1[0] - c[0])
-    r = math.hypot(p0[0] - c[0], p0[1] - c[1])
     sweep = a1 - a0
     if ccw:
         while sweep <= 1e-12:
@@ -104,6 +150,14 @@ def _arc_points(p0, p1, c, ccw: bool, n: int) -> list[tuple[float, float]]:
             sweep -= 2 * math.pi
         if abs(p0[0] - p1[0]) + abs(p0[1] - p1[1]) > 1e-12 and sweep < -2 * math.pi + 1e-9:
             sweep += 2 * math.pi
+    return sweep
+
+
+def _arc_points(p0, p1, c, ccw: bool, n: int) -> list[tuple[float, float]]:
+    """Points from p0 to p1 around centre c (p0 excluded, p1 included); equal ends = full circle."""
+    a0 = math.atan2(p0[1] - c[1], p0[0] - c[0])
+    r = math.hypot(p0[0] - c[0], p0[1] - c[1])
+    sweep = _sweep(p0, p1, c, ccw)
     k = max(1, int(math.ceil(abs(sweep) / (2 * math.pi) * n)))
     pts = [(c[0] + r * math.cos(a0 + sweep * i / k), c[1] + r * math.sin(a0 + sweep * i / k)) for i in range(1, k)]
     return pts + [tuple(p1)]
@@ -292,8 +346,10 @@ class _Obj:
 
 
 class _Reader:
-    def __init__(self, segments: int):
+    def __init__(self, segments: int, arcs: bool = False):
         self.n = max(8, int(segments))
+        self.arcs = arcs            # tracks with all corners on their true circles (pcbimport/arcs.py finds them)
+        self.arc: tuple[tuple[float, float], float] | None = None     # centre and sweep of the last arc of _path
         self.msgs: list[Msg] = []
         self.unit: str | None = None
         self.fs: tuple[str, int, int, int, int, bool] | None = None   # zeros, xi, xd, yi, yd, incremental
@@ -323,6 +379,7 @@ class _Reader:
         self.legacy_mirror = (False, False)
         self.used_legacy: set[str] = set()
         self.widths: dict[float, int] = {}
+        self.lines: dict[float, list[LineString]] = {}     # width -> centre lines
 
     # ---- coordinates ---------------------------------------------------------------------------
     def _coord(self, s: str, axis: str) -> float:
@@ -395,8 +452,15 @@ class _Reader:
             if len(pts) < 2 or all(abs(p[0] - pts[0][0]) + abs(p[1] - pts[0][1]) < 1e-15 for p in pts):
                 self._emit(_circle(pts[0][0], pts[0][1], d, self.n))
             else:
-                self._emit(LineString(pts).buffer(d / 2, quad_segs=max(2, self.n // 4)))
+                if self.arcs and self.arc is not None:
+                    self._emit(_arc_track(pts[0], *self.arc, d, self.n))
+                elif self.arcs and len(pts) == 2:
+                    self._emit(_line_track(*pts, d, self.n))
+                else:
+                    self._emit(LineString(pts).buffer(d / 2, quad_segs=max(2, self.n // 4)))
                 self.widths[d] = self.widths.get(d, 0) + 1
+                if len(self.out) == 1:       # not inside a repeated block
+                    self.lines.setdefault(d, []).append(LineString(pts))
             return
         if ap.kind == "R":
             # rectangle drawn along a path (deprecated, but found in old files): the swept area
@@ -561,12 +625,15 @@ class _Reader:
         self.x, self.y = nx, ny
 
     def _path(self, nx, ny, i, j) -> list[tuple[float, float]]:
+        self.arc = None
         if self.interp == "G01":
             return [(nx, ny)]
         ccw = self.interp == "G03"
         p0, p1 = (self.x, self.y), (nx, ny)
         if self.quadrant == "G75":
-            return _arc_points(p0, p1, (self.x + i, self.y + j), ccw, self.n)
+            c = (self.x + i, self.y + j)
+            self.arc = c, _sweep(p0, p1, c, ccw)
+            return _arc_points(p0, p1, c, ccw, self.n)
         # single quadrant: offsets without sign, the arc is at most 90 degrees
         best = None
         for sx in (1, -1):
@@ -584,6 +651,7 @@ class _Reader:
             return [(nx, ny)]
         if abs(p0[0] - p1[0]) + abs(p0[1] - p1[1]) < 1e-15:
             return [(nx, ny)]
+        self.arc = best[1], _sweep(p0, p1, best[1], ccw)
         return _arc_points(p0, p1, best[1], ccw, self.n)
 
     def _close_contour(self) -> None:
@@ -654,9 +722,10 @@ class _Reader:
         return _clean(cur)
 
 
-def read(text: str, segments: int = DEFAULT_SEGMENTS) -> Image:
-    """The image of a Gerber file (text) in metres."""
-    r = _Reader(segments)
+def read(text: str, segments: int = DEFAULT_SEGMENTS, arcs: bool = False) -> Image:
+    """The image of a Gerber file (text) in metres. arcs: the corners of tracks lie on their true circles, so that
+    arcs.py can make them arcs again."""
+    r = _Reader(segments, arcs)
     for kind, val in _blocks(text):
         if kind == "ext":
             r.ext(val)
@@ -672,9 +741,11 @@ def read(text: str, segments: int = DEFAULT_SEGMENTS) -> Image:
     ox, oy = r.legacy_offset
     sx, sy = r.legacy_scale
     mx, my = r.legacy_mirror
-    geom = affinity.scale(geom, s * sx * (-1 if mx else 1), s * sy * (-1 if my else 1), origin=(0, 0))
-    if ox or oy:
-        geom = affinity.translate(geom, ox * s, oy * s)
+
+    def to_metres(g: BaseGeometry) -> BaseGeometry:
+        g = affinity.scale(g, s * sx * (-1 if mx else 1), s * sy * (-1 if my else 1), origin=(0, 0))
+        return affinity.translate(g, ox * s, oy * s) if ox or oy else g
+    geom = to_metres(geom)
     if r.image_neg:
         r.msgs.append(Msg("error", "The file is a negative image (IPNEG): it is not loaded"))
         geom = Polygon()
@@ -683,12 +754,13 @@ def read(text: str, segments: int = DEFAULT_SEGMENTS) -> Image:
     for what in sorted(r.used_legacy):
         r.msgs.append(Msg("info", f"The file uses deprecated Gerber: {what}"))
     lw = max(r.widths, key=r.widths.get) * s if r.widths else 0.0
-    return Image(geom, r.attrs, flashes, r.msgs, unit, r.comments, lw)
+    lines = {w * s: to_metres(MultiLineString(p)) for w, p in r.lines.items()}
+    return Image(geom, r.attrs, flashes, r.msgs, unit, r.comments, lw, lines)
 
 
-def read_file(path, segments: int = DEFAULT_SEGMENTS) -> Image:
+def read_file(path, segments: int = DEFAULT_SEGMENTS, arcs: bool = False) -> Image:
     with open(path, encoding="utf-8", errors="replace") as fh:
-        return read(fh.read(), segments)
+        return read(fh.read(), segments, arcs)
 
 
 def looks_like_gerber(text: str) -> bool:
@@ -696,16 +768,35 @@ def looks_like_gerber(text: str) -> bool:
     return ("%FS" in head or "%MO" in head or "%ADD" in head or "G04" in head) and "M48" not in head[:200]
 
 
+def _drawn_widths(rings: list[BaseGeometry], img: Image) -> list[float]:
+    """Width of the lines whose edge each ring is (m): of several widths the one along most of it. The most used
+    width of the file when the lines are not known (drawn in a step and repeat)."""
+    ends = [shapely.get_coordinates(r) for r in rings]
+    mids = [shapely.points((p[:-1] + p[1:]) / 2) for p in ends]     # middles and lengths of the ring edges
+    lens = [np.hypot(*(p[1:] - p[:-1]).T) for p in ends]
+    best, out = np.zeros(len(rings)), np.full(len(rings), img.line_width)
+    for w, lines in img.lines.items():
+        # a tree of single segments: only the lines near an edge are looked at (boards with many cut-outs)
+        tree = shapely.STRtree([LineString(c[k:k + 2]) for c in map(shapely.get_coordinates, lines.geoms)
+                                for k in range(len(c) - 1)])
+        for i, (m, length) in enumerate(zip(mids, lens)):
+            near = tree.query(m, predicate="dwithin", distance=w / 2 * (1 + 1e-3) + 1e-9)[0]
+            along = length[np.unique(near)].sum()
+            if along > best[i]:
+                best[i], out[i] = along, w
+    return out.tolist()
+
+
 def outline_polygons(img: Image, segments: int = DEFAULT_SEGMENTS) -> list[Polygon]:
     """The board shape of a profile (outline) layer, in metres. Profiles are drawn as lines: the board edge
-    is the centre of the drawn line. The areas the lines enclose are nested even-odd (board, cut-out,
-    island in a cut-out, ...). A profile drawn as filled regions (no enclosed areas) is the board itself."""
+    is the centre of the drawn line, whose width can differ from contour to contour. The areas the lines
+    enclose are nested even-odd (board, cut-out, island in a cut-out, ...). A profile drawn as filled regions (no enclosed areas) is the board itself."""
     strokes = img.polygons()
     holes = [Polygon(r) for p in strokes for r in p.interiors]
     if not holes:
         return polygons_of(_clean(shapely.union_all(strokes))) if strokes else []
-    w = img.line_width
-    holes = [h.buffer(w / 2, quad_segs=max(2, segments // 4), join_style="mitre") if w > 0 else h for h in holes]
+    holes = [h.buffer(w / 2, quad_segs=max(2, segments // 4), join_style="mitre") if w > 0 else h
+             for h, w in zip(holes, _drawn_widths([h.exterior for h in holes], img))]
     out: BaseGeometry = Polygon()
     for h in sorted(holes, key=lambda q: -q.area):
         out = out.symmetric_difference(h)

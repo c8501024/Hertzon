@@ -26,11 +26,12 @@ from ..model.expr import LENGTH_UNITS, clean_length, clean_point
 from ..model.materials import is_conductor, normalize_color
 from ..solver.results import results_dir, ResultStore
 from .doc import Document, Pick, material_targets, result_dir
-from .viewer import ModelerView, PLANE_NORMAL, SNAP_MODES
+from .viewer import ModelerView, APPEARANCE, PLANE_NORMAL, SNAP_MODES
+from .viewcube import DEFAULTS as NAVCUBE
 from .trees import ProjectTree, ModelTree, ROLE as TREE_ROLE, solution_state
 from .panels import PropertiesPanel, MessageManager, ProgressPanel, SolutionDataDialog, rename_object
 from .dialogs import (edit_assignment, edit_setup, edit_sweep, edit_sphere, ObjectPropertiesDialog, VariablesDialog,
-                      MaterialsDialog, SolutionTypeDialog, ValidationDialog, GridDialog, NamedPropsDialog,
+                      MaterialsDialog, MaterialList, LIBRARY_ENTRY, SolutionTypeDialog, ValidationDialog, GridDialog, NamedPropsDialog,
                       SnapModeDialog, SubtractDialog)
 from .solve import SolveManager, Job
 from .reports import ReportWindow, solution_list
@@ -114,6 +115,9 @@ class MainWindow(QMainWindow):
         self.calc_window = None                  # the Equations tab (Fields Calculator), made when first opened
         self._eq_page: int | None = None         # its page of the ribbon, shown while the tab is open
         self.view = ModelerView(self.doc)
+        self.view.legend_box = self.settings.value("modeler/legend_box", True, type=bool)
+        self.view.set_cube(**{k: self.settings.value(f"navcube/{k}", v, type=type(v)) for k, v in NAVCUBE.items()})
+        self.view.set_appearance({k: self.settings.value(f"appearance/{k}", v) for k, v in APPEARANCE.items()})
         self.model_tree = ModelTree(self.doc)
         split = QSplitter()
         split.addWidget(self.model_tree)
@@ -329,7 +333,7 @@ class MainWindow(QMainWindow):
         m.addAction("New Window", self.new_window)
         m.addSeparator()
         m.addAction(self.a_import)
-        m.addAction("Import PCB (Gerber, Excellon)...", self.import_pcb)
+        m.addAction("Import PCB (KiCad, Gerber, Excellon)...", self.import_pcb)
         ex = m.addMenu("Export")
         ex.addAction("Geometry (STEP)...", self.export_step)
         ex.addAction("Touchstone...", self.export_touchstone)
@@ -427,7 +431,7 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&Modeler")
         m.addAction("Import...", self.import_geometry)
         m.addAction("PCB Stackup...", self.edit_stackup)
-        m.addAction("Import PCB (Gerber, Excellon)...", self.import_pcb)
+        m.addAction("Import PCB (KiCad, Gerber, Excellon)...", self.import_pcb)
         b = m.addMenu("Boolean")
         for a in (self.a_unite, self.a_subtract, self.a_intersect):
             b.addAction(a)
@@ -772,7 +776,7 @@ class MainWindow(QMainWindow):
         self.mat_combo.setMinimumWidth(110)
         self.mat_combo.showPopup = self._mat_popup(self.mat_combo.showPopup)
         self.mat_combo.addItem(self.new_material)
-        self.mat_combo.currentTextChanged.connect(lambda t: setattr(self, "new_material", t or "vacuum"))
+        self.mat_combo.currentTextChanged.connect(self._mat_chosen)
         g.widget(self.mat_combo)
         self._mat_buttons = [g.small("Material", "material", self.assign_material)]
         self._update_sel_buttons()
@@ -1505,13 +1509,26 @@ class MainWindow(QMainWindow):
             orig()
         return show
 
+    def _mat_chosen(self, text: str) -> None:
+        if text != LIBRARY_ENTRY:
+            self.new_material = text or "vacuum"
+            return
+        cur = self.new_material
+        name = MaterialList(self.doc, self).pick(cur)
+        self.new_material = name or cur
+        self.mat_combo.blockSignals(True)
+        if self.mat_combo.findText(self.new_material) < 0:
+            self.mat_combo.insertItem(0, self.new_material)
+        self.mat_combo.setCurrentText(self.new_material)
+        self.mat_combo.blockSignals(False)
+
     def _fill_mat_combo(self) -> None:
-        """Material list of the ribbon: every material of the project and the library, the material for new
-        objects selected (it stays even if the list cannot be read)."""
+        """Material list of the ribbon: the materials of the project and "Material Library..." for all others,
+        the material for new objects selected (it stays even if the list cannot be read)."""
         cb = self.mat_combo
         cur = cb.currentText() or self.new_material
         try:
-            names = sorted({m.name for m in self.doc.project.all_materials()}, key=str.lower)
+            names = self.doc.project.used_material_names()
         except Exception:  # noqa: BLE001
             names = []
         if cur not in names:
@@ -1520,6 +1537,8 @@ class MainWindow(QMainWindow):
         try:
             cb.clear()
             cb.addItems(names)
+            cb.insertSeparator(cb.count())
+            cb.addItem(LIBRARY_ENTRY)
             cb.setCurrentIndex(max(0, cb.findText(cur)))
         finally:
             cb.blockSignals(False)
@@ -1910,7 +1929,7 @@ class MainWindow(QMainWindow):
         return ",".join(self._fmt(x) for x in p)
 
     def _materials(self) -> list[str]:
-        return [m.name for m in self.doc.project.all_materials()]
+        return MaterialList(self.doc, self)
 
     def _on_nav_mode(self, mode: str) -> None:
         for k, b in getattr(self, "_nav_btns", {}).items():

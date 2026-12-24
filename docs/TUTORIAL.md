@@ -86,6 +86,11 @@ A plain left drag does not move the view, it draws the selection box. Without a 
 until you press Esc or click the button again. **View > Fit All** (or the ribbon button) brings
 everything into view.
 
+The **navigation cube** in the corner of the 3D view turns the view: click a face, an edge or a corner to look from
+there, or drag the cube to rotate freely. The buttons under it zoom in, zoom out, fit everything into view and pan
+(drag the button, or click it to switch the Pan mode on and off). Its size and corner, the buttons or the whole cube
+are set in **Tools > Options > Modeler**. While you draw, the cube is inactive.
+
 **Drawing with exact values.** You can draw by clicking on the grid, or type a coordinate into the
 X/Y/Z fields of the status bar and press Enter. For the tutorials it is easiest to draw roughly and then
 type the exact values: in the **3D Modeler** tree next to the view, expand the object and click its
@@ -129,7 +134,9 @@ any shape and size, draw a sheet as **Non Model** object (Modeler > New Objects 
 the question after drawing) and plot on it: the plot is cut from the solver mesh, ends exactly on the
 sheet's outline and follows the sheet when you move or resize it, without solving again. Right-click a
 field plot > **Animate** runs the phase from 0 to 360°. **Export GIF...** in the animation bar saves the
-animation as a looping GIF exactly as the view shows it: same size, colours, scale and speed.
+animation as a looping GIF exactly as the view shows it: same size, colours, scale and speed. The legend of a
+field plot sits on a light box and can be dragged with the mouse to another place; screenshots and exports
+show it where you put it (the box can be switched off in Tools > Options > Modeler).
 
 **Overlapping objects.** Hertzon checks overlapping solids exactly. An object completely inside
 another (substrate in an air box, a via in the substrate) is the usual case and needs nothing: the inner
@@ -617,6 +624,7 @@ The assistant works step by step with the same building blocks you used above, a
 | Connectors | `list_edge_connectors` (SMA, 2.92 mm, 2.4 mm library), `attach_edge_connector` (a connector with its launch footprint at a lumped port at the board edge), `set_connector_mode` (Ideal, Transition, 3D; flatten, remove, optimize_launch, apply_footprint), `get_connectors` |
 | Files and boards | `export` (Touchstone, STEP, Gerber, EMerge script), `import_pcb` (Gerber, Excellon, job files), `set_stackup`, `manage_design` (copy, delete), `list_examples`, `open_example` |
 | Where analyses run | `cloud` (this computer, the remote computer or a cloud server per window, also a server of its own per window so that several parts solve in parallel; server types with price per hour) |
+| Line calculator | `line_calc` (Tools > Transmission Line Calculator: Z0, effective permittivity, loss, guided wavelength and cutoffs of microstrip, coupled microstrip, stripline, CPW, grounded CPW, coax, rectangular waveguide and SIW; the width, gap or size for a target Z0, Z0e/Z0o or cutoff; the length of an electrical length; nothing is written to the project) |
 | Many edits at once | `apply_history` (a list of tool steps, checked and applied in one call, all or nothing) and `duplicate` (arrays, rotated and mirrored copies); no tool runs code |
 | Feedback | `report_issue` (the text of an issue for the Hertzon developers and a link to the prefilled "New issue" page; nothing is sent until the user posts it) |
 
@@ -1110,7 +1118,7 @@ Eagle work the same way. The reference of the import is [PCB_IMPORT.md](PCB_IMPO
 
 1. Write the files of `examples/GerberTestBoard.hzn` as in section 6 into a folder.
 2. **File > New**, **3D FEM**, units **mm**, **Create**.
-3. **File > Import PCB (Gerber, Excellon)...** (also **Import PCB** on the ribbon). Press **Add folder...** and
+3. **File > Import PCB (KiCad, Gerber, Excellon)...** (also **Import PCB** on the ribbon). Press **Add folder...** and
    choose the folder. A zip archive or single files work too.
 4. The table says what each file is and how it was found (*Found by*: X2 attribute, job file, file name). Here
    the two copper layers and the outline come from their X2 attributes, the two drill files are Excellon, and

@@ -14,6 +14,7 @@ from PySide6.QtCore import Qt, Signal, QPoint
 from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout
 
 from .doc import Document, Pick
+from .viewcube import FACES, ViewCube
 from ..model.schema import BOUNDARY_COLORS, EXCITATION_COLORS, STATIC_BOUNDARY_COLORS, MS_BOUNDARY_COLORS
 from ..model.materials import normalize_color
 from ..model.arcs import angular_arc
@@ -27,6 +28,10 @@ def _alt_key() -> bool:
 HIGHLIGHT = "#e8b04a"          # selected objects, faces, edges
 HIGHLIGHT_METAL = "#ffcf66"    # selected conductors: brighter than copper
 SEL_EDGE = "#b06f00"           # dark gold outline of the selection: easy to see what was hit
+HOVER = "#ffb000"              # pre-highlight under the mouse
+BACKGROUND = ("#dfe3e8", "#f1f3f6")        # 3D view, bottom and top
+# the colours of the 3D view the user can change (Tools > Options > Modeler), with their defaults (#757)
+APPEARANCE = {"selection": HIGHLIGHT, "outline": SEL_EDGE, "bg_bottom": BACKGROUND[0], "bg_top": BACKGROUND[1]}
 PRESELECT = "#ffd27f"
 PLANE_NORMAL = {"XY": 2, "YZ": 0, "XZ": 1, "ZX": 1}     # names XZ; ZX kept for old settings
 
@@ -521,6 +526,11 @@ def pixels_per_world(ren, center=None) -> float:
     return float(np.linalg.norm(b - a)) / delta
 
 
+def _colors(view) -> dict:
+    """The view's colours; the defaults for a view that was never given any."""
+    return getattr(view, "colors", APPEARANCE)
+
+
 class ScaleBar:
     """length ruler at the bottom of the 3D view: alternating black/white blocks with
     0 / half / full length labels in the model unit, rescaled on every render (zoom, rotation, window size,
@@ -558,6 +568,11 @@ class ScaleBar:
             self.labels.append(t)
         self.visible = True
         renderer.AddObserver("StartEvent", lambda *a: self.update())
+
+    def set_ink(self, color: str) -> None:
+        """Colour of the labels."""
+        for t in self.labels:
+            t.GetTextProperty().SetColor(*_rgb(color))
 
     def set_visible(self, on: bool) -> None:
         self.visible = on
@@ -679,7 +694,8 @@ class ModelerView(QWidget):
         lay.addWidget(self.plotter.interactor)
         self.plotter.interactor.installEventFilter(self)
         p = self.plotter
-        p.set_background("#dfe3e8", top="#f1f3f6")
+        self.colors = dict(APPEARANCE)
+        p.set_background(self.colors["bg_bottom"], top=self.colors["bg_top"])
         p.enable_anti_aliasing("ssaa") if hasattr(p, "enable_anti_aliasing") else None
         sorted_translucency(p)
         render_on_change(p)
@@ -688,8 +704,9 @@ class ModelerView(QWidget):
         except Exception:  # noqa: BLE001
             pass
         p.add_axes(interactive=False, line_width=2, color="#3b4558", xlabel="X", ylabel="Y", zlabel="Z")
-        self._cube_widget = self._view_cube()
-        self._cube_press = False
+        self.cube = ViewCube(p, lambda: self.plotter.interactor.devicePixelRatioF(), lambda: self.nav_mode == "pan")
+        self._cube_press = None          # (target, start, dragged) while the left mouse is down on the cube
+        self._cube_cursor = False
         self.scale_bar = ScaleBar(p.renderer, lambda: self.length_unit, self._scale_center,
                                   lambda: self.plotter.interactor.devicePixelRatioF())
         p.renderer.AddObserver("ResetCameraClippingRangeEvent", lambda *a: self._clipping_reset())
@@ -702,6 +719,9 @@ class ModelerView(QWidget):
         self.direction_actors: list = []                 # Thicken sheet preview arrows
         self.overlay_actors: dict[str, list] = {}
         self.overlay_bars: dict[str, list[str]] = {}     # colour bar titles per overlay
+        self.legend_box = True                           # light box behind the colour bars (Tools > Options)
+        self.bar_positions: dict[str, tuple[float, float]] = {}  # colour bars the user has dragged, per overlay
+        self._bar_drag: tuple[str, float, float] | None = None   # overlay, grab offset in view fractions
         self.overlay_focus: set[str] | None = None       # overlays drawn full, the others half transparent
         self.grid_actor = None
         self.origin_actor = None
@@ -841,9 +861,9 @@ class ModelerView(QWidget):
         edge = a.edge_mesh.extract_cells([0])
         point = pv.PolyData(pts[:1])
         # the pre-highlight styles of _update_hover
-        hover = [self._plain_actor(a.mesh, HIGHLIGHT, opacity=0.45), self._plain_actor(face, HIGHLIGHT, opacity=0.6),
-                 self._plain_actor(edge, HIGHLIGHT, line_width=4),
-                 self._plain_actor(point, HIGHLIGHT, point_size=12, spheres=True)]
+        hover = [self._plain_actor(a.mesh, HOVER, opacity=0.45), self._plain_actor(face, HOVER, opacity=0.6),
+                 self._plain_actor(edge, HOVER, line_width=4),
+                 self._plain_actor(point, HOVER, point_size=12, spheres=True)]
         for act in hover:
             act.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
             act.GetMapper().SetRelativeCoincidentTopologyPolygonOffsetParameters(-2, -2)
@@ -853,12 +873,12 @@ class ModelerView(QWidget):
         self._add_highlight_mesh(face, HIGHLIGHT)
         acts += hover + self.highlight_actors[n:]
         del self.highlight_actors[n:]
-        rim = self._plain_actor(edge, SEL_EDGE, line_width=2.5)
+        rim = self._plain_actor(edge, _colors(self)["outline"], line_width=2.5)
         rim.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
         rim.GetMapper().SetRelativeCoincidentTopologyLineOffsetParameters(-2, -300)
-        acts += [rim, self._plain_actor(a.edge_mesh, SEL_EDGE, line_width=2.5),
-                 self._plain_actor(edge, SEL_EDGE, line_width=5),
-                 self._plain_actor(point, SEL_EDGE, point_size=14, spheres=True)]
+        acts += [rim, self._plain_actor(a.edge_mesh, _colors(self)["outline"], line_width=2.5),
+                 self._plain_actor(edge, _colors(self)["outline"], line_width=5),
+                 self._plain_actor(point, _colors(self)["outline"], point_size=14, spheres=True)]
         cullers = [ren.GetCullers().GetItemAsObject(i) for i in range(ren.GetCullers().GetNumberOfItems())]
         ren.GetCullers().RemoveAllItems()       # the tiny objects must be drawn, not culled
         swap = rw.GetSwapBuffers()
@@ -907,79 +927,120 @@ class ModelerView(QWidget):
         self.point_picker = vtk.vtkPointPicker()
         self.point_picker.SetTolerance(0.01)
 
-    CUBE_VIEWPORT = (0.88, 0.78, 1.0, 1.0)
-
-    def _view_cube(self):
-        """Orientation cube at the top right; a click on a face turns the view to that side."""
-        try:
-            from vtkmodules.vtkInteractionWidgets import vtkOrientationMarkerWidget
-            from vtkmodules.vtkRenderingAnnotation import vtkAnnotatedCubeActor
-        except ImportError:
-            return None
-        a = vtkAnnotatedCubeActor()
-        for side, text in (("XPlus", "Right"), ("XMinus", "Left"), ("YPlus", "Back"), ("YMinus", "Front"),
-                           ("ZPlus", "Top"), ("ZMinus", "Bottom")):
-            getattr(a, f"Set{side}FaceText")(text)
-            fp = getattr(a, f"Get{side}FaceProperty")()
-            fp.SetColor(0.30, 0.34, 0.42)
-            fp.SetAmbient(1.0)
-            fp.SetDiffuse(0.0)
-        a.GetZPlusFaceProperty().SetColor(0.72, 0.50, 0.12)
-        a.SetFaceTextScale(0.21)
-        a.SetTextEdgesVisibility(False)
-        cp = a.GetCubeProperty()
-        cp.SetColor(0.97, 0.975, 0.985)
-        cp.SetAmbient(0.75)
-        cp.SetDiffuse(0.35)
-        cp.SetEdgeVisibility(True)
-        cp.SetEdgeColor(0.72, 0.75, 0.80)
-        w = vtkOrientationMarkerWidget()
-        w.SetOrientationMarker(a)
-        w.SetInteractor(self.plotter.iren.interactor)
-        w.SetViewport(*self.CUBE_VIEWPORT)
-        w.SetEnabled(1)
-        w.InteractiveOff()
-        return w
-
-    def _cube_face(self, x: float, y: float) -> str | None:
-        """View name for a click at widget pixel (x, y) on the orientation cube, None outside it."""
-        if self._cube_widget is None:
-            return None
-        W, H = self.plotter.interactor.width(), self.plotter.interactor.height()
-        x0, y0, x1, y1 = self.CUBE_VIEWPORT
-        cx, cy = (x0 + x1) / 2 * W, (1 - (y0 + y1) / 2) * H
-        r = min((x1 - x0) * W, (y1 - y0) * H) / 2
-        u, v = (x - cx) / r, (cy - y) / r
-        if u * u + v * v > 1.0 or r <= 0:
-            return None
-        cam = self.plotter.camera
-        f = np.subtract(cam.focal_point, cam.position)
-        f /= np.linalg.norm(f)
-        up = np.asarray(cam.up, float)
-        up = up - f * up.dot(f)
-        up /= np.linalg.norm(up)
-        right = np.cross(f, up)
-        n = right * u + up * v - f * math.sqrt(max(0.0, 1 - u * u - v * v))
-        i = int(np.argmax(np.abs(n)))
-        return [("left", "right"), ("front", "back"), ("bottom", "top")][i][int(n[i] > 0)]
-
     def eventFilter(self, obj, ev):
         from PySide6.QtCore import QEvent
-        if ev.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease) and ev.button() == Qt.LeftButton:
-            pos = ev.position()
-            face = self._cube_face(pos.x(), pos.y()) if self.draw is None else None
-            if ev.type() == QEvent.MouseButtonPress and face:
-                self._cube_press = True
-                return True
-            if ev.type() == QEvent.MouseButtonRelease and self._cube_press:
-                self._cube_press = False
-                if face:
-                    self.view(face)
-                return True
+        if self._cube_event(ev):
+            return True
         if self.draw is not None and ev.type() == QEvent.KeyPress and ev.key() in (Qt.Key_Tab, Qt.Key_Backtab):
             self.tabPressed.emit()
             return True
         return super().eventFilter(obj, ev)
+
+    # ------------------------------------------------------------------------------------------
+    # navigation cube (not while drawing: a click there enters a point)
+    # ------------------------------------------------------------------------------------------
+    def _cube_event(self, ev) -> bool:
+        """Mouse events on the navigation cube and its buttons; True when the cube takes the event."""
+        from PySide6.QtCore import QEvent
+        if getattr(self, "cube", None) is None:      # events while the view is being made
+            return False
+        kind = ev.type()
+        if kind == QEvent.Leave:
+            self._cube_hover(None)
+            return False
+        if kind not in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick, QEvent.MouseMove,
+                        QEvent.MouseButtonRelease):
+            return False
+        if kind != QEvent.MouseMove and ev.button() != Qt.LeftButton:
+            return False
+        x, y = ev.position().x(), ev.position().y()
+        target = self.cube.target(x, y) if self.draw is None else None
+        if kind in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
+            if target is None:
+                return False
+            self._cube_press = (target, (x, y), False)
+            return True
+        if self._cube_press is None:
+            if kind == QEvent.MouseButtonRelease or ev.buttons() != Qt.NoButton:
+                return False                        # a drag that began on the model passes over the cube
+            self._cube_hover(target)
+            return target is not None
+        pressed, start, dragged = self._cube_press
+        if kind == QEvent.MouseMove:
+            if not dragged and abs(x - start[0]) + abs(y - start[1]) > 4:
+                dragged = True
+                if pressed[0] == "part":
+                    self._rot_last = self._display_pos(*start)
+                elif pressed == ("button", "pan"):
+                    self._focus_depth(self._view_centre())
+                    self._cube_pan_last = self._display_pos(*start)
+            self._cube_press = (pressed, start, dragged)
+            if dragged and pressed[0] == "part":
+                self._rotate_view(self._display_pos(x, y))
+            elif dragged and pressed == ("button", "pan"):
+                self._pan_by(self._cube_pan_last, self._display_pos(x, y))
+                self._cube_pan_last = self._display_pos(x, y)
+            return True
+        self._cube_press = None
+        self._rot_last = None
+        if not dragged and target == pressed:
+            self._cube_click(*pressed)
+        return True
+
+    def _cube_hover(self, target) -> None:
+        if self.cube.hover(target):
+            self.request_render()
+        if target is not None:
+            self._hover_timer.stop()                # no pre-highlight of the body under the cube
+            self._hover_pos = None
+            self._clear_hover()
+            self.plotter.interactor.setCursor(Qt.PointingHandCursor)
+            self._cube_cursor = True
+        elif self._cube_cursor:
+            self._cube_cursor = False
+            if self.nav_mode:
+                self.plotter.interactor.setCursor(Qt.SizeAllCursor if self.nav_mode == "pan" else Qt.OpenHandCursor)
+            else:
+                self.plotter.interactor.unsetCursor()
+
+    def _cube_click(self, kind: str, what) -> None:
+        if kind == "part":
+            if what in FACES:
+                self.view(FACES[what][0])
+            else:
+                self.look_from(what)
+        elif what == "fit":
+            self.fit_all()
+        elif what == "pan":
+            self.set_nav_mode("pan")
+        else:
+            self.zoom_at_cursor(1.25 if what == "zoom_in" else 1 / 1.25, self._view_centre())
+        self.request_render()
+
+    def set_cube(self, **settings) -> None:
+        """Show, size, position and buttons of the navigation cube (keys of viewcube.DEFAULTS)."""
+        self.cube.configure(**settings)
+        self.request_render()
+
+    def _display_pos(self, x: float, y: float) -> tuple[float, float]:
+        """VTK display position (pixels from the bottom left) of a Qt position in the view."""
+        r = self.plotter.interactor.devicePixelRatioF()
+        return x * r, self.plotter.render_window.GetSize()[1] - y * r
+
+    def _view_centre(self) -> tuple[float, float]:
+        w, h = self.plotter.render_window.GetSize()
+        return w / 2, h / 2
+
+    def _pan_by(self, last, pos) -> None:
+        """Move the view so that what lies on the focal plane follows the mouse from last to pos."""
+        ren = self.plotter.renderer
+        cam = ren.GetActiveCamera()
+        fp = np.array(cam.GetFocalPoint())
+        d = self._focal_plane_point(ren, fp, last) - self._focal_plane_point(ren, fp, pos)
+        cam.SetPosition(*(np.array(cam.GetPosition()) + d))
+        cam.SetFocalPoint(*(fp + d))
+        ren.ResetCameraClippingRange()
+        self.request_render()
 
     def _on_key(self, obj, ev):
         key = self.plotter.iren.interactor.GetKeySym() or ""
@@ -1034,6 +1095,8 @@ class ModelerView(QWidget):
         """Release any camera interaction and pressed-button state (Escape also calls this)."""
         self.ensure_style()
         self._navigating.clear()
+        self._bar_drag = None
+        self._cube_press = None
         self._dolly = False
         self._panning = False
         self._mid_mode = None
@@ -1146,7 +1209,12 @@ class ModelerView(QWidget):
         self.style.StartDolly()
 
     def _start_pan(self) -> None:
-        """Before a pan: the focal plane goes through the surface under the cursor (through the model centre over empty space);
+        """Before a pan: see _focus_depth."""
+        ModelerView._focus_depth(self, self._event_pos())
+        self.style.OnMiddleButtonDown()
+
+    def _focus_depth(self, pos) -> None:
+        """Before a pan: the focal plane goes through the surface under pos (through the model centre over empty space);
         the view does not change. VTK's pan moves what lies on the focal plane 1:1 with the mouse and everything farther away
         slower. The wheel zoom puts the focal plane on the surface next to the camera (down to a ten-thousandth of the model
         size), and after some work the model followed the mouse at a hundredth of its speed or less."""
@@ -1156,7 +1224,7 @@ class ModelerView(QWidget):
             if not cam.GetParallelProjection():
                 cp = np.array(cam.GetPosition())
                 dop = np.array(cam.GetDirectionOfProjection())
-                S = self._surface_point(self._event_pos(), see_through=True)
+                S = self._surface_point(pos, see_through=True)
                 depth = float(np.dot(S - cp, dop)) if S is not None else 0.0
                 if not depth > 1e-9:
                     c = self._scale_center()
@@ -1166,7 +1234,6 @@ class ModelerView(QWidget):
                     ren.ResetCameraClippingRange()
         except Exception:  # noqa: BLE001 - a pan must start whatever went wrong here
             pass
-        self.style.OnMiddleButtonDown()
 
     def _on_middle_press(self, obj, ev):
         # middle drag rotates (also while drawing, the snap stays active),
@@ -1198,6 +1265,12 @@ class ModelerView(QWidget):
 
     def _on_left_press(self, obj, ev):
         self._press_pos = self._event_pos()
+        self._bar_drag = None
+        if self.draw is None and self.overlay_bars:
+            self._bar_drag = self._bar_at(self._press_pos)
+            if self._bar_drag is not None:      # drag the colour bar: no rotation, pan or selection
+                self._navigating.discard("left")
+                return
         if self.draw is None:
             self._navigating.discard("left")
         if self.draw is not None:
@@ -1238,6 +1311,10 @@ class ModelerView(QWidget):
             self._band = (self._press_pos, None, None)
 
     def _on_left_release(self, obj, ev):
+        if self._bar_drag is not None:
+            self._bar_drag = None
+            self._press_pos = None
+            return
         pos = self._event_pos()
         moved = self._press_pos is None or abs(pos[0] - self._press_pos[0]) + abs(pos[1] - self._press_pos[1]) > 3
         self._press_pos = None
@@ -1360,6 +1437,9 @@ class ModelerView(QWidget):
         self.request_render()
 
     def _on_move(self, obj, ev):
+        if self._bar_drag is not None:
+            self._drag_bar(self._event_pos())
+            return
         if getattr(self, "_rot_last", None) is not None:
             self._rotate_view(self._event_pos())
             return
@@ -1514,7 +1594,7 @@ class ModelerView(QWidget):
             if a is None:
                 continue
             mode = self.doc.selection_mode
-            color = "#ffb000"
+            color = HOVER if _colors(self)["selection"] == HIGHLIGHT else _colors(self)["selection"]
             if mode == "object" and a.mesh is not None:
                 self._hover_actors.append(self._plain_actor(a.mesh, color, opacity=0.45))
             elif mode == "face" and a.mesh is not None:
@@ -1724,7 +1804,7 @@ class ModelerView(QWidget):
             for act, opacity in ((fill, 0.12), (line, 0.9)):
                 m = vtk.vtkPolyDataMapper2D()
                 act.SetMapper(m)
-                act.GetProperty().SetColor(*_rgb(SEL_EDGE))
+                act.GetProperty().SetColor(*_rgb(_colors(self)["outline"]))
                 act.GetProperty().SetOpacity(opacity)
                 act.PickableOff()
                 ren.AddViewProp(act)
@@ -1970,7 +2050,7 @@ class ModelerView(QWidget):
                     if s.obj in objs and objs[s.obj].transparency > 0.5:
                         self._add_highlight_mesh(a.mesh, hl, opacity=0.35)
                 if a.edges is not None:
-                    a.edges.GetProperty().SetColor(*_rgb(SEL_EDGE))
+                    a.edges.GetProperty().SetColor(*_rgb(_colors(self)["outline"]))
                     a.edges.GetProperty().SetLineWidth(2.5)
             elif self.doc.selection_mode == "face" and a.mesh is not None:
                 sub = a.mesh.extract_cells(np.where(a.mesh.cell_data["face"] == s.index)[0])
@@ -1979,7 +2059,7 @@ class ModelerView(QWidget):
                     rim = sub.extract_surface(algorithm="dataset_surface").extract_feature_edges(boundary_edges=True, feature_edges=False,
                                                                       manifold_edges=False, non_manifold_edges=False)
                     if rim.n_cells:
-                        act = self._plain_actor(rim, SEL_EDGE, line_width=2.5)
+                        act = self._plain_actor(rim, _colors(self)["outline"], line_width=2.5)
                         act.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
                         act.GetMapper().SetRelativeCoincidentTopologyLineOffsetParameters(-2, -300)
                         self.highlight_actors.append(act)
@@ -1987,23 +2067,25 @@ class ModelerView(QWidget):
                     pass
             elif self.doc.selection_mode == "edge" and a.edge_mesh is not None:
                 sub = a.edge_mesh.extract_cells(np.where(a.edge_mesh.cell_data["edge"] == s.index)[0])
-                self.highlight_actors.append(self._plain_actor(sub, SEL_EDGE, line_width=5))
+                self.highlight_actors.append(self._plain_actor(sub, _colors(self)["outline"], line_width=5))
             elif self.doc.selection_mode == "vertex":
                 t = self.doc.tess.get(s.obj)
                 if t is not None and s.index < len(t.vertices):
                     self.highlight_actors.append(self._plain_actor(
-                        pv.PolyData(np.asarray(t.vertices[s.index], float).reshape(1, 3)), SEL_EDGE,
+                        pv.PolyData(np.asarray(t.vertices[s.index], float).reshape(1, 3)), _colors(self)["outline"],
                         point_size=14, spheres=True))
         self.request_render()
 
     def _highlight_color(self, name: str) -> str:
-        """Selection colour: copper for conductors (as before), #8080ff for everything else."""
+        """Selection colour: a brighter gold for conductors; a colour chosen in the Options is used for both."""
         try:
             from ..model.materials import is_conductor
             o = self.doc.design.obj(name)
-            return HIGHLIGHT_METAL if is_conductor(self.doc.project.material(o.material)) else HIGHLIGHT
+            if _colors(self)["selection"] == HIGHLIGHT and is_conductor(self.doc.project.material(o.material)):
+                return HIGHLIGHT_METAL
         except Exception:  # noqa: BLE001
-            return HIGHLIGHT
+            pass
+        return _colors(self)["selection"]
 
     def _add_highlight_mesh(self, mesh, color, opacity=1.0) -> None:
         if mesh is None or mesh.n_cells == 0:
@@ -2238,8 +2320,25 @@ class ModelerView(QWidget):
                 except Exception:  # noqa: BLE001
                     pass
 
+    def set_appearance(self, colors: dict) -> None:
+        """Colours of the 3D view (keys of APPEARANCE; missing ones keep their default). On a dark background
+        the scale bar and the axes are labelled white."""
+        new = APPEARANCE | {k: v for k, v in colors.items() if k in APPEARANCE and v}
+        if new == self.colors:
+            return
+        self.colors = new
+        p = self.plotter
+        p.set_background(new["bg_bottom"], top=new["bg_top"])
+        dark = sum(w * c for w, c in zip((0.2126, 0.7152, 0.0722), _rgb(new["bg_bottom"]))) < 0.4
+        self.scale_bar.set_ink("#ffffff" if dark else "#000000")
+        p.add_axes(interactive=False, line_width=2, color="#ffffff" if dark else "#3b4558",
+                   xlabel="X", ylabel="Y", zlabel="Z")
+        self.restyle_all()
+        self.request_render()
+
     def _layout_bars(self) -> None:
-        """Colour bars of several overlays side by side from the right edge."""
+        """Colour bars of several overlays side by side from the right edge; a bar the user has dragged stays
+        where it was put. Each on a light box, so that its text reads over any field or model colour (#771)."""
         try:
             have = dict(self.plotter.scalar_bars.items())
         except Exception:  # noqa: BLE001
@@ -2251,10 +2350,67 @@ class ModelerView(QWidget):
                 if bar is None:
                     continue
                 try:
-                    bar.SetPosition(max(0.0, 0.86 - 0.13 * i), 0.12)   # below the view cube
+                    self._style_bar(bar)
+                    bar.SetPosition(*self.bar_positions.get(name, (max(0.0, 0.86 - 0.13 * i), 0.12)))  # below the cube
                 except Exception:  # noqa: BLE001
                     pass
                 i += 1
+
+    def _style_bar(self, bar) -> None:
+        bar.SetDrawBackground(self.legend_box)
+        bar.SetDrawFrame(self.legend_box)
+        if self.legend_box:
+            back = bar.GetBackgroundProperty()
+            back.SetColor(1.0, 1.0, 1.0)
+            back.SetOpacity(0.85)
+            bar.GetFrameProperty().SetColor(0.45, 0.48, 0.55)
+            bar.SetTextPad(6)
+        # the box is wider than the colour strip, so that the title lies inside it
+        bar.SetWidth(0.11 if self.legend_box else 0.05)
+        bar.SetBarRatio(0.22 if self.legend_box else 0.375)
+
+    def set_legend_box(self, on: bool) -> None:
+        self.legend_box = bool(on)
+        self._layout_bars()
+        self.request_render()
+
+    def _bar_at(self, pos) -> tuple[str, float, float] | None:
+        """(overlay, dx, dy) of the colour bar under the event position, dx/dy from its corner in view
+        fractions; None outside every bar."""
+        w, h = self.plotter.renderer.GetSize()
+        if w <= 0 or h <= 0:
+            return None
+        x, y = pos[0] / w, pos[1] / h
+        try:
+            have = dict(self.plotter.scalar_bars.items())
+        except Exception:  # noqa: BLE001
+            return None
+        for name in reversed(list(self.overlay_actors)):
+            for t in self.overlay_bars.get(name, []):
+                bar = have.get(t)
+                if bar is None or not bar.GetVisibility():
+                    continue
+                x0, y0 = bar.GetPosition()
+                if x0 <= x <= x0 + bar.GetWidth() and y0 <= y <= y0 + bar.GetHeight():
+                    return name, x - x0, y - y0
+        return None
+
+    def _drag_bar(self, pos) -> None:
+        name, dx, dy = self._bar_drag
+        w, h = self.plotter.renderer.GetSize()
+        try:
+            have = dict(self.plotter.scalar_bars.items())
+        except Exception:  # noqa: BLE001
+            return
+        for t in self.overlay_bars.get(name, []):
+            bar = have.get(t)
+            if bar is None or w <= 0 or h <= 0:
+                continue
+            x = min(max(pos[0] / w - dx, 0.0), max(0.0, 1.0 - bar.GetWidth()))
+            y = min(max(pos[1] / h - dy, 0.0), max(0.0, 1.0 - bar.GetHeight()))
+            self.bar_positions[name] = (x, y)
+            bar.SetPosition(x, y)
+        self.request_render()
 
     # ------------------------------------------------------------------------------------------
     # view
@@ -2291,6 +2447,12 @@ class ModelerView(QWidget):
             self.plotter.reset_camera(bounds=(b[:, 0].min(), b[:, 3].max(), b[:, 1].min(), b[:, 4].max(),
                                               b[:, 2].min(), b[:, 5].max()), render=False)
             self.request_render()
+
+    def look_from(self, direction) -> None:
+        """View from an edge or corner of the navigation cube: direction from the model to the camera, Z up."""
+        d = np.asarray(direction, float)
+        self.plotter.view_vector(tuple(d / np.linalg.norm(d)), viewup=(0.0, 0.0, 1.0))
+        self.request_render()
 
     def view(self, which: str) -> None:
         p = self.plotter
@@ -2430,6 +2592,7 @@ class ModelerView(QWidget):
         else:
             self.plotter.interactor.unsetCursor()
         self.navModeChanged.emit(mode)
+        self.request_render()                        # the Pan button of the navigation cube
 
     def start_draw(self, kind: str) -> None:
         if self.nav_mode:

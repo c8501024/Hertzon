@@ -5,6 +5,51 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.24 (2026-12-24)
+
+### Added
+- The navigation cube of the 3D view has clickable edges and corners, can be dragged to rotate the view and has
+  buttons to zoom, fit and pan. Size, corner and buttons are set in Tools > Options > Modeler (#756).
+- Legends of field plots sit on a light box with a frame, so they stay readable over dark fields and models,
+  and can be dragged with the mouse to another place (#771). The box can be switched off in Tools > Options.
+- MCP tool `line_calc`: Tools > Transmission Line Calculator for AI agents, analysis and synthesis of all its
+  line types (e.g. the microstrip width for 50 ohm) with the same values and warnings as the window (#809).
+- The colour of the selection, its outline and the background of the 3D view can be chosen in Tools > Options >
+  Modeler, with a button for the default colours (#757).
+- **PCB import: true arcs** (#812). Round pads, track ends, arc tracks, clearances and curved edges become arcs
+  instead of 48 segments per circle: fewer edges and a mesh that is 10 to 20 % smaller at the same accuracy. Clear
+  *True arcs in the copper* in the import dialog (`true_arcs` in the MCP tool `import_pcb`) for segments. Holes of a
+  covered polyline can have arcs too (*Hole segment types*).
+- **KiCad boards are imported directly.** File > Import PCB (and MCP `import_pcb`) reads a `.kicad_pcb`: copper of
+  every layer with its nets, vias, slots and holes, the outline and the stackup with εr and tan δ, without plotting
+  Gerber files first. *Only these nets* (`GND, /RF/*`) imports a part of the board. See docs/PCB_IMPORT.md.
+- **PCB import: lumped ports on the pads of a KiCad board** (#824). Check pads in the import dialog (`ports` and
+  `reference_net` in the MCP tool `import_pcb`): each gets a 50 Ω port down to the nearest copper of the reference net.
+- **PCB import: lumped ports between two pads of a part** (#824), e.g. where a series capacitor sits: a flat sheet in the
+  gap between the pads.
+
+### Changed
+- **Round copper sheets are solved round.** The rim of a disc, ring or curved track that is a sheet with a Finite
+  Conductivity boundary was solved as the polygon of its mesh edges, up to 0.14 mm beside the circle for a ring of 6 mm
+  radius. It is now curved like every other round face (EMerge 4924479). Narrow curved tracks of conducting sheets also
+  start with shorter mesh edges along both rims. A ring drawn with circles now resonates where the same ring made of
+  48 segments does (#812).
+- Material choices (ribbon, Properties, object and assignment dialogs) list the materials of the project first:
+  those defined or used in it, with vacuum, pec and copper. "Material Library..." opens the full library (#755).
+
+### Fixed
+- **Board view and 3D layout: pins of long packages point outwards.** On a package that is longer than wide (SO-16,
+  TSSOP-28) the pins near the ends of the rows were turned by 90°: their lines left across the next pin, and their pad
+  ports sat on the long edge. The side now follows the lead and not only the position of the pad (#829).
+  In saved boards with such packages the lines of these pins have to be connected again; Hertzon warns about them.
+- **PCB import: outlines drawn with several line widths.** Every contour of the outline is now measured from the centre
+  of its own line. The most used width of the file was taken for all of them, so a cut-out drawn with a wider line than
+  the board edge came out too small, or the board itself was too small or too large (#808).
+- **"The outline crosses itself" for an outline that does not.** Two edges of a covered polyline that lie almost, but not
+  exactly, on one line were taken for crossing edges even when they are far apart (#810).
+- **Interpolating sweep: "not enough arguments for format string".** Fitting the sweep could fail with this error
+  when two pole pairs of the fit had exactly the same real part, for example next to a waveguide cutoff.
+
 ## 0.4.23 (2026-12-22)
 
 ### Added

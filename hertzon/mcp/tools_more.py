@@ -1275,6 +1275,100 @@ def _versions() -> str:
     return f"Hertzon {__version__}, EMerge {emerge}, Python {platform.python_version()}, {platform.platform()}"
 
 
+# ---- Tools > Transmission Line Calculator ---------------------------------------------------------------
+_LC_UNITS = {"Z0": "ohm", "Z0e": "ohm", "Z0o": "ohm", "Zdiff": "ohm", "Z0_static": "ohm", "Z_PV": "ohm",
+             "fc": "Hz", "fc20": "Hz", "fc_te11": "Hz", "beta": "rad/m", "alpha": "Np/m",
+             "alpha_d": "Np/m", "alpha_c": "Np/m", "loss_db_per_m": "dB/m", "lambda_g": "m", "W_eff": "m",
+             "phase": "deg", "loss_db": "dB"}
+
+
+def _lc_val(ev, p, x) -> float:
+    txt = str(x)
+    if p.kind == "length":
+        v = ev.length(txt)
+        if not v > 0:
+            raise ToolError(f"{p.key} ({p.label}) must be positive")
+        return v
+    return ev.value(txt)
+
+
+def t_line_calc(args):
+    """Tools > Transmission Line Calculator without the window: analysis, synthesis, length for a phase."""
+    import math
+
+    from ..model import line_calc as LC
+    from ..model.expr import Evaluator
+    kind = args.get("kind") or "Microstrip"
+    if kind not in LC.TYPES:
+        raise ToolError(f"unknown line type {kind!r}; one of: " + ", ".join(LC.TYPES))
+    t = LC.TYPES[kind]
+    ev = Evaluator(model_unit="mm")
+    given = dict(args.get("values") or {})
+    unknown = sorted(set(given) - {p.key for p in t.params})
+    if unknown:
+        raise ToolError(f"{kind} has no value {', '.join(unknown)}; its values: "
+                        + ", ".join(f"{p.key} ({p.label})" for p in t.params))
+    try:
+        v = {p.key: _lc_val(ev, p, given.get(p.key, p.default)) for p in t.params}
+        if v.get("Er", 1) < 1:
+            raise ToolError("the permittivity Er must be at least 1")
+        f = ev.freq(str(args.get("frequency", "1GHz")))
+        if not f > 0:
+            raise ToolError("the frequency must be positive")
+        ln = ev.length(str(args["length"])) if args.get("length") not in (None, "") else 0.0
+    except ToolError:
+        raise
+    except Exception as e:  # noqa: BLE001 (bad expression)
+        raise ToolError(f"cannot read the values: {e}") from e
+    out: dict = {"kind": kind, "frequency_hz": f}
+    target = args.get("target") or {}
+    if target:
+        solve = args.get("solve")
+        if kind == "Coupled microstrip":
+            solve = ("W", "S")
+            if set(target) != {"Z0e", "Z0o"}:
+                raise ToolError("Coupled microstrip: target needs Z0e and Z0o (ohm), it sets W and S")
+        else:
+            if len(target) != 1 or next(iter(target)) not in t.targets:
+                raise ToolError(f"{kind}: target is one of {', '.join(t.targets)}")
+            solve = solve or t.solvable[0]
+            if solve not in t.solvable:
+                raise ToolError(f"{kind}: solve is one of {', '.join(t.solvable)}")
+        try:
+            tg = {k: (ev.freq(str(x)) if k == "fc" else ev.value(str(x))) for k, x in target.items()}
+            v = LC.synthesize(kind, v, f, solve, tg)
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        keys = solve if isinstance(solve, tuple) else (solve,)
+        out["synthesized"] = {k: f"{v[k] * 1e3:.6g} mm" for k in keys}
+    if args.get("degrees") not in (None, ""):
+        try:
+            deg = math.degrees(ev.angle(str(args["degrees"])))
+            ln = LC.length_for(kind, v, f, deg)
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        out["length_for_degrees"] = {"degrees": deg, "length": f"{ln * 1e3:.6g} mm"}
+    try:
+        r = LC.analyze(kind, v, f, max(ln, 0.0))
+    except (ValueError, ZeroDivisionError) as e:
+        raise ToolError(str(e)) from e
+    out["values"] = {p.key: (f"{v[p.key] * 1e3:.6g} mm" if p.kind == "length" else f"{v[p.key]:.6g}")
+                     for p in t.params}
+    if ln > 0:
+        out["values"]["length"] = f"{ln * 1e3:.6g} mm"
+    out["results"] = {k: {"value": (x if math.isfinite(x) else None), "unit": _LC_UNITS.get(k, "")}
+                      for k, x in r.values.items() if isinstance(x, (int, float))}
+    a = r.values.get("alpha")
+    if isinstance(a, (int, float)) and math.isfinite(a):
+        out["results"]["loss_db_per_m"] = {"value": a * LC.NP_TO_DB, "unit": "dB/m"}
+        if ln > 0:
+            out["results"]["loss_db"] = {"value": a * LC.NP_TO_DB * ln, "unit": "dB"}
+    out["rows"] = [{"name": a, "value": b} for a, b in r.rows]
+    out["warnings"] = r.warnings
+    out["model"] = t.note
+    return out
+
+
 def t_report_issue(args):
     from urllib.parse import quote
 
@@ -1537,6 +1631,15 @@ def _available_keys() -> str:
 # scripts, not listed (one way to every structure: list_structures and create_structure)
 _LEGACY = dict(available=lambda: False)
 
+def _lc_meta() -> tuple[list[str], str]:
+    from ..model import line_calc as LC
+    keys = "; ".join(f"{n}: " + ", ".join(p.key for p in t.params) for n, t in LC.TYPES.items())
+    return list(LC.TYPES), keys
+
+
+_LC_TYPES, _LC_KEYS = _lc_meta()
+
+
 TOOLS = [
     Tool("create_patch_antenna", "Same as create_structure(key='patch', spec=...); kept for older prompts.",
          _schema(PATCH_SPEC | _SUBSTRATE, ["frequency_ghz"]), t_create_patch_antenna, **_LEGACY),
@@ -1694,6 +1797,28 @@ TOOLS = [
     Tool("get_connectors", "The connectors of a 3D design: part, lumped port, mode, footprint variables, transition "
          "design and its state, the cascade circuit design and what it still needs.",
          _schema({}), t_get_connectors, True),
+    Tool("line_calc", "Tools > Transmission Line Calculator: closed-form analysis and synthesis of a line "
+         "cross-section (nothing is written to a project). Types: " + ", ".join(_LC_TYPES) + ". Returns Z0 "
+         "(coupled: Z0e, Z0o, Zdiff), effective permittivity, beta, loss in dB/m, guided wavelength, cutoffs and, "
+         "with a length, phase and loss, plus the warnings of the dialog. With target it first sets the "
+         "dimension that gives it (e.g. the microstrip width for 50 ohm); with degrees it gives the physical "
+         "length of that electrical length.",
+         _schema({"kind": {"type": "string", "enum": list(_LC_TYPES), "description": "default Microstrip"},
+                  "values": {"type": "object", "description": "the cross-section; numbers or expressions "
+                             "with units, bare lengths in mm. Missing keys keep the defaults of the dialog. "
+                             "Keys: " + _LC_KEYS},
+                  "frequency": {"type": ["string", "number"], "description": "e.g. '2.45GHz'; bare number "
+                                                                             "in GHz (default 1)"},
+                  "length": {"type": ["string", "number"], "description": "line length for phase and loss "
+                                                                          "(bare: mm)"},
+                  "target": {"type": "object", "description": "synthesis: {'Z0': 50} (ohm), {'fc': '6GHz'} "
+                             "for waveguide/SIW, or {'Z0e': 70, 'Z0o': 36} for coupled microstrip (sets W "
+                             "and S)"},
+                  "solve": {"type": "string", "description": "dimension the synthesis changes (default the "
+                                                             "first: W, A for waveguide)"},
+                  "degrees": {"type": ["string", "number"], "description": "electrical length wanted, e.g. "
+                                                                           "90: returns its physical length"}},
+                 project=False), t_line_calc, True),
     Tool("report_issue", "Prepare an issue for the Hertzon developers when a tool is missing (e.g. a structure the "
          "Design Wizard does not have), a tool fails or a result looks wrong: returns the text and a link to the "
          "prefilled 'New issue' page on GitHub. Nothing is sent; the user posts it from the link. Use it instead of "

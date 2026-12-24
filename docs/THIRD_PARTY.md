@@ -24,6 +24,7 @@ Versions are those of a current installation; `pyproject.toml` lists the require
 | [pymmg](https://www.mmgtools.org/) | 1.0.0 | MIT wrapper, Mmg library LGPL-3.0-or-later | "Mmg" adaptive refinement |
 | [fast-simplification](https://github.com/pyvista/fast-simplification) | 0.2.0 | MIT | STL simplification on import |
 | [Shapely](https://github.com/shapely/shapely) (with GEOS, LGPL-2.1) | 2.2.0 | BSD-3-Clause | 2D polygons of the PCB import (Gerber apertures, lines, regions, polarity) |
+| [kicad-prism-geometry](https://github.com/krishna-swaroop/KiCAD-Prism/tree/dev/native/src/rs/kicad-prism-geometry) | 0.1.0 | Apache-2.0, MIT, BSD-3-Clause, CC0-1.0 and FreeType License (its wheel holds the texts) | Reads KiCad boards in the PCB import; installed from the wheels of its GitHub release |
 | [hfsynpy](https://github.com/GenerativeAntennaDesign/hfsynpy) | 0.1.3 | GPL-2.0-or-later | Microstrip synthesis in the filter and antenna design tools |
 | [pytest](https://pytest.org) (tests only) | | MIT | Test suite |
 | [SPARTA](https://github.com/FennisRobert/SPARTA) (optional, `sparta-solver`) | 0.3.2 | AGPL-3.0 | GPU/CPU sparse direct solver; installed only on request: the installers ask (opt-in), Tools > Options > Install SPARTA |
@@ -72,6 +73,8 @@ of them is linked into Hertzon or shipped with it. See [CIRCUIT.md](CIRCUIT.md#n
 
 * Hertzon is GPL-2.0-or-later, which matches EMerge, gmsh and hfsynpy. Anyone who passes Hertzon on
   must pass on its source code as well; the GitHub repository is that source.
+* kicad-prism-geometry is under Apache-2.0 and the FreeType License among others, which go with the GPL v3 but not
+  with v2. Hertzon together with it is therefore passed on under the GPL v3, which "or later" allows.
 * SPARTA (AGPL-3.0) is not a dependency of Hertzon, and Hertzon works without it. Its release wheel is
   downloaded from GitHub only when the user asks for it: the installers offer it as an option (the Windows
   setup as an unchecked component, `install.sh` on Linux with "no" and on macOS with "yes" preselected, as it

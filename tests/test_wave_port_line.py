@@ -13,6 +13,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_terminal import _wire_design  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _solver_process(monkeypatch):
+    """The memory guard learns the memory per tetrahedron from the peak of its process: in the full suite that is
+    several GB of the windows opened before, and solves that are compared stopped after different passes. Here it
+    takes its default per tetrahedron, as in a solver process of its own."""
+    pytest.importorskip("emerge")
+    from hertzon.solver import bridge as B
+    monkeypatch.setattr(B, "_peak_rss", lambda: 0.0)
+
+
 def _solve(tmp_path, wires, line=None, name="s"):
     em = pytest.importorskip("emerge")
     from hertzon.solver import bridge as B

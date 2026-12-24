@@ -495,7 +495,8 @@ With footprints, **Create 3D Layout** builds the board as it is soldered:
   line reaches faces that line (or by the part's `LayoutRot`), moved so that the pad edge touches the line end;
   the lines of its other terminals leave from the edge of their pad that faces the next part in the schematic;
   plated holes of the footprint (thermal vias of an exposed pad) become vias;
-* **every pad of a device gets a Lumped Port of its own** to the ground plane, at its inner edge, named
+* **every pad of a device gets a Lumped Port of its own** to the ground plane, at its inner edge (the short edge
+  towards the middle of the package, also at the end of a long row of pins), named
   `Q1_b_pad3` (part, terminal, pad); a DC source gets a port at the end of its line (`VCC_supply`). The layout
   remembers which port stands for which part, terminal and pad;
 * copper of two different nets that lies on each other is reported (the schematic is not drawn as the board),

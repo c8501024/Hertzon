@@ -1,7 +1,7 @@
-# PCB import (Gerber, Excellon)
+# PCB import (KiCad, Gerber, Excellon)
 
-**File > Import PCB (Gerber, Excellon)...** (also in the Modeler menu and as *Import PCB* in the ribbon)
-turns the manufacturing files of a board into a simulation model: the stackup with its `stk_` variables,
+**File > Import PCB (KiCad, Gerber, Excellon)...** (also in the Modeler menu and as *Import PCB* in the ribbon)
+turns a KiCad board or the manufacturing files of a board into a simulation model: the stackup with its `stk_` variables,
 the substrate in the board shape, the copper of every layer, the vias and the holes.
 
 The rule of the import: **what is loaded is simulated**. Solder mask, legend (silkscreen), paste and files
@@ -14,6 +14,7 @@ Add single files, a folder or a zip archive. Read are:
 
 | File | What is read |
 |---|---|
+| KiCad board (.kicad_pcb), see [below](#kicad-boards) | copper of every layer with its nets (pads, tracks, arcs, vias, filled zones, copper text and graphics), holes and slots incl. blind/buried, outline with cut-outs, stackup (thicknesses, εr, tan δ, core/prepreg) |
 | Gerber X2 and RS-274X | apertures C, R, O, P (with holes), aperture macros (primitives 1, 2/20, 21, 22, 4, 5, 6, 7, variables and arithmetic), block apertures (AB), flashes, lines, arcs (G75 and single quadrant G74), regions with several contours and cut-ins, clear polarity, LM/LR/LS, step and repeat; deprecated: G70/G71, G90/G91, G54/G55, MI/OF/SF, trailing zero omission, coordinates without an operation code |
 | Excellon | METRIC/INCH, LZ/TZ, `FILE_FORMAT`, tool table, hits, G85 slots, routed slots (G00/M15/G01/M16), plated/non-plated per tool (KiCad `;TYPE=`), the layer span of the X2 comment (`Plated,1,2,Blind`) |
 | Gerber job file (.gbrjob) | stackup (thicknesses, εr, tan δ, materials), board thickness, which file is which layer |
@@ -22,6 +23,67 @@ What each file is comes from, in this order: its X2 attribute (`%TF.FileFunction
 file names (KiCad `-F_Cu`, `-In1_Cu`, `-B_Cu`, `-Edge_Cuts`; Altium/Protel `.GTL`, `.GBL`, `.G1`, `.GKO`;
 Eagle `.cmp`, `.sol`). The column *Found by* says which; every entry can be changed. One file per copper
 layer: giving a layer to a file takes it from the file that had it.
+
+## KiCad boards
+
+The board file (KiCad 7 to 10) needs no plotting and says more than its Gerber files:
+
+* **Nets**: copper objects carry the net in their name (`F_Cu_GND_3`). *Only these nets* imports the copper and
+  the plated holes of the named nets (`GND, /RF/*`); `*` and `?` stand for any characters. Nothing of the other
+  nets is in the model, also not their holes in the substrate, so name the reference planes too. Copper drawn
+  without a net (a printed antenna, a solder jumper) comes along where it touches a named net.
+* **Stackup**: from *Board Setup > Physical Stackup*, always with εr and tan δ. (KiCad writes them into the Gerber
+  job file only for boards marked as impedance controlled.) Without a stackup a usual stack is assumed.
+* **Zones** are taken as they are filled in the file. Fill them (key **B**) and save before the import; a zone
+  without a fill is reported, its copper is missing.
+* Copper of different nets that touches (net ties, shorts, a zone filled before the last changes) is one object, and
+  the report names the nets.
+* Back-drills, counterbores, countersinks and castellated edges are made as plain holes, with a warning.
+
+Gerber and drill files in the same folder are not used, the board has everything they say.
+
+### Ports on pads
+
+*Ports on pads* in the import dialog lists the pads on the imported nets by part, pad number and net, with a filter. Every
+checked pad gets a **Lumped Port** of 50 Ω, already in place: a vertical sheet from the pad to the nearest copper
+layer below it (above it for a pad on the bottom) that has the *Reference net* there, with the integration line from the
+plane to the pad. The reference net is one for all ports, `GND` when the board has it. The preview shows the ports as
+orange lines on the pads, and the report names the edge and the layer of each. In MCP `import_pcb` they are
+`ports` (`["J1.1", "U3.12"]`) and `reference_net`. Where a part has several pads of one number, they are called
+`J1.2#1`, `J1.2#2` ..., counted from the top left.
+
+* **Edge**: the port sits on the inner edge of the pad, towards the middle of the part, as in the board view of a
+  circuit. At the end of a long row of pins two edges face the middle; the port takes the short edge, across the lead
+  (on a pad about as long as wide the one with more room before the next pin). On a connector the middle of the part does not tell the edge (a single pad, or a signal pad with
+  ground pads around it): there it is the edge opposite to the one the track leaves the pad at, so the port sits at
+  the end of the line. Without tracks, the copper that goes on from the pad counts.
+* **Width**: the straight part of the pad edge, so the whole edge of a rectangular pad. On round and oval pads the
+  port is half as wide as the pad and sits just inside its edge, where the copper is wide enough (*Planar MoM* does
+  not take such a port, it needs a straight edge).
+* **No port** is made, and the report says so, for: through-hole pads, pads outside the import area or on a net that is not
+  imported, no copper of the reference net under the whole pad edge, other copper between the pad and the plane, a
+  plated hole through the place of the port, pads of a shape with no edge to sit on, and connector pads where nothing tells the edge.
+
+**Between two pads.** Select two pads of a part in the list (Ctrl + click) and press *Port between the two selected
+pads*, e.g. where a series capacitor sits. In MCP a pair of pads is such a port: `["J1.1", ["C1.1", "C1.2"]]`. The port is a
+flat sheet in the gap between the two pads, on the face of the copper towards the board, with the integration line from the
+second pad to the first. It needs no reference net.
+
+* **Width**: the straight part of the two edges that face each other, as far as both have it. On round and oval pads
+  the port is half as wide as the narrower pad and follows the round copper.
+* **Other copper in the gap**: where a track or a zone reaches into the gap beside the port, the port gets narrower
+  and keeps away from it. Where the zone around one of the pads comes closer than the pad, the port ends at the zone.
+  The report says both.
+* **No port** is made, and the report says so, for: through-hole pads, pads of different parts or on different layers, two pads on
+  one net, pads that do not face each other or are turned against each other, copper that joins the two pads, a plated
+  hole in the gap, and a gap with less than half of its width free.
+* *Planar MoM* does not take these ports, it needs a ground plane below the port.
+
+The import makes no air region: add one before the solve, so that the ports lie inside the model.
+
+The file is read by the package `kicad-prism-geometry`, which is installed with Hertzon on Windows (x64), Linux
+(x86_64) and macOS (Apple silicon). Elsewhere the dialog says that it is missing, and the Gerber files of the board
+can be imported instead.
 
 ## Stackup
 
@@ -39,17 +101,25 @@ copper of the layer thickness.
 * **Origin**: the lower left corner of the board (or of the import area) becomes the board origin, or the
   origin of the files (option). The report gives the file point used.
 * **Copper**: one covered polyline per copper island, its holes in the *Holes* property, on the coordinate
-  system `stk_<layer>` of its layer (group *PCB &lt;layer&gt;*). Arcs and circles are made of straight
-  segments (*Segments per circle*, 48 by default).
+  system `stk_<layer>` of its layer (group *PCB &lt;layer&gt;*). Without true arcs, arcs and circles are
+  made of straight segments (*Segments per circle*, 48 by default).
+* **True arcs** (option *True arcs in the copper*, on by default): round pads, track ends, arc tracks,
+  clearances and curved edges of the copper become arcs. Shapes are still merged and cut as polygons; then
+  corners that lie on one circle in small equal steps become an arc again, everything else stays straight. A
+  curve that the CAD tool itself wrote as many short lines becomes an arc too. A shape whose arcs would touch
+  themselves or the copper next to it keeps its segments (the report counts them). The board outline stays in
+  segments. The model has far fewer edges and its mesh is 10 to 20 % smaller at the same accuracy as
+  with 48 segments.
 * **Plated holes**: copper cylinders of the finished hole size between the copper layers they connect,
   filled (group *PCB Vias*); plated slots as swept stadiums. They are cut out of the substrate slabs.
 * **Non-plated holes**: cut out of the substrate (the hole objects in *PCB Holes* are not in the model).
 * **Import area**: Shift + drag in the preview, or the four values. Copper is cut at its edges, holes that
   are not fully inside are left out (and counted in the report).
 
-Importing again replaces the objects of the earlier PCB import. Changing the stackup later moves and
+Importing again replaces the objects of the earlier PCB import, with the ports it made on pads. Changing the stackup later moves and
 resizes everything through the `stk_` variables.
 
 ## Not yet
 
-KiCad `.kicad_pcb` directly (with nets), net filters, true arcs in the model (now segments).
+True arcs in the board outline (now segments), back-drilled holes, ports on the through-hole pads of a KiCad
+board.
