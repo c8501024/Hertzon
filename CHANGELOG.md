@@ -5,6 +5,11 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Fixed
+- macOS: the memory guard stopped adaptive refinements, and with them Hertzon Bench tests, with memory left. The
+  solver's own memory was unknown there and counted as that of other programs, and the file cache as used. Fast
+  sweeps, parallel sweeps, Derivative Tuning and the check for the workstation tests use the corrected figures too.
+
 ## 0.4.24 (2026-12-24)
 
 ### Added
