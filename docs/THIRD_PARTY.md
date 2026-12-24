@@ -27,7 +27,7 @@ Versions are those of a current installation; `pyproject.toml` lists the require
 | [kicad-prism-geometry](https://github.com/krishna-swaroop/KiCAD-Prism/tree/dev/native/src/rs/kicad-prism-geometry) | 0.1.0 | Apache-2.0, MIT, BSD-3-Clause, CC0-1.0 and FreeType License (its wheel holds the texts) | Reads KiCad boards in the PCB import; installed from the wheels of its GitHub release |
 | [hfsynpy](https://github.com/GenerativeAntennaDesign/hfsynpy) | 0.1.3 | GPL-2.0-or-later | Microstrip synthesis in the filter and antenna design tools |
 | [pytest](https://pytest.org) (tests only) | | MIT | Test suite |
-| [SPARTA](https://github.com/FennisRobert/SPARTA) (optional, `sparta-solver`) | 0.3.2 | AGPL-3.0 | GPU/CPU sparse direct solver; installed only on request: the installers ask (opt-in), Tools > Options > Install SPARTA |
+| [SPARTA](https://github.com/FennisRobert/SPARTA) (optional, `sparta-solver`) | 0.3.9 | AGPL-3.0 | GPU/CPU sparse direct solver; installed only on request: the installers ask (opt-in), Tools > Options > Install SPARTA |
 
 ## Pulled in by the packages above
 
