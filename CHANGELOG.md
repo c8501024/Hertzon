@@ -5,6 +5,11 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Fixed
+- The ranking of the benchmark site fits the window of a laptop: the score follows the system instead of
+  sitting in the last columns, which were cut off, and the page is wider. The runs of a system show their total
+  scores first.
+
 ## 0.4.24 (2026-12-24)
 
 ### Added
