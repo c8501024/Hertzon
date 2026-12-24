@@ -5,6 +5,24 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **3D patterns on the model at any frequency.** A radiation pattern under Field Overlays has its own quantity,
+  solution and frequency: every solution with far field data, such as a Discrete or Fast sweep with *Save far fields*.
+  The legend shows the frequency.
+- **Animate** runs a 3D pattern over frequency, with the player and the GIF export of the field plots. Colour scale and
+  size reference are the same in all frames. Field plots on screen with several frequencies run along.
+- **Plot settings in Properties.** Select a field plot, a radiation pattern or a mesh plot under Field Overlays: its
+  settings (quantity, solution, frequency, phase, excitation, cut position ...) are in the Properties panel and the
+  view follows every change, with undo. An infinite sphere under Radiation shows its angles and the settings of its
+  pattern there, or puts the pattern on the model.
+
+### Changed
+- Close in the animation player draws the plots with their own settings again instead of leaving the last frame.
+
+### Fixed
+- The 3D pattern on the model is turned with the coordinate system of its infinite sphere; it was always drawn along the
+  global axes.
+
 ## 0.4.24 (2026-12-24)
 
 ### Added

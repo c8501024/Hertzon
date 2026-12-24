@@ -421,11 +421,15 @@ Results are the input impedance (about 73 Ω at resonance), S11, the radiation p
    the Fast sweep, **Frequency** picks the pattern at each sweep frequency. Right-click > **Marker** sets
    markers, **Beamwidth / Side Lobes...** gives the opening angle (-3 dB) and the side lobe level;
    **Create Far Fields Report > Rectangular Plot** shows the same cut over the angle.
-3. **Results > Overlay 3D Pattern on Model** puts the 3D pattern onto the dipole.
+3. **Results > Overlay 3D Pattern on Model** puts the 3D pattern onto the dipole. Select it under
+   **Field Overlays**: Properties (bottom left) shows its quantity, **Solution**, **Frequency**, transparency,
+   dynamic range and size, and the view follows every change. With a sweep that saved fields or far fields as
+   Solution, right-click > **Animate** runs the pattern over frequency; colour scale and size stay the same for all
+   frames, and **Export GIF...** saves it.
 4. **Create Antenna Parameters Report > Data Table**: peak gain, directivity, radiated power and
    radiation efficiency; with the Fast sweep as solution over frequency (**Rectangular Plot**).
 5. **Results > Mag E** on a cut plane through the dipole, then **Animate**: you can watch the waves
-   leave the antenna.
+   leave the antenna. Quantity, solution, frequency, phase and cut position of the selected plot are in Properties.
 
 ![S11 of the dipole](tutorial/dipole_s11.png)
 *S11 against the 73 Ω port: resonance at 0.98 GHz with −46 dB.*

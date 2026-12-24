@@ -35,6 +35,9 @@ class PropertiesPanel(QWidget):
     """Shows the properties of whatever is selected (object, command, boundary, setup...)."""
 
     edited = Signal(str)          # what changed ("model", "boundaries", ...)
+    plotEdited = Signal(str, str)     # a plot under Field Overlays: its name before, its name now
+    sphereEdited = Signal(str)        # a far field setup: its patterns on the model follow
+    patternRequested = Signal(str)    # show the 3D pattern of this far field setup on the model
 
     def __init__(self, doc, parent=None):
         super().__init__(parent)
@@ -47,6 +50,7 @@ class PropertiesPanel(QWidget):
         lay.addWidget(self.title)
         lay.addWidget(self.tabs)
         self.target = None
+        self._plots_shown = None          # the plot settings Properties shows, to notice a change elsewhere
         self._snap_done = False
         self._var_sort: tuple[int, bool] | None = None
 
@@ -54,6 +58,7 @@ class PropertiesPanel(QWidget):
         self.tabs.clear()
         self.title.setText("")
         self.target = None
+        self._plots_shown = None
 
     def _grid(self, title: str, props, values: dict, on_change, ev=True, readonly=()) -> PropertyGrid:
         from .dialogs import MaterialList
@@ -262,6 +267,107 @@ class PropertiesPanel(QWidget):
             next(x for x in self.doc.design.setup(setup).sweeps if x.name == sweep).props[k] = v
             self.doc.commit("analysis", geometry=False)
         self._grid("General", schema.sweep_props(self.doc.design), vals, ch)
+
+    # ---- plots under Field Overlays, far field setups ----------------------------------------------------------
+    def show_field_plot(self, name: str) -> None:
+        """A field plot, radiation pattern or mesh plot: its settings, changed in place."""
+        self.clear()
+        fp = self._plot(name)
+        if fp is None:
+            return
+        self.target = ("fieldplot", name)
+        self._plot_grid(fp, "Plot")
+        self._plots_shown = self._plot_state()
+
+    def show_sphere(self, name: str) -> None:
+        """A far field setup: its angles, and the settings of its 3D patterns on the model."""
+        self.clear()
+        sp = next((x for x in self.doc.design.spheres if x.name == name), None)
+        if sp is None:
+            return
+        self.target = ("sphere", name)
+
+        def ch(k, v):
+            self.doc.checkpoint()
+            next(x for x in self.doc.design.spheres if x.name == name).props[k] = v
+            self.doc.commit("radiation", geometry=False)
+            self.sphereEdited.emit(name)
+        self._grid("General", schema.INFINITE_SPHERE, dict(sp.props), ch)
+        plots = self._sphere_plots(name)
+        for fp in plots:
+            self._plot_grid(fp, fp.name)
+        if not plots:
+            self._grid("3D Pattern", [schema.P("ShowPattern", "bool", "False", label="Show on the model",
+                                               help="Draws the 3D pattern on the model, listed under Field Overlays")],
+                       {}, lambda k, v: v == "True" and QTimer.singleShot(0, lambda: self.patternRequested.emit(name)),
+                       ev=False)
+        self.tabs.setCurrentIndex(1)
+        self.title.setText(name)
+        self._plots_shown = self._plot_state()
+
+    def _plot(self, name: str):
+        return next((p for p in self.doc.design.field_plots if p.name == name), None)
+
+    def _sphere_plots(self, sphere: str) -> list:
+        first = self.doc.design.spheres[0].name if self.doc.design.spheres else ""
+        return [p for p in self.doc.design.field_plots
+                if p.quantity == "RadiationField" and (p.props.get("sphere") or first) == sphere]
+
+    def _plot_state(self):
+        if not self.target or self.target[0] not in ("fieldplot", "sphere"):
+            return None
+        plots = [self._plot(self.target[1])] if self.target[0] == "fieldplot" else self._sphere_plots(self.target[1])
+        sp = next((dict(x.props) for x in self.doc.design.spheres if x.name == self.target[1]), None) \
+            if self.target[0] == "sphere" else None
+        return repr((plots, sp))
+
+    def follow_plots(self, force: bool = False) -> None:
+        """Show the plot settings again when they were changed elsewhere (the Modify dialog, undo), or with force
+        when there may be other solutions and frequencies to choose from (a finished analysis)."""
+        if self.target and self.target[0] in ("fieldplot", "sphere") and \
+                (force or self._plot_state() != self._plots_shown):
+            # deferred: the change may come from a combo box of the grid that is replaced
+            QTimer.singleShot(0, self._show_plots_again)
+
+    def _show_plots_again(self) -> None:
+        if self.target and self.target[0] in ("fieldplot", "sphere"):
+            i = self.tabs.currentIndex()
+            (self.show_field_plot if self.target[0] == "fieldplot" else self.show_sphere)(self.target[1])
+            if 0 <= i < self.tabs.count():
+                self.tabs.setCurrentIndex(i)
+
+    def _plot_grid(self, fp, tab: str) -> None:
+        import copy
+        from . import plot_props as PP
+        props, vals, maps = PP.rows(self.doc, fp)
+        name = fp.name
+        self.title.setText(name if fp.quantity == "RadiationField" else f"{name} ({fp.quantity})")
+
+        def ch(k, v):
+            cur = self._plot(name)
+            if cur is None:
+                return
+            new = copy.deepcopy(cur)
+            try:
+                PP.apply(self.doc, new, k, v, maps)
+            except ValueError as e:
+                self.doc.message.emit("error", f"{name}: {e}")
+                self.follow_plots(force=True)            # the old value again
+                return
+            if new != cur:
+                self.doc.checkpoint()
+                cur.__dict__.update(new.__dict__)
+                if self.target == ("fieldplot", name):
+                    self.target = ("fieldplot", new.name)
+                if k in ("PlotQuantity", "PlotFrequency", "Excitation", "CutPlane", "Quality"):
+                    self._plots_shown = self._plot_state()       # no other row depends on it: the grid stays
+                    if fp.quantity != "RadiationField" and self.target[0] == "fieldplot":
+                        self.title.setText(f"{name} ({new.quantity})")
+                self.plotEdited.emit(name, new.name)
+                self.doc.commit("fields", geometry=False)
+            elif k in vals:
+                self.follow_plots(force=True)                    # e.g. "30.0" typed for 30
+        self._grid(tab, props, vals, ch, ev=False, readonly=PP.READONLY)
 
     def show_design(self) -> None:
         g = getattr(self, "_var_grid", None)

@@ -305,6 +305,28 @@ def field_solutions(doc) -> list[str]:
     return out
 
 
+def solution_frequencies(doc, solution: str) -> list[float]:
+    """Frequencies (Hz) of the stored fields of a solution, in the order of their index; [] without fields."""
+    from ..solver.lazy_fields import frequencies as stored
+    try:
+        return stored(*store_for(doc, solution))
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def frequency_choices(doc, solution: str) -> tuple[list[tuple[str, int]], bool]:
+    """((text, index of the stored field) for each frequency of a solution, whether they are eigenmodes)."""
+    freqs = solution_frequencies(doc, solution)
+    if not freqs:
+        return [], False
+    # an eigenmode solution has one frequency per mode: its eigenfrequency
+    eigen = bool(store_for(doc, solution)[0].read_json("eigenmodes.json"))
+    # the solver stores the frequencies in the order it solved them (a fast or parallel sweep: not ascending);
+    # the list shows them by frequency, each entry keeps the index of its stored field. Modes stay in order.
+    order = range(len(freqs)) if eigen else sorted(range(len(freqs)), key=lambda i: freqs[i])
+    return [((f"Mode {i + 1}: " if eigen else "") + f"{freqs[i] / 1e9:.6g} GHz", i) for i in order], eigen
+
+
 def excitation_choices(st, nports: int = 1) -> list[tuple[int, str]]:
     """(number, text) of every excitation whose fields the result folder st stores, in the numbering of the
     field plots: one per port, or one per port mode with wave ports of several modes ("2: P1 M2 (TE10-like,
