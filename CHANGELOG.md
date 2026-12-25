@@ -8,6 +8,8 @@ the GitHub release notes.
 ### Changed
 - README, website and tour video put multi-fidelity (circuit, Planar MoM, 3D FEM) and Hertzon's own planar MoM solver
   first, with one filter solved on all three levels.
+- README and website name KiCad Prism, which reads the KiCad boards of the PCB import, and the contributors list is
+  up to date.
 
 ## 0.4.26 (2026-12-25)
 
