@@ -32,7 +32,7 @@ def test_release_wheel_per_platform_and_source_elsewhere(tmp_path):
     v = sparta_setup.VERSION
     win = sparta_setup.requirement("win32", "AMD64")
     assert win.endswith(f"sparta_solver-{v}-cp39-abi3-win_amd64.whl") and f"/v{v}/" in win
-    assert sparta_setup.requirement("linux", "x86_64").endswith("manylinux2014_x86_64.whl")
+    assert sparta_setup.requirement("linux", "x86_64").endswith("manylinux2014_x86_64.manylinux_2_17_x86_64.whl")
     assert sparta_setup.requirement("darwin", "arm64").endswith("macosx_11_0_arm64.whl")
     assert sparta_setup.requirement("win32", "ARM64") == sparta_setup.SOURCE
     args = sparta_setup.install_args("py", tmp_path)    # an installation without SPARTA wheels of its own

@@ -64,7 +64,7 @@ def test_real_mac():
 
 def test_auto_on_a_mac(mac_arm, monkeypatch):
     monkeypatch.setattr(sc, "_installed", lambda dist, module=None: True)
-    monkeypatch.setattr(sc.sparta_setup, "installed_version", lambda: "0.3.2")
+    monkeypatch.setattr(sc.sparta_setup, "installed_version", lambda: "0.3.9")
     assert sc.auto_solver() == "SPARTA (CPU)"                       # fastest on a Mac when installed
     monkeypatch.setattr(sc.sparta_setup, "installed_version", lambda: None)
     assert sc.auto_solver() == sc.ACCELERATE
@@ -73,5 +73,5 @@ def test_auto_on_a_mac(mac_arm, monkeypatch):
 
 
 def test_auto_is_pardiso_on_x86(win_x86, monkeypatch):
-    monkeypatch.setattr(sc.sparta_setup, "installed_version", lambda: "0.3.2")
+    monkeypatch.setattr(sc.sparta_setup, "installed_version", lambda: "0.3.9")
     assert sc.auto_solver() == "PARDISO"
