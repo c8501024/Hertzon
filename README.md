@@ -8,10 +8,12 @@
 [![Python 3.13](https://img.shields.io/badge/python-3.13-blue)](https://www.python.org/)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://github.com/c8501024/Hertzon/releases/latest)
 [![Solver: EMerge](https://img.shields.io/badge/solver-EMerge-orange)](https://github.com/FennisRobert/EMerge)
+[![Planar solver: own MoM](https://img.shields.io/badge/planar%20solver-own%20MoM-2f78c4)](docs/PLANAR_MOM.md)
+[![Multi-fidelity](https://img.shields.io/badge/multi--fidelity-circuit%20%7C%20MoM%20%7C%203D%20FEM-e8952a)](#multi-fidelity-one-design-three-levels)
 
 ![Hertzon](hertzon/gui/splash.jpg)
 
-🎬 **[Watch the 90-second tour](https://c8501024.github.io/Hertzon/#tour)**: what Hertzon does today and what comes next.
+🎬 **[Watch the tour (under two minutes)](https://c8501024.github.io/Hertzon/#tour)**: what Hertzon does today and what comes next.
 
 > ⚠️ **Hertzon is under active development. It can still contain bugs, which are being fixed step by step.
 > Please verify important results independently and report problems as GitHub issues.**
@@ -21,18 +23,42 @@
 📊 **Hertzon Bench:** [hertzon-bench.pages.dev](https://hertzon-bench.pages.dev): compare solver speed across
 computers, and submit your own result from Hertzon (Tools > Solver Benchmark), see [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-**Hertzon Electromagnetic AI Design Suite:** an open-source suite for co-design by engineers and AI agents. At its core is a 3D
-full-wave electromagnetic simulator (FEM, frequency domain) for **antennas, microwave
-filters, waveguides, PCB structures and radar cross section**, with **3D modelling** in a modern interface, the **workflow
+**Hertzon Electromagnetic AI Design Suite:** an open-source suite for co-design by engineers and AI agents. It is
+**multi-fidelity** by design, with three solvers in one program: a **circuit simulator**, Hertzon's **own planar
+method-of-moments (MoM) solver** and an adaptive **3D full-wave FEM** solver (frequency domain). It is made for **antennas,
+microwave filters, waveguides, PCB structures and radar cross section**, with **3D modelling** in a modern interface, the **workflow
 of the established design tools** and **high accuracy** from adaptive meshing and curved elements: draw or
 import the model, assign boundaries and excitations, add an analysis setup with **adaptive meshing**, add
 frequency sweeps, analyze, then look at S-parameters, fields
 and radiation patterns. Circuit designs with lumped parts and transmission lines turn into 3D layouts
 and back.
 
+## Multi-fidelity: one design, three levels
+
+![The same filter as a circuit, with Planar MoM and with 3D FEM](docs/screenshots/multi_fidelity.png)
+
+*A 5 GHz edge-coupled filter with the same variables on all three levels, on four CPU cores.*
+
+| Level | Solver | Time for this filter | Use it to |
+|---|---|---|---|
+| 1. Circuit | Analytic line and junction models | 0.3 s | explore and optimize freely, hundreds of designs |
+| 2. Planar MoM (experimental) | Hertzon's own 2.5D method of moments, [hertzon-mom](https://github.com/c8501024/hertzon-mom) | 14 s | see all coupling between the traces, currents and patterns, tune with sliders |
+| 3. 3D FEM | Adaptive finite elements with the [EMerge](https://github.com/FennisRobert/EMerge) core | 6 min 44 s | confirm the whole structure: board edges, connectors, housings, any 3D shape |
+
+The levels work together:
+
+* **Circuit, then 3D FEM:** the optimizer works on the circuit and corrects it with its 3D layout (space mapping),
+  typically with three to six 3D solves ([how it works](docs/CIRCUIT.md#multi-fidelity-optimize-a-circuit-and-correct-it-with-its-3d-layout)).
+* **MoM, then 3D FEM:** for patch antennas and patch-array elements the Design Wizard optimizes with MoM first and
+  continues in 3D from that optimum ([Planar MoM](docs/PLANAR_MOM.md)).
+* **Any layered board:** copy the 3D design and set its solution type to *Planar MoM*: a sweep takes seconds
+  ([tutorial](docs/TUTORIAL.md#18-a-patch-array-with-planar-mom): a 1×4 patch array in 11 s instead of 3 min 53 s).
+
+## The idea
+
 > 💡 **The idea: fast design of demanding structures.** Hertzon is built so that **optimization**,
-> **multi-fidelity** and **AI** are part of every step, not add-ons. A design starts fast in a circuit or the
-> Design Wizard, is optimized there and is checked and corrected with a few full-wave 3D solves. Optimizers,
+> **multi-fidelity** and **AI** are part of every step, not add-ons. A design starts fast in a circuit, the
+> Design Wizard or the planar MoM solver, is optimized there and is checked and corrected with a few full-wave 3D solves. Optimizers,
 > parametric sweeps and derivative tuning work on every model. The aim is state-of-the-art methods and beyond:
 > next comes the topology optimization from the author's research.
 >
@@ -47,12 +73,13 @@ and back.
 > in a field (array synthesis, filters, EMC, ...), please [contribute to the skills](docs/CONTRIBUTING_SKILLS.md):
 > your knowledge becomes available to everyone, and contributors are co-authors when the skills are published.
 
-> 🆕 **New in 0.4:** designing with an AI assistant. The MCP server lets an assistant such as Claude Code build,
+> 🆕 **New in 0.4:** Hertzon's own [planar MoM solver](docs/PLANAR_MOM.md), and designing with an AI assistant. The MCP server lets an assistant such as Claude Code build,
 > mesh, solve and evaluate models, and the [Claude plugin](claude-plugin/README.md) that ships with Hertzon adds the
 > design workflow on top (four skills, `/hertzon:design`, `/hertzon:verify` and a pane with Hertzon's pictures).
 > See [AI assistants (MCP)](#ai-assistants-mcp) and the [changelog](CHANGELOG.md).
 
-Hertzon is by **Dominik Mair**. Its FEM solver core, EMerge, is by **Robert Fennis**.
+Hertzon is by **Dominik Mair**. Its FEM solver core, EMerge, is by **Robert Fennis**; the planar MoM
+solver is Hertzon's own.
 
 > 📘 **New to Hertzon? Start with the [step-by-step tutorial](docs/TUTORIAL.md):** a waveguide with wave
 > ports, a coaxial cable, a half-wave dipole and the RCS of a sphere, each from the empty window to the
@@ -68,7 +95,7 @@ Hertzon is by **Dominik Mair**. Its FEM solver core, EMerge, is by **Robert Fenn
 > the SPARTA direct solver that Hertzon offers as an option. Thanks to Robert for making EMerge available
 > under the GPL.
 >
-> Around this core, Hertzon brings its own parts: the graphical workflow, a circuit simulator with
+> Around this core, Hertzon brings its own parts: the graphical workflow, the planar MoM solver, a circuit simulator with
 > schematics that turn into 3D layouts and back, PCB import from Gerber and Excellon files with the stackup,
 > the adaptive pass loop with its convergence criteria, a second local refinement method (hzmesh, local
 > Delaunay), fast and interpolating sweeps with parallel sweep points, far-field and RCS post-processing
@@ -285,7 +312,7 @@ The projects and the raw results of every run are in
 are compared on [hertzon-bench.pages.dev](https://hertzon-bench.pages.dev).
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: a solver interface for several
-solvers, openEMS (FDTD), electrostatics and magnetostatics, circuit co-simulation and photonics.
+solvers, openEMS (FDTD), eddy currents, circuit co-simulation and photonics.
 
 ## Examples
 

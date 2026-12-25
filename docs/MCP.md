@@ -168,6 +168,8 @@ Hertzon the AI does not guess physics: it uses the same validated methods an eng
 numbers come from the FEM solver. The more powerful the methods Hertzon offers, the less the AI has to
 iterate by hand, and the fewer tokens and the smaller the models it needs:
 
+- **Multi-fidelity**: circuits (under a second), Hertzon's own [planar MoM solver](PLANAR_MOM.md) (seconds) and 3D
+  FEM (minutes) with the same variables: optimize on the fast level, correct with a few 3D solves.
 - **Solving**: 3D full-wave FEM with adaptive meshing, fast and interpolating sweeps, solving on remote and
   cloud machines.
 - **Design Wizard**: `list_structures` and `create_structure` turn a specification into a ready model with its
