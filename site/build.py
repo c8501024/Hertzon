@@ -52,7 +52,7 @@ NAV = [
     ("Reference", [
         ("docs/FEATURE_MATRIX.md", "Feature overview"),
         ("docs/BENCHMARKS.md", "Benchmarks"),
-        ("docs/PLANAR_MOM.md", "Planar MoM (2.5D, experimental)"),
+        ("docs/PLANAR_MOM.md", "Planar MoM solver"),
         ("docs/ROADMAP.md", "Roadmap"),
         ("CHANGELOG.md", "Changelog"),
     ]),

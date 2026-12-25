@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hertzon"
 version = "0.4.26"
-description = "Electromagnetic AI Design Suite: open-source 3D full-wave FEM, circuits, PCBs and optimization for engineers and AI agents"
+description = "Electromagnetic AI Design Suite: open-source multi-fidelity simulation (circuit, planar MoM, 3D full-wave FEM), PCBs and optimization for engineers and AI agents"
 readme = "README.md"
 license = {text = "GPL-2.0-or-later"}
 requires-python = ">=3.10,<3.14"   # EMerge 3 supports Python 3.10 to 3.13

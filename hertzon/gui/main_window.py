@@ -8269,7 +8269,7 @@ class MainWindow(QMainWindow):
 
     def about(self) -> None:
         QMessageBox.about(self, "About Hertzon",
-                          f"<b>Hertzon {__version__}</b><br>Electromagnetic AI Design Suite: 3D full-wave FEM with adaptive meshing, circuits, PCBs, optimization and AI agents via MCP."
+                          f"<b>Hertzon {__version__}</b><br>Electromagnetic AI Design Suite: multi-fidelity with circuits, Hertzon's own planar MoM solver and 3D full-wave FEM with adaptive meshing, PCBs, optimization and AI agents via MCP."
                           "<br>By Dominik Mair. FEM solver core: <a href='https://github.com/FennisRobert/EMerge'>EMerge</a> "
                           "by Robert Fennis (GPL v2+).<br>Geometry: gmsh/OpenCASCADE, display: VTK/PyVista.<br><br>"
                           "Licensed under the GNU GPL v2 or later. Provided without any warranty: check simulation "

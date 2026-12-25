@@ -1,10 +1,14 @@
 # 2.5D MoM solver (Planar MoM, experimental)
 
-Hertzon has a second full-wave solver for planar layouts: a 2.5D method-of-moments (MoM) solver,
-developed in its own repository, [hertzon-mom](https://github.com/c8501024/hertzon-mom). It fills the gap
+Hertzon has its own second full-wave solver for planar layouts: a 2.5D method-of-moments (MoM) solver,
+developed for Hertzon in its own repository, [hertzon-mom](https://github.com/c8501024/hertzon-mom). It fills the gap
 between circuit simulation (analytic models, milliseconds) and 3D FEM (whole structures, minutes). Planar
 filters, couplers, feed networks and patch antennas are computed with full electromagnetic coupling in
-seconds.
+seconds. It is the middle level of Hertzon's multi-fidelity design:
+
+![The same filter as a circuit, with Planar MoM and with 3D FEM](screenshots/multi_fidelity.png)
+*A 5 GHz edge-coupled filter on all three levels, four CPU cores. 3 dB band: circuit 4.780 to 5.201 GHz, Planar MoM
+(mesh Fast) 4.773 to 5.108 GHz, 3D FEM (6 passes) 4.781 to 5.141 GHz.*
 
 **Status:** experimental, in Hertzon since 0.4.22 as the solution type *Planar MoM* (see below); it also runs as a
 Python package and from the command line.
