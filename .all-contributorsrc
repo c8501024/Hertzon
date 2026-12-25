@@ -25,10 +25,34 @@
       ]
     },
     {
+      "login": "krishna-swaroop",
+      "name": "Krishna Swaroop",
+      "avatar_url": "https://avatars.githubusercontent.com/u/38141608?v=4",
+      "profile": "https://github.com/krishna-swaroop",
+      "contributions": [
+        "code",
+        "test",
+        "doc",
+        "bug",
+        "ideas"
+      ]
+    },
+    {
       "login": "FeruzTopalov",
       "name": "FeruzTopalov",
       "avatar_url": "https://avatars.githubusercontent.com/u/32893186?v=4",
       "profile": "https://github.com/FeruzTopalov",
+      "contributions": [
+        "bug",
+        "ideas",
+        "userTesting"
+      ]
+    },
+    {
+      "login": "christoph2307",
+      "name": "christoph2307",
+      "avatar_url": "https://avatars.githubusercontent.com/u/67144345?v=4",
+      "profile": "https://github.com/christoph2307",
       "contributions": [
         "bug",
         "ideas",
@@ -61,6 +85,27 @@
       "name": "potatobeanradio",
       "avatar_url": "https://avatars.githubusercontent.com/u/95653156?v=4",
       "profile": "https://github.com/potatobeanradio",
+      "contributions": [
+        "bug",
+        "ideas",
+        "userTesting"
+      ]
+    },
+    {
+      "login": "guyandrebo",
+      "name": "guyandrebo",
+      "avatar_url": "https://avatars.githubusercontent.com/u/362711567?v=4",
+      "profile": "https://github.com/guyandrebo",
+      "contributions": [
+        "bug",
+        "userTesting"
+      ]
+    },
+    {
+      "login": "kipman725",
+      "name": "kipman725",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1213873?v=4",
+      "profile": "https://github.com/kipman725",
       "contributions": [
         "bug",
         "userTesting"
@@ -107,6 +152,33 @@
       "name": "kapil-iitk",
       "avatar_url": "https://avatars.githubusercontent.com/u/18379648?v=4",
       "profile": "https://github.com/kapil-iitk",
+      "contributions": [
+        "ideas"
+      ]
+    },
+    {
+      "login": "alexanha98",
+      "name": "alexanha98",
+      "avatar_url": "https://avatars.githubusercontent.com/u/141921655?v=4",
+      "profile": "https://github.com/alexanha98",
+      "contributions": [
+        "bug"
+      ]
+    },
+    {
+      "login": "VolkerMuehlhaus",
+      "name": "VolkerMuehlhaus",
+      "avatar_url": "https://avatars.githubusercontent.com/u/47922981?v=4",
+      "profile": "https://github.com/VolkerMuehlhaus",
+      "contributions": [
+        "bug"
+      ]
+    },
+    {
+      "login": "WoutersDries",
+      "name": "WoutersDries",
+      "avatar_url": "https://avatars.githubusercontent.com/u/187533895?v=4",
+      "profile": "https://github.com/WoutersDries",
       "contributions": [
         "ideas"
       ]

@@ -96,7 +96,7 @@ solver is Hertzon's own.
 > under the GPL.
 >
 > Around this core, Hertzon brings its own parts: the graphical workflow, the planar MoM solver, a circuit simulator with
-> schematics that turn into 3D layouts and back, PCB import from Gerber and Excellon files with the stackup,
+> schematics that turn into 3D layouts and back, PCB import from KiCad boards or Gerber and Excellon files with the stackup,
 > the adaptive pass loop with its convergence criteria, a second local refinement method (hzmesh, local
 > Delaunay), fast and interpolating sweeps with parallel sweep points, far-field and RCS post-processing
 > (also of half and quarter models with symmetry planes), optimizers, parametric sweeps, derivative tuning
@@ -114,6 +114,17 @@ solver is Hertzon's own.
 > **Damon Holmes** (MIT licence). Hertzon writes its own linear network as one N-port, together with the
 > devices, as a circuitRF netlist and runs circuitRF's command line; the bias point and the small-signal
 > admittances come from ngspice. Both are optional and installed separately. Thanks to Damon for circuitRF.
+>
+> **KiCad boards: KiCad Prism.** The import of KiCad boards (`.kicad_pcb`) was contributed by **Krishna Swaroop**.
+> The board file is read by the package `kicad-prism-geometry` from Krishna's open-source project
+> [KiCad Prism](https://github.com/krishna-swaroop/KiCAD-Prism) (Apache 2.0, with parts under other open licences,
+> among them [kicad_monkey](https://github.com/wavenumber-eng/kicad_monkey) by Wavenumber LLC, MIT licence). It gives
+> Hertzon the copper as exact shapes with their nets, the holes, the board outline and the stackup. Thanks to Krishna
+> for the import and the package.
+>
+> The microstrip synthesis in the design tools, [hfsynpy](https://github.com/GenerativeAntennaDesign/hfsynpy), is a
+> Python translation of code from [KiCad](https://www.kicad.org) (GPL). Hertzon and KiCad Prism are independent
+> projects, not affiliated with or endorsed by the KiCad project.
 
 Hertzon is a desktop application (Qt + VTK) built for responsiveness with large models:
 geometry is tessellated incrementally per object, the solver runs in its own process, and
@@ -354,9 +365,10 @@ sphere RCS against the Mie series, scaling from small to large models) with thei
 `python examples/make_examples.py` builds the first versions of five of them (waveguide, microstrip, patch,
 hairpin, differential pair) from code; the shipped files were finished in Hertzon.
 
-## PCB import and manufacturing data (Gerber)
+## PCB import and manufacturing data (KiCad, Gerber)
 
-**File > Import PCB...** reads the manufacturing files of a board (Gerber X2 and RS-274X, Excellon drill
+**File > Import PCB...** reads a KiCad board (`.kicad_pcb`, KiCad 7 to 10) directly, with its nets, or the
+manufacturing files of a board (Gerber X2 and RS-274X, Excellon drill
 files, the `.gbrjob` job file, zip archives or folders; the usual KiCad, Altium and Eagle file names are
 recognised) and builds the simulation model: the stackup with its `stk_` variables, the substrate in the board
 shape, the copper of every layer, the vias and holes. Only what is simulated is loaded, and the import report
@@ -507,17 +519,26 @@ small fixes such as typos can go straight to a pull request. The list follows th
   <tbody>
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/c8501024"><img src="https://avatars.githubusercontent.com/u/29594166?v=4?s=80" width="80px;" alt="Dominik Mair"/><br /><sub><b>Dominik Mair</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/commits?author=c8501024" title="Code">💻</a> <a href="#maintenance-c8501024" title="Maintenance">🚧</a> <a href="https://github.com/c8501024/hertzon/commits?author=c8501024" title="Documentation">📖</a> <a href="#example-c8501024" title="Examples">💡</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/krishna-swaroop"><img src="https://avatars.githubusercontent.com/u/38141608?v=4?s=80" width="80px;" alt="Krishna Swaroop"/><br /><sub><b>Krishna Swaroop</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/commits?author=krishna-swaroop" title="Code">💻</a> <a href="https://github.com/c8501024/hertzon/commits?author=krishna-swaroop" title="Tests">⚠️</a> <a href="https://github.com/c8501024/hertzon/commits?author=krishna-swaroop" title="Documentation">📖</a> <a href="https://github.com/c8501024/hertzon/issues?q=author%3Akrishna-swaroop" title="Bug reports">🐛</a> <a href="#ideas-krishna-swaroop" title="Ideas, Planning, & Feedback">🤔</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/FeruzTopalov"><img src="https://avatars.githubusercontent.com/u/32893186?v=4?s=80" width="80px;" alt="FeruzTopalov"/><br /><sub><b>FeruzTopalov</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3AFeruzTopalov" title="Bug reports">🐛</a> <a href="#ideas-FeruzTopalov" title="Ideas, Planning, & Feedback">🤔</a> <a href="#userTesting-FeruzTopalov" title="User Testing">📓</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/christoph2307"><img src="https://avatars.githubusercontent.com/u/67144345?v=4?s=80" width="80px;" alt="christoph2307"/><br /><sub><b>christoph2307</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Achristoph2307" title="Bug reports">🐛</a> <a href="#ideas-christoph2307" title="Ideas, Planning, & Feedback">🤔</a> <a href="#userTesting-christoph2307" title="User Testing">📓</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/Diupth"><img src="https://avatars.githubusercontent.com/u/221640370?v=4?s=80" width="80px;" alt="Diupth"/><br /><sub><b>Diupth</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3ADiupth" title="Bug reports">🐛</a> <a href="#ideas-Diupth" title="Ideas, Planning, & Feedback">🤔</a> <a href="#userTesting-Diupth" title="User Testing">📓</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/simon46fsg"><img src="https://avatars.githubusercontent.com/u/112723632?v=4?s=80" width="80px;" alt="simon46fsg"/><br /><sub><b>simon46fsg</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Asimon46fsg" title="Bug reports">🐛</a> <a href="#ideas-simon46fsg" title="Ideas, Planning, & Feedback">🤔</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/potatobeanradio"><img src="https://avatars.githubusercontent.com/u/95653156?v=4?s=80" width="80px;" alt="potatobeanradio"/><br /><sub><b>potatobeanradio</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Apotatobeanradio" title="Bug reports">🐛</a> <a href="#userTesting-potatobeanradio" title="User Testing">📓</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/FranzForstmayr"><img src="https://avatars.githubusercontent.com/u/9936788?v=4?s=80" width="80px;" alt="FranzForstmayr"/><br /><sub><b>FranzForstmayr</b></sub></a><br /><a href="#ideas-FranzForstmayr" title="Ideas, Planning, & Feedback">🤔</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/anw-lab"><img src="https://avatars.githubusercontent.com/u/116881529?v=4?s=80" width="80px;" alt="anw-lab"/><br /><sub><b>anw-lab</b></sub></a><br /><a href="#ideas-anw-lab" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/potatobeanradio"><img src="https://avatars.githubusercontent.com/u/95653156?v=4?s=80" width="80px;" alt="potatobeanradio"/><br /><sub><b>potatobeanradio</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Apotatobeanradio" title="Bug reports">🐛</a> <a href="#ideas-potatobeanradio" title="Ideas, Planning, & Feedback">🤔</a> <a href="#userTesting-potatobeanradio" title="User Testing">📓</a></td>
     </tr>
     <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/guyandrebo"><img src="https://avatars.githubusercontent.com/u/362711567?v=4?s=80" width="80px;" alt="guyandrebo"/><br /><sub><b>guyandrebo</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Aguyandrebo" title="Bug reports">🐛</a> <a href="#userTesting-guyandrebo" title="User Testing">📓</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/kipman725"><img src="https://avatars.githubusercontent.com/u/1213873?v=4?s=80" width="80px;" alt="kipman725"/><br /><sub><b>kipman725</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Akipman725" title="Bug reports">🐛</a> <a href="#userTesting-kipman725" title="User Testing">📓</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/FranzForstmayr"><img src="https://avatars.githubusercontent.com/u/9936788?v=4?s=80" width="80px;" alt="FranzForstmayr"/><br /><sub><b>FranzForstmayr</b></sub></a><br /><a href="#ideas-FranzForstmayr" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/anw-lab"><img src="https://avatars.githubusercontent.com/u/116881529?v=4?s=80" width="80px;" alt="anw-lab"/><br /><sub><b>anw-lab</b></sub></a><br /><a href="#ideas-anw-lab" title="Ideas, Planning, & Feedback">🤔</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/ljarvela"><img src="https://avatars.githubusercontent.com/u/168073883?v=4?s=80" width="80px;" alt="ljarvela"/><br /><sub><b>ljarvela</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Aljarvela" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/gveng"><img src="https://avatars.githubusercontent.com/u/4115635?v=4?s=80" width="80px;" alt="gveng"/><br /><sub><b>gveng</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Agveng" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/kapil-iitk"><img src="https://avatars.githubusercontent.com/u/18379648?v=4?s=80" width="80px;" alt="kapil-iitk"/><br /><sub><b>kapil-iitk</b></sub></a><br /><a href="#ideas-kapil-iitk" title="Ideas, Planning, & Feedback">🤔</a></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/alexanha98"><img src="https://avatars.githubusercontent.com/u/141921655?v=4?s=80" width="80px;" alt="alexanha98"/><br /><sub><b>alexanha98</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Aalexanha98" title="Bug reports">🐛</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/VolkerMuehlhaus"><img src="https://avatars.githubusercontent.com/u/47922981?v=4?s=80" width="80px;" alt="VolkerMuehlhaus"/><br /><sub><b>VolkerMuehlhaus</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3AVolkerMuehlhaus" title="Bug reports">🐛</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/WoutersDries"><img src="https://avatars.githubusercontent.com/u/187533895?v=4?s=80" width="80px;" alt="WoutersDries"/><br /><sub><b>WoutersDries</b></sub></a><br /><a href="#ideas-WoutersDries" title="Ideas, Planning, & Feedback">🤔</a></td>
     </tr>
   </tbody>
 </table>
