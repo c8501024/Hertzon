@@ -24,8 +24,8 @@ Versions are those of a current installation; `pyproject.toml` lists the require
 | [pymmg](https://www.mmgtools.org/) | 1.0.0 | MIT wrapper, Mmg library LGPL-3.0-or-later | "Mmg" adaptive refinement |
 | [fast-simplification](https://github.com/pyvista/fast-simplification) | 0.2.0 | MIT | STL simplification on import |
 | [Shapely](https://github.com/shapely/shapely) (with GEOS, LGPL-2.1) | 2.2.0 | BSD-3-Clause | 2D polygons of the PCB import (Gerber apertures, lines, regions, polarity) |
-| [kicad-prism-geometry](https://github.com/krishna-swaroop/KiCAD-Prism/tree/dev/native/src/rs/kicad-prism-geometry) | 0.1.0 | Apache-2.0, MIT, BSD-3-Clause, CC0-1.0 and FreeType License (its wheel holds the texts) | Reads KiCad boards in the PCB import; installed from the wheels of its GitHub release |
-| [hfsynpy](https://github.com/GenerativeAntennaDesign/hfsynpy) | 0.1.3 | GPL-2.0-or-later | Microstrip synthesis in the filter and antenna design tools |
+| [kicad-prism-geometry](https://github.com/krishna-swaroop/KiCAD-Prism/tree/dev/native/src/rs/kicad-prism-geometry) | 0.1.0 | Apache-2.0, MIT, BSD-3-Clause, CC0-1.0 and FreeType License (its wheel holds the texts) | Reads KiCad boards in the PCB import; part of KiCad Prism by Krishna Swaroop, includes code of [kicad_monkey](https://github.com/wavenumber-eng/kicad_monkey) by Wavenumber LLC (MIT); installed from the wheels of its GitHub release |
+| [hfsynpy](https://github.com/GenerativeAntennaDesign/hfsynpy) | 0.1.3 | GPL-2.0-or-later | Microstrip synthesis in the filter and antenna design tools; a Python translation of KiCad source code |
 | [pytest](https://pytest.org) (tests only) | | MIT | Test suite |
 | [SPARTA](https://github.com/FennisRobert/SPARTA) (optional, `sparta-solver`) | 0.3.9 | AGPL-3.0 | GPU/CPU sparse direct solver; installed only on request: the installers ask (opt-in), Tools > Options > Install SPARTA |
 
