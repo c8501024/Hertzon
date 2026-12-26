@@ -5,6 +5,8 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.28 (2026-12-26)
+
 ### Fixed
 - United cylinders of the same radius that end one radius past each other's axis are meshed in every direction; one
   direction still failed in some runs (#850).

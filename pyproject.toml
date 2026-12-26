@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hertzon"
-version = "0.4.27"
+version = "0.4.28"
 description = "Electromagnetic AI Design Suite: open-source multi-fidelity simulation (circuit, planar MoM, 3D full-wave FEM), PCBs and optimization for engineers and AI agents"
 readme = "README.md"
 license = {text = "GPL-2.0-or-later"}
