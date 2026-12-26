@@ -5,6 +5,8 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.27 (2026-12-26)
+
 ### Changed
 - README, website and tour video put multi-fidelity (circuit, Planar MoM, 3D FEM) and Hertzon's own planar MoM solver
   first, with one filter solved on all three levels.
