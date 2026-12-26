@@ -1743,10 +1743,22 @@ def _build_object(obj: GeoObject, ctx: BuildContext) -> list[tuple[int, int]]:
 SEAM_TURNS = (math.radians(37), math.radians(73))
 
 
+def _seam_split(curves: list[int]) -> bool:
+    """Whether the seam (the curves on both sides of a face, twice in ``curves``) goes on beyond a point of the
+    boundary and the rest of the boundary touches itself (four curves end in one point)."""
+    def ends(cs):
+        pts = [abs(t) for c in cs for _, t in gmsh.model.getBoundary([(1, c)], combined=False, oriented=False)]
+        return [pts.count(t) for t in set(pts)]
+    seam = [c for c in set(curves) if curves.count(c) > 1]
+    return max(ends(seam), default=0) > 1 and max(ends(c for c in curves if c not in seam), default=0) >= 4
+
+
 def _seam_fails(dt: list[tuple[int, int]]) -> bool:
     """gmsh cannot mesh a cylinder or cone face whose seam runs through a point where the face touches another one
     ("Impossible to mesh periodic surface", #850). Only faces that another curved face cuts (boundary curves other
-    than lines and circles) are tried, so a rod, a plain hole or a plate with many vias costs nothing."""
+    than lines and circles) are tried, so a rod, a plain hole or a plate with many vias costs nothing.
+    With some directions of the bodies gmsh fails only in a part of its runs, so a trial can miss it: a face with
+    a seam in several pieces and a boundary that touches itself counts as failing without one."""
     _occ().synchronize()
     faces = [d for d in dt if d[0] == 2]
     solids = [d for d in dt if d[0] == 3]
@@ -1757,6 +1769,8 @@ def _seam_fails(dt: list[tuple[int, int]]) -> bool:
         if gmsh.model.getType(2, f) in ("Cylinder", "Cone"):
             curves = [abs(t) for _, t in gmsh.model.getBoundary([(2, f)], combined=False, oriented=False)]
             if any(gmsh.model.getType(1, c) not in ("Line", "Circle") for c in curves):
+                if _seam_split(curves):
+                    return True
                 bounds[f] = curves
     if not bounds:
         return False
