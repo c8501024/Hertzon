@@ -11,6 +11,12 @@ the GitHub release notes.
 - README and website name KiCad Prism, which reads the KiCad boards of the PCB import, and the contributors list is
   up to date.
 
+### Fixed
+- With "Material override" off, an air or dielectric object completely inside a copper body is open as intended; its
+  faces no longer get the copper surface, which solved the opening as a closed wall (#851).
+- Two united cylinders of the same radius that end one radius past each other's axis are meshed, and a cone with
+  equal radii is built as a cylinder (#850).
+
 ## 0.4.26 (2026-12-25)
 
 ### Changed

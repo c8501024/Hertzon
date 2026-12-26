@@ -387,7 +387,11 @@ class Bridge:
         self.step("Geometry", t)
         t = time.time()
         self.face_owner = self._face_owners()        # before the objects are merged and split: tag -> object, for explain_failure
+        # EMerge assigns its conductor boundaries inside commit_geometry, right after the volumes got their tags
+        autogenerate = m.mw._autogenerate_bcs
+        m.mw._autogenerate_bcs = lambda: (self.trim_conductors(), autogenerate())
         m.commit_geometry()
+        del m.mw._autogenerate_bcs
         self.check_overlaps()
         emit("progress", value=8, text="Mapping boundaries to the solver model")
         self.samples = facematch.final_face_samples()
@@ -832,6 +836,24 @@ class Bridge:
         self.sheet_hints = [m for _, m in notes]
         for lv, h in notes:
             (info if lv == "info" else warn)(h)
+
+    def trim_conductors(self) -> None:
+        """A dielectric completely inside a conductor that wins there (material override off) takes its volumes out
+        of the conductor. EMerge puts the surface impedance on the boundary of all volumes of a metal (terminals and
+        voids follow them too), which closed an air opening in a copper wall (#851). Partial overlaps stay:
+        check_overlaps rejects them."""
+        import gmsh
+        vols = [(g, c, set(g.tags)) for _, g, c in self.overlap_vols]
+        for g, cond, tags in vols:
+            lost = set().union(*(t for h, c, t in vols if not c and t < tags and h._priority > g._priority))
+            if not cond or not lost or lost == tags:
+                continue
+            g.remove_tags(lost)
+            # commit_geometry has cached the boundary of the object (GeoVolume._cache_gmsh): renew it
+            faces = gmsh.model.get_boundary(g.dimtags, True, False)
+            g._get_boundary_cache = faces
+            g._normals_cache = [gmsh.model.get_normal(t, [0, 0]) for _, t in faces]
+            g._origins_cache = [gmsh.model.occ.get_center_of_mass(d, t) for d, t in faces]
 
     def check_overlaps(self) -> None:
         """Partial overlaps the reference tool rejects are errors: two dielectrics or two conductors of
