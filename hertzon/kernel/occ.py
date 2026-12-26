@@ -449,6 +449,7 @@ class BuildContext:
     errors: dict[str, str] = field(default_factory=dict)
     warnings: dict[str, str] = field(default_factory=dict)     # built, but probably not as meant
     stack: list[str] = field(default_factory=list)
+    seam_turn: float = 0.0              # cylinders and cones are turned by this about their axis (_build_meshable)
 
 
 EQUATION_MODES = ("Cartesian", "Cylindrical", "Y = f(X)")
@@ -523,7 +524,10 @@ def _create(cmd: Command, ctx: BuildContext) -> list[tuple[int, int]]:
                 surf = _polygon_surface(_regular_polygon(c, start, nseg, p["Axis"]))
                 out = o.extrude(surf, *ax)
                 return [d for d in out if d[0] == 3]
-            return [(3, o.addCylinder(*c, *ax, r))]
+            dt = [(3, o.addCylinder(*c, *ax, r))]
+            if ctx.seam_turn:
+                o.rotate(dt, *c, *ax, ctx.seam_turn)
+            return dt
         r1, r2 = ev.length(p["LowerRadius"]), ev.length(p["UpperRadius"])
         if r1 < 0 or r2 < 0 or (r1 == 0 and r2 == 0) or h == 0:
             raise GeometryError("Invalid cone dimensions")
@@ -553,7 +557,11 @@ def _create(cmd: Command, ctx: BuildContext) -> list[tuple[int, int]]:
             if r2 > 0:
                 faces.append(list(range(n0, n0 + nseg)))
             return _faceted_solid(np.array(V), faces)
-        return [(3, o.addCone(*c, *ax, r1, r2))]
+        # OpenCASCADE refuses a cone with equal radii (within its tolerance), which is a cylinder
+        dt = [(3, o.addCylinder(*c, *ax, r1) if abs(r1 - r2) <= 1e-7 else o.addCone(*c, *ax, r1, r2))]
+        if ctx.seam_turn:
+            o.rotate(dt, *c, *ax, ctx.seam_turn)
+        return dt
     if k == "CreateSphere":
         r = ev.length(p["Radius"])
         if r <= 0:
@@ -1730,6 +1738,68 @@ def _build_object(obj: GeoObject, ctx: BuildContext) -> list[tuple[int, int]]:
         ctx.stack.pop()
 
 
+# angles for a second try when the seam of a cylinder or cone is in the way (_build_meshable): no round numbers,
+# so the turned seam does not run through another symmetric point
+SEAM_TURNS = (math.radians(37), math.radians(73))
+
+
+def _seam_fails(dt: list[tuple[int, int]]) -> bool:
+    """gmsh cannot mesh a cylinder or cone face whose seam runs through a point where the face touches another one
+    ("Impossible to mesh periodic surface", #850). Only faces that another curved face cuts (boundary curves other
+    than lines and circles) are tried, so a rod, a plain hole or a plate with many vias costs nothing."""
+    _occ().synchronize()
+    faces = [d for d in dt if d[0] == 2]
+    solids = [d for d in dt if d[0] == 3]
+    if solids:
+        faces += gmsh.model.getBoundary(solids, combined=False, oriented=False)
+    bounds = {}                                  # face tag -> its curve tags
+    for f in {abs(t) for _, t in faces}:
+        if gmsh.model.getType(2, f) in ("Cylinder", "Cone"):
+            curves = [abs(t) for _, t in gmsh.model.getBoundary([(2, f)], combined=False, oriented=False)]
+            if any(gmsh.model.getType(1, c) not in ("Line", "Circle") for c in curves):
+                bounds[f] = curves
+    if not bounds:
+        return False
+    show = [(2, f) for f in bounds] + [(1, c) for c in {c for cs in bounds.values() for c in cs}]
+    show += list({(0, abs(t)) for _, t in gmsh.model.getBoundary(
+        [d for d in show if d[0] == 1], combined=False, oriented=False)})
+    options = ("Mesh.MeshOnlyVisible", "Mesh.MeshSizeMax", "Mesh.MeshSizeFromCurvature")
+    keep = {k: gmsh.option.getNumber(k) for k in options}
+    everything = gmsh.model.getEntities()
+    try:
+        gmsh.model.setVisibility(everything, 0)
+        gmsh.model.setVisibility(show, 1)
+        for k, v in zip(options, (1, 1e22, 0)):
+            gmsh.option.setNumber(k, v)
+        gmsh.model.mesh.generate(2)
+        return False
+    except Exception as e:  # noqa: BLE001
+        return "periodic surface" in str(e)
+    finally:
+        gmsh.model.mesh.clear()
+        gmsh.model.setVisibility(everything, 1)
+        for k, v in keep.items():
+            gmsh.option.setNumber(k, v)
+
+
+def _build_meshable(obj: GeoObject, ctx: BuildContext) -> list[tuple[int, int]]:
+    """_build_object; a body of booleans that gmsh cannot mesh because of a seam is built again with the cylinders
+    and cones turned about their own axes (the same solid, the seam elsewhere). Every other body stays as it was."""
+    dt = _build_object(obj, ctx)
+    if not any(c.props.get("Tools") for c in obj.history[1:] if not c.suppressed) or not _seam_fails(dt):
+        return dt
+    for turn in SEAM_TURNS:
+        _occ().remove(dt, recursive=True)
+        ctx.seam_turn = turn
+        try:
+            dt = _build_object(obj, ctx)
+        finally:
+            ctx.seam_turn = 0.0
+        if not _seam_fails(dt):
+            break
+    return dt
+
+
 def region_box(design: Design, ctx: BuildContext, cmd: Command, bbox) -> list[tuple[int, int]]:
     p = cmd.props
     xmin, ymin, zmin, xmax, ymax, zmax = bbox
@@ -1778,7 +1848,7 @@ def build_design(design: Design, ev: Evaluator, names: list[str] | None = None,
         if on_progress:
             on_progress(obj.name)
         try:
-            ctx.built[obj.name] = _build_object(obj, ctx)
+            ctx.built[obj.name] = _build_meshable(obj, ctx)
         except (GeometryError, ExprError, Exception) as e:  # noqa: BLE001
             ctx.errors[obj.name] = str(e)
     for obj in regions:
