@@ -27,12 +27,12 @@ jobs:
     outputs:
       artifact-url: ${{ steps.upload.outputs.artifact-url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install NSIS and mingw-w64
         run: sudo apt-get update && sudo apt-get install -y nsis mingw-w64
       - name: Build installers
         run: bash packaging/build_installer.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         id: upload
         with:
           name: ${{ inputs.artifact || 'dist' }}
@@ -46,10 +46,10 @@ jobs:
     needs: build
     runs-on: windows-latest
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.artifact || 'dist' }}
           path: dist
@@ -294,10 +294,10 @@ jobs:
       HERTZON_NO_PRELOAD: "1"
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.artifact || 'dist' }}
           path: dist
