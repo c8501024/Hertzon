@@ -5,6 +5,12 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- Every AI assistant now gets Hertzon's design guides, not only Claude Code with its plugin: the MCP tool
+  `design_guide` returns the guides (design loop, antennas, circuit first, checking results), and a short version comes
+  by itself with the answer of the first tool call. Claude Code with the plugin has them as skills and gets no second
+  copy. The agents of the AI chat are pointed to the same tool.
+
 ## 0.4.29 (2026-12-27)
 
 ### Added

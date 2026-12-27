@@ -180,6 +180,7 @@ def test_chat_panel_with_stand_in(tmp_path, monkeypatch):
     assert Path(panel.runner.cwd) == tmp_path                   # the agent works in the project folder
     cfg = json.loads((tmp_path / "home" / "ai" / f"mcp-{os.getpid()}.json").read_text(encoding="utf-8"))
     assert cfg["mcpServers"]["hertzon"]["env"]["HERTZON_LINK_PID"] == str(os.getpid())
+    assert cfg["mcpServers"]["hertzon"]["env"]["HERTZON_GUIDES"] == "plugin"     # has the skills: not sent twice
     # a stopped process is started again with --resume of the same session
     panel.runner.shutdown()
     app.processEvents()
