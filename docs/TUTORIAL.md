@@ -640,6 +640,7 @@ The assistant works step by step with the same building blocks you used above, a
 | Where analyses run | `cloud` (this computer, the remote computer or a cloud server per window, also a server of its own per window so that several parts solve in parallel; server types with price per hour) |
 | Line calculator | `line_calc` (Tools > Transmission Line Calculator: Z0, effective permittivity, loss, guided wavelength and cutoffs of microstrip, coupled microstrip, stripline, CPW, grounded CPW, coax, rectangular waveguide and SIW; the width, gap or size for a target Z0, Z0e/Z0o or cutoff; the length of an electrical length; nothing is written to the project) |
 | Many edits at once | `apply_history` (a list of tool steps, checked and applied in one call, all or nothing) and `duplicate` (arrays, rotated and mirrored copies); no tool runs code |
+| Design know-how | `design_guide` (Hertzon's design guides for assistants without the Claude plugin of 5.4; a short version comes by itself with the first answer) |
 | Feedback | `report_issue` (the text of an issue for the Hertzon developers and a link to the prefilled "New issue" page; nothing is sent until the user posts it) |
 
 **No tool runs code.** None of these tools runs code the assistant writes, so a hidden instruction in a project,
