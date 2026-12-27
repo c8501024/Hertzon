@@ -25,6 +25,9 @@ shell; see [Security: no tool runs code](../docs/MCP.md#security-no-tool-runs-co
 | Pane | Hertzon | Every picture Hertzon draws for the assistant (`show_result`, `render_image`): reports, field plots, 3D view, convergence, as shown in Hertzon; `/hertzon-results` opens it |
 | Status | above the prompt | Adaptive pass, tetrahedra and Delta S of a running analysis |
 
+Assistants without this plugin get the same guides from the MCP server (tool `design_guide`), see
+[MCP.md](../docs/MCP.md#the-same-guides-for-every-assistant).
+
 ## Install
 
 1. Install Hertzon and register its MCP server: **Tools > AI Assistants (MCP)... > Register** next to Claude Code

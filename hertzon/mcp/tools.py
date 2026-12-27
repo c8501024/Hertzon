@@ -40,6 +40,8 @@ def window_mode() -> bool:
 
 INSTRUCTIONS = """Hertzon is an electromagnetic AI design suite: 3D full-wave FEM (EMerge solver), circuits and PCBs, local workflow. These tools build
 and run simulations in Hertzon projects (.hzn files).
+Before you design, tune or judge a design, read the guide that fits with design_guide (Claude Code with the Hertzon
+plugin: the skill of the same name): hf-design-loop, antenna-design, circuit-first, results-check.
 
 Workflow
 1. create_project (or open_project). The project opens in a Hertzon window (one is started if none is
@@ -3243,8 +3245,9 @@ TOOLS = [
 ]
 
 
+from .guides import TOOLS as _GUIDE_TOOLS  # noqa: E402
 from .tools_io import TOOLS as _IO_TOOLS  # noqa: E402
 from .tools_more import TOOLS as _MORE_TOOLS  # noqa: E402
 from .tools_post import TOOLS as _POST_TOOLS  # noqa: E402
 
-TOOLS += _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS
+TOOLS += _GUIDE_TOOLS + _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS
