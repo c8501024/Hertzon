@@ -5,6 +5,8 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.30 (2026-12-27)
+
 ### Added
 - **Export of the 3D view for papers**: Modeler > Export > *3D View* (also in File > Export, on the Model and Desktop
   ribbons and in the context menu of the view) saves the view as PNG, PDF, SVG or EPS. The templates
