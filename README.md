@@ -194,6 +194,11 @@ All three are built with `packaging/build_installer.sh` (needs NSIS for the Wind
 builds them and publishes a release for every version (`.github/workflows/release.yml`). The offline packages
 come from `packaging/build_offline.sh` (`.github/workflows/offline.yml`).
 
+**Check a download (optional):** from the first release after 0.4.28 on, GitHub attests that each package was built from
+this repository by its release workflow. With the [GitHub CLI](https://cli.github.com),
+`gh attestation verify <file> -R c8501024/Hertzon` checks the file you downloaded. [SECURITY.md](SECURITY.md) also says
+how to report a security problem.
+
 **Windows, without installing:** unzip and double-click **`Hertzon.exe`**. On the first start it installs
 everything it needs next to it (its own Python 3.13 in `.python` and
 EMerge, Qt and VTK in `.venv`, about 1 GB; uv, which sets them up, is downloaded first) and compiles the solver with a small test solve, then opens

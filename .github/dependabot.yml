@@ -1,0 +1,17 @@
+# Monthly pull request that updates the GitHub Actions used by the workflows, against dev like all others.
+# GitHub reads this file from the default branch (main), so a change here takes effect with the next release.
+#
+# Python packages are left out on purpose: a new gmsh, numba or EMerge can change meshes, results and run time, so
+# their versions (pyproject.toml, uv.lock) are raised by hand and measured (CLAUDE.md). Known vulnerabilities in them
+# are still reported: Dependabot alerts and security updates are repository settings and do not need an entry here.
+# Pull requests of security updates always target main; make the same update on dev instead of merging them there.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
