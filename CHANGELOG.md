@@ -9,8 +9,16 @@ the GitHub release notes.
 - At the end of an optimization the Message Manager says which evaluation is the best, whether it meets the goals and how
   to apply it to the design. The design itself keeps its values, so optimizations that run one after the other are not
   disturbed. A click on the message selects the optimization in the Project Manager.
+- Every AI assistant now gets Hertzon's design guides, not only Claude Code with its plugin: the MCP tool
+  `design_guide` returns the guides (design loop, antennas, circuit first, checking results), and a short version comes
+  by itself with the answer of the first tool call. Claude Code with the plugin has them as skills and gets no second
+  copy. The agents of the AI chat are pointed to the same tool.
 
 ### Fixed
+- AI assistants: `run_simulation` saves the project itself. In a new project without a file it stopped with "save the
+  project first"; now the project is saved under a free name in the folder where Save As starts, and the assistant and
+  the Message Manager say where. Nothing that exists is overwritten.
+- AI assistants: after `save_project` with a new path the next steps go on with the new file, not the one before.
 - Fields Calculator: dragging the border of a panel beside it (AI Chat, Project Manager) makes the Equations tab
   narrower, as with the 3D Modeler. Before, the tab kept its width and was pushed aside.
 

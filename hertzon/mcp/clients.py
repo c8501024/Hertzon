@@ -294,6 +294,16 @@ def plugin_install(cli: str | None) -> str:
     return "Claude plugin not installed automatically. " + hint
 
 
+def plugin_enabled() -> bool:
+    """The Hertzon plugin is installed and switched on in the user settings of Claude Code."""
+    d = os.environ.get("CLAUDE_CONFIG_DIR")
+    try:
+        data = json.loads(((Path(d) if d else Path.home() / ".claude") / "settings.json").read_text(encoding="utf-8"))
+        return any(k.split("@")[0] == NAME and v for k, v in data["enabledPlugins"].items())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def plugin_remove(cli: str | None) -> None:
     if not cli:
         return

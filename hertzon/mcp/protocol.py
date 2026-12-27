@@ -183,9 +183,11 @@ def _default(o):
 
 
 class Server:
-    def __init__(self, name: str, version: str, instructions: str, tools: list[Tool]):
+    def __init__(self, name: str, version: str, instructions: str, tools: list[Tool],
+                 note: Callable[[str], str] | None = None):
         self.name, self.version, self.instructions = name, version, instructions
         self.tools = {t.name: t for t in tools}
+        self.note = note               # tool name -> text added to the answer of a successful call ('' for none)
         self.out = None
         self.token = None              # progressToken of the running call
         self.current = None            # id of the running call
@@ -292,6 +294,14 @@ class Server:
             self.out.write(data)
             self.out.flush()
 
+    def _note(self, tool: str) -> list[dict]:
+        try:
+            text = self.note(tool) if self.note is not None else ""
+        except Exception:  # noqa: BLE001
+            traceback.print_exc(file=sys.stderr)       # an extra: it never costs the answer of the tool
+            return []
+        return [{"type": "text", "text": text}] if text else []
+
     # ---- dispatch -----------------------------------------------------------------------------
     def handle(self, msg: dict) -> dict | None:
         mid = msg.get("id")
@@ -338,7 +348,7 @@ class Server:
                 raise _RpcError(-32602, f"Unknown tool {params.get('name')!r}")
             try:
                 res = t.handler(dict(params.get("arguments") or {}))
-                return {"content": _content(res), "isError": False}
+                return {"content": _content(res) + self._note(t.name), "isError": False}
             except ToolError as e:
                 return {"content": [{"type": "text", "text": f"Error: {e}"}], "isError": True}
             except Exception as e:  # noqa: BLE001
