@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import theme
 from ..model import board as BD
 from ..model import board_edit as BE
 from ..model import routing as RT
@@ -439,7 +440,7 @@ class BoardEditor(QWidget):
             v.addLayout(row)
             cap = QLabel(title)
             cap.setAlignment(Qt.AlignCenter)
-            cap.setStyleSheet(f"color: {MUTED}; font-size: 8pt;")
+            cap.setStyleSheet(theme.css(f"color: {MUTED}; font-size: 8pt;"))
             v.addWidget(cap)
             flow.addWidget(box)
             return box
@@ -532,10 +533,10 @@ class BoardEditor(QWidget):
         st.setContentsMargins(0, 0, 0, 0)
         self.status = QLabel()
         self.status.setWordWrap(True)
-        self.status.setStyleSheet(f"color: {MUTED}; padding: 2px 8px;")
+        self.status.setStyleSheet(theme.css(f"color: {MUTED}; padding: 2px 8px;"))
         st.addWidget(self.status, 1)
         self.cursor_label = QLabel()
-        self.cursor_label.setStyleSheet(f"color: {MUTED}; padding: 2px 8px;")
+        self.cursor_label.setStyleSheet(theme.css(f"color: {MUTED}; padding: 2px 8px;"))
         self.cursor_label.setToolTip("Position of the mouse on the board")
         st.addWidget(self.cursor_label)
         lay.addLayout(st)

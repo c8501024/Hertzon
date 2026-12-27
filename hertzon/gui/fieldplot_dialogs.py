@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDia
                                QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QRadioButton, QSlider, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
+from . import theme
 from . import fields as F
 
 ATTR_KEYS = list(F.ATTR_DEFAULTS)
@@ -109,7 +110,7 @@ class FieldPlotDialog(QDialog):
             f.addRow("", self.keep)
         self.pick_hint = QLabel()
         self.pick_hint.setWordWrap(True)
-        self.pick_hint.setStyleSheet("color:#2a5db0")
+        self.pick_hint.setStyleSheet(theme.css("color:#2a5db0"))
         f.addRow("", self.pick_hint)
         self.where.currentIndexChanged.connect(self._where_changed)
         self.keep.toggled.connect(self._where_changed)
@@ -205,7 +206,7 @@ class PickTargets(QDialog):
         lay.addWidget(QLabel(f"<b>{title}</b>"))
         lay.addWidget(QLabel(how))
         self.sel = QLabel()
-        self.sel.setStyleSheet("font-family:Consolas,monospace")
+        self.sel.setStyleSheet(theme.css("font-family:Consolas,monospace"))
         self.sel.setWordWrap(True)
         lay.addWidget(self.sel)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -241,7 +242,7 @@ class PickTargets(QDialog):
     def _use(self) -> None:
         faces, objs = self.targets()
         if not faces and not objs:
-            self.sel.setText("<span style='color:#b00020'>Select " +
+            self.sel.setText(theme.css("<span style='color:#b00020'>Select ") +
                              {"solids": "a solid", "objects": "an object"}.get(self.what, "a face or an object") + " first</span>")
             return
         self.accept()

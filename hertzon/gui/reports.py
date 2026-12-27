@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QComboBox, QLi
                                QCheckBox, QInputDialog, QColorDialog, QDoubleSpinBox, QPlainTextEdit, QMessageBox,
                                QListWidgetItem, QScrollArea, QFrame, QSlider, QToolButton)
 
+from . import theme
 from ..model.design import Report
 from ..post.quantities import (NF_FUNCS, MAGNITUDE_FUNCS, quantity_meta, functions_for, phasor_value,  # noqa: F401
                                migrate_near_report, NF_QUANTITIES, nf_name, QuantityMeta)
@@ -1050,7 +1051,7 @@ class ReportWindow(QWidget):
                     if schema.is_planar(doc.design) else "Far fields over frequency "
                     "need a Discrete or Fast sweep with 'Save far fields (all frequencies)'."))
                 hint.setWordWrap(True)
-                hint.setStyleSheet("color:#7a6a00")
+                hint.setStyleSheet(theme.css("color:#7a6a00"))
                 ll.addWidget(hint)
         # the trace editor scrolls instead of setting a minimum height: its ~430 px (more with display
         # scaling) would otherwise become the main window's minimum and push a maximized window off screen
@@ -1970,7 +1971,7 @@ class ReportWindow(QWidget):
             _, _, data = self._data()
             eval_expr(data, e, self._outvars())
         except Exception as ex:  # noqa: BLE001
-            self.info.setText(f"<span style='color:#c0392b'>{ex}</span>")
+            self.info.setText(theme.css(f"<span style='color:#c0392b'>{ex}</span>"))
             return
         if e not in self.report.traces:
             self.report.traces.append(e)
@@ -2359,7 +2360,7 @@ class ReportWindow(QWidget):
         try:
             header, rows = self._export_rows()
         except Exception as e:  # noqa: BLE001
-            self.info.setText(f"<span style='color:#c0392b'>Copy Data: {e}</span>")
+            self.info.setText(theme.css(f"<span style='color:#c0392b'>Copy Data: {e}</span>"))
             return
         lines = ["\t".join(header)]
         lines += ["\t".join("" if np.isnan(v) else f"{v:.10g}" for v in r) for r in rows]
@@ -2528,27 +2529,29 @@ class ReportWindow(QWidget):
             else:
                 self._draw_rect()
         except Exception as e:  # noqa: BLE001
-            self.info.setText(f"<span style='color:#c0392b'>{e}</span>")
+            self.info.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
             self._show_migrated()
             return
         if self._tuned_err:
-            self.info.setText(self.info.text() + f"  <span style='color:#b36b00'>No tuned curve: {self._tuned_err}"
-                              "</span>")
+            self.info.setText(self.info.text() + theme.css(f"  <span style='color:#b36b00'>No tuned curve: "
+                                                           f"{self._tuned_err}"
+                              "</span>"))
         self._show_migrated()
         self._mark_outdated()
 
     def _show_migrated(self) -> None:
         """The traces of an old report changed on loading (envelope -> mag, inst -> re)."""
         if self._migrated:
-            self.info.setText(self.info.text() + "  <span style='color:#b36b00'>" + "; ".join(self._migrated)
+            self.info.setText(self.info.text() + theme.css("  <span style='color:#b36b00'>") + "; ".join(self._migrated)
                               + "</span>")
 
     def _mark_outdated(self) -> None:
         from .trees import solution_state
         setup = self.sol.currentText().split(" : ")[0].strip()
         if setup and not self._family() and solution_state(self.doc, setup) == "outdated":
-            self.info.setText("<span style='color:#b36b00'><b>Outdated:</b> the model or setup changed after this "
-                              "solution was computed. Analyze again.</span>  " + self.info.text())
+            self.info.setText(theme.css("<span style='color:#b36b00'><b>Outdated:</b> the model or setup changed "
+                                        "after this "
+                              "solution was computed. Analyze again.</span>  ") + self.info.text())
             try:
                 for ax in self.fig.axes[:1]:
                     ax.set_title(ax.get_title() + "  [outdated]", color="#b36b00", fontsize=10)
@@ -3369,7 +3372,7 @@ class ReportWindow(QWidget):
     def _tuned_note_html(self) -> str:
         """Why a tuned pattern is missing while the sliders are off their values ('' otherwise)."""
         note = getattr(self, "_ff_tuned_note", "") if self._tuned() else ""
-        return f"  <span style='color:#b36b00'>{note}</span>" if note else ""
+        return theme.css(f"  <span style='color:#b36b00'>{note}</span>") if note else ""
 
     def export(self) -> None:
         path, _ = QFileDialog.getSaveFileName(self, "Export Data", f"{self.report.name}.csv",
@@ -3379,7 +3382,7 @@ class ReportWindow(QWidget):
         try:
             self.export_to(path)
         except Exception as e:  # noqa: BLE001
-            self.info.setText(f"<span style='color:#c0392b'>Export failed: {e}</span>")
+            self.info.setText(theme.css(f"<span style='color:#c0392b'>Export failed: {e}</span>"))
 
     def export_to(self, path: str) -> None:
         if path.endswith(".png") and self.fig is not None:

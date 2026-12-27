@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListW
                                QPushButton, QTabWidget, QDialog, QTableWidget, QTableWidgetItem, QComboBox,
                                QDialogButtonBox, QFormLayout, QAbstractItemView)
 
+from . import theme
 from ..model import schema
 from ..model.materials import normalize_color
 from .props import PropertyGrid
@@ -46,7 +47,7 @@ class PropertiesPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.title = QLabel()
-        self.title.setStyleSheet("font-weight:bold; padding:2px;")
+        self.title.setStyleSheet(theme.css("font-weight:bold; padding:2px;"))
         lay.addWidget(self.title)
         lay.addWidget(self.tabs)
         self.target = None
@@ -646,7 +647,7 @@ class MessageManager(QListWidget):
             for level, stamp, text in rows:
                 it = QListWidgetItem(f"{self.ICONS.get(level, '')} [{stamp}] {text}")
                 it.setData(Qt.UserRole, text)
-                it.setForeground(QBrush(QColor(self.COLORS.get(level, "#000"))))
+                it.setForeground(QBrush(QColor(theme.ink(self.COLORS.get(level, "#000000")))))
                 self.addItem(it)
             extra = self.count() - self.MAX_ITEMS
             if extra > 0:

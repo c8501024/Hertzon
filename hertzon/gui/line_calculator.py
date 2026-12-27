@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import theme
 from ..model import line_calc as LC
 from ..model.expr import Evaluator
 from .theme import GOLD, GOLD_BG, INK, LINE, MUTED, NAVY, WINDOW
@@ -413,7 +414,7 @@ class SketchView(QWidget):
         self.update()
 
     def paintEvent(self, _e) -> None:
-        p = QPainter(self)
+        p = theme.painter(QPainter(self))
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(QPen(QColor(LINE), 1))
@@ -506,7 +507,7 @@ class LineCalculatorDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Transmission Line Calculator")
         self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
-        self.setStyleSheet(STYLE)
+        self.setStyleSheet(theme.css(STYLE))
         self.ev = Evaluator(model_unit="mm")
         self.texts: dict[str, dict[str, str]] = {}           # the entries of each line type while the dialog lives
         self.fields: dict[str, QLineEdit] = {}
@@ -758,7 +759,7 @@ class LineCalculatorDialog(QDialog):
             tl.setContentsMargins(10, 6, 10, 6)
             tl.setSpacing(0)
             tl.addWidget(_label(name, "TileName"))
-            val = _label(f"{num} <span style='font-size:12px; font-weight:400; color:{MUTED}'>{u}</span>",
+            val = _label(theme.css(f"{num} <span style='font-size:12px; font-weight:400; color:{MUTED}'>{u}</span>"),
                          "TileValue")
             val.setTextInteractionFlags(Qt.TextSelectableByMouse)
             tl.addWidget(val)
@@ -781,7 +782,7 @@ class LineCalculatorDialog(QDialog):
         e.setText(f"{metres * 1e3:.5g}mm")
 
     def _msg(self, text: str, error: bool = False) -> None:
-        self.syn_msg.setStyleSheet(f"color: {WARN if error else MUTED};")
+        self.syn_msg.setStyleSheet(theme.css(f"color: {WARN if error else MUTED};"))
         self.syn_msg.setText(text)
         self.syn_msg.setVisible(bool(text))
 

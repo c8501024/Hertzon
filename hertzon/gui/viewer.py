@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pyvista as pv
+from . import theme
 from . import vtk_classes as vtk
 from pyvistaqt import QtInteractor
 from PySide6.QtCore import Qt, Signal, QPoint
@@ -32,8 +33,21 @@ HOVER = "#ffb000"              # pre-highlight under the mouse
 BACKGROUND = ("#dfe3e8", "#f1f3f6")        # 3D view, bottom and top
 # the colours of the 3D view the user can change (Tools > Options > Modeler), with their defaults (#757)
 APPEARANCE = {"selection": HIGHLIGHT, "outline": SEL_EDGE, "bg_bottom": BACKGROUND[0], "bg_top": BACKGROUND[1]}
+DARK_BACKGROUND = ("#22262e", "#353b47")   # the default background of the dark theme
 PRESELECT = "#ffd27f"
 PLANE_NORMAL = {"XY": 2, "YZ": 0, "XZ": 1, "ZX": 1}     # names XZ; ZX kept for old settings
+
+
+def appearance_defaults() -> dict:
+    """The default colours of the 3D view in the theme of this run."""
+    if not theme.dark:
+        return dict(APPEARANCE)
+    return APPEARANCE | {"bg_bottom": DARK_BACKGROUND[0], "bg_top": DARK_BACKGROUND[1]}
+
+
+def appearance_group() -> str:
+    """Where the settings keep the colours the user chose: each theme has its own."""
+    return "appearance_dark" if theme.dark else "appearance"
 
 
 def _rgb(color: str):
@@ -275,7 +289,7 @@ class WorkingCSActor:
         for cap in (self.axes.GetXAxisCaptionActor2D(), self.axes.GetYAxisCaptionActor2D(),
                     self.axes.GetZAxisCaptionActor2D()):
             tp = cap.GetCaptionTextProperty()
-            tp.SetColor(0, 0, 0)
+            tp.SetColor(*((1, 1, 1) if theme.dark else (0, 0, 0)))
             tp.SetBold(True)
             tp.SetItalic(False)
             tp.SetShadow(False)
@@ -694,7 +708,7 @@ class ModelerView(QWidget):
         lay.addWidget(self.plotter.interactor)
         self.plotter.interactor.installEventFilter(self)
         p = self.plotter
-        self.colors = dict(APPEARANCE)
+        self.colors = appearance_defaults()
         p.set_background(self.colors["bg_bottom"], top=self.colors["bg_top"])
         p.enable_anti_aliasing("ssaa") if hasattr(p, "enable_anti_aliasing") else None
         sorted_translucency(p)
@@ -703,12 +717,15 @@ class ModelerView(QWidget):
             p.iren.clear_key_event_callbacks()
         except Exception:  # noqa: BLE001
             pass
-        p.add_axes(interactive=False, line_width=2, color="#3b4558", xlabel="X", ylabel="Y", zlabel="Z")
+        p.add_axes(interactive=False, line_width=2, color="#ffffff" if theme.dark else "#3b4558",
+                   xlabel="X", ylabel="Y", zlabel="Z")
         self.cube = ViewCube(p, lambda: self.plotter.interactor.devicePixelRatioF(), lambda: self.nav_mode == "pan")
         self._cube_press = None          # (target, start, dragged) while the left mouse is down on the cube
         self._cube_cursor = False
         self.scale_bar = ScaleBar(p.renderer, lambda: self.length_unit, self._scale_center,
                                   lambda: self.plotter.interactor.devicePixelRatioF())
+        if theme.dark:
+            self.scale_bar.set_ink("#ffffff")
         p.renderer.AddObserver("ResetCameraClippingRangeEvent", lambda *a: self._clipping_reset())
         # over the model, so the shafts stay with their X/Y/Z captions when a solid sits at the origin
         self.working_cs = WorkingCSActor(self._top_layer())
@@ -2004,7 +2021,9 @@ class ModelerView(QWidget):
                 a.surface.SetPickable(vis)
         if a.edges is not None:
             a.edges.SetVisibility(vis)
-            a.edges.GetProperty().SetColor(*_rgb("#202020"))
+            # dark theme: edges seen against the background (lines, wireframe, air) are light
+            light = theme.dark and (a.surface is None or o.wireframe or o.transparency > 0.5)
+            a.edges.GetProperty().SetColor(*_rgb("#aab2c3" if light else "#202020"))
             a.edges.GetProperty().SetLineWidth(1)
             a.edges.GetProperty().SetOpacity(0.35 if o.transparency > 0.5 else 1.0)
         if a.vertices is not None:
@@ -2235,7 +2254,7 @@ class ModelerView(QWidget):
             top.AddActor(act)
             self.assignment_top_actors.append(act)
         lab = self.plotter.add_point_labels(np.array([origin + k * L * 1.1, origin + e * L * 1.1]),
-                                            ["k", "Eo"], text_color="black", font_size=14, shape=None,
+                                            ["k", "Eo"], text_color=theme.ink("black"), font_size=14, shape=None,
                                             show_points=False, always_visible=True, render=False,
                                             reset_camera=False, name="pw_labels")
         self.assignment_actors.append(lab)
@@ -2323,7 +2342,7 @@ class ModelerView(QWidget):
     def set_appearance(self, colors: dict) -> None:
         """Colours of the 3D view (keys of APPEARANCE; missing ones keep their default). On a dark background
         the scale bar and the axes are labelled white."""
-        new = APPEARANCE | {k: v for k, v in colors.items() if k in APPEARANCE and v}
+        new = appearance_defaults() | {k: v for k, v in colors.items() if k in APPEARANCE and v}
         if new == self.colors:
             return
         self.colors = new

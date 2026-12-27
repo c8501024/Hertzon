@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import theme
 from ..model import structures as ST
 from ..model.materials import is_conductor
 from . import busy
@@ -58,6 +59,7 @@ def badge(s: ST.Structure) -> tuple[str, str, str]:
 
 
 def _svg(p: QPainter, svg: str, rect: QRectF, opacity: float = 1.0) -> None:
+    p = theme.raw(p)
     try:
         from PySide6.QtSvg import QSvgRenderer
     except ImportError:      # pragma: no cover
@@ -92,7 +94,7 @@ class Card(QAbstractButton):
         self.doubleClicked.emit()
 
     def paintEvent(self, _e) -> None:
-        p = QPainter(self)
+        p = theme.painter(QPainter(self))
         p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         sel = self.isChecked()
@@ -146,7 +148,7 @@ class Picture(QWidget):
         self.update()
 
     def paintEvent(self, _e) -> None:
-        p = QPainter(self)
+        p = theme.painter(QPainter(self))
         p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         p.setPen(QPen(QColor("#cfe0f5"), 1))
@@ -228,7 +230,7 @@ def goal_text(goals: list[dict]) -> str:
             else:
                 cond = {"<=": "\u2264", ">=": "\u2265"}.get(bound[1], html.escape(bound[1]))
                 text = f"<code>{calc}</code> {cond} {bound[2]}"
-            lines.append(f"{text} <span style='color:{MUTED}'>({rng} GHz{note})</span>")
+            lines.append(theme.css(f"{text} <span style='color:{MUTED}'>({rng} GHz{note})</span>"))
     return "<br>".join(lines)
 
 
@@ -259,21 +261,22 @@ def _vscroll(w: QWidget, name: str = "") -> QScrollArea:
     sa.setFrameShape(QFrame.NoFrame)
     sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
     if name:
-        sa.setStyleSheet(f"QScrollArea {{ background: transparent; }} QWidget#{name} {{ background: transparent; }}")
+        sa.setStyleSheet(theme.css(f"QScrollArea {{ background: transparent; }} QWidget#{name} "
+                                   f"{{ background: transparent; }}"))
     return sa
 
 
 def _section(text: str) -> QLabel:
     t = QLabel(text.upper())
-    t.setStyleSheet(f"color: {MUTED}; font-weight: 600; letter-spacing: 1px;")
+    t.setStyleSheet(theme.css(f"color: {MUTED}; font-weight: 600; letter-spacing: 1px;"))
     return t
 
 
 def _primary(text: str) -> QPushButton:
     b = QPushButton(text)
-    b.setStyleSheet(f"QPushButton {{ background: {GOLD}; color: #ffffff; font-weight: 600; "
+    b.setStyleSheet(theme.css(f"QPushButton {{ background: {GOLD}; color: #ffffff; font-weight: 600; "
                     "border: 1px solid #b2822a; border-radius: 4px; padding: 5px 16px; }"
-                    "QPushButton:disabled { background: #d9dce2; border-color: #d9dce2; }")
+                    "QPushButton:disabled { background: #d9dce2; border-color: #d9dce2; }"))
     return b
 
 
@@ -300,7 +303,7 @@ class DesignWizard(QDialog):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
         self.steps = QLabel()
-        self.steps.setStyleSheet(f"background: #ffffff; border-bottom: 1px solid {LINE}; padding: 9px 20px;")
+        self.steps.setStyleSheet(theme.css(f"background: #ffffff; border-bottom: 1px solid {LINE}; padding: 9px 20px;"))
         root.addWidget(self.steps)
         root.addWidget(self.stack, 1)
         self.stack.addWidget(self._page_choose())
@@ -320,7 +323,7 @@ class DesignWizard(QDialog):
         body.setSpacing(0)
         side = QFrame()
         side.setObjectName("WizSide")
-        side.setStyleSheet(f"QFrame#WizSide {{ background: #ffffff; border-right: 1px solid {LINE}; }}")
+        side.setStyleSheet(theme.css(f"QFrame#WizSide {{ background: #ffffff; border-right: 1px solid {LINE}; }}"))
         side.setFixedWidth(210)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(10, 14, 10, 10)
@@ -331,8 +334,8 @@ class DesignWizard(QDialog):
         sl.addWidget(self.search)
         self.cats = QListWidget()
         self.cats.setFrameShape(QFrame.NoFrame)
-        self.cats.setStyleSheet(f"QListWidget::item {{ padding: 5px 6px; border-radius: 4px; }}"
-                                f"QListWidget::item:selected {{ background: {GOLD_BG}; color: {INK}; }}")
+        self.cats.setStyleSheet(theme.css(f"QListWidget::item {{ padding: 5px 6px; border-radius: 4px; }}"
+                                f"QListWidget::item:selected {{ background: {GOLD_BG}; color: {INK}; }}"))
         self.cats.currentRowChanged.connect(self._cat_changed)
         sl.addWidget(self.cats, 1)
         body.addWidget(side)
@@ -349,7 +352,7 @@ class DesignWizard(QDialog):
 
         det = QFrame()
         det.setObjectName("WizDetail")
-        det.setStyleSheet(f"QFrame#WizDetail {{ background: #ffffff; border-left: 1px solid {LINE}; }}")
+        det.setStyleSheet(theme.css(f"QFrame#WizDetail {{ background: #ffffff; border-left: 1px solid {LINE}; }}"))
         det.setFixedWidth(300)
         dl = QVBoxLayout(det)
         dl.setContentsMargins(16, 16, 16, 16)
@@ -472,12 +475,13 @@ class DesignWizard(QDialog):
             creates = "3D design with far field and an optimization"
         else:
             creates = "Circuit, 3D layout and a multi-fidelity optimization"
-        rows = [("Status", f"<span style='color:{fg}; font-weight:600'>{text}</span>"), ("Ports", str(s.ports)),
+        status = theme.css(f"<span style='color:{fg}; font-weight:600'>{text}</span>")
+        rows = [("Status", status), ("Ports", str(s.ports)),
                 ("Typical use", s.use), ("Creates", creates)]
         if s.needs:
             rows.append(("Needs first", s.needs))
         self.d_text.setText(f"<p>{s.description}.</p><table cellspacing='0' cellpadding='3'>" + "".join(
-            f"<tr><td style='color:{MUTED}; padding-right:10px' valign='top'>{a}</td><td>{b}</td></tr>"
+            theme.css(f"<tr><td style='color:{MUTED}; padding-right:10px' valign='top'>{a}</td><td>{b}</td></tr>")
             for a, b in rows) + "</table>")
         self.next_btn.setEnabled(s.status == ST.AVAILABLE)
         self.next_btn.setText("Open Designer" if s.designer else "Next")
@@ -517,7 +521,7 @@ class DesignWizard(QDialog):
         self.mats = {m.name: m for m in mats}
         self.mat.addItems(sorted(self.mats))
         self.mat_info = QLabel()
-        self.mat_info.setStyleSheet(f"color: {MUTED};")
+        self.mat_info.setStyleSheet(theme.css(f"color: {MUTED};"))
         sub = ST.Substrate()
         self.h = self._spin(sub.h, 0.01, 50, 4, " mm")
         self.t = self._spin(sub.t, 0, 500, 1, " um")
@@ -595,7 +599,7 @@ class DesignWizard(QDialog):
         mid.addWidget(self.table, 2)
         self.note = QLabel()
         self.note.setWordWrap(True)
-        self.note.setStyleSheet(f"color: {MUTED};")
+        self.note.setStyleSheet(theme.css(f"color: {MUTED};"))
         self.note.setTextFormat(Qt.RichText)
         self.note.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         # the description scrolls after a few lines: the buttons below stay on the screen
@@ -606,8 +610,8 @@ class DesignWizard(QDialog):
 
         right = QFrame()
         right.setObjectName("WizCreates")
-        right.setStyleSheet(f"QFrame#WizCreates {{ background: #ffffff; border: 1px solid {LINE}; "
-                            "border-radius: 6px; }")
+        right.setStyleSheet(theme.css(f"QFrame#WizCreates {{ background: #ffffff; border: 1px solid {LINE}; "
+                            "border-radius: 6px; }"))
         right.setMinimumWidth(220)
         right.setMaximumWidth(270)
         rl = QVBoxLayout(right)
@@ -626,7 +630,7 @@ class DesignWizard(QDialog):
         # a feed network with many outputs (an amplitude taper: one band per output) scrolls instead of
         # stretching the dialog
         goals = _vscroll(self.goals)
-        goals.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: #ffffff; }")
+        goals.setStyleSheet(theme.css("QScrollArea, QScrollArea > QWidget > QWidget { background: #ffffff; }"))
         rl.addWidget(goals, 1)
         body.addWidget(right)
         lay.addLayout(body, 1)
@@ -634,7 +638,7 @@ class DesignWizard(QDialog):
         bar = QHBoxLayout()
         bar.setContentsMargins(20, 8, 20, 12)
         hint = QLabel("Every value becomes a design variable; the optimization moves them within the ranges.")
-        hint.setStyleSheet(f"color: {MUTED};")
+        hint.setStyleSheet(theme.css(f"color: {MUTED};"))
         bar.addWidget(hint)
         bar.addStretch(1)
         back = QPushButton("Back")
@@ -753,7 +757,7 @@ class DesignWizard(QDialog):
             r = self._make()
         except Exception as e:  # noqa: BLE001
             self.preview = None
-            self.note.setText(f"<span style='color:#c0392b'>{e}</span>")
+            self.note.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
             self.create_btn.setEnabled(False)
             self.go_btn.setEnabled(False)
             return
@@ -776,7 +780,7 @@ class DesignWizard(QDialog):
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         note = syn.note
         if r.warnings:
-            note += "<br><span style='color:#b9770e'>" + "<br>".join(r.warnings) + "</span>"
+            note += theme.css("<br><span style='color:#b9770e'>") + "<br>".join(r.warnings) + "</span>"
         self.note.setText(note)
         main = next(d for d in r.designs if d.name == r.main)
         op = next((o for o in main.optimetrics if o.name == r.optimization), None)
@@ -788,11 +792,12 @@ class DesignWizard(QDialog):
             rows = []
             for d in r.designs:
                 colour = GOLD if getattr(d, "kind", "3d") == "3d" else "#1d4f91"
-                rows.append(f"<p><b style='color:{colour}'>■</b> <b>{d.name}</b><br><span style='color:{MUTED}'>"
-                            f"{r.notes.get(d.name, '')}</span></p>")
+                rows.append(theme.css(f"<p><b style='color:{colour}'>■</b> <b>{d.name}</b><br><span "
+                                      f"style='color:{MUTED}'>"
+                            f"{r.notes.get(d.name, '')}</span></p>"))
             if op is not None:
-                rows.append(f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>"
-                            f"in {main.name}, " + ("on the adaptive solution at the frequency"
+                rows.append(theme.css(f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>"
+                            f"in {main.name}, ") + ("on the adaptive solution at the frequency"
                                                    if op.solution.endswith("LastAdaptive")
                                                    else "on the sweep of the band")
                             + f" ({op.props.get('Optimizer', '')})</span></p>")
@@ -806,18 +811,20 @@ class DesignWizard(QDialog):
         d3 = r.designs[-1]
         if circ is None:
             self.creates.setText(
-                f"<p><b style='color:{GOLD}'>■</b> <b>{d3.name}</b><br><span style='color:{MUTED}'>3D design, "
+                theme.css(f"<p><b style='color:{GOLD}'>■</b> <b>{d3.name}</b><br><span style='color:{MUTED}'>3D "
+                          f"design, "
                 f"{_variables(syn)}, {_ports(d3)}</span></p>"
-                f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>"
+                f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>")
                 + ("on the adaptive solution at the frequency" if op.solution.endswith("LastAdaptive") else
                    "on the sweep of the band") + f" ({op.props.get('Optimizer', '')})</span></p>")
         else:
             self.creates.setText(
-                f"<p><b style='color:#1d4f91'>■</b> <b>{circ.name}</b><br><span style='color:{MUTED}'>circuit, "
+                theme.css(f"<p><b style='color:#1d4f91'>■</b> <b>{circ.name}</b><br><span "
+                          f"style='color:{MUTED}'>circuit, "
                 f"{_variables(syn)}</span></p>"
                 f"<p><b style='color:{GOLD}'>■</b> <b>{d3.name}</b><br><span style='color:{MUTED}'>3D design, "
                 f"same variables, {_ports(d3)}</span></p>"
-                f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>"
+                f"<p><b style='color:{OK}'>■</b> <b>{op.name}</b><br><span style='color:{MUTED}'>")
                 + ("circuit coarse, 3D fine (space mapping)" if mf else "on the circuit only") + "</span></p>")
         self.goals.setText(goal_text(op.goals))
         self.name.setPlaceholderText(d3.name)
@@ -890,7 +897,7 @@ class DesignWizard(QDialog):
         try:
             self.result = self._make()
         except Exception as e:  # noqa: BLE001
-            self.note.setText(f"<span style='color:#c0392b'>{e}</span>")
+            self.note.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
             return
         self.run = self.result.optimization if run else ""
         self._remember()
@@ -903,11 +910,11 @@ class DesignWizard(QDialog):
         parts = []
         for k, n in enumerate(names):
             if k < i:
-                parts.append(f"<span style='color:{OK}'>✓ {n}</span>")
+                parts.append(theme.css(f"<span style='color:{OK}'>✓ {n}</span>"))
             elif k == i:
-                parts.append(f"<b style='color:{INK}'>{k + 1}&nbsp; {n}</b>")
+                parts.append(theme.css(f"<b style='color:{INK}'>{k + 1}&nbsp; {n}</b>"))
             else:
-                parts.append(f"<span style='color:{MUTED}'>{k + 1}&nbsp; {n}</span>")
+                parts.append(theme.css(f"<span style='color:{MUTED}'>{k + 1}&nbsp; {n}</span>"))
         self.steps.setText("&nbsp;&nbsp;&nbsp;&nbsp;›&nbsp;&nbsp;&nbsp;&nbsp;".join(parts))
         if i == 0:
             self.setWindowTitle("Design Wizard")

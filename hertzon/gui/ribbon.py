@@ -6,6 +6,7 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea, QSizePolicy, QTabWidget,
                                QToolButton, QVBoxLayout, QWidget)
 
+from . import theme
 from .icons import icon
 
 STYLE = """
@@ -174,7 +175,7 @@ class Ribbon(QTabWidget):
         super().__init__(parent)
         self.setObjectName("Ribbon")
         self.setDocumentMode(False)
-        self.setStyleSheet(STYLE)
+        self.setStyleSheet(theme.css(STYLE))
         self.setFixedHeight(118)                # room for the thin scroll bar of a page on a narrow screen
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 

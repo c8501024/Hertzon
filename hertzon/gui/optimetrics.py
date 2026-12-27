@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, Q
                                QWidget, QTableWidget, QTableWidgetItem, QPushButton, QDialogButtonBox, QLabel,
                                QHeaderView, QMessageBox, QCheckBox, QDoubleSpinBox, QAbstractItemView, QSplitter)
 
+from . import theme
 from ..model import schema
 from ..model.design import Optimization
 from ..model.filters import filter_mask_goals
@@ -643,7 +644,7 @@ class SweepEntryDialog(QDialog):
             vals = entry_values(self.entry())
             self.preview.setText(f"{len(vals)}: " + ", ".join(vals[:12]) + (" ..." if len(vals) > 12 else ""))
         except Exception as e:  # noqa: BLE001
-            self.preview.setText(f"<span style='color:#c0392b'>{e}</span>")
+            self.preview.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
 
     def _ok(self) -> None:
         from ..solver.parametric import entry_values
@@ -834,7 +835,7 @@ class ParametricDialog(QDialog):
         try:
             rows = variation_table(self._trial(), self.doc.evaluator())
         except Exception as e:  # noqa: BLE001
-            self.count.setText(f"<span style='color:#c0392b'>{e}</span>")
+            self.count.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
             self.table.setRowCount(0)
             return
         names = list(rows[0]) if rows else []

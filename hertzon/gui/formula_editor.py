@@ -12,7 +12,16 @@ from PySide6.QtCore import QEvent, QObject, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
+from . import theme
+
 HTML = Path(__file__).with_name("formula") / "editor.html"
+# the page on the dark theme: its light colours are those of editor.html
+DARK_CSS = ("html, body { background: #1c1f25 } "
+            "math-field { color: #dfe3ea; background: #1c1f25; border-color: #4a5262; "
+            "--placeholder-color: #7d8595; --selection-background-color: #3a4a75; "
+            "--contains-highlight-background-color: #262b36; --caret-color: #7fa2ff; "
+            "--placeholder-background: transparent } "
+            "math-field:focus-within { border-color: #5b80e0 } #hint { color: #7d8595 }")
 
 
 def available() -> bool:
@@ -105,6 +114,10 @@ class FormulaEditor(QWidget):
     # ---- page -> Python --------------------------------------------------------------------------
     def _ready(self) -> None:
         self.is_ready = True
+        if theme.dark:
+            self.view.page().runJavaScript(
+                "document.head.appendChild(Object.assign(document.createElement('style'), "
+                f"{{textContent: {json.dumps(DARK_CSS)}}})); document.body.setAttribute('theme', 'dark')")
         for js in self._queue:
             self.view.page().runJavaScript(js)
         self._queue.clear()
