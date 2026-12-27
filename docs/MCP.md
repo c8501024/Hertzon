@@ -60,6 +60,20 @@ The skills also set rules that keep the engineer informed: an adaptive mesh that
 reported, the cost of cloud runs is estimated before they start, and a missing or failing tool becomes a prefilled
 issue for the Hertzon developers (`report_issue`) that the user reads and posts, or not.
 
+### The same guides for every assistant
+
+Assistants without the plugin (Codex, the Claude desktop app, VS Code, Antigravity, Gemini CLI ...) get the same four
+guides from the MCP server:
+
+- the tool `design_guide` returns a whole guide (`topic`: `hf-design-loop`, `antenna-design`, `circuit-first` or
+  `results-check`),
+- a short version with the most important points comes by itself with the answer of the first tool call, so an
+  assistant sees it even if it never asks. Later `create_project`, `open_project` and `open_example` answers carry one
+  line that points to the tool.
+
+Claude Code with the plugin switched on has the guides as skills; the server leaves both out there. Hertzon can make sure
+that an assistant receives the short version, not that it follows it: check its results as you would check your own.
+
 ## AI Chat inside Hertzon (experimental)
 
 > 🧪 **Highly experimental.** The chat is off until you switch it on: click **AI Chat** on the Desktop page of the
@@ -101,7 +115,7 @@ your credentials and pays for nothing. Without Claude Code installed, the chat t
   The agent of a new chat is chosen at the bottom of the chat or with the arrow next to ＋ (the last choice is
   the default); a chat keeps its agent, and the Project Manager shows one entry per agent under **AI**. Each agent
   signs in through its own program, as Claude Code does. The other agents get the Hertzon MCP server of this
-  window, and the Hertzon context and the folder of the design guides (skills) with their first message.
+  window, and with their first message the Hertzon context and the request to read the design guides (`design_guide`).
 - **Approvals.** In **Hertzon tools only**, an ACP agent may use the Hertzon tools and read; anything else (shell,
   writing files, web) is refused without asking and noted in the chat. With **Full access** the agent asks in the
   chat before each tool (orange card and dot: waiting for you).
@@ -184,7 +198,8 @@ iterate by hand, and the fewer tokens and the smaller the models it needs:
 - **Post-processing**: S-parameters, port modes, gain and RCS (`get_results`), Fields Calculator values such as
   the Poynting flux through a face (`evaluate_fields`), the power budget per port and the losses per object
   (`get_power_budget`), Edit Sources (`set_sources`: power and phase per port, so fields and far fields of an
-  array are superposed without a new solve), and pictures drawn by Hertzon itself (`show_result`).
+  array are superposed without a new solve), pictures drawn by Hertzon itself (`show_result`),
+  and field animations over phase, frequency or excitation, also as GIF (`animate_field_plot`).
 - **Next: topology optimization.** From the author's research on pixelated antennas
   ([Mair & Baumgarten, Sci. Rep. 14, 26664, 2024](https://doi.org/10.1038/s41598-024-77695-x)): instead of
   tuning a few dimensions, the shape of the metal itself is optimized. As an MCP tool it lets an AI agent

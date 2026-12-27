@@ -165,7 +165,7 @@ def _sized(view, W: int, H: int, unit: float, lines_as_on_screen: bool = True):
                 elif isinstance(a, (vtk.vtkActor, vtk.vtkActor2D)) and not isinstance(a, vtk.vtkTextActor):
                     props = [a.GetProperty()]
                 # SSAA draws at four times the size, which makes lines of the model a quarter as wide on screen
-                thin = 0.25 if r is ren and lines_as_on_screen else 1.0
+                thin = 1.0 if r is not ren else 0.25 if lines_as_on_screen else 0.5
                 for pr in props:
                     _put(undo, pr, "LineWidth", pr.GetLineWidth() * rel * (thin if isinstance(a, vtk.vtkActor) else 1))
                     if hasattr(pr, "SetPointSize"):

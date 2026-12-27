@@ -13,6 +13,25 @@ the GitHub release notes.
   the model as shapes and the lettering as text; field plots are embedded as a picture in the chosen resolution.
 - **PDF + LaTeX**: a PDF without lettering and a `.pdf_tex` file that sets the lettering in the font of the paper
   (`\input{model.pdf_tex}`).
+- **MCP tool `animate_field_plot`.** An AI assistant animates a field plot in the 3D view over the phase, the stored
+  frequencies or the excitations, as with *Animate*, sets the speed, pauses at a frame, and saves the animation as a GIF
+  exactly as the view shows it. It can also save an animation the user started.
+- Every AI assistant now gets Hertzon's design guides, not only Claude Code with its plugin: the MCP tool
+  `design_guide` returns the guides (design loop, antennas, circuit first, checking results), and a short version comes
+  by itself with the answer of the first tool call. Claude Code with the plugin has them as skills and gets no second
+  copy. The agents of the AI chat are pointed to the same tool.
+
+### Changed
+- The window stays responsive while the GIF of an animation is written, and it answers AI assistants while it computes
+  a plot, so they no longer take it for closed.
+
+### Fixed
+- AI assistants: `run_simulation` saves the project itself. In a new project without a file it stopped with "save the
+  project first"; now the project is saved under a free name in the folder where Save As starts, and the assistant and
+  the Message Manager say where. Nothing that exists is overwritten.
+- AI assistants: after `save_project` with a new path the next steps go on with the new file, not the one before.
+- Fields Calculator: dragging the border of a panel beside it (AI Chat, Project Manager) makes the Equations tab
+  narrower, as with the 3D Modeler. Before, the tab kept its width and was pushed aside.
 
 ## 0.4.29 (2026-12-27)
 

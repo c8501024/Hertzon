@@ -33,14 +33,17 @@ With **Let AI assistants work in this window** every change appears in the open 
 - `set_design()` variables let sweeps, optimizers and derivative tuning change a dimension; `set_design()` can
   also add a new design, so every variant can live in a design of its own. `render_image()` shows the model.
 - Ways to explore and tune:
-  - solves: `run_simulation()`, then `get_status()` with `wait_seconds` and `get_results()`;
+  - solves: `run_simulation()`, then `get_status()` with `wait_seconds` and `get_results()`.
+    The run saves the project itself; if a new project got its file this way, the answer names it
+    (`saved_as`): tell the user where it is;
   - `compute_tuning()` / `get_tuning()` after a solve: S-parameters at other variable values in milliseconds;
   - optimizers, `set_optimization()`: Derivative Trust Region (up to about 6 variables, fixed topology),
     Latin Hypercube + Nelder-Mead (far from the start); `apply_optimization()` takes the result;
   - parametric sweeps, `set_parametric()`: every value is a full solve; with the property
     `ParallelVariations` several variations are solved at the same time.
 - Reports and pictures: `set_report()`, `set_field_plot()`, `show_result()` (Hertzon draws them as in its
-  window), `export()` (e.g. Touchstone).
+  window), `animate_field_plot()` (a field plot over phase, frequency or excitation, also as GIF), `export()` (e.g.
+  Touchstone).
 
 ## Many variants at once
 

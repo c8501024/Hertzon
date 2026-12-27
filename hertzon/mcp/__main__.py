@@ -42,8 +42,9 @@ def main(argv: list[str] | None = None) -> int:
     from .protocol import Server
     from .tools import TOOLS, INSTRUCTIONS
     from .geomworker import warm
+    from .guides import note
     warm()
-    Server("hertzon", _version(), INSTRUCTIONS, TOOLS).serve()
+    Server("hertzon", _version(), INSTRUCTIONS, TOOLS, note).serve()
     return 0
 
 

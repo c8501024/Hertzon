@@ -2809,15 +2809,32 @@ class MainWindow(QMainWindow):
             return False
         if not path.endswith(".hzn"):
             path += ".hzn"
-        self.doc.project.name = Path(path).stem
-        self._save_project(path)
+        self.save_as(path)
+        return True
+
+    def save_as(self, path: str) -> None:
+        """Save the project as this file (Save As without the dialog)."""
+        from . import file_folders
+        before, self.doc.project.name = self.doc.project.name, Path(path).stem
+        try:
+            self._save_project(path)
+        except OSError:
+            self.doc.project.name = before
+            raise
         self._ai_chats_saved()
         file_folders.remember_project(path, self.settings, saved=True)
         self.doc.dirty = False
         self._add_recent(path)
         self._update_title()
         self.project_tree.rebuild()
-        return True
+
+    def save_untitled(self) -> str:
+        """Give a project without a file one, without asking: a free name in the folder Save As would start in."""
+        from . import file_folders
+        path = file_folders.free_project_path(file_folders.save_dir(None, self.settings), self.doc.project.name)
+        self.save_as(path)
+        self.msgs.add("info", f"Saved the new project as {path} (File > Save As for another place)")
+        return path
 
     def _fill_examples(self) -> None:
         self.example_menu.clear()
@@ -6657,60 +6674,71 @@ class MainWindow(QMainWindow):
         fp = next((p for p in self.des.field_plots if p.name == self.anim_plot), None)
         if fp is None:
             return
-        from . import radiation
-        from .animation import AnimationSetupDialog, precompute
-        # every field plot on screen is animated together (local); mesh plots stay as they are, radiation patterns
-        # follow a frequency sweep when their solution has several frequencies
-        on = [p for p in self.des.field_plots if p.name in self.view.overlay_actors or p is fp]
-        patterns = [p for p in on if p.quantity == "RadiationField"
-                    and len(radiation.frequencies(self.doc, p.solution, p.props.get("sphere", ""))) > 1]
-        fps = [p for p in on if p.quantity not in ("Mesh", "RadiationField")]
-        pattern = fp.quantity == "RadiationField"
+        from .animation import AnimationSetupDialog
         try:
-            if pattern:
-                freqs = [f for _, f in radiation.frequencies(self.doc, fp.solution, fp.props.get("sphere", ""))]
-                if len(freqs) < 2:
-                    QMessageBox.information(self, "Animate", f"{fp.name} shows '{fp.solution}', which has the far field "
-                                            "at one frequency only. To animate the pattern over frequency choose a "
-                                            "sweep as its Solution: a Discrete or Fast sweep with 'Save far fields'.")
-                    return
-                fps = [p for p in fps if len(F.solution_frequencies(self.doc, p.solution)) > 1]
-                ports = []
-            else:
-                st, sol = F.store_for(self.doc, fp.solution)
-                flds = F.stored_fields(st, sol)
-                freqs, ports = F.frequencies(flds), F.ports(flds)
+            c = self.animation_choices(fp)
         except Exception as e:  # noqa: BLE001
             self.msgs.add("error", f"Animate: {e}")
             return
-        dlg = AnimationSetupDialog(self, fp, freqs, ports, phase=bool(fps))
-        if pattern:
-            dlg.var.setCurrentText("Frequency")
-            if fps:
-                dlg.var.removeItem(0)             # the phase does not change the selected plot
-        elif all(p.quantity.startswith("ComplexMag") for p in fps):
-            dlg.var.removeItem(0)                 # a complex magnitude does not change with phase
-            if dlg.var.count() == 0:
-                q = fp.quantity.replace("ComplexMag", "Mag")
-                QMessageBox.information(self, "Animate", f"{fp.quantity} is the amplitude: it does not depend on the "
-                                        "phase, and the solution has only one frequency and excitation. Plot "
-                                        f"{q} (the value at a phase) to animate it.")
-                return
+        if not c.variables:
+            QMessageBox.information(self, "Animate", c.why)
+            return
+        dlg = AnimationSetupDialog(self, fp, c.freqs, c.ports, phase=bool(c.plots))
+        for i in reversed(range(dlg.var.count())):
+            if dlg.var.itemText(i) not in c.variables:
+                dlg.var.removeItem(i)
         if dlg.exec() != QDialog.Accepted:
             return
-        if fp.name not in self.view.overlay_actors:
-            self.show_overlays([fp.name])
-        if dlg.var.currentText() == "Frequency":
-            fps = [*fps, *patterns]
         try:
-            frames = precompute(self, fps, dlg.frames(fp))
+            self.start_animation(fp, c, dlg.var.currentText(), dlg.frames(fp))
         except Exception as e:  # noqa: BLE001
             self.msgs.add("error", f"Animate '{fp.name}': {e}")
-            return
-        if frames:
-            self.tabs.setCurrentIndex(0)
-            self.anim_bar.load([p.name for p in fps], frames)
-            self.anim_bar.play()
+
+    def animation_choices(self, fp):
+        """What Animate offers for the plot fp: variables (Phase, Frequency, Excitation; none: why says the reason),
+        freqs (Hz) and ports of its solution, the plots animated together and the patterns that join a frequency
+        sweep. Every field plot on screen is animated together (local); mesh plots stay as they are, radiation patterns
+        follow a frequency sweep when their solution has several frequencies."""
+        from types import SimpleNamespace
+        from . import radiation
+        on = [p for p in self.des.field_plots if p.name in self.view.overlay_actors or p is fp]
+        patterns = [p for p in on if p.quantity == "RadiationField"
+                    and len(radiation.frequencies(self.doc, p.solution, p.props.get("sphere", ""))) > 1]
+        plots = [p for p in on if p.quantity not in ("Mesh", "RadiationField")]
+        if fp.quantity == "RadiationField":
+            freqs = [f for _, f in radiation.frequencies(self.doc, fp.solution, fp.props.get("sphere", ""))]
+            plots = [p for p in plots if len(F.solution_frequencies(self.doc, p.solution)) > 1]
+            # the phase does not change a pattern
+            variables, ports = ["Frequency"] if len(freqs) > 1 else [], []
+            why = (f"{fp.name} shows '{fp.solution}', which has the far field at one frequency only. To animate the "
+                   "pattern over frequency choose a sweep as its Solution: a Discrete or Fast sweep with 'Save far "
+                   "fields'.")
+        else:
+            st, sol = F.store_for(self.doc, fp.solution)
+            flds = F.stored_fields(st, sol)
+            freqs, ports = F.frequencies(flds), F.ports(flds)
+            variables = [v for v, ok in (
+                ("Phase", not all(p.quantity.startswith("ComplexMag") for p in plots)),
+                ("Frequency", len(freqs) > 1), ("Excitation", len(ports) > 1)) if ok]
+            why = (f"{fp.quantity} is the amplitude: it does not depend on the phase, and the solution has only one "
+                   f"frequency and excitation. Plot {fp.quantity.replace('ComplexMag', 'Mag')} (the value at a phase) "
+                   "to animate it.")
+        return SimpleNamespace(variables=variables, why=why, freqs=freqs, ports=ports, plots=plots, patterns=patterns)
+
+    def start_animation(self, fp, choices, variable: str, frames: list, step=None) -> list[str] | None:
+        """Compute the frames of the plot fp and the plots animated with it (animation_choices) and play them.
+        Returns the names of the animated plots, None when the user cancelled."""
+        from .animation import precompute
+        if fp.name not in self.view.overlay_actors:
+            self.show_overlays([fp.name])
+        plots = [*choices.plots, *(choices.patterns if variable == "Frequency" else [])]
+        got = precompute(self, plots, frames, step)
+        if not got:
+            return None
+        self.tabs.setCurrentIndex(0)
+        self.anim_bar.load([p.name for p in plots], got)
+        self.anim_bar.play()
+        return [p.name for p in plots]
 
     def export_animation_gif(self) -> None:
         if not self.anim_bar.frames:
