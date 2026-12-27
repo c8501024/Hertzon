@@ -5118,7 +5118,7 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl(release["url"]))
 
     def goto_message(self, text: str) -> None:
-        """Select what a message is about: object, boundary/excitation/mesh operation, setup, report."""
+        """Select what a message is about: object, boundary/excitation/mesh operation, setup, report, optimization."""
         import re
         if not text:
             return
@@ -5128,6 +5128,7 @@ class MainWindow(QMainWindow):
                                               ("meshop", des.mesh_ops)) for a in lst}
         setups = {st.name for st in des.setups}
         reports = {r.name for r in des.reports}
+        optims = {o.name for o in des.optimetrics}
         body = text.split(": ", 1)[1] if re.match(r"^[^:]+ - [^:]+ - [^:]+: ", text) else text
         cands = re.findall(r"'([^']+)'", body)
         names = sorted(objs | set(ass) | setups | reports, key=len, reverse=True)
@@ -5136,6 +5137,9 @@ class MainWindow(QMainWindow):
                 if re.search(r"(?<![\w.])" + re.escape(n) + r"(?![\w.])", src):
                     cands.append(n)
         for n in cands:
+            if n in optims:                       # only quoted names, as in the message at the end of a run
+                self.project_tree.select_data(("optim", n))
+                return
             if n in objs:
                 self.set_mode("object")
                 self.doc.select([Pick(n)])

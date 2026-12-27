@@ -5,6 +5,11 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- At the end of an optimization the Message Manager says which evaluation is the best, whether it meets the goals and how
+  to apply it to the design. The design itself keeps its values, so optimizations that run one after the other are not
+  disturbed. A click on the message selects the optimization in the Project Manager.
+
 ## 0.4.29 (2026-12-27)
 
 ### Added
