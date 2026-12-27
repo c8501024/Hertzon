@@ -7,6 +7,8 @@
 #  - when a version tag (v0.1.0, ...) is pushed,
 #  - by hand from the Actions tab (Run workflow).
 # The release is named after the version in pyproject.toml (or the pushed tag).
+# Every file is attested right before it is attached (build provenance, SECURITY.md): the attestation covers the
+# exact bytes users download, so a step that changes a file (such as code signing) must run before it.
 name: Release
 
 on:
@@ -51,6 +53,10 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write              # the signing certificate of the attestation
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -78,6 +84,13 @@ jobs:
             echo 'For computers without internet access: offline packages with Python and all packages included (`Hertzon-*-windows-offline.zip`, `Hertzon-*-linux-offline.tar.gz`, `Hertzon-*-macos-arm64-offline.tar.gz`, about 1 GB each; they are added to this release a few minutes after the others).'
           } >> notes.md
           cat notes.md
+      - name: Attest where the packages come from
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/Hertzon-Setup-*.exe
+            dist/Hertzon-*-linux.tar.gz
+            dist/Hertzon-*-macos-arm64.tar.gz
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
@@ -94,6 +107,10 @@ jobs:
   publish-offline:
     needs: [publish, offline]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write              # the signing certificate of the attestation
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -101,6 +118,10 @@ jobs:
           pattern: offline-*
           merge-multiple: true
           path: dist
+      - name: Attest where the offline packages come from
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/Hertzon-*-offline.*
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}

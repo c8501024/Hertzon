@@ -8,6 +8,10 @@ the GitHub release notes.
 ### Added
 - Privacy policy (docs/PRIVACY_POLICY.md, linked from README and website): when Hertzon connects to other computers and
   what it sends.
+- Every installer and package of a release gets a build attestation by GitHub, so anyone can check that a download was
+  built from this repository (`gh attestation verify <file> -R c8501024/Hertzon`).
+- SECURITY.md says how to report a security problem. CodeQL checks the code of every pull request, and Dependabot keeps
+  the GitHub Actions of the build up to date.
 
 ### Changed
 - Windows: `Hertzon.exe` and `hzmesh.dll` in the installer are compiled from their sources on GitHub Actions in the same
