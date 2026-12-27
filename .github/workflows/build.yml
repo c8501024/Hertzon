@@ -23,13 +23,13 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04        # pinned: its mingw-w64 compiles Hertzon.exe and hzmesh.dll
     outputs:
       artifact-url: ${{ steps.upload.outputs.artifact-url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install NSIS
-        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Install NSIS and mingw-w64
+        run: sudo apt-get update && sudo apt-get install -y nsis mingw-w64
       - name: Build installers
         run: bash packaging/build_installer.sh
       - uses: actions/upload-artifact@v4
@@ -61,6 +61,34 @@ jobs:
           $dir = "$env:RUNNER_TEMP\Hertzon"
           Start-Process -FilePath $exe -ArgumentList '/S', "/D=$dir" -Wait
           if (-not (Test-Path "$dir\.venv\hertzon_installed.txt")) { throw 'setup.ps1 did not finish: the package installation failed' }
+      - name: Hertzon.exe (compiled in this run) has the version and opens the main window
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          HERTZON_NO_UPDATE_CHECK: "1"
+          HERTZON_NO_PRELOAD: "1"
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $dir = "$env:RUNNER_TEMP\Hertzon"
+          $info = (Get-Item "$dir\Hertzon.exe").VersionInfo
+          $info | Format-List ProductName, ProductVersion, FileVersion, OriginalFilename
+          $ver = & "$dir\.venv\Scripts\python.exe" -c "import hertzon; print(hertzon.__version__)"
+          if ($info.ProductVersion -ne $ver) { throw "Hertzon.exe has version $($info.ProductVersion), not $ver" }
+          $log = "$HOME\Hertzon_crash.log"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "$dir\Hertzon.exe" -PassThru
+          $end = (Get-Date).AddMinutes(10)
+          do {
+              Start-Sleep -Seconds 3
+              # written once the main window is open
+              $open = Select-String -LiteralPath $log -Pattern '^start: libraries .* main window' -Quiet -ErrorAction SilentlyContinue
+          } until ($open -or $p.HasExited -or (Get-Date) -gt $end)
+          Get-Content $log -ErrorAction SilentlyContinue
+          # Python runs inside Hertzon.exe; without that the launcher starts pythonw.exe and ends
+          $inside = -not $p.HasExited -and @($p.Modules | Where-Object ModuleName -eq 'python313.dll').Count
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit() }
+          if (-not $open) { throw 'Hertzon.exe did not open the main window' }
+          if (-not $inside) { throw 'Python does not run inside Hertzon.exe' }
       - name: Update over a running background process (as an MCP server of an AI app)
         timeout-minutes: 30
         shell: pwsh

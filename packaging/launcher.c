@@ -1,8 +1,8 @@
 /* Hertzon.exe - starts Hertzon; on first run installs it (Python venv + packages, solver kernels) via setup.ps1.
    Python runs inside this process (python3XY.dll of the venv's base installation), so the Task Manager
    lists the program as Hertzon and not as Python. Should that fail, it starts pythonw.exe as before.
-   Build (Linux): x86_64-w64-mingw32-windres launcher.rc -O coff -o launcher.res
-                  x86_64-w64-mingw32-gcc -O2 -municode -mwindows -s launcher.c launcher.res -o Hertzon.exe */
+   Build (Linux, mingw-w64): packaging/build_windows_binaries.sh DEST. The installers get the file that script
+   compiles on GitHub Actions; the Hertzon.exe in the repository is only for running a downloaded source folder. */
 #include <windows.h>
 #include <shellapi.h>
 #include <wchar.h>
