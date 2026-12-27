@@ -10,6 +10,10 @@ the GitHub release notes.
   to apply it to the design. The design itself keeps its values, so optimizations that run one after the other are not
   disturbed. A click on the message selects the optimization in the Project Manager.
 
+### Fixed
+- Fields Calculator: dragging the border of a panel beside it (AI Chat, Project Manager) makes the Equations tab
+  narrower, as with the 3D Modeler. Before, the tab kept its width and was pushed aside.
+
 ## 0.4.29 (2026-12-27)
 
 ### Added
