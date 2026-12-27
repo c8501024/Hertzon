@@ -15,9 +15,9 @@ import re
 
 from PySide6.QtCore import QRectF, QSize, QStringListModel, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap, QTextCharFormat, QTextCursor
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDialog, QDialogButtonBox,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDialog, QDialogButtonBox, QFrame,
                                QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy,
+                               QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy,
                                QSplitter, QStackedWidget, QTextEdit, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
@@ -47,6 +47,36 @@ def render_tex(tex: str, px: int = 18) -> QPixmap | None:
         return pm if not pm.isNull() else None
     except Exception:  # noqa: BLE001
         return None
+
+
+class FormulaLabel(QLabel):
+    """The typeset formula: drawn smaller when the label is narrower than it. A plain label takes the width of its
+    picture as its own minimum, which then stops the panels beside the Equations tab from being widened."""
+
+    def __init__(self):
+        super().__init__()
+        self._full: QPixmap | None = None
+        self.setWordWrap(True)
+        self.setMinimumWidth(80)
+
+    def show_formula(self, pm: QPixmap) -> None:
+        self._full = pm
+        self._fit()
+
+    def show_text(self, text: str) -> None:
+        self._full = None
+        self.setText(text)
+
+    def _fit(self) -> None:
+        pm, room = self._full, self.contentsRect().size()
+        if pm.width() > room.width() or pm.height() > room.height():
+            pm = pm.scaled(room, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        self.setPixmap(pm)
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        if self._full is not None:
+            self._fit()
 
 
 def call_at(text: str, pos: int) -> tuple[str, int] | None:
@@ -441,7 +471,15 @@ class EquationsTab(QWidget):
         split.addWidget(self._right())
         split.setStretchFactor(0, 1)
         split.setSizes([900, 330])
-        lay.addWidget(split, 1)
+        # below its smallest useful size the tab scrolls, so it never pushes the panels around it aside
+        scroll = QScrollArea()
+        scroll.setObjectName("Scroll")
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(split)
+        for x in (scroll.viewport(), split):       # the background of the tab, not the grey of a scroll area
+            x.setAutoFillBackground(False)
+        lay.addWidget(scroll, 1)
         self.doc.changed.connect(self._doc_changed)
         st = getattr(win, "settings", None)
         mode = st.value("calc/mode", "pro") if st is not None else "pro"
@@ -666,12 +704,12 @@ class EquationsTab(QWidget):
         ll = QVBoxLayout(linear)
         ll.setContentsMargins(0, 0, 0, 0)
         ll.setSpacing(10)
-        self.formula = QLabel()
+        self.formula = FormulaLabel()
         self.formula.setObjectName("Formula")
         self.formula.setAlignment(Qt.AlignCenter)
         self.formula.setMinimumHeight(150)
         self.formula.setMaximumHeight(280)
-        self.formula.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.formula.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
         ll.addWidget(self.formula, 1)
         self.edit = ExprEdit()
         self.edit.setPlaceholderText("Name = formula, e.g. P_in = flux(Port1, re(S))")
@@ -694,19 +732,24 @@ class EquationsTab(QWidget):
         self.sig.linkActivated.connect(self.insert_text)
         lay.addWidget(self.sig)
         lay.addStretch(0)
+        # both texts wrap: a long one would set the width of the whole central area, and widening the AI Chat or the
+        # Project Manager would then push the tab aside instead of making it narrower
         srow = QHBoxLayout()
         self.status = QLabel()
-        srow.addWidget(self.status, 1)
+        self.status.setWordWrap(True)
+        srow.addWidget(self.status, 2)
         keys = QLabel("Name = formula, then Save · \\ and a name, then Space: symbol or structure · Tab: next box")
         keys.setProperty("role", "muted")
-        srow.addWidget(keys)
+        keys.setWordWrap(True)
+        keys.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        srow.addWidget(keys, 3)
         lay.addLayout(srow)
         return w
 
     def _right(self) -> QWidget:
         w = QWidget()
         w.setObjectName("Right")
-        w.setMinimumWidth(280)
+        w.setMinimumWidth(200)
         lay = QVBoxLayout(w)
         lay.setContentsMargins(14, 12, 14, 10)
         lay.setSpacing(8)
@@ -936,9 +979,8 @@ class EquationsTab(QWidget):
             self.astext.setText(theme.css(f"<span style='color:{ERR}'>⚠ {self.tex_error}</span>"))
             return
         if not text:
-            self.formula.clear()
-            self.formula.setText(theme.css("<span style='color:#98a0ae;font-size:15px'>The formula appears here as you "
-                                 "type or click the building blocks</span>"))
+            self.formula.show_text(theme.css("<span style='color:#98a0ae;font-size:15px'>The formula appears here "
+                                             "as you type or click the building blocks</span>"))
             self._show_kind(None)
             self.status.setText("")
             return
@@ -951,15 +993,14 @@ class EquationsTab(QWidget):
             self.status.setText(theme.css(f"<span style='color:{ERR}'>⚠ {e}</span>"))
             if self.mode == "pro":
                 self.astext.setText(theme.css(f"as text:  {full}   <span style='color:{ERR}'>⚠ {e}</span>"))
-            self.formula.clear()
-            self.formula.setText(theme.css(f"<span style='color:{ERR};font-size:14px'>{e}</span>"))
+            self.formula.show_text(theme.css(f"<span style='color:{ERR};font-size:14px'>{e}</span>"))
             return
         i = self.info
         pm = render_tex(i.tex, px=30)
         if pm is not None:
-            self.formula.setPixmap(pm)
+            self.formula.show_formula(pm)
         else:
-            self.formula.setText(text)
+            self.formula.show_text(text)
 
         self._show_kind(i)
         self.status.setText("✓ No errors")

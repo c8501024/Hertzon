@@ -11,6 +11,10 @@ the GitHub release notes.
   by itself with the answer of the first tool call. Claude Code with the plugin has them as skills and gets no second
   copy. The agents of the AI chat are pointed to the same tool.
 
+### Fixed
+- Fields Calculator: dragging the border of a panel beside it (AI Chat, Project Manager) makes the Equations tab
+  narrower, as with the 3D Modeler. Before, the tab kept its width and was pushed aside.
+
 ## 0.4.29 (2026-12-27)
 
 ### Added
