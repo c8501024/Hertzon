@@ -14,6 +14,10 @@ the GitHub release notes.
 - The window stays responsive while the GIF of an animation is written, and it answers AI assistants while it computes
   a plot, so they no longer take it for closed.
 
+### Fixed
+- Fields Calculator: dragging the border of a panel beside it (AI Chat, Project Manager) makes the Equations tab
+  narrower, as with the 3D Modeler. Before, the tab kept its width and was pushed aside.
+
 ## 0.4.29 (2026-12-27)
 
 ### Added
