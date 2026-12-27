@@ -6,6 +6,8 @@ from functools import lru_cache
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 
+from . import theme
+
 S = 64          # drawing canvas; Qt scales down for 16/32 px buttons
 
 BLUE = QColor("#3b78c4")
@@ -1288,11 +1290,14 @@ _DRAW = {
 INK = (0x3b, 0x45, 0x58)      # flat icon style: slate lines ...
 PAPER = (0xe9, 0xed, 0xf3)    # ... light fills ...
 ACCENT = (0xc9, 0x95, 0x2f)   # ... and gold where the drawing used a warm signal colour
+DARK_INK = (0xcf, 0xd6, 0xe3)      # on the dark theme: light lines ...
+DARK_PAPER = (0x46, 0x4e, 0x60)    # ... and dim fills
 
 
-def _flat(pm: QPixmap, ink=INK) -> QPixmap:
-    """Turn a colourful drawing into the flat Hertzon style: dark parts become slate lines, light parts
-    pale fills, saturated warm colours (red, orange, yellow) the gold accent."""
+def _flat(pm: QPixmap, ink=None) -> QPixmap:
+    """Turn a colourful drawing into the flat Hertzon style: dark parts become lines in the ink colour of the
+    theme, light parts its pale (dark theme: dim) fills, saturated warm colours (red, orange, yellow) the gold
+    accent."""
     import numpy as np
     img = pm.toImage().convertToFormat(QImage.Format_ARGB32)
     a = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.bytesPerLine() // 4, 4).copy()
@@ -1306,9 +1311,11 @@ def _flat(pm: QPixmap, ink=INK) -> QPixmap:
     sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1), 0)
     warm = (sat > 0.45) & (r >= g) & (r > b + 40)
     t = np.clip((lum - 0.5) / 0.4, 0, 1)[..., None]
-    out = (1 - t) * np.array(ink, float) + t * np.array(PAPER, float)
+    white = ink is not None and tuple(ink) == (255, 255, 255)
+    ink = ink or (DARK_INK if theme.dark else INK)
+    out = (1 - t) * np.array(ink, float) + t * np.array(DARK_PAPER if theme.dark else PAPER, float)
     out[warm] = ACCENT
-    if tuple(ink) == (255, 255, 255):                  # icon on a coloured button: plain white
+    if white:                  # icon on a coloured button: plain white
         out[:] = 255.0
     out *= (alpha / 255.0)[..., None]                   # back to premultiplied
     a[..., 2], a[..., 1], a[..., 0] = out[..., 0], out[..., 1], out[..., 2]
@@ -1327,7 +1334,7 @@ def icon(name: str, ink: tuple | None = None) -> QIcon:
         p.setRenderHint(QPainter.TextAntialiasing)
         fn(p)
         p.end()
-        pm = _flat(pm, ink or INK)
+        pm = _flat(pm, ink)
     return QIcon(pm)
 
 

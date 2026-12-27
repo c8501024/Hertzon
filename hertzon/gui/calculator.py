@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDialog, QDialo
                                QSplitter, QStackedWidget, QTextEdit, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
+from . import theme
 from ..post.calc import lang as L
 from ..post.calc import latex as TX
 from ..post.calc import library as LIB
@@ -40,7 +41,7 @@ def render_tex(tex: str, px: int = 18) -> QPixmap | None:
         from matplotlib.font_manager import FontProperties
         buf = io.BytesIO()
         mathtext.math_to_image("$" + tex + "$", buf, prop=FontProperties(size=px), dpi=100, format="png",
-                               color="#1f2937")
+                               color=theme.ink("#1f2937"))
         pm = QPixmap()
         pm.loadFromData(buf.getvalue(), "PNG")
         return pm if not pm.isNull() else None
@@ -195,7 +196,7 @@ def glyph_icon(text: str, px: int = 22) -> QIcon:
     f.setFamilies(list(MATH_FONT))
     f.setPixelSize(px)
     p.setFont(f)
-    p.setPen(QColor("#1f2633"))
+    p.setPen(QColor(theme.ink("#1f2633")))
     p.drawText(QRectF(0, 0, 48, 32), Qt.AlignCenter, text)
     p.end()
     return QIcon(pm)
@@ -322,7 +323,7 @@ class PickBar(QDialog):
                -1: "Click an object or a face in the 3D view."}[dim]
         lay.addWidget(QLabel(f"Select {WHAT[dim]}: {how}"))
         self.sel = QLabel("Selected: —")
-        self.sel.setStyleSheet("font-family:Consolas,monospace")
+        self.sel.setStyleSheet(theme.css("font-family:Consolas,monospace"))
         lay.addWidget(self.sel)
         row = QHBoxLayout()
         row.addWidget(QLabel("or choose"))
@@ -383,7 +384,7 @@ class PickBar(QDialog):
     def _use(self) -> None:
         geo = self.geometry_text()
         if not geo:
-            self.sel.setText(f"<span style='color:{ERR}'>Select {WHAT[self.dim]} first</span>")
+            self.sel.setText(theme.css(f"<span style='color:{ERR}'>Select {WHAT[self.dim]} first</span>"))
             return
         self.calc.insert_geometry(self.fn, geo)
         self.accept()
@@ -412,7 +413,7 @@ class EquationsTab(QWidget):
         self.win = win
         self.doc = win.doc
         self.setObjectName("FieldsCalculator")
-        self.setStyleSheet(STYLE)
+        self.setStyleSheet(theme.css(STYLE))
         self.current: str | None = None        # name of the loaded project expression
         self.saved_text = ""
         self.info: L.Info | None = None
@@ -496,7 +497,7 @@ class EquationsTab(QWidget):
             self._struct(g, name, glyph, items)
         self._big(g, "Component", "F_φ", self.component_dialog,
                   "a component of a vector in a coordinate system (x, ρ, φ, r, θ, …)")
-        page.setStyleSheet(KEY_STYLE)
+        page.setStyleSheet(theme.css(KEY_STYLE))
 
     def _ports(self) -> tuple[int, dict[int, str]]:
         """(number of ports, port number -> name) for the S Parameter menu: the ports of the solved data if
@@ -832,11 +833,13 @@ class EquationsTab(QWidget):
         if mode == "pro" and self.fe is None:
             mode = "lin"
         if mode == "pro" and self.mode != "pro" and not self._push_tex():
-            self.status.setText(f"<span style='color:{ERR}'>Fix the error in the text first; then the formula "
-                                "can be shown typeset</span>")
+            self.status.setText(theme.css(f"<span style='color:{ERR}'>Fix the error in the text first; then the "
+                                          f"formula "
+                                "can be shown typeset</span>"))
             mode = "lin"
         if mode == "lin" and self.mode == "pro" and self.tex_error:
-            self.status.setText(f"<span style='color:{ERR}'>The formula was not complete: {self.tex_error}</span>")
+            self.status.setText(theme.css(f"<span style='color:{ERR}'>The formula was not complete: "
+                                          f"{self.tex_error}</span>"))
         self.mode = mode
         self.stack.setCurrentIndex(0 if mode == "pro" and self.fe is not None else self.stack.count() - 1)
         if self.b_formula is not None:
@@ -929,13 +932,13 @@ class EquationsTab(QWidget):
         self.astext.setText(f"as text:  {full}" if full else "")
         if self.mode == "pro" and self.tex_error:
             self._show_kind(None)
-            self.status.setText(f"<span style='color:{ERR}'>⚠ {self.tex_error}</span>")
-            self.astext.setText(f"<span style='color:{ERR}'>⚠ {self.tex_error}</span>")
+            self.status.setText(theme.css(f"<span style='color:{ERR}'>⚠ {self.tex_error}</span>"))
+            self.astext.setText(theme.css(f"<span style='color:{ERR}'>⚠ {self.tex_error}</span>"))
             return
         if not text:
             self.formula.clear()
-            self.formula.setText("<span style='color:#98a0ae;font-size:15px'>The formula appears here as you "
-                                 "type or click the building blocks</span>")
+            self.formula.setText(theme.css("<span style='color:#98a0ae;font-size:15px'>The formula appears here as you "
+                                 "type or click the building blocks</span>"))
             self._show_kind(None)
             self.status.setText("")
             return
@@ -945,11 +948,11 @@ class EquationsTab(QWidget):
         except L.CalcError as e:
             self.edit.underline(None if e.pos is None else e.pos + off, None if e.end is None else e.end + off)
             self._show_kind(None)
-            self.status.setText(f"<span style='color:{ERR}'>⚠ {e}</span>")
+            self.status.setText(theme.css(f"<span style='color:{ERR}'>⚠ {e}</span>"))
             if self.mode == "pro":
-                self.astext.setText(f"as text:  {full}   <span style='color:{ERR}'>⚠ {e}</span>")
+                self.astext.setText(theme.css(f"as text:  {full}   <span style='color:{ERR}'>⚠ {e}</span>"))
             self.formula.clear()
-            self.formula.setText(f"<span style='color:{ERR};font-size:14px'>{e}</span>")
+            self.formula.setText(theme.css(f"<span style='color:{ERR};font-size:14px'>{e}</span>"))
             return
         i = self.info
         pm = render_tex(i.tex, px=30)
@@ -1094,8 +1097,9 @@ class EquationsTab(QWidget):
             return False
         if not name:
             self.focus_editor()
-            self.status.setText(f"<span style='color:{ERR}'>Start the equation with its name to save it, e.g. "
-                                "P_in = flux(Port1, re(S))</span>")
+            self.status.setText(theme.css(f"<span style='color:{ERR}'>Start the equation with its name to save it, "
+                                          f"e.g. "
+                                "P_in = flux(Port1, re(S))</span>"))
             return False
         msg = self._check_name(name)
         if msg:
@@ -1224,7 +1228,7 @@ class ComponentDialog(QDialog):
                            "Instantaneous (context phase)"])
         f.addRow("As", self.rep)
         self.preview = QLabel()
-        self.preview.setStyleSheet(f"color:{MUTED}")
+        self.preview.setStyleSheet(theme.css(f"color:{MUTED}"))
         f.addRow("", self.preview)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.button(QDialogButtonBox.Ok).setText("Insert")
@@ -1381,14 +1385,14 @@ class FunctionsDialog(QDialog):
         try:
             f = L.parse_function(text)
         except L.CalcError as e:
-            self.msg.setText(f"<span style='color:{ERR}'>{e}</span>" if text.strip() else "")
+            self.msg.setText(theme.css(f"<span style='color:{ERR}'>{e}</span>") if text.strip() else "")
             return False
         env = CB.make_env(self.doc)
         if f.name in env.named or f.name in env.geometry or f.name in env.cs_names:
-            self.msg.setText(f"<span style='color:{ERR}'>'{f.name}' is used by an expression, object or "
-                             "coordinate system</span>")
+            self.msg.setText(theme.css(f"<span style='color:{ERR}'>'{f.name}' is used by an expression, object or "
+                             "coordinate system</span>"))
             return False
-        self.msg.setText(f"<span style='color:{MUTED}'>{f.name}({', '.join(f.params)})</span>")
+        self.msg.setText(theme.css(f"<span style='color:{MUTED}'>{f.name}({', '.join(f.params)})</span>"))
         return True
 
     def _add(self) -> None:

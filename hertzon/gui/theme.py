@@ -1,6 +1,13 @@
-"""Hertzon look: light, flat, with a navy menu bar and a gold accent. Only colours and a few frames change;
-layout, menus and workflow stay as they are."""
+"""Hertzon look: flat, with a navy menu bar and a gold accent, in a light and a dark theme. Only colours and a few
+frames change; layout, menus and workflow stay as they are.
+
+The colours in the code are those of the light theme. On the dark theme ink(), paper(), line() and css() give their
+dark counterparts; on the light theme they give the colour back unchanged. The theme is chosen in
+Tools > Options > Modeler and is fixed for a run of Hertzon (apply(), at the start)."""
 from __future__ import annotations
+
+import colorsys
+import re
 
 NAVY = "#14213a"
 GOLD = "#c9952f"
@@ -15,6 +22,128 @@ MODEL_FEM, MODEL_FEM_BG = "#2f6db5", "#e3ecf8"
 MODEL_CIRCUIT, MODEL_CIRCUIT_BG = "#c4473a", "#f8e4e1"
 MODEL_NONE, MODEL_NONE_BG = "#8a909c", "#eef0f3"
 MODEL_ERROR = "#a3123a"
+
+SETTING = "appearance/theme"
+CHOICES = {"Light": "light", "Dark": "dark", "Same as system": "system"}
+DEFAULT = "light"
+
+dark = False        # the theme of this run
+
+
+def _hls(colour: str) -> tuple[float, float, float, float]:
+    """Hue, lightness, saturation and chroma of "#rgb", "#rrggbb", "white" or "black"."""
+    c = {"white": "#ffffff", "black": "#000000"}.get(colour.lower(), colour).lstrip("#")
+    if len(c) == 3:
+        c = "".join(2 * ch for ch in c)
+    rgb = [int(c[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return (*colorsys.rgb_to_hls(*rgb), max(rgb) - min(rgb))
+
+
+def _hex(h: float, lum: float, s: float) -> str:
+    return "#" + "".join(f"{round(255 * v):02x}" for v in colorsys.hls_to_rgb(h, lum, s))
+
+
+def ink(colour: str) -> str:
+    """Text or line colour: a dark one becomes light on the dark theme (white text on a colour stays)."""
+    if not dark:
+        return colour
+    h, lum, s, _ = _hls(colour)
+    return colour if lum >= 0.65 else _hex(h, 0.9 - 0.55 * lum, s)
+
+
+def paper(colour: str) -> str:
+    """Surface colour: a light one becomes dark on the dark theme, a tint keeps some of its colour."""
+    if not dark:
+        return colour
+    h, lum, s, chroma = _hls(colour)
+    if lum < 0.7:
+        return colour
+    return _hex(h, min(0.13 + 0.9 * (1 - lum), 0.3), min(s, 0.45 if chroma > 0.08 else 0.12))
+
+
+def line(colour: str) -> str:
+    """Border or separator: a pale one becomes a dim one on the dark theme."""
+    if not dark:
+        return colour
+    h, lum, s, chroma = _hls(colour)
+    if lum < 0.6:
+        return colour
+    return _hex(h, 0.24 + 0.3 * (1 - lum), min(s, 0.45 if chroma > 0.08 else 0.12))
+
+
+_DECLARATION = re.compile(r"(?<![\w-])((?:selection-|alternate-)?background(?:-color)?|selection-color|color|"
+                          r"gridline-color|border(?:-(?:top|bottom|left|right))?(?:-color)?)(\s*:\s*)([^;{}\"']+)")
+_COLOUR = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|\bwhite\b|\bblack\b")
+
+
+def css(sheet: str) -> str:
+    """A style sheet (or rich text with style attributes) in the colours of the theme: by property, text is made
+    light, backgrounds dark and borders dim."""
+    if not dark:
+        return sheet
+
+    def declaration(m: re.Match) -> str:
+        name = m.group(1)
+        f = line if name.startswith(("border", "gridline")) else paper if "background" in name else ink
+        return name + m.group(2) + _COLOUR.sub(lambda c: f(c.group()), m.group(3))
+
+    return _DECLARATION.sub(declaration, sheet)
+
+
+def painter(p):
+    """p for code that paints with the colours of the light theme: on the dark theme a stand-in for the QPainter
+    that draws its pens and brushes in the dark ones."""
+    return _DarkPainter(p) if dark else p
+
+
+def raw(p):
+    """The QPainter itself, for Qt functions that take one."""
+    return getattr(p, "_painter", p)
+
+
+class _DarkPainter:
+    def __init__(self, p):
+        self._painter = p
+
+    def __getattr__(self, name):
+        return getattr(self._painter, name)
+
+    @staticmethod
+    def _colour(colour, stroke: bool):
+        from PySide6.QtGui import QColor
+        name = colour.name()
+        lum = _hls(name)[1]
+        if stroke:                 # white stays (text on a colour); pale borders dim, dark lines and text light
+            new = name if name == "#ffffff" else line(name) if lum >= 0.75 else ink(name) if lum < 0.5 else name
+        else:
+            new = paper(name)
+        mapped = QColor(new)
+        mapped.setAlpha(colour.alpha())
+        return mapped
+
+    def setPen(self, pen):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QPen
+        if isinstance(pen, Qt.PenStyle):
+            self._painter.setPen(pen)
+            return
+        pen = QPen(pen)
+        pen.setColor(self._colour(pen.color(), True))
+        self._painter.setPen(pen)
+
+    def setBrush(self, brush):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QBrush
+        if not isinstance(brush, Qt.BrushStyle):
+            brush = QBrush(brush)
+            if brush.style() == Qt.SolidPattern:
+                brush.setColor(self._colour(brush.color(), False))
+        self._painter.setBrush(brush)
+
+    def fillRect(self, rect, colour):
+        from PySide6.QtGui import QColor
+        self._painter.fillRect(rect, self._colour(QColor(colour), False))
+
 
 STYLE = f"""
 QMenuBar {{ background: {NAVY}; color: #dfe5ef; padding: 2px 4px; }}
@@ -32,20 +161,55 @@ QHeaderView::section {{ background: {WINDOW}; color: {MUTED}; border: none; bord
     border-bottom: 1px solid {LINE}; padding: 3px 6px; }}
 """
 
+# palette roles: (light, dark)
+_PALETTE = {
+    "Window": (WINDOW, "#262a31"), "Base": ("#ffffff", "#1c1f25"), "AlternateBase": ("#f7f8fa", "#22262d"),
+    "Button": ("#fafbfc", "#2e333c"), "WindowText": (INK, "#dfe3ea"), "Text": (INK, "#dfe3ea"),
+    "ButtonText": (INK, "#dfe3ea"), "ToolTipBase": ("#ffffff", "#2e333c"), "ToolTipText": (INK, "#dfe3ea"),
+    "Link": ("#9a6c14", "#e0b155"),
+}
+# roles the light theme leaves to the Fusion style; set for the dark one (and for the light one on a dark system)
+_FRAME_ROLES = {
+    "Light": ("#ffffff", "#414754"), "Midlight": ("#e3e3e3", "#363b45"), "Mid": ("#b8b8b8", "#3b414c"),
+    "Dark": ("#9f9f9f", "#15171b"), "Shadow": ("#767676", "#000000"), "BrightText": ("#ffffff", "#ff7a7a"),
+    "PlaceholderText": ("#808080", "#7d8595"), "LinkVisited": ("#7a5610", "#c79a45"), "Accent": (GOLD, GOLD),
+}
 
-def apply(app) -> None:
+
+def system_is_dark(app) -> bool:
+    """The colour scheme of the operating system (light where Qt cannot tell)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QPalette
+    scheme = getattr(app.styleHints(), "colorScheme", None)
+    if scheme is not None and scheme() != Qt.ColorScheme.Unknown:
+        return scheme() == Qt.ColorScheme.Dark
+    return app.palette().color(QPalette.Window).lightness() < 128
+
+
+def apply(app, mode: str = DEFAULT) -> None:
+    """The theme of this run: mode is "light", "dark" or "system". Before the first window is made."""
+    global dark
+    from PySide6.QtCore import Qt
     from PySide6.QtGui import QColor, QPalette
+    system = system_is_dark(app)          # before the scheme is set below
+    dark = mode == "dark" or (mode == "system" and system)
+    set_scheme = getattr(app.styleHints(), "setColorScheme", None)      # Qt 6.8: title bars and native dialogs
+    if set_scheme is not None and mode != "system":
+        set_scheme(Qt.ColorScheme.Dark if dark else Qt.ColorScheme.Light)
     pal = app.palette()
-    for role, c in ((QPalette.Window, WINDOW), (QPalette.Base, "#ffffff"), (QPalette.AlternateBase, "#f7f8fa"),
-                    (QPalette.Button, "#fafbfc"), (QPalette.WindowText, INK), (QPalette.Text, INK),
-                    (QPalette.ButtonText, INK), (QPalette.ToolTipBase, "#ffffff"), (QPalette.ToolTipText, INK),
-                    (QPalette.Link, "#9a6c14")):
-        pal.setColor(role, QColor(c))
+    roles = _PALETTE | (_FRAME_ROLES if dark or system else {})
+    for name, colours in roles.items():
+        role = getattr(QPalette, name, None)          # Accent: Qt 6.6
+        if role is not None:
+            pal.setColor(role, QColor(colours[dark]))
     for group in (QPalette.Active, QPalette.Inactive):
-        pal.setColor(group, QPalette.Highlight, QColor(GOLD_BG))
-        pal.setColor(group, QPalette.HighlightedText, QColor(INK))
+        pal.setColor(group, QPalette.Highlight, QColor("#584a26" if dark else GOLD_BG))
+        pal.setColor(group, QPalette.HighlightedText, QColor("#f3f4f7" if dark else INK))
+    if dark or system:
+        for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
+            pal.setColor(QPalette.Disabled, role, QColor("#6d7482" if dark else "#bebebe"))
     app.setPalette(pal)
-    app.setStyleSheet(STYLE)
+    app.setStyleSheet(css(STYLE))
 
 
 def fit_screen(window, width: int, height: int) -> None:

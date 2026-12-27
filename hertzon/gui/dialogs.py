@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QBrush
 from PySide6.QtWidgets import (QColorDialog, QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit, QDialogButtonBox, QLabel,
                                QTableWidget, QTableWidgetItem, QHeaderView, QPushButton, QComboBox, QCheckBox,
@@ -16,6 +16,7 @@ from ..model import schema
 from ..model.design import Assignment, Setup, Sweep, InfiniteSphere, GeoObject
 from ..model.materials import EMERGE_DISPERSION, EMERGE_LIBRARY, Material, normalize_color
 from ..model.validate import validate, CATEGORIES, worst
+from . import theme
 from .doc import object_attributes
 from .expr_reference import CursorDelegate, ExpressionReferenceDialog, insert_into
 from .props import PropertyGrid, TabbedPropertyGrid
@@ -60,6 +61,10 @@ class NamedPropsDialog(QDialog):
         lay.addWidget(bb)
         self.extra_tabs: list[tuple[QWidget, str]] = []
         self.resize(560, 460)
+
+    def add_apply_button(self, slot) -> None:
+        """An Apply button: slot takes over the values and the dialog stays open (#750)."""
+        self.findChild(QDialogButtonBox).addButton(QDialogButtonBox.Apply).clicked.connect(lambda _=False: slot())
 
     def add_tab(self, widget: QWidget, title: str) -> None:
         """A tab of its own right after General (kept when the defaults are restored)."""
@@ -215,7 +220,7 @@ class BackingTab(QWidget):
         lay.addWidget(self.close_info)
         self.error = QLabel()
         self.error.setWordWrap(True)
-        self.error.setStyleSheet("color:#c0392b")
+        self.error.setStyleSheet(theme.css("color:#c0392b"))
         lay.addWidget(self.error)
         lay.addStretch(1)
         if self.backed:
@@ -223,10 +228,10 @@ class BackingTab(QWidget):
         elif self.interior:
             where = ("Auto Open adds air on all sides of the model, so this port has air on both sides"
                      if PC._auto_open(des) else "This port has the solved region on both sides")
-            self.status.setText(f"<span style='color:#b35c00'>{where}. A wave port needs metal behind it, "
+            self.status.setText(theme.css(f"<span style='color:#b35c00'>{where}. A wave port needs metal behind it, "
                                 "otherwise the port mode is wrong and the S-parameters do not converge. Add a "
                                 "PEC box on the side away from the line (shown in red in the 3D view), or end "
-                                "the air at the port plane.</span>")
+                                "the air at the port plane.</span>"))
         else:
             self.status.setText("The port lies on an outer face of the solved region: no backing needed.")
         try:
@@ -320,7 +325,7 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", back
     sel = ", ".join([f"{f.obj}{'' if f.face < 0 else f' face {f.face}'}" for f in a.faces] + a.objects)
     info = f"<b>{a.kind}</b> on: {sel or '(nothing)'}"
     if family == "boundary" and a.kind in schema.UNSUPPORTED_BOUNDARIES:
-        info += f"<br><span style='color:#b35c00'>{schema.UNSUPPORTED_BOUNDARIES[a.kind]}</span>"
+        info += theme.css(f"<br><span style='color:#b35c00'>{schema.UNSUPPORTED_BOUNDARIES[a.kind]}</span>")
     ports = family == "excitation" and a.kind in ("Wave Port", "Lumped Port")
     if ports:
         props = [p for p in props if p.name != "IntegrationLine"]          # in the Modes tab
@@ -479,7 +484,7 @@ def edit_sweep(parent, doc, sw: Sweep) -> bool:
             f = sweep_frequencies(dlg.values, doc.evaluator())
             preview.setText(f"{len(f)} frequency points from {f.min() / 1e9:.6g} GHz to {f.max() / 1e9:.6g} GHz")
         except Exception as e:  # noqa: BLE001
-            preview.setText(f"<span style='color:#c0392b'>{e}</span>")
+            preview.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
     dlg = NamedPropsDialog("Edit Frequency Sweep", sw.name, schema.sweep_props(doc.design), sw.props, doc.evaluator(),
                            parent=parent, extra_widget=preview,
                            info="The planar solver solves a few points and gets the others from them. Fields and "
@@ -587,7 +592,9 @@ class SubtractDialog(QDialog):
 
 
 class ObjectPropertiesDialog(QDialog):
-    """Command and Attribute tabs for a newly drawn primitive."""
+    """Command and Attribute tabs of an object. Apply (the signal applied) takes over the values and keeps the
+    dialog open, to try dimensions one after the other (#750)."""
+    applied = Signal()
 
     def __init__(self, doc, obj: GeoObject, parent=None):
         super().__init__(parent)
@@ -610,9 +617,10 @@ class ObjectPropertiesDialog(QDialog):
                       readonly=("SolveInside",) if metal else ())
         tabs.addTab(self.attr, "Attribute")
         lay.addWidget(tabs)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Apply | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
+        bb.button(QDialogButtonBox.Apply).clicked.connect(lambda _=False: self.applied.emit())
         lay.addWidget(bb)
         self.resize(520, 420)
 
@@ -733,7 +741,7 @@ class VariablesDialog(QDialog):
             if self._owned(k):
                 a.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
                 b.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-                b.setForeground(QBrush(QColor("#808080")))
+                b.setForeground(QBrush(QColor(theme.ink("#808080"))))
                 b.setToolTip("Set by Modeler > PCB Stackup; change the layer there")
             else:
                 a.setToolTip("Double-click or F2 to rename: every expression that uses it follows")
@@ -743,7 +751,7 @@ class VariablesDialog(QDialog):
                 c = QTableWidgetItem(ev.display(k))
             except Exception as e:  # noqa: BLE001
                 c = QTableWidgetItem(str(e))
-                c.setForeground(QBrush(QColor("#c0392b")))
+                c.setForeground(QBrush(QColor(theme.ink("#c0392b"))))
             c.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             self.table.setItem(r, 2, c)
             if k == cur_name:
@@ -1290,12 +1298,12 @@ class ValidationDialog(QDialog):
         for cat in CATEGORIES:
             lv = worst(checks, cat)
             top = QTreeWidgetItem([f"{self.ICON[lv]}  {cat}"])
-            top.setForeground(0, QBrush(QColor(self.COLOR[lv])))
+            top.setForeground(0, QBrush(QColor(theme.ink(self.COLOR[lv]))))
             for c in checks:
                 if c.category == cat:
                     it = QTreeWidgetItem([f"{self.ICON[c.level]}  {c.message}"])
                     it.setData(0, Qt.UserRole, c.message)
-                    it.setForeground(0, QBrush(QColor(self.COLOR[c.level])))
+                    it.setForeground(0, QBrush(QColor(theme.ink(self.COLOR[c.level]))))
                     top.addChild(it)
             tree.addTopLevelItem(top)
             top.setExpanded(lv not in ("ok", "info"))
@@ -1392,7 +1400,7 @@ class SnapModeDialog(QDialog):
         info = QLabel("Symbols: + grid, \u25a1 vertex, \u25b3 edge center, \u25cb face center, "
                       "\u25c7 quadrant, \u2295 arc center, \u00d7 on edge")
         info.setWordWrap(True)
-        info.setStyleSheet("color: #606060;")
+        info.setStyleSheet(theme.css("color: #606060;"))
         lay.addWidget(info)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
@@ -1447,8 +1455,8 @@ class OptionsDialog(QDialog):
         self.solver.setCurrentText(s.value("hpc/default_solver", "Auto"))
         self.hpc_remote = QLabel()
         self.hpc_remote.setWordWrap(True)
-        self.hpc_remote.setStyleSheet("QLabel { background: palette(alternate-base); padding: 6px; "
-                                      "border: 1px solid palette(mid); border-radius: 3px; }")
+        self.hpc_remote.setStyleSheet(theme.css("QLabel { background: palette(alternate-base); padding: 6px; "
+                                      "border: 1px solid palette(mid); border-radius: 3px; }"))
         f.addRow(self.hpc_remote)
         f.addRow("Number of cores", self.all_cores)
         f.addRow("", self.cores)
@@ -1629,8 +1637,8 @@ class OptionsDialog(QDialog):
         f.addRow("Navigation cube", self.cube_size)
         f.addRow("Navigation cube position", self.cube_position)
         f.addRow("", self.cube_buttons)
-        from .viewer import APPEARANCE
-        self.colors = {k: s.value(f"appearance/{k}", v) for k, v in APPEARANCE.items()}
+        from .viewer import appearance_defaults, appearance_group
+        self.colors = {k: s.value(f"{appearance_group()}/{k}", v) for k, v in appearance_defaults().items()}
         self.color_buttons = {}
         for key, label in (("selection", "Selection colour"), ("outline", "Selection outline"),
                            ("bg_top", "Background, top"), ("bg_bottom", "Background, bottom")):
@@ -1639,13 +1647,20 @@ class OptionsDialog(QDialog):
             self.color_buttons[key] = b
             f.addRow(label, b)
         reset = QPushButton("Default Colours")
-        reset.clicked.connect(lambda: self._set_colors(dict(APPEARANCE)))
+        reset.clicked.connect(lambda: self._set_colors(appearance_defaults()))
         f.addRow("", reset)
         self._set_colors(self.colors)
         tabs.addTab(mod, "Modeler")
 
         gen = QWidget()
         f = QFormLayout(gen)
+        self.theme = QComboBox()
+        self.theme.addItems(list(theme.CHOICES))
+        now = s.value(theme.SETTING, theme.DEFAULT)
+        self.theme.setCurrentText(next((k for k, v in theme.CHOICES.items() if v == now), "Light"))
+        self.theme.setToolTip("Colours of Hertzon. Same as system follows the light or dark setting of the\n"
+                              "operating system. A change takes effect at the next start of Hertzon.")
+        f.addRow("Theme", self.theme)
         self.emlog = QCheckBox("Show EMerge solver log in the Message Manager")
         self.emlog.setChecked(win.solver.show_emerge_log)
         f.addRow("", self.emlog)
@@ -2031,7 +2046,7 @@ class OptionsDialog(QDialog):
                                         "azure": "Service principal"}.get(key, "API token"))
         self.cloud_location_label.setText({"aws": "Region", "gcp": "Zone", "azure": "Region"}.get(key, "Location"))
         from ..remote.cloud import providers
-        warn = f'<p style="color:#c0392b">{providers.WARNING}</p>' if key in providers.UNTESTED else ""
+        warn = theme.css(f'<p style="color:#c0392b">{providers.WARNING}</p>') if key in providers.UNTESTED else ""
         self.cloud_how.setText(warn + self.HOW[key])
         self._cloud_types = []
         for box, val in ((self.cloud_location, v["location"]), (self.cloud_type, v["type"])):
@@ -2355,12 +2370,17 @@ class OptionsDialog(QDialog):
         for k, v in cube.items():
             s.setValue(f"navcube/{k}", v)
         w.view.set_cube(**cube)
-        from .viewer import APPEARANCE
+        from .viewer import appearance_defaults, appearance_group
+        defaults = appearance_defaults()
         for k, v in self.colors.items():
-            if v == APPEARANCE[k]:
-                s.remove(f"appearance/{k}")          # keeps following the default
+            if v == defaults[k]:
+                s.remove(f"{appearance_group()}/{k}")          # keeps following the default
             else:
-                s.setValue(f"appearance/{k}", v)
+                s.setValue(f"{appearance_group()}/{k}", v)
+        chosen = theme.CHOICES[self.theme.currentText()]
+        if chosen != s.value(theme.SETTING, theme.DEFAULT):
+            s.setValue(theme.SETTING, chosen)
+            w.msgs.add("info", f"Theme '{self.theme.currentText()}': takes effect at the next start of Hertzon")
         w.view.set_appearance(self.colors)
         w.a_editnew.setChecked(self.edit_new.isChecked())
         if self.quality.currentText() != w.doc.display_quality:
@@ -2548,7 +2568,8 @@ class EditSourcesDialog(QDialog):
 class EquationCurveDialog(QDialog):
     """Equation Based Curve: presets, coordinate system, the three functions of the parameter t, its range
     and the number of points, with a live preview of the curve and the error (with the t where it happens)
-    while typing. Same interface as ObjectPropertiesDialog (cmd_values, attr_values)."""
+    while typing. Same interface as ObjectPropertiesDialog (cmd_values, attr_values, applied)."""
+    applied = Signal()
 
     def __init__(self, doc, obj: GeoObject, parent=None):
         super().__init__(parent)
@@ -2605,7 +2626,7 @@ class EquationCurveDialog(QDialog):
         hint = QLabel("t is the parameter (_t works too). Design variables and units work; plain numbers are model "
                       "units, angles in radians unless written with deg.")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: #666;")
+        hint.setStyleSheet(theme.css("color: #666;"))
         form.addRow(hint)
         self.info = QLabel()
         self.info.setWordWrap(True)
@@ -2630,11 +2651,13 @@ class EquationCurveDialog(QDialog):
                       readonly=("SolveInside",) if metal else ())
         tabs.addTab(self.attr, "Attribute")
         lay.addWidget(tabs)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Apply | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
         self._ok = bb.button(QDialogButtonBox.Ok)
+        self._apply_button = bb.button(QDialogButtonBox.Apply)
+        self._apply_button.clicked.connect(lambda _=False: self._apply())
         QApplication.instance().focusChanged.connect(self._remember_target)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -2737,19 +2760,21 @@ class EquationCurveDialog(QDialog):
             e.setEnabled(on)
         self.covered.setEnabled(self.closed.isChecked())
         for e in self.f_edits + [self.t0, self.t1]:
-            e.setStyleSheet("")
+            e.setStyleSheet(theme.css(""))
         ev = self.doc.evaluator()
         try:
             P = equation_curve_points(self.values(), ev)
         except Exception as err:  # noqa: BLE001
             msg = str(err)
             self._mark_error(msg, ev)
-            self.info.setText(f"<span style='color:#c0392b'>{msg}</span>")
+            self.info.setText(theme.css(f"<span style='color:#c0392b'>{msg}</span>"))
             self._ok.setEnabled(False)
+            self._apply_button.setEnabled(False)
             self.fig.clear()
             self.canvas.draw_idle()
             return
         self._ok.setEnabled(True)
+        self._apply_button.setEnabled(True)
         u = ev.unit_scale
         unit = ev.model_unit
         L = float(np.linalg.norm(np.diff(P, axis=0), axis=1).sum()) / u
@@ -2766,12 +2791,12 @@ class EquationCurveDialog(QDialog):
         bad = "background: #f8d7da;"
         for e in (self.t0, self.t1):
             if ev.check(e.text() or "0"):
-                e.setStyleSheet(bad)
+                e.setStyleSheet(theme.css(bad))
         v = {**ev.variables, "_t": "0.5", "t": ev.variables.get("t", "0.5")}
         e2 = Evaluator(v, ev.model_unit)
         for e in self.f_edits:
             if e.isEnabled() and (e2.check(e.text() or "0") or (" t = " in msg and self._fails_at(e, msg, ev))):
-                e.setStyleSheet(bad)
+                e.setStyleSheet(theme.css(bad))
 
     @staticmethod
     def _fails_at(edit, msg: str, ev) -> bool:
@@ -2807,6 +2832,12 @@ class EquationCurveDialog(QDialog):
             ax.set_ylabel(f"Y ({unit})")
             ax.set_zlabel(f"Z ({unit})")
         self.canvas.draw_idle()
+
+    def _apply(self) -> None:
+        self._update()                       # the fields may have changed since the delayed preview
+        if self._apply_button.isEnabled():
+            self.cmd_values = self.values()
+            self.applied.emit()
 
     def accept(self) -> None:
         self.cmd_values = self.values()

@@ -5,6 +5,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QGroupBox, QLineEdit, QComboBox,
                                QDoubleSpinBox, QCheckBox, QLabel, QDialogButtonBox)
 
+from . import theme
 from ..model.antennas import PatchSpec, outlines, patch_design
 from ..model.materials import is_conductor
 from . import busy
@@ -139,7 +140,7 @@ class PatchAntennaDialog(QDialog):
             self.design, nom = patch_design(s)
         except Exception as e:  # noqa: BLE001
             self.design = None
-            self.info.setText(f"<span style='color:#c0392b'>{e}</span>")
+            self.info.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
             self.bb.button(QDialogButtonBox.Ok).setEnabled(False)
             self.go.setEnabled(False)
             self.canvas.draw_idle()
@@ -164,5 +165,5 @@ class PatchAntennaDialog(QDialog):
                f"Lp = {nom['Lp']:.3f} mm (eps_eff {nom['eeff']:.3f}), edge resistance {nom['rin']:.0f} ohm, "
                f"inset {nom['inset']:.3f} mm, feed wf = {nom['wf']:.3f} mm, board {nom['Ws']:.1f} x {nom['Ls']:.1f} mm.")
         if nom["warnings"]:
-            txt += "<br><span style='color:#b9770e'>" + "<br>".join(nom["warnings"]) + "</span>"
+            txt += theme.css("<br><span style='color:#b9770e'>") + "<br>".join(nom["warnings"]) + "</span>"
         self.info.setText(txt)

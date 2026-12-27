@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QDialog, QTextBrowser, QVBoxLayout
 
 from ..model import schema
 from ..model.help import help_for
+from . import theme
 
 
 def _anchor(title: str) -> str:
@@ -33,8 +34,8 @@ def sections() -> list[tuple[str, list]]:
 
 
 def build_html() -> str:
-    parts = ["<style>h2{color:#1d4f91;margin-top:18px} td{padding:3px 8px;vertical-align:top} "
-             "td.n{font-weight:bold;white-space:nowrap}</style><h1>Hertzon property reference</h1>",
+    parts = [theme.css("<style>h2{color:#1d4f91;margin-top:18px} td{padding:3px 8px;vertical-align:top} "
+                       "td.n{font-weight:bold;white-space:nowrap}</style>") + "<h1>Hertzon property reference</h1>",
              "<p>Hover over a property name for the same text as a tooltip. F1 opens this page at the item "
              "shown in the Properties window.</p><p>"]
     secs = sections()

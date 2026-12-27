@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, Q
                                QPushButton, QLabel, QProgressBar, QTableWidget, QTableWidgetItem, QSplitter,
                                QAbstractItemView, QMessageBox, QFileDialog, QTabWidget, QWidget, QGridLayout)
 
+from . import theme
 from ..solver import solver_choice
 from ..solver import bench_submit, suite
 from ..solver.benchmark import CASES, CASES_DIR, default_cores, machine
@@ -167,8 +168,8 @@ def solver_recommendation(result: dict) -> tuple[str, str | None]:
                      "reduced basis and solves directly where that is not accurate enough, so part of a "
                      "difference in sweep time comes from that, not from the factorization.")
     if any(r.get("notes") for r in runs) or any(r.get("notes") for _, _, r in sweeps if r is not first):
-        lines.append("<span style='color:#c0392b'>Some runs did not do what was asked (another solver, fewer "
-                     "parallel frequencies); see the Note column.</span>")
+        lines.append(theme.css("<span style='color:#c0392b'>Some runs did not do what was asked (another solver, fewer "
+                     "parallel frequencies); see the Note column.</span>"))
     return "<br>".join(lines), best["solver"]
 
 
@@ -187,7 +188,8 @@ def scaling_text(sc: dict | None) -> str:
         times = ", ".join(f"{r['cores']}: {r['total']:.0f} s" + (f" ({r['speedup']:.1f}x)" if r.get("speedup")
                                                                  and r["cores"] > 1 else "") for r in runs)
         lines.append(f"{title} single-core <b>{part['single_core_score']}</b>" if part.get("single_core_score")
-                     else f"<span style='color:#c0392b'>{title}: no single-core score, {part.get('reason', '')}</span>")
+                     else theme.css(f"<span style='color:#c0392b'>{title}: no single-core score, "
+                                    f"{part.get('reason', '')}</span>"))
         lines[-1] += f" ({titles.get(part.get('test'), part.get('test'))}, cores {times})"
     head = (f"<span style='font-size:14pt'><b>{sc['single_core_score']}</b></span> single-core score &nbsp; "
             if sc.get("single_core_score") else "")
@@ -360,7 +362,7 @@ class BenchmarkDialog(QDialog):
         from . import theme as T
         page = QWidget()
         page.setObjectName("BenchPage")
-        page.setStyleSheet(f"""
+        page.setStyleSheet(theme.css(f"""
             QFrame#Hero {{ background: {T.NAVY}; border-radius: 4px; }}
             QLabel#HeroTitle {{ color: #ffffff; font-size: 14pt; font-weight: 600; }}
             QLabel#HeroSub {{ color: #c9d2e3; }}
@@ -382,7 +384,7 @@ class BenchmarkDialog(QDialog):
             QLabel#Meta {{ color: {T.MUTED}; }}
             QPushButton#Link {{ background: transparent; border: none; color: #2f6db5; padding: 4px 6px; }}
             QPushButton#Link:hover {{ text-decoration: underline; }}
-        """)
+        """))
         pl = QVBoxLayout(page)
         pl.setContentsMargins(14, 14, 14, 10)
         pl.setSpacing(12)
@@ -707,7 +709,7 @@ class BenchmarkDialog(QDialog):
             meta = (f"{suite.SUITE_NAME}: <b>{res['score']}</b> &nbsp;·&nbsp; " if res.get("score") else "")
             meta += f"{res.get('cores')} cores, solver {res.get('solver')}, measured {when}"
             if self._submitted():
-                meta += " &nbsp;·&nbsp; <b style='color:#2e7d4f'>submitted</b>"
+                meta += theme.css(" &nbsp;·&nbsp; <b style='color:#2e7d4f'>submitted</b>")
             self.suite_score.setText(meta + scaling_text(sc))
         elif res.get("tests"):
             self.suite_score.setText(bench_submit.can_submit(res) or "No score: not finished.")
@@ -994,7 +996,7 @@ class BenchmarkDialog(QDialog):
                 self.win.msgs.add(msg.get("level", "info"), f"Benchmark: {msg.get('msg', '')}")
                 self.load_running()
             elif t == "failed":
-                self.status.setText(f"<span style='color:#c0392b'>Failed: {msg.get('error')}</span>")
+                self.status.setText(theme.css(f"<span style='color:#c0392b'>Failed: {msg.get('error')}</span>"))
 
     def load_running(self) -> None:
         if self.mode == "suite":
@@ -1200,7 +1202,7 @@ class SubmitDialog(QDialog):
         try:
             ans = busy.run(lambda: bench_submit.submit(data))
         except RuntimeError as ex:
-            self.status.setText(f"<span style='color:#c0392b'>Not sent: {ex}</span>")
+            self.status.setText(theme.css(f"<span style='color:#c0392b'>Not sent: {ex}</span>"))
             self.b_send.setEnabled(self.agree.isChecked())
             return
         self.answer = ans

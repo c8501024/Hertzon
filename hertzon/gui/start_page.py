@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QComboB
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
                                QRadioButton, QSizePolicy, QVBoxLayout, QWidget)
 
+from . import theme
 from ..model import schema
 from ..model.expr import LENGTH_UNITS
 from .theme import GOLD, GOLD_BG, INK, LINE, MUTED
@@ -69,6 +70,9 @@ def _svg_pixmap_paint(p: QPainter, svg: str, rect: QRectF, enabled: bool) -> Non
         from PySide6.QtSvg import QSvgRenderer
     except ImportError:      # pragma: no cover  (QtSvg ships with PySide6)
         return
+    if theme.dark:       # the line drawing of the schematic and the outlines in the colours of the theme
+        svg = svg.replace(INK, theme.ink(INK)).replace("#ffffff", theme.paper("#ffffff"))
+    p = theme.raw(p)
     r = QSvgRenderer(QByteArray(svg.encode()))
     if not enabled:
         p.setOpacity(0.35)
@@ -101,7 +105,7 @@ class TypeCard(QAbstractButton):
             self.doubleClicked.emit()
 
     def paintEvent(self, _e) -> None:
-        p = QPainter(self)
+        p = theme.painter(QPainter(self))
         p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         sel = self.isChecked() and self.available
@@ -166,7 +170,7 @@ def experimental_badge(parent=None) -> QWidget:
     icon = QLabel()
     icon.setPixmap(experimental_pixmap(14, max(2.0, w.devicePixelRatioF())))
     text = QLabel(EXPERIMENTAL)
-    text.setStyleSheet(f"color: {EXPERIMENTAL_COLOR}; font-weight: 600;")
+    text.setStyleSheet(theme.css(f"color: {EXPERIMENTAL_COLOR}; font-weight: 600;"))
     lay.addWidget(icon)
     lay.addWidget(text)
     w.setToolTip(EXPERIMENTAL_TIP)
@@ -199,7 +203,7 @@ def _option(name: str, text: str, available: bool) -> tuple[QWidget, QRadioButto
     f.setItalic(not available)
     rb.setFont(f)
     lab = QLabel(text)
-    lab.setStyleSheet(f"color: {MUTED if available else OFF}; margin-left: 22px;")
+    lab.setStyleSheet(theme.css(f"color: {MUTED if available else OFF}; margin-left: 22px;"))
     lab.setWordWrap(True)
     if available and name in schema.EXPERIMENTAL_TYPES:
         rb.setAccessibleName(f"{name} ({EXPERIMENTAL})")
@@ -215,14 +219,15 @@ def _option(name: str, text: str, available: bool) -> tuple[QWidget, QRadioButto
 def _group(title: str, hint: str) -> tuple[QFrame, QVBoxLayout]:
     box = QFrame()
     box.setObjectName("StartGroup")
-    box.setStyleSheet(f"QFrame#StartGroup {{ background: #ffffff; border: 1px solid {LINE}; border-radius: 6px; }}")
+    box.setStyleSheet(theme.css(f"QFrame#StartGroup "
+                                f"{{ background: #ffffff; border: 1px solid {LINE}; border-radius: 6px; }}"))
     lay = QVBoxLayout(box)
     lay.setContentsMargins(12, 10, 12, 10)
     lay.setSpacing(4)
     t = QLabel(title.upper())
-    t.setStyleSheet(f"color: {MUTED}; font-weight: 600; letter-spacing: 1px;")
+    t.setStyleSheet(theme.css(f"color: {MUTED}; font-weight: 600; letter-spacing: 1px;"))
     h = QLabel(hint)
-    h.setStyleSheet(f"color: {MUTED};")
+    h.setStyleSheet(theme.css(f"color: {MUTED};"))
     h.setWordWrap(True)
     lay.addWidget(t)
     lay.addWidget(h)
@@ -256,7 +261,7 @@ class StartPageDialog(QDialog):
         ml.addWidget(q)
         sub = QLabel("A project can hold 3D and circuit designs side by side." if insert else
                      "A project can hold 3D and circuit designs side by side. You can add more with Insert Design.")
-        sub.setStyleSheet(f"color: {MUTED};")
+        sub.setStyleSheet(theme.css(f"color: {MUTED};"))
         sub.setWordWrap(True)
         ml.addWidget(sub)
 
@@ -340,9 +345,9 @@ class StartPageDialog(QDialog):
         bar.addWidget(cancel)
         self.create_btn = QPushButton("Insert" if insert else "Create")
         self.create_btn.setDefault(True)
-        self.create_btn.setStyleSheet(f"QPushButton {{ background: {GOLD}; color: #ffffff; font-weight: 600; "
+        self.create_btn.setStyleSheet(theme.css(f"QPushButton {{ background: {GOLD}; color: #ffffff; font-weight: 600; "
                                       "border: 1px solid #b2822a; border-radius: 4px; padding: 5px 16px; }"
-                                      "QPushButton:disabled { background: #d9dce2; border-color: #d9dce2; }")
+                                      "QPushButton:disabled { background: #d9dce2; border-color: #d9dce2; }"))
         self.create_btn.clicked.connect(self._create)
         bar.addWidget(self.create_btn)
         ml.addLayout(bar)
@@ -351,7 +356,8 @@ class StartPageDialog(QDialog):
         # right column: recent projects, examples, templates
         self.side = QFrame()
         self.side.setObjectName("StartSide")
-        self.side.setStyleSheet(f"QFrame#StartSide {{ background: #ffffff; border-left: 1px solid {LINE}; }}")
+        self.side.setStyleSheet(theme.css(f"QFrame#StartSide "
+                                          f"{{ background: #ffffff; border-left: 1px solid {LINE}; }}"))
         self.side.setFixedWidth(280)
         sl = QVBoxLayout(self.side)
         sl.setContentsMargins(14, 16, 14, 14)
@@ -389,11 +395,11 @@ class StartPageDialog(QDialog):
     # ---- helpers ------------------------------------------------------------------------------
     def _list(self, lay: QVBoxLayout, title: str) -> QListWidget:
         t = QLabel(title.upper())
-        t.setStyleSheet(f"color: {MUTED}; font-weight: 600; letter-spacing: 1px; margin-top: 6px;")
+        t.setStyleSheet(theme.css(f"color: {MUTED}; font-weight: 600; letter-spacing: 1px; margin-top: 6px;"))
         lay.addWidget(t)
         lw = QListWidget()
         lw.setFrameShape(QFrame.NoFrame)
-        lw.setStyleSheet("QListWidget::item { padding: 3px 2px; }")
+        lw.setStyleSheet(theme.css("QListWidget::item { padding: 3px 2px; }"))
         lw.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         lw.setTextElideMode(Qt.ElideMiddle)
         lw.itemActivated.connect(self._item)

@@ -10,6 +10,7 @@ from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QWidget)
 
+from . import theme
 from ..model import circuit as CK
 from ..model import footprints as F
 from ..model.kicad import KicadError
@@ -137,7 +138,7 @@ class FootprintBox(QGroupBox):
         f.addRow(self.view)
         self.status = QLabel()
         self.status.setWordWrap(True)
-        self.status.setStyleSheet(f"color: {MUTED};")
+        self.status.setStyleSheet(theme.css(f"color: {MUTED};"))
         f.addRow(self.status)
         for sig in (self.footprint.currentTextChanged, self.symbol.textChanged, self.pads.textChanged):
             sig.connect(lambda *_: self.refresh())

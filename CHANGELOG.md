@@ -6,6 +6,11 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- A dark theme (#757): Tools > Options > General > *Theme* is Light (the default), Dark or Same as system, which
+  follows the light or dark setting of the operating system. It takes effect at the next start. Report and preview
+  plots stay on white, so they look in a document as on the screen.
+- An **Apply** button in the dialogs that open by double-click on an object or one of its commands: the model follows
+  and the dialog stays open, to try dimensions one after the other (#750). Each Apply is one undo step.
 - Privacy policy (docs/PRIVACY_POLICY.md, linked from README and website): when Hertzon connects to other computers and
   what it sends.
 - Every installer and package of a release gets a build attestation by GitHub, so anyone can check that a download was

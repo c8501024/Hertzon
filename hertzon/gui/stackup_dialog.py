@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QDial
                                QMenu, QMessageBox, QPushButton, QRadioButton,
                                QSplitter, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
+from . import theme
 from ..model import stackup as S
 from ..model.materials import Material
 
@@ -102,7 +103,7 @@ class CrossSection(QWidget):
                 for z, t, x in zip(zs, ts, h)]
 
     def paintEvent(self, _):
-        p = QPainter(self)
+        p = theme.painter(QPainter(self))
         p.setRenderHint(QPainter.Antialiasing)
         p.fillRect(self.rect(), QColor("#ffffff"))
         self._rects = []
@@ -515,7 +516,7 @@ class StackupDialog(QDialog):
         hb = QHBoxLayout()
         self.hint = QLabel("Coloured values look suspicious or were assumed: hover for details, right-click for a "
                            "suggestion. You decide; nothing is blocked.")
-        self.hint.setStyleSheet("color: #606060")
+        self.hint.setStyleSheet(theme.css("color: #606060"))
         hb.addWidget(self.hint)
         hb.addStretch(1)
         self.confirm_btn = QPushButton("Confirm assumed values")
@@ -543,8 +544,8 @@ class StackupDialog(QDialog):
         dev = S.total_deviation(self.st, self.ev)
         txt = f"Sum {_fmt(tot, unit)}" + (f"  ({dev * 100:+.1f} %)" if dev is not None else "")
         self.total.setText(txt)
-        self.total.setStyleSheet("color: #d68910; font-weight: bold" if dev is not None and abs(dev) > S.TOTAL_WARN
-                                 else "")
+        off = dev is not None and abs(dev) > S.TOTAL_WARN
+        self.total.setStyleSheet(theme.css("color: #d68910; font-weight: bold" if off else ""))
         notes = [LEVEL_ICONS[i.level] + " " + i.text for i in self.issues if i.layer < 0 and i.level != "info"]
         self.source.setText(f"Source: {self.st.source}" + (f" ({self.st.generator})" if self.st.generator else "")
                             + ("     " + "   ".join(notes) if notes else ""))
@@ -587,11 +588,12 @@ class StackupDialog(QDialog):
                 if L.kind == S.COPPER and c in (4, 5):
                     it.setFlags(it.flags() & ~Qt.ItemIsEditable)
                 if c in (4, 5) and not getattr(L, f, "") and L.material:
-                    it.setForeground(QBrush(QColor("#808080")))     # from the material
+                    it.setForeground(QBrush(QColor(theme.ink("#808080"))))     # from the material
                 if f and L.origin_of(f) == "assumed" and getattr(L, f, ""):
-                    it.setBackground(QBrush(QColor("#fff3cd")))
+                    it.setBackground(QBrush(QColor(theme.paper("#fff3cd"))))
                 if (r, f) in flagged:
-                    it.setBackground(QBrush(QColor("#f8d7da" if flagged[(r, f)] == "error" else "#ffe5b4")))
+                    colour = "#f8d7da" if flagged[(r, f)] == "error" else "#ffe5b4"
+                    it.setBackground(QBrush(QColor(theme.paper(colour))))
                 tip = tips.get((r, f), []) + (tips.get((r, ""), []) if c == 0 else [])
                 if tip:
                     it.setToolTip("\n\n".join(tip))

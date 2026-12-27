@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
                                QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QSplitter,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from . import theme
 from ..model import circuit as CK
 from .circuit_thumb import THUMB, design_thumbnail
 from .theme import (GOLD, INK, MODEL_CIRCUIT, MODEL_CIRCUIT_BG, MODEL_ERROR, MODEL_FEM, MODEL_FEM_BG, MODEL_NONE,
@@ -461,7 +462,7 @@ def component_icon(ctype: str, size: int = 32) -> QIcon:
     span = max(max(xs) - min(xs), max(ys) - min(ys), 1)
     pm = QPixmap(size * 2, size * 2)
     pm.fill(Qt.transparent)
-    p = QPainter(pm)
+    p = theme.painter(QPainter(pm))
     p.setRenderHint(QPainter.Antialiasing)
     s = (size * 2 - 6) / span
     p.translate(size - (max(xs) + min(xs)) / 2 * s, size - (max(ys) + min(ys)) / 2 * s)
@@ -541,6 +542,7 @@ class ComponentItem(QGraphicsItem):
         self.editor.edit_component(self.comp.name)
 
     def paint(self, p: QPainter, _opt, _w=None) -> None:
+        p = theme.painter(p)
         c = self.comp
         sel = self.isSelected()
         pen = QPen(QColor(GOLD) if sel else INKC, 2 if sel else 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
@@ -614,8 +616,8 @@ class WireItem(QGraphicsPathItem):
         self.setPath(path)
 
     def paint(self, p, opt, w=None) -> None:
-        self.setPen(QPen(QColor(GOLD) if self.isSelected() else WIRE, 2.4 if self.isSelected() else 1.8,
-                         Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        colour = QColor(GOLD) if self.isSelected() else QColor(theme.ink(WIRE.name()))
+        self.setPen(QPen(colour, 2.4 if self.isSelected() else 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         super().paint(p, opt, w)
 
     def shape(self) -> QPainterPath:
@@ -734,6 +736,7 @@ class SchematicView(QGraphicsView):
         self._space = False
 
     def drawBackground(self, p: QPainter, rect: QRectF) -> None:
+        p = theme.painter(p)
         p.fillRect(rect, QColor("#fbfbfc"))
         step = CK.GRID * 2
         p.setPen(QPen(QColor("#d6dae1"), 0))
@@ -886,7 +889,7 @@ class CircuitEditor(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         self.hint = QLabel()
-        self.hint.setStyleSheet(f"color: {MUTED}; padding: 3px 8px;")
+        self.hint.setStyleSheet(theme.css(f"color: {MUTED}; padding: 3px 8px;"))
         # a long hint wraps instead of setting the width of the schematic (and so of the whole central area,
         # which would stop the Project Manager and the part library from being widened)
         self.hint.setWordWrap(True)
@@ -1516,7 +1519,7 @@ class ComponentDialog(QDialog):
         lay = QVBoxLayout(self)
         head = QLabel(info.help)
         head.setWordWrap(True)
-        head.setStyleSheet(f"color: {MUTED};")
+        head.setStyleSheet(theme.css(f"color: {MUTED};"))
         lay.addWidget(head)
         form = QFormLayout()
         self.name = QLineEdit(comp.name)
@@ -1600,7 +1603,7 @@ class ComponentDialog(QDialog):
                       "Where the data do not cover the analysis (harmonics included), the block switches to it "
                       "with a warning; without one the analysis stops.")
         note.setWordWrap(True)
-        note.setStyleSheet(f"color: {MUTED};")
+        note.setStyleSheet(theme.css(f"color: {MUTED};"))
         form.addRow("", note)
 
     def _model_values(self) -> dict:
@@ -1612,7 +1615,7 @@ class ComponentDialog(QDialog):
         box = QGroupBox("Line calculator")
         g = QFormLayout(box)
         self.info = QLabel()
-        self.info.setStyleSheet(f"color: {MUTED};")
+        self.info.setStyleSheet(theme.css(f"color: {MUTED};"))
         self.calc_z0 = QLineEdit("50ohm")
         self.calc_e = QLineEdit("90deg")
         self.calc_f = QLineEdit(_center_frequency(self.doc.design))

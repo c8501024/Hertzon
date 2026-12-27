@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QC
                                QSpinBox, QListWidget, QListWidgetItem, QGroupBox, QWidget, QMessageBox,
                                QDoubleSpinBox, QAbstractItemView, QScrollArea, QFrame)
 
+from . import theme
 from ..solver.optimetrics import split_value, fmt_value
 
 STEPS = 1000                    # slider resolution over the tuning range
@@ -150,11 +151,11 @@ class TuningPanel(QWidget):
         lay.addWidget(scroll, 1)
         self.warn = QLabel("")
         self.warn.setWordWrap(True)
-        self.warn.setStyleSheet("color: #b36b00;")
+        self.warn.setStyleSheet(theme.css("color: #b36b00;"))
         lay.addWidget(self.warn)
         self.hint = QLabel("")
         self.hint.setWordWrap(True)
-        self.hint.setStyleSheet("color: #777;")
+        self.hint.setStyleSheet(theme.css("color: #777;"))
         lay.addWidget(self.hint)
         bl = QHBoxLayout()
         self.b_reset = QPushButton("Reset All")
@@ -462,7 +463,7 @@ class TuningPanel(QWidget):
             spin.setValue(v0)
             spin.setKeyboardTracking(False)
             rng = QLabel(f"{v0 + lo:.4g} … {v0 + hi:.4g}")
-            rng.setStyleSheet("color: #777;")
+            rng.setStyleSheet(theme.css("color: #777;"))
             row = {"name": name, "v0": v0, "unit": unit, "lo": lo, "hi": hi, "slider": sl, "spin": spin}
             sl.setValue(self._pos(row, 0.0))
             sl.valueChanged.connect(lambda pos, r=row: self._slid(r, pos))

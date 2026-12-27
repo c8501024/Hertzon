@@ -1,6 +1,7 @@
 """Project Manager tree and the modeler history tree."""
 from __future__ import annotations
 
+from . import theme
 from ..model import schema
 
 import json
@@ -46,8 +47,8 @@ def strong_selection(tree: QTreeWidget) -> None:
     and when it has not (Windows draws an inactive selection in a pale grey that was easy to overlook)."""
     pal = tree.palette()
     for group in (QPalette.Active, QPalette.Inactive):
-        pal.setColor(group, QPalette.Highlight, QColor(SELECTED))
-        pal.setColor(group, QPalette.HighlightedText, QColor("#1f2633"))
+        pal.setColor(group, QPalette.Highlight, QColor(theme.paper(SELECTED)))
+        pal.setColor(group, QPalette.HighlightedText, QColor(theme.ink("#1f2633")))
     tree.setPalette(pal)
     tree.setItemDelegate(_BoldSelection(tree))
 

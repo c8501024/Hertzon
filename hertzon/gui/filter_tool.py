@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, Q
                                QPushButton, QTabWidget, QTableWidget, QTableWidgetItem, QHeaderView,
                                QAbstractItemView)
 
+from . import theme
 from ..model.filters import (HairpinSpec, auto_bands, circuit_name, fit_region, hairpin_circuit, hairpin_design,
                              ideal_response, nominal, outlines, suggest_n, unloaded_q)
 from ..model.materials import is_conductor
@@ -324,7 +325,7 @@ class HairpinFilterDialog(QDialog):
             self._spec = s
         except Exception as e:  # noqa: BLE001
             self.design = None
-            self.info.setText(f"<span style='color:#c0392b'>{e}</span>")
+            self.info.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
             self.bb.button(QDialogButtonBox.Ok).setEnabled(False)
             self.go.setEnabled(False)
             self.canvas.draw_idle()
@@ -367,7 +368,7 @@ class HairpinFilterDialog(QDialog):
             txt += (f"<br>Chebyshev prototype ({pr['ripple']:.3g} dB ripple): k = "
                     + ", ".join(f"{k:.4f}" for k in pr["k"]) + f", Qe = {pr['Qe']:.2f}.")
         if nom["warnings"]:
-            txt += "<br><span style='color:#b9770e'>" + "<br>".join(nom["warnings"]) + "</span>"
+            txt += theme.css("<br><span style='color:#b9770e'>") + "<br>".join(nom["warnings"]) + "</span>"
         self.info.setText(txt)
 
     def _response(self, s: HairpinSpec) -> None:
@@ -427,7 +428,7 @@ class HairpinFilterDialog(QDialog):
         if n_best % 2 == 0:
             hint += " Odd N are easier for the tapped hairpin (even N: the taps sit on opposite sides)."
         met = any(r["ok"] and r["n"] == s.n for r in rows)
-        self.hint.setText(f"<span style='color:{'#1e8449' if met else '#b9770e'}'>{hint}</span>")
+        self.hint.setText(theme.css(f"<span style='color:{'#1e8449' if met else '#b9770e'}'>{hint}</span>"))
 
 
 def _float(text) -> float:
@@ -651,7 +652,7 @@ class DiplexerDialog(QDialog):
             self._spec = s
         except Exception as e:  # noqa: BLE001
             self.design = None
-            self.info.setText(f"<span style='color:#c0392b'>{e}</span>")
+            self.info.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
             self.bb.button(QDialogButtonBox.Ok).setEnabled(False)
             self.canvas.draw_idle()
             return
@@ -705,5 +706,5 @@ class DiplexerDialog(QDialog):
                + "<br>".join(parts))
         warn = [w for n in nom["channels"] for w in n["warnings"]]
         if warn:
-            txt += "<br><span style='color:#b9770e'>" + "<br>".join(warn) + "</span>"
+            txt += theme.css("<br><span style='color:#b9770e'>") + "<br>".join(warn) + "</span>"
         self.info.setText(txt)
