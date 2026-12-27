@@ -261,6 +261,8 @@ def test_interpolating_sweep_lists_each_solve_when_it_starts(tmp_path, capfd, mo
     import json
     monkeypatch.setenv("HERTZON_CORES", "4")
     monkeypatch.setenv("HERTZON_HYBRID_SWEEP", "0")       # every check point a direct solve
+    # memory for two at a time: late in a full test run the process is large, and the sweep then solves one by one
+    monkeypatch.setattr(B, "available_memory", lambda: 64.0 * 2 ** 30)
     p, d, st = _guide("10GHz", dict(SweepType="Interpolating", Distribution="Linear Count", Start="8GHz",
                                     Stop="12GHz", Count="41", Parallel=str(parallel)))
     B.Bridge(p, d, st, tmp_path).run()
