@@ -1,7 +1,8 @@
 """Figures for papers: templates and "PDF + LaTeX", shared by the exports of the 3D view and of the reports.
 
 Widths: an IEEE column is 3.5 in (88.9 mm) wide, a figure across both columns 7.16 in (181.9 mm). IEEE asks for
-lettering of about 8 to 10 pt at the printed size and at least 300 dpi for colour pictures (600 dpi for line art).
+lettering of about 9 to 10 pt at the printed size, more than 300 dpi for colour pictures and 600 dpi for line art,
+and a figure of at most 8.8 in height (IEEE Author Center).
 
 "PDF + LaTeX" is a PDF without lettering and a .pdf_tex file that puts the lettering over it, so that it appears in
 the font of the paper:
@@ -28,7 +29,7 @@ TEX_POINTS = 72.27          # TeX points per inch
 class ExportPreset:
     name: str
     width_in: float             # printed width
-    font_pt: float = 8.0        # size of the lettering at the printed width
+    font_pt: float = 9.0        # size of the lettering at the printed width
     dpi: int = 600              # of pictures (PNG, and pictures inside a PDF, SVG or EPS)
     background: str = "white"
 
@@ -47,7 +48,7 @@ class TexLabel:
     x: float
     y: float
     text: str
-    size_pt: float = 8.0
+    size_pt: float = 9.0
     color: tuple = (0.0, 0.0, 0.0)
     align: str = "c"            # the point of the text at (x, y): l, r, t, b and pairs of them; c is the centre
     angle: float = 0.0          # degrees
@@ -87,6 +88,7 @@ def write_pdf_tex(pdf_path: str, width_in: float, height_in: float, labels: list
            r"\makeatletter%",
            r"\ifx\svgwidth\undefined%",
            rf"  \setlength{{\unitlength}}{{{width_in * TEX_POINTS:.4f}pt}}%",
+           r"  \ifdim\unitlength>\linewidth\setlength{\unitlength}{\linewidth}\fi%",
            r"\else%",
            r"  \setlength{\unitlength}{\svgwidth}%",
            r"\fi%",

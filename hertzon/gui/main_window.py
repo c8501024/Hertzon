@@ -338,6 +338,7 @@ class MainWindow(QMainWindow):
         m.addAction(self.a_import)
         m.addAction("Import PCB (KiCad, Gerber, Excellon)...", self.import_pcb)
         ex = m.addMenu("Export")
+        ex.addAction("3D View (PNG, PDF, SVG, EPS)...", self.export_3d_view)
         ex.addAction("Geometry (STEP)...", self.export_step)
         ex.addAction("Touchstone...", self.export_touchstone)
         ex.addAction("EMerge Python Script...", self.export_script)
@@ -435,6 +436,10 @@ class MainWindow(QMainWindow):
         m.addAction("Import...", self.import_geometry)
         m.addAction("PCB Stackup...", self.edit_stackup)
         m.addAction("Import PCB (KiCad, Gerber, Excellon)...", self.import_pcb)
+        ex = m.addMenu("Export")
+        ex.addAction("3D View (PNG, PDF, SVG, EPS)...", self.export_3d_view)
+        ex.addAction("Geometry (STEP)...", self.export_step)
+        ex.addAction("Gerber...", self.export_gerber)
         b = m.addMenu("Boolean")
         for a in (self.a_unite, self.a_subtract, self.a_intersect):
             b.addAction(a)
@@ -802,6 +807,10 @@ class MainWindow(QMainWindow):
         g = pg.group("Measure")
         g.large("Measure", "measure", lambda: self.start_draw("Measure"), menu=self._measure_items())
         g.large("Units", "units", self.set_units)
+        g = pg.group("Export")
+        g.large("Export 3D View", "screenshot", self.export_3d_view,
+                tip="The 3D view as PNG, PDF, SVG or EPS, for example in the column width of an IEEE paper")
+        g.small("Export STEP", "export", self.export_step)
 
         # ---- Simulation --------------------------------------------------------------------
         pg = rb.page("Simulation")
@@ -1028,6 +1037,8 @@ class MainWindow(QMainWindow):
         else:
             g.small("Import Geometry", "import", self.import_geometry)
             g.small("Import PCB", "import", self.import_pcb)
+            g.small("Export 3D View", "screenshot", self.export_3d_view,
+                    tip="The 3D view as PNG, PDF, SVG or EPS, for example in the column width of an IEEE paper")
             g.small("Export STEP", "export", self.export_step)
             g.small("Export Script", "export", self.export_script)
             g.small("Export Gerber", "export", self.export_gerber)
@@ -4454,6 +4465,32 @@ class MainWindow(QMainWindow):
         finally:
             self._materials_open = False
         self.project_tree.rebuild()
+
+    def export_3d_view(self) -> None:
+        """Modeler > Export > 3D View: a picture or shapes for a document (gui/view_export.py)."""
+        from .view_export import export_view
+        from .view_export_dialog import ViewExportDialog, with_extension
+        dlg = ViewExportDialog(self.view, self.settings, self)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        opt, ext = dlg.options(), dlg.extension()
+        path, _ = QFileDialog.getSaveFileName(self, "Export 3D View", f"{self.des.name}.{ext}",
+                                              f"{ext.upper()} (*.{ext})")
+        if not path:
+            return
+        path = with_extension(path, ext)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            r = export_view(self.view, path, opt)
+        except (OSError, ValueError, RuntimeError) as e:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "Export 3D View", f"The view could not be exported: {e}")
+            return
+        QApplication.restoreOverrideCursor()
+        what = f"{r.width} x {r.height} pixels" if ext == "png" else f"{r.width_mm:.1f} mm wide"
+        also = f" and {os.path.basename(r.tex_path)} (in the paper: \\input{{{os.path.basename(r.tex_path)}}})" \
+            if r.tex_path else ""
+        self.msgs.add("info", f"Exported {path}{also}, {what}" + (f"; {r.note}" if r.note else ""))
 
     def screenshot(self) -> None:
         path, _ = QFileDialog.getSaveFileName(self, "Screenshot", "model.png", "PNG (*.png)")
@@ -8121,6 +8158,7 @@ class MainWindow(QMainWindow):
         if not sel:
             self._plot_fields_menu(m)         # on a cut plane: fields need no selected object
         m.addAction("Clear Field Overlays", self.clear_overlays)
+        m.addAction("Export 3D View...", self.export_3d_view)
         m.exec(self.view.mapToGlobal(pos))
 
     def _model_tree_context(self, data, pos) -> None:
