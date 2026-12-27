@@ -92,7 +92,14 @@ there, or drag the cube to rotate freely. The buttons under it zoom in, zoom out
 are set in **Tools > Options > Modeler**. While you draw, the cube is inactive.
 
 **Light or dark.** **Tools > Options > General > Theme** switches Hertzon between Light, Dark and Same as system,
-from the next start on.
+from the next start on; Hertzon offers to restart right away. Plots are saved and copied as they are shown; on the
+dark theme, save and copy also offer a white background.
+
+**Figures for papers.** The save button of a plot (or right-click > **Save Plot...**) saves it as PNG, PDF, EPS, SVG
+or TIFF, as it is on screen or with a template: *IEEE_TAP_SingleColumn* (3.5 in) or *IEEE_TAP_DoubleColumn* (7.16 in),
+with 9 pt lettering on white. *PDF + LaTeX* writes the lettering into a `.pdf_tex` file next to the PDF; with
+`\usepackage{graphicx,xcolor}`, `\input{plot.pdf_tex}` puts the figure into the paper in the paper's own font. A formula between dollar signs in a name, such as
+`$S_{11}$`, is set with its index, in the plot and in the paper.
 
 **Drawing with exact values.** You can draw by clicking on the grid, or type a coordinate into the
 X/Y/Z fields of the status bar and press Enter. For the tutorials it is easiest to draw roughly and then

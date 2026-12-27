@@ -87,6 +87,52 @@ def test_window_lists_circuit_optimizations_and_applies_the_best(tmp_path):
     assert data is not None and np.abs(data["S"][2, 0, 0]) < 0.02    # analyzed again with the applied value
 
 
+def test_the_end_of_an_optimization_says_how_to_apply_the_best_design(tmp_path):
+    """Only a message, no dialog and no changed design; a click on it selects the optimization."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QEventLoop, QTimer
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from hertzon.gui.main_window import MainWindow
+    from hertzon.gui.solve import Job
+    path = _transformer(tmp_path)
+    w = MainWindow()
+    w.file_open(str(path))
+    w.doc.set_design("Match")
+    msgs, ended = [], []
+    w.solver.message.connect(lambda level, text: msgs.append((level, text)))
+    loop = QEventLoop()
+    w.solver.finished.connect(lambda key, ok: (ended.append(ok), loop.quit()))
+    QTimer.singleShot(120000, loop.quit)
+    w.solver.submit(Job(str(path), "Match", "", optimization="Opt1"))
+    loop.exec()
+    assert ended == [True], msgs
+    hints = [t for level, t in msgs if level == "info" and "Apply Best Variables" in t]
+    assert len(hints) == 1 and "Match - Opt1: the best design is evaluation" in hints[0], msgs
+    assert "all goals met" in hints[0]
+    assert w.des.variables["zt"] == "50ohm"
+    w.goto_message(hints[0])
+    assert w.project_tree.currentItem().text(0).startswith("Opt1")
+
+    # no evaluated design: nothing to apply, no message
+    msgs.clear()
+    w.solver._best_design_hint(Job(str(path), "Match", "", optimization="Other"))
+    # evaluations that miss the goals
+    out = Job(str(path), "Match", "", optimization="Missed").out
+    out.mkdir(parents=True)
+    (out / "history.json").write_text(json.dumps({"variables": ["zt"], "evaluations": [
+        {"eval": 1, "cost": 3.0}, {"eval": 2, "cost": 0.5}, {"eval": 3, "cost": None}]}))
+    w.solver._best_design_hint(Job(str(path), "Match", "", optimization="Missed"))
+    assert len(msgs) == 1 and "evaluation 2 (goals not fully met, cost 0.5)" in msgs[0][1]
+    # a lost cloud server: the job is queued again, its result is not final
+    job = Job(str(path), "Match", "", optimization="Missed")
+    w.solver.queue.append(job)
+    w.solver._best_design_hint(job, lost=True)
+    w.solver.queue.clear()
+    assert len(msgs) == 1
+
+
 def test_space_mapping_corrects_a_shifted_fine_model(tmp_path, monkeypatch):
     """Space mapping on the hairpin filter with a stand-in for the 3D solve: the circuit itself, but with the
     length 0.5 mm longer and the gap 0.05 mm wider than the variables say (a model error of the kind the

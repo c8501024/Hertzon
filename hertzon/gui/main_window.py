@@ -5,6 +5,7 @@ import copy
 import json
 import math
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -16,7 +17,7 @@ from PySide6.QtWidgets import (QMainWindow, QDockWidget, QTabWidget, QSplitter, 
                                QSpinBox, QDoubleSpinBox, QApplication, QWidget, QTableWidget,
                                QTableWidgetItem, QHeaderView)
 
-from . import theme
+from . import restart, theme
 from .. import __version__
 from ..model import groups as G
 from ..model.duplicate import duplicate as duplicate_objects
@@ -84,6 +85,7 @@ def example_projects(folder: Path = EXAMPLES_DIR) -> list[Path]:
 class MainWindow(QMainWindow):
     def __init__(self, project: Project | None = None):
         super().__init__()
+        theme.style_plots()          # before the first figure is made
         self.settings = QSettings("Hertzon", "Hertzon")
         from ..remote import keystore
         try:        # secrets of older versions: from the settings (registry) into the key store of the OS
@@ -2088,6 +2090,57 @@ class MainWindow(QMainWindow):
         if dlg.exec() == QDialog.Accepted:
             dlg.apply()
             self.msgs.add("info", "Options saved")
+            if dlg.restart_for_theme:
+                self.offer_restart(dlg.restart_for_theme)
+
+    # ---- restart (a new theme is applied at the start) ------------------------------------------------
+    def _busy_with(self) -> str:
+        """What closing Hertzon now would stop, as a sentence; "" when nothing runs."""
+        if self.solver.busy or self.solver.queue:
+            return "An analysis is running"
+        bench = getattr(self, "_benchmark", None)
+        if bench is not None and bench.proc is not None:
+            return "The Solver Benchmark is running"
+        if getattr(self, "_sparta_proc", None) is not None:
+            return "SPARTA is being installed"
+        chat = self._ai_chat_dock.widget() if self._ai_chat_dock is not None else None
+        if chat is not None and any(c.busy for c in chat.chats):
+            return "The AI chat is answering"
+        return ""
+
+    def offer_restart(self, name: str) -> None:
+        """Say that the theme is applied at the next start, and offer to restart now."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Information)
+        box.setWindowTitle("Theme")
+        box.setText(f"The theme '{name}' takes effect after a restart of Hertzon.")
+        busy = self._busy_with()
+        if busy:
+            box.setInformativeText(f"{busy}, so restart Hertzon yourself when it has finished.")
+            box.addButton(QMessageBox.Ok)
+            box.exec()
+            return
+        now = box.addButton("Restart Now", QMessageBox.AcceptRole)
+        later = box.addButton("Later", QMessageBox.RejectRole)
+        box.setDefaultButton(later)
+        box.setEscapeButton(later)
+        box.exec()
+        if box.clickedButton() is now:
+            self.restart_hertzon()
+
+    def restart_hertzon(self) -> None:
+        """Close Hertzon as the user would (with the question to save) and start it again with its project."""
+        if not self.close():            # cancelled in the question to save or about the cloud server
+            return
+        path = self.doc.project.path
+        args = [str(Path(path).resolve())] if path else []
+        if "--ai-link" in sys.argv:
+            args.append("--ai-link")
+        try:
+            restart.start(args)
+        except OSError as e:
+            QMessageBox.warning(None, "Hertzon", f"Hertzon could not be started again: {e}\nPlease start it yourself.")
+        QApplication.quit()
 
     # ---- design variations (solved parametric variations shown without solving again) --------------
     def _variation_group(self, page) -> None:
@@ -5171,7 +5224,7 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl(release["url"]))
 
     def goto_message(self, text: str) -> None:
-        """Select what a message is about: object, boundary/excitation/mesh operation, setup, report."""
+        """Select what a message is about: object, boundary/excitation/mesh operation, setup, report, optimization."""
         import re
         if not text:
             return
@@ -5181,6 +5234,7 @@ class MainWindow(QMainWindow):
                                               ("meshop", des.mesh_ops)) for a in lst}
         setups = {st.name for st in des.setups}
         reports = {r.name for r in des.reports}
+        optims = {o.name for o in des.optimetrics}
         body = text.split(": ", 1)[1] if re.match(r"^[^:]+ - [^:]+ - [^:]+: ", text) else text
         cands = re.findall(r"'([^']+)'", body)
         names = sorted(objs | set(ass) | setups | reports, key=len, reverse=True)
@@ -5189,6 +5243,9 @@ class MainWindow(QMainWindow):
                 if re.search(r"(?<![\w.])" + re.escape(n) + r"(?![\w.])", src):
                     cands.append(n)
         for n in cands:
+            if n in optims:                       # only quoted names, as in the message at the end of a run
+                self.project_tree.select_data(("optim", n))
+                return
             if n in objs:
                 self.set_mode("object")
                 self.doc.select([Pick(n)])

@@ -376,22 +376,22 @@ class GerberExportDialog(QDialog):
         for comp in res.outline:
             for lp in [comp.outer] + comp.holes:
                 x, y = poly(lp)
-                ax.plot(list(x) + [x[0]], list(y) + [y[0]], color="#333333", lw=1.0)
+                ax.plot(list(x) + [x[0]], list(y) + [y[0]], color=theme.ink("#333333"), lw=1.0)
         for d in res.drills:
-            c = Circle(((d.x - ox) * s, (d.y - oy) * s), d.d / 2 * s, fc="white" if d.plated else "none",
-                       ec="#111111" if d.plated else "#c0392b", lw=0.8, zorder=5)
+            c = Circle(((d.x - ox) * s, (d.y - oy) * s), d.d / 2 * s, fc=theme.paper("#ffffff") if d.plated else "none",
+                       ec=theme.ink("#111111" if d.plated else "#c0392b"), lw=0.8, zorder=5)
             ax.add_patch(c)
-        ax.plot([0], [0], marker="+", color="#c0392b", ms=14, mew=1.5, zorder=6)
-        ax.annotate("origin", (0, 0), xytext=(6, 6), textcoords="offset points", color="#c0392b", fontsize=8)
+        ax.plot([0], [0], marker="+", color=theme.ink("#c0392b"), ms=14, mew=1.5, zorder=6)
+        ax.annotate("origin", (0, 0), xytext=(6, 6), textcoords="offset points", color=theme.ink("#c0392b"), fontsize=8)
         from matplotlib.patches import Patch
         from matplotlib.lines import Line2D
         leg = [Patch(fc=c, alpha=0.7, label=t) for c, t in handles]
         if res.outline:
-            leg.append(Line2D([], [], color="#333333", label="Board outline"))
+            leg.append(Line2D([], [], color=theme.ink("#333333"), label="Board outline"))
         if any(d.plated for d in res.drills):
-            leg.append(Line2D([], [], ls="", marker="o", mfc="white", mec="#111111", label="PTH"))
+            leg.append(Line2D([], [], ls="", marker="o", mfc=theme.paper("#ffffff"), mec=theme.ink("#111111"), label="PTH"))
         if any(not d.plated for d in res.drills):
-            leg.append(Line2D([], [], ls="", marker="o", mfc="none", mec="#c0392b", label="NPTH"))
+            leg.append(Line2D([], [], ls="", marker="o", mfc="none", mec=theme.ink("#c0392b"), label="NPTH"))
         if leg:
             ax.legend(handles=leg, fontsize=8, loc="upper right", framealpha=0.85)
         ax.set_aspect("equal", adjustable="datalim")

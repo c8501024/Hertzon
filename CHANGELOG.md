@@ -10,9 +10,14 @@ the GitHub release notes.
   ribbons and in the context menu of the view) saves the view as PNG, PDF, SVG or EPS. The templates
   IEEE_TAP_SingleColumn (3.5 in) and IEEE_TAP_DoubleColumn (7.16 in) set width, lettering, resolution and a white
   background; coordinate system, scale bar, grid and navigation cube can be switched on and off. PDF, SVG and EPS hold
-  the model as shapes and the lettering as text; field plots are embedded as a picture in the chosen resolution, with a slim colour bar and round numbers.
+  the model as shapes and the lettering as text; field plots are embedded as a picture in the chosen resolution, with a
+  slim colour bar and round numbers.
 - **PDF + LaTeX**: a PDF without lettering and a `.pdf_tex` file that sets the lettering in the font of the paper
   (`\input{model.pdf_tex}`).
+- Saving a report plot (the save button of the plot or right-click > **Save Plot...**) offers PNG, PDF, EPS, SVG and
+  TIFF, the templates **IEEE_TAP_SingleColumn** and **IEEE_TAP_DoubleColumn** (3.5 and 7.16 in wide, 9 pt lettering,
+  white background, 600 dpi), and **PDF + LaTeX**: a PDF without lettering and a `.pdf_tex` file that sets it in the
+  font of the paper (`\input{plot.pdf_tex}`).
 - **MCP tool `animate_field_plot`.** An AI assistant animates a field plot in the 3D view over the phase, the stored
   frequencies or the excitations, as with *Animate*, sets the speed, pauses at a frame, and saves the animation as a GIF
   exactly as the view shows it. It can also save an animation the user started.
@@ -22,8 +27,18 @@ the GitHub release notes.
   copy. The agents of the AI chat are pointed to the same tool.
 
 ### Changed
+- Dark theme: report and preview plots are dark too, with lighter curve colours. Saved and copied plots look as on
+  the screen; for reports and papers, **Save Plot** and the right-click menu offer a **white background**.
+- The first start no longer draws plots in another style than later ones (loading the material library had changed
+  matplotlib's settings).
+- Choosing another theme in Tools > Options says that it takes effect after a restart and offers **Restart Now**
+  (with the usual question to save; the open project is opened again) or **Later**. Nothing is restarted while an
+  analysis runs.
 - The window stays responsive while the GIF of an animation is written, and it answers AI assistants while it computes
   a plot, so they no longer take it for closed.
+- At the end of an optimization the Message Manager says which evaluation is the best, whether it meets the goals and how
+  to apply it to the design. The design itself keeps its values, so optimizations that run one after the other are not
+  disturbed. A click on the message selects the optimization in the Project Manager.
 
 ### Fixed
 - AI assistants: `run_simulation` saves the project itself. In a new project without a file it stopped with "save the

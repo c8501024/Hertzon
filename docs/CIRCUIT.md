@@ -329,7 +329,8 @@ right-click *Optimization* in the Project Manager) sets the variables with their
 filter mask) and the optimizer. Every evaluation is a circuit analysis in the optimizer process, a few
 milliseconds instead of a 3D solve, so thousands of designs take seconds. **Conjugate Gradient** and **Latin
 Hypercube + Nelder-Mead** are offered; the **Derivative Trust Region** needs the tuning model of a 3D mesh and
-is for 3D designs only. The goals are evaluated on a frequency sweep of the circuit. **Apply Best Variables**
+is for 3D designs only. The goals are evaluated on a frequency sweep of the circuit. The run does not change the
+design; at its end the Message Manager says how to apply the best evaluation. **Apply Best Variables**
 sets the variables and analyzes the circuit again; **Create 3D Layout** then takes the optimized values into
 the 3D design as the start for a full-wave check or a final optimization there. With the full-wave line model,
 new cross-sections (changed widths) are solved and cached during the run.
