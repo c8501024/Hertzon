@@ -845,7 +845,7 @@ class DesignWizard(QDialog):
             view, xl, yl = "top view", "x (mm)", "y (mm)"
         if board:
             xs, ys = zip(*board)
-            ax.fill(xs, ys, color="#e9f1fb", ec="#9cc3ee", lw=0.8, zorder=0)
+            ax.fill(xs, ys, color=theme.paper("#e9f1fb"), ec="#9cc3ee", lw=0.8, zorder=0)
         for rect in lower if getattr(self.sel, "view", "top") != "side" else ():
             xs, ys = zip(*rect)        # copper on the bottom layer (a partial ground), seen through the board
             ax.fill(xs, ys, color="#9aa3b2", alpha=0.55, ec="#6b7385", lw=0.6, ls="--", zorder=1)
@@ -872,7 +872,7 @@ class DesignWizard(QDialog):
             title += f" (schematic, y ×{stretch:.2g})"
         elif stretch < 1:
             title += f" (schematic, x ×{1 / stretch:.2g})"
-        ax.set_title(title, fontsize=9, color=MUTED)
+        ax.set_title(title, fontsize=9, color=theme.ink(MUTED))
         self.canvas.draw_idle()
 
     def apply_solver(self, r: ST.Result, taken: set[str]) -> None:

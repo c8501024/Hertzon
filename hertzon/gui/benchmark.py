@@ -755,7 +755,7 @@ class BenchmarkDialog(QDialog):
             ax2.plot(x, sp, "o-", ms=4, label="Measured (total)")
             ax2.plot(x, [ref["adaptive"] * ref["cores"] / r["adaptive"] if r["adaptive"] else 0 for r in cr],
                      "s--", ms=3, label="Adaptive passes")
-            ax2.plot(x, x, ":", color="#888", label="Ideal")
+            ax2.plot(x, x, ":", color=theme.ink("#888888"), label="Ideal")
             ax2.set_xscale("log", base=2)
             ax2.set_yscale("log", base=2)
             ax2.set_xlabel("Cores")

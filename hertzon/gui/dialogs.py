@@ -1741,7 +1741,7 @@ class OptionsDialog(QDialog):
             else:
                 self.win.msgs.add("error", f"Installing SPARTA failed: {text[-2000:]}")
             try:
-                self._sparta_proc = None
+                self._sparta_proc = self.win._sparta_proc = None
                 self.sparta_install.setEnabled(True)
                 self._sparta_status("" if code == 0 else "Installation failed (see Message Manager)")
             except RuntimeError:      # the dialog is gone
@@ -1749,7 +1749,7 @@ class OptionsDialog(QDialog):
         p.finished.connect(done)
         self.sparta_install.setEnabled(False)
         self.sparta_state.setText("Installing ...")
-        self._sparta_proc = p
+        self._sparta_proc = self.win._sparta_proc = p
         p.start(args[0], args[1:])
 
     def _share_status(self, info: dict | None = None, checked: bool = False) -> None:
@@ -2378,9 +2378,12 @@ class OptionsDialog(QDialog):
             else:
                 s.setValue(f"{appearance_group()}/{k}", v)
         chosen = theme.CHOICES[self.theme.currentText()]
+        self.restart_for_theme = ""          # the theme that needs a restart to be seen (MainWindow.options)
         if chosen != s.value(theme.SETTING, theme.DEFAULT):
             s.setValue(theme.SETTING, chosen)
-            w.msgs.add("info", f"Theme '{self.theme.currentText()}': takes effect at the next start of Hertzon")
+            if theme.looks_dark(chosen) != theme.dark:
+                self.restart_for_theme = self.theme.currentText()
+                w.msgs.add("info", f"Theme '{self.restart_for_theme}': takes effect at the next start of Hertzon")
         w.view.set_appearance(self.colors)
         w.a_editnew.setChecked(self.edit_new.isChecked())
         if self.quality.currentText() != w.doc.display_quality:
@@ -2815,18 +2818,18 @@ class EquationCurveDialog(QDialog):
         flat = np.ptp(P[:, 2]) <= 1e-9 * max(1.0, float(np.abs(P).max()))
         if flat:
             ax = self.fig.add_subplot(111)
-            ax.plot(P[:, 0], P[:, 1], "-", color="#2b5fa8", lw=1.8)
-            ax.plot(*P[0, :2], "o", color="#2e8b57", ms=5)
-            ax.plot(*P[-1, :2], "s", color="#c0392b", ms=5)
+            ax.plot(P[:, 0], P[:, 1], "-", color=theme.ink("#2b5fa8"), lw=1.8)
+            ax.plot(*P[0, :2], "o", color=theme.ink("#2e8b57"), ms=5)
+            ax.plot(*P[-1, :2], "s", color=theme.ink("#c0392b"), ms=5)
             ax.set_aspect("equal", adjustable="datalim")
             ax.set_xlabel(f"X ({unit})")
             ax.set_ylabel(f"Y ({unit})")
             ax.grid(True, alpha=0.3)
         else:
             ax = self.fig.add_subplot(111, projection="3d")
-            ax.plot(P[:, 0], P[:, 1], P[:, 2], "-", color="#2b5fa8", lw=1.8)
-            ax.scatter(*P[0], color="#2e8b57", s=20)
-            ax.scatter(*P[-1], color="#c0392b", marker="s", s=20)
+            ax.plot(P[:, 0], P[:, 1], P[:, 2], "-", color=theme.ink("#2b5fa8"), lw=1.8)
+            ax.scatter(*P[0], color=theme.ink("#2e8b57"), s=20)
+            ax.scatter(*P[-1], color=theme.ink("#c0392b"), marker="s", s=20)
             ax.set_box_aspect([max(float(np.ptp(P[:, i])), 1e-9) for i in range(3)])
             ax.set_xlabel(f"X ({unit})")
             ax.set_ylabel(f"Y ({unit})")

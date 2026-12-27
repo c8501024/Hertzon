@@ -322,7 +322,7 @@ class OptimizationDialog(QDialog):
         ax.set_xlabel("Frequency [GHz]")
         if data is None:
             ax.set_title(f"{self.sol.currentText()} is not solved yet: the goals without the response", fontsize=9,
-                         color="#777")
+                         color=theme.ink("#777777"))
         elif ax.lines and any(line.get_gid() for line in ax.lines):
             ax.legend(loc="best", fontsize=8)
         self.pcanvas.draw_idle()
@@ -528,7 +528,7 @@ class OptimizationResults(QDialog):
             x = [e["eval"] for e in ok]
             y = [e["cost"] for e in ok]
             self.ax.plot(x, y, "o", ms=3, color="#7f9cc0", label="Evaluation")
-            self.ax.plot(x, np.minimum.accumulate(y), "-", color="#c0392b", lw=1.6, label="Best so far")
+            self.ax.plot(x, np.minimum.accumulate(y), "-", color=theme.ink("#c0392b"), lw=1.6, label="Best so far")
             if min(y) > 0 and max(y) / max(min(y), 1e-300) > 100:
                 self.ax.set_yscale("log")
             self.ax.legend(loc="upper right", fontsize=8)
