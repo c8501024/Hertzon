@@ -21,6 +21,11 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QCheck
 
 from ..mcp import clients
 from ..mcp.live import link_dir
+from .ai_animation import AiAnimation
+
+#: only read a few values of the window: answered at once, also while it computes. Without an answer to "hello" the
+#: MCP server takes the window for gone and opens another one.
+QUICK = ("hello", "animation_status")
 
 
 def removed_clients(settings) -> list[str]:
@@ -48,6 +53,7 @@ class AiLink(QObject):
         self.file: Path | None = None
         self._busy = False
         self._bufs: dict = {}
+        self.animation = AiAnimation(win)
 
     @property
     def running(self) -> bool:
@@ -112,7 +118,8 @@ class AiLink(QObject):
         if b"\n" not in self._bufs[sock]:
             return
         from .busy import building
-        if getattr(self.win.doc, "busy", False) or building():
+        quick = self._quick(self._bufs[sock])
+        if not quick and (getattr(self.win.doc, "busy", False) or building()):
             # the window waits for a worker thread (the model is built, a plot computed: gmsh and the field kernels
             # are used by one thread at a time): answer when it is done
             QTimer.singleShot(50, lambda s=sock: self._on_read(s) if s in self._bufs else None)
@@ -123,18 +130,35 @@ class AiLink(QObject):
             req = json.loads(line.decode("utf-8"))
             if not secrets.compare_digest(str(req.get("token", "")), self.token):
                 raise PermissionError("bad token")
-            if self._busy:
-                raise RuntimeError("Hertzon is busy with another request; try again")
-            self._busy = True
-            try:
-                res = {"ok": True, "result": self.handle(req.get("cmd", ""), req.get("args") or {})}
-            finally:
-                self._busy = False
+            if quick:                            # may arrive while another request is handled: leaves _busy alone
+                res = {"ok": True, "result": self.handle(req["cmd"], req.get("args") or {})}
+            else:
+                if self._busy:
+                    raise RuntimeError("Hertzon is busy with another request; try again")
+                if self.animation.running:       # its event loop runs, but the model must not change under it
+                    raise RuntimeError("Hertzon is computing or saving an animation; wait for it with "
+                                       "animate_field_plot(action='status')")
+                self._busy = True
+                try:
+                    res = {"ok": True, "result": self.handle(req.get("cmd", ""), req.get("args") or {})}
+                finally:
+                    self._busy = False
         except Exception as e:  # noqa: BLE001
             res = {"ok": False, "error": f"{e}"}
+        if sock not in self._bufs:               # the client gave up meanwhile
+            return
         sock.write((json.dumps(res, default=str) + "\n").encode("utf-8"))
         sock.flush()
         sock.disconnectFromHost()
+
+    @staticmethod
+    def _quick(buf: bytes) -> bool:
+        if len(buf) > 1000:                      # a project, not one of the short questions
+            return False
+        try:
+            return json.loads(buf.split(b"\n", 1)[0].decode("utf-8")).get("cmd") in QUICK
+        except (ValueError, AttributeError):
+            return False
 
     # ---- commands -----------------------------------------------------------------------------
     def handle(self, cmd: str, a: dict):
@@ -237,6 +261,13 @@ class AiLink(QObject):
             else:
                 raise RuntimeError("what is report, field_plot, view or solutions")
             return {"png": base64.b64encode(png).decode("ascii"), "shown": shown and size is None}
+        if cmd == "animate":
+            # MCP animate_field_plot: Animate and Export GIF of the window; runs on, followed by animation_status
+            return self.animation.start(a)
+        if cmd == "animation_control":
+            return self.animation.control(a)
+        if cmd == "animation_status":
+            return self.animation.status()
         if cmd == "cloud":
             return self._cloud(a)
         if cmd == "queue":

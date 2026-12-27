@@ -5,6 +5,15 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **MCP tool `animate_field_plot`.** An AI assistant animates a field plot in the 3D view over the phase, the stored
+  frequencies or the excitations, as with *Animate*, sets the speed, pauses at a frame, and saves the animation as a GIF
+  exactly as the view shows it. It can also save an animation the user started.
+
+### Changed
+- The window stays responsive while the GIF of an animation is written, and it answers AI assistants while it computes
+  a plot, so they no longer take it for closed.
+
 ## 0.4.29 (2026-12-27)
 
 ### Added
