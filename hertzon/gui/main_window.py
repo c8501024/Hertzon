@@ -85,6 +85,7 @@ def example_projects(folder: Path = EXAMPLES_DIR) -> list[Path]:
 class MainWindow(QMainWindow):
     def __init__(self, project: Project | None = None):
         super().__init__()
+        theme.style_plots()          # before the first figure is made
         self.settings = QSettings("Hertzon", "Hertzon")
         from ..remote import keystore
         try:        # secrets of older versions: from the settings (registry) into the key store of the OS

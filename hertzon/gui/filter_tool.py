@@ -388,8 +388,8 @@ class HairpinFilterDialog(QDialog):
             if 2 <= k <= 9:
                 ax.plot(f, db(ideal_response(s, f, k, qu)[0]), style, color="#9aa5b1", lw=1, label=f"Ideal S21, N = {k}")
         s21, s11 = ideal_response(s, f, s.n, qu)
-        ax.plot(f, db(s21), color="#1f5fbf", lw=2, label=f"Ideal S21, N = {s.n} (Qu {qu:.0f})")
-        ax.plot(f, db(s11), color="#1f5fbf", lw=1, alpha=0.45, label="Ideal S11")
+        ax.plot(f, db(s21), color=theme.ink("#1f5fbf"), lw=2, label=f"Ideal S21, N = {s.n} (Qu {qu:.0f})")
+        ax.plot(f, db(s11), color=theme.ink("#1f5fbf"), lw=1, alpha=0.45, label="Ideal S11")
         try:
             from ..model.design import Project
             from ..solver.circuit import analyze
@@ -403,7 +403,7 @@ class HairpinFilterDialog(QDialog):
         ax.plot([lo, hi], [-s.insertion_loss] * 2, color="#27ae60", lw=2.5)
         ax.plot([lo, hi], [-s.return_loss] * 2, color="#27ae60", lw=1.5, ls="--")
         for x, y in s.stopbands:
-            ax.plot([x, y], [-s.rejection] * 2, color="#c0392b", lw=2.5)
+            ax.plot([x, y], [-s.rejection] * 2, color=theme.ink("#c0392b"), lw=2.5)
         ax.set_xlim(f[0], f[-1])
         ax.set_ylim(min(-s.rejection - 25, -40), 2)
         ax.set_xlabel("Frequency (GHz)")

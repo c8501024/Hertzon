@@ -6,6 +6,11 @@ the GitHub release notes.
 ## Unreleased
 
 ### Changed
+- Dark theme: report and preview plots are dark too, with lighter curve colours. Saved and copied plots look as on
+  the screen; for reports and papers, the save dialog, the plot's save button and the right-click menu offer a
+  **white background**.
+- The first start no longer draws plots in another style than later ones (loading the material library had changed
+  matplotlib's settings).
 - Choosing another theme in Tools > Options says that it takes effect after a restart and offers **Restart Now**
   (with the usual question to save; the open project is opened again) or **Later**. Nothing is restarted while an
   analysis runs.

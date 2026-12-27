@@ -1,6 +1,7 @@
 """Material definitions and the built-in system library."""
 from __future__ import annotations
 
+import contextlib
 import re
 import threading
 from dataclasses import dataclass, asdict
@@ -210,11 +211,25 @@ def _num(v) -> str:
     return f"{x:.6g}" if isinstance(x, float) else str(x)
 
 
+@contextlib.contextmanager
+def _plot_settings_kept():
+    """Importing emsutil sets matplotlib's colours and axes for the whole program: the report plots changed
+    their look on a first start and kept a light background on the dark theme."""
+    try:
+        import matplotlib
+    except Exception:  # noqa: BLE001
+        yield
+        return
+    with matplotlib.rc_context():
+        yield
+
+
 def emerge_object(key: str):
     """The emsutil Material for a library key (None when emsutil or the key is missing)."""
     try:
-        import emsutil.lib as lib
-        from emsutil.material import Material as EMat
+        with _plot_settings_kept():
+            import emsutil.lib as lib
+            from emsutil.material import Material as EMat
     except Exception:  # noqa: BLE001
         return None
     obj = getattr(lib, key, None)
@@ -295,8 +310,9 @@ def _write_emerge_cache(path, mats: dict[str, Material]) -> None:
 def _emerge_from_emsutil() -> dict[str, Material]:
     out: dict[str, Material] = {}
     try:
-        import emsutil.lib as lib
-        from emsutil.material import Material as EMat
+        with _plot_settings_kept():
+            import emsutil.lib as lib
+            from emsutil.material import Material as EMat
         items = [(k, v) for k, v in vars(lib).items() if isinstance(v, EMat) and not k.startswith("_")]
     except Exception:  # noqa: BLE001
         items = []

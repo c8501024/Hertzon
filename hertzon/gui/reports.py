@@ -1,7 +1,9 @@
 """Result reports: rectangular, Smith, polar, radiation pattern, 3D polar and data table."""
 from __future__ import annotations
 
+import contextlib
 import re
+from pathlib import Path
 
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
@@ -757,6 +759,22 @@ def ff_db(func: str, name: str, v: np.ndarray) -> np.ndarray:
 # ----------------------------------------------------------------------------------------------
 # widgets
 # ----------------------------------------------------------------------------------------------
+WHITE_PNG = "PNG image, white background (*.png)"
+
+
+class _PlotToolbar(NavigationToolbar2QT):
+    """matplotlib's toolbar; on the dark theme its save button offers a white background."""
+
+    def __init__(self, canvas, parent, report_window):
+        super().__init__(canvas, parent)
+        self._report_window = report_window
+
+    def save_figure(self, *args):
+        if not theme.dark:
+            return super().save_figure(*args)
+        self._report_window.save_plot()
+
+
 class ReportWindow(QWidget):
     """One report (tab in the main area) with a trace editor on the left."""
 
@@ -1075,13 +1093,13 @@ class ReportWindow(QWidget):
             self.p3 = QtInteractor(right)
             from .viewer import render_on_change
             render_on_change(self.p3)
-            self.p3.set_background("white")
+            self.p3.set_background(theme.PLOT_DARK_BG if theme.dark else "white")
             rl.addWidget(self.p3.interactor)
             self.fig = None
         else:
             self.fig = Figure(figsize=(6, 4), tight_layout=True)
             self.canvas = FigureCanvasQTAgg(self.fig)
-            rl.addWidget(NavigationToolbar2QT(self.canvas, right))
+            rl.addWidget(_PlotToolbar(self.canvas, right, self))
             rl.addWidget(self.canvas, 1)
             self.canvas.mpl_connect("button_press_event", self._click)
             self.canvas.mpl_connect("motion_notify_event", self._drag_move)
@@ -1942,7 +1960,7 @@ class ReportWindow(QWidget):
         if ev.button == 1 and near is not None and not ev.dblclick:
             # drag marker m(n) along the x axis; Del removes the selected marker
             self._drag = self._sel_marker = near
-            self._drag_line = ev.inaxes.axvline(self._to_ax(self.markers[near]), color="#c0392b", lw=1.2)
+            self._drag_line = ev.inaxes.axvline(self._to_ax(self.markers[near]), color=theme.ink("#c0392b"), lw=1.2)
             self.canvas.draw_idle()
             return
         if ev.inaxes is None or not self._xy_plot() or ev.button != 1 or ev.dblclick is False:
@@ -2196,6 +2214,8 @@ class ReportWindow(QWidget):
             m.addAction("Trace Properties...", self.trace_properties)
         m.addSeparator()
         m.addAction("Copy Image", self.copy_image)
+        if theme.dark:
+            m.addAction("Copy Image (White Background)", lambda: self.copy_image(white=True))
         m.addAction("Copy Data", self.copy_data)
         m.addAction("Export...", self.export)
         m.addSeparator()
@@ -2260,11 +2280,12 @@ class ReportWindow(QWidget):
         self.changed.emit()
         self.refresh()
 
-    def copy_image(self) -> None:
+    def copy_image(self, white: bool = False) -> None:
         if self.fig is None:
             return
-        QApplication.clipboard().setImage(self.canvas.grab().toImage())
-        self.info.setText("Plot copied to the clipboard")
+        with self._white_background() if white else contextlib.nullcontext():
+            QApplication.clipboard().setImage(self.canvas.grab().toImage())
+        self.info.setText("Plot copied to the clipboard" + (" with a white background" if white else ""))
 
     def _export_curves(self) -> tuple[str, list[tuple[str, np.ndarray, np.ndarray]]]:
         """(x label, [(column name, x, y)]): exactly the curves of the report as drawn, in the units of
@@ -2514,20 +2535,7 @@ class ReportWindow(QWidget):
         if self.report.kind == "Near Field Line":
             self._nf_update_phase_row()
         try:
-            if self.report.kind in ("Radiation Pattern", "3D Polar Plot"):
-                self._draw_ff()
-            elif self.report.kind.startswith("Monostatic RCS"):
-                self._draw_rcs()
-            elif self.report.kind == "Near Field Line":
-                self._draw_near()
-            elif self.report.kind == EIGEN_KIND:
-                self._draw_eigen()
-            elif self.report.kind in ("Data Table", "Antenna Parameters Table"):
-                self._draw_table()
-            elif self.report.kind == "Smith Chart":
-                self._draw_smith()
-            else:
-                self._draw_rect()
+            self._draw()
         except Exception as e:  # noqa: BLE001
             self.info.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
             self._show_migrated()
@@ -2538,6 +2546,52 @@ class ReportWindow(QWidget):
                               "</span>"))
         self._show_migrated()
         self._mark_outdated()
+
+    def _draw(self) -> None:
+        """Draw the report into its figure, table or 3D view."""
+        theme.style_plots()          # a library imported since the last drawing may have set other colours
+        if self.report.kind in ("Radiation Pattern", "3D Polar Plot"):
+            self._draw_ff()
+        elif self.report.kind.startswith("Monostatic RCS"):
+            self._draw_rcs()
+        elif self.report.kind == "Near Field Line":
+            self._draw_near()
+        elif self.report.kind == EIGEN_KIND:
+            self._draw_eigen()
+        elif self.report.kind in ("Data Table", "Antenna Parameters Table"):
+            self._draw_table()
+        elif self.report.kind == "Smith Chart":
+            self._draw_smith()
+        else:
+            self._draw_rect()
+
+    @contextlib.contextmanager
+    def _white_background(self):
+        """The plot in the colours of the light theme, with the axis ranges it has on screen, while it is
+        exported with a white background (an explicit choice on the dark theme)."""
+        if not theme.dark:
+            yield
+            return
+        view = [(a.get_xlim(), a.get_ylim()) for a in self.fig.axes]
+        info, face = self.info.text(), self.fig.get_facecolor()
+
+        def draw() -> None:
+            self._draw()
+            self._mark_outdated()
+            for a, (x, y) in zip(self.fig.axes, view):
+                a.set_xlim(x)
+                a.set_ylim(y)
+            self.canvas.draw()
+
+        try:
+            with theme.light_plots():
+                self.fig.set_facecolor("white")
+                draw()
+                yield
+        finally:
+            self.fig.set_facecolor(face)
+            draw()
+            self.info.setText(info)
 
     def _show_migrated(self) -> None:
         """The traces of an old report changed on loading (envelope -> mag, inst -> re)."""
@@ -2554,7 +2608,7 @@ class ReportWindow(QWidget):
                               "solution was computed. Analyze again.</span>  ") + self.info.text())
             try:
                 for ax in self.fig.axes[:1]:
-                    ax.set_title(ax.get_title() + "  [outdated]", color="#b36b00", fontsize=10)
+                    ax.set_title(ax.get_title() + "  [outdated]", color=theme.ink("#b36b00"), fontsize=10)
                 self.canvas.draw_idle()
             except Exception:  # noqa: BLE001
                 pass
@@ -2606,8 +2660,8 @@ class ReportWindow(QWidget):
                 row.append(f"{yi:.5g}")
                 if tr == curves[0][0]:
                     target.annotate(f"m{n}", (A(mk), yi), textcoords="offset points", xytext=(4, 6), fontsize=8,
-                                    bbox=dict(boxstyle="round", fc="#ffffe0", ec="#999"))
-            ax.axvline(A(mk), color="#888", lw=0.6, ls=":")
+                                    bbox=dict(boxstyle="round", fc=theme.paper("#ffffe0"), ec=theme.line("#999999")))
+            ax.axvline(A(mk), color=theme.ink("#888"), lw=0.6, ls=":")
             rows.append(row)
         if delta and len(rows) > 1:
             base = self.markers[0]
@@ -2627,10 +2681,10 @@ class ReportWindow(QWidget):
                     continue
                 lvl = float(p.get("bw_level", "-10"))
                 res = bandwidth(xs, y, lvl)
-                target.axhline(lvl, color="#c0392b", lw=0.8, ls="--")
+                target.axhline(lvl, color=theme.ink("#c0392b"), lw=0.8, ls="--")
                 if res:
                     lo, hi, c = res
-                    target.axvspan(lo, hi, color="#c0392b", alpha=0.08)
+                    target.axvspan(lo, hi, color=theme.ink("#c0392b"), alpha=0.08)
                     rel = (hi - lo) / c * 100 if c else 0.0
                     rows.append([f"BW @ {lvl:g}", f"{lo:.6g} .. {hi:.6g}{unit}",
                                  f"BW {hi - lo:.5g}{unit}  ({rel:.3g} %)", f"centre {c:.6g}{unit}"])
@@ -2649,11 +2703,11 @@ class ReportWindow(QWidget):
         A = self._to_ax
         lvl = b["max"] + rel
         if self._polar():
-            ax.plot(np.linspace(0, 2 * np.pi, 361), np.full(361, lvl), color="#c0392b", lw=0.8, ls="--")
+            ax.plot(np.linspace(0, 2 * np.pi, 361), np.full(361, lvl), color=theme.ink("#c0392b"), lw=0.8, ls="--")
         else:
-            ax.axhline(lvl, color="#c0392b", lw=0.8, ls="--")
+            ax.axhline(lvl, color=theme.ink("#c0392b"), lw=0.8, ls="--")
         for a in (b["lo"], b["hi"]):
-            ax.axvline(A(a), color="#c0392b", lw=0.9)
+            ax.axvline(A(a), color=theme.ink("#c0392b"), lw=0.9)
         rows = [[f"BW @ {rel:g} dB", f"{b['width']:.4g} deg" + ("  (lobe reaches the end of the cut)"
                                                                if b["open"] else ""),
                  f"{b['lo']:.4g} .. {b['hi']:.4g} deg", f"max {b['max']:.4g} at {b['max_at']:.4g} deg"]]
@@ -2746,10 +2800,10 @@ class ReportWindow(QWidget):
         title = f"{self.report.name}   ({self.sol.currentText()})"
         if var:      # the solved value (dashed) and the slider value (solid) of the variable
             for a, b in data["warn"]:     # the outer part of the range: lower accuracy (as on the slider)
-                ax.axvspan(min(a, b), max(a, b), color="#b36b00", alpha=0.07, lw=0)
-            ax.axvline(data["x0"], color="#777", lw=1.0, ls="--", alpha=0.7)
+                ax.axvspan(min(a, b), max(a, b), color=theme.ink("#b36b00"), alpha=0.07, lw=0)
+            ax.axvline(data["x0"], color=theme.ink("#777"), lw=1.0, ls="--", alpha=0.7)
             if data["xnow"] != data["x0"]:
-                ax.axvline(data["xnow"], color="#777", lw=1.0, alpha=0.7)
+                ax.axvline(data["xnow"], color=theme.ink("#777"), lw=1.0, alpha=0.7)
             title += f"   at {data['at'] / 1e9:.6g} GHz" + (f"   ({', '.join(data['others'])})" if data["others"] else "")
         ax.set_title(title, fontsize=10)
         self.canvas.draw_idle()
@@ -3059,19 +3113,19 @@ class ReportWindow(QWidget):
             else:
                 u = self.doc.design.units
                 d = fit["delta"]
-                ax.plot(fit["x"], fit["y"], "--", color="#c0392b", lw=1.4,
+                ax.plot(fit["x"], fit["y"], "--", color=theme.ink("#c0392b"), lw=1.4,
                         label=f"fit: δ = {d:.4g} {u}")
                 xd = fit["start"] - fit["sign"] * d
                 xlim = ax.get_xlim()
-                ax.axvline(fit["start"], color="#c0392b", lw=0.6, ls=":")
+                ax.axvline(fit["start"], color=theme.ink("#c0392b"), lw=0.6, ls=":")
                 inside = min(xlim) <= xd <= max(xlim)
                 if inside:                      # the 1/e point; a delta longer than the line is only written
-                    ax.axvline(xd, color="#c0392b", lw=0.6, ls=":")
+                    ax.axvline(xd, color=theme.ink("#c0392b"), lw=0.6, ls=":")
                 ax.set_xlim(xlim)
                 at = (xd, fit["A"] / np.e) if inside else (fit["x"][len(fit["x"]) // 2], fit["y"][len(fit["y"]) // 2])
                 ax.annotate(f"δ = {d:.4g} {u}  (1/e)\n{8.685889638 / d:.4g} dB/{u}", at,
-                            textcoords="offset points", xytext=(6, 10), fontsize=8, color="#c0392b",
-                            bbox=dict(boxstyle="round", fc="#ffffff", ec="#c0392b"))
+                            textcoords="offset points", xytext=(6, 10), fontsize=8, color=theme.ink("#c0392b"),
+                            bbox=dict(boxstyle="round", fc=theme.paper("#ffffff"), ec=theme.ink("#c0392b")))
                 note = (f";  skin depth of {tr}: δ = {d:.4g} {u} from {fit['x'][0]:.4g} to {fit['x'][-1]:.4g} {u}"
                         f", R² = {fit['r2']:.3f}")
         self._draw_markers(ax, curves, f" {self.doc.design.units}", xl)
@@ -3094,18 +3148,18 @@ class ReportWindow(QWidget):
         ax.set_aspect("equal")
         ax.axis("off")
         th = np.linspace(0, 2 * np.pi, 400)
-        ax.plot(np.cos(th), np.sin(th), color="#555", lw=1)
+        ax.plot(np.cos(th), np.sin(th), color=theme.ink("#555"), lw=1)
         for r in (0.2, 0.5, 1, 2, 5):
             c, rad = r / (1 + r), 1 / (1 + r)
-            ax.plot(c + rad * np.cos(th), rad * np.sin(th), color="#bbb", lw=0.6)
-            ax.text(c - rad, 0.02, f"{r:g}", fontsize=7, color="#777")
+            ax.plot(c + rad * np.cos(th), rad * np.sin(th), color=theme.line("#bbbbbb"), lw=0.6)
+            ax.text(c - rad, 0.02, f"{r:g}", fontsize=7, color=theme.ink("#777"))
         for x in (0.2, 0.5, 1, 2, 5):
             for s in (1, -1):
                 xx = s * x
                 zz = 1j * xx + np.linspace(0, 50, 2000)
                 g = (zz - 1) / (zz + 1)
-                ax.plot(g.real, g.imag, color="#bbb", lw=0.6)
-        ax.plot([-1, 1], [0, 0], color="#bbb", lw=0.6)
+                ax.plot(g.real, g.imag, color=theme.line("#bbbbbb"), lw=0.6)
+        ax.plot([-1, 1], [0, 0], color=theme.line("#bbbbbb"), lw=0.6)
         variations = self._variations()
         from .tuning import TUNED
         tuned = any(r == TUNED for _, r in variations)
@@ -3122,7 +3176,7 @@ class ReportWindow(QWidget):
                 kw = {}
             line, = ax.plot(g.real, g.imag, label=f"S({i + 1},{j + 1})" + suffix, **kw)
             colors.setdefault(tr, line.get_color())
-            ax.plot(g.real[:1], g.imag[:1], "o", ms=3, color="k")
+            ax.plot(g.real[:1], g.imag[:1], "o", ms=3, color=theme.ink("black"))
         ax.legend(loc="upper right", fontsize=8)
         ax.set_title(f"{self.report.name}   ({self.sol.currentText()})", fontsize=10)
         self.canvas.draw_idle()
@@ -3300,9 +3354,10 @@ class ReportWindow(QWidget):
             cam = self.p3.camera_position if getattr(self, "_p3_drawn", False) else None
             self.p3.clear()
             u = trace_unit(self.doc, tr)
-            self.p3.add_mesh(grid, scalars=tr, cmap="jet", show_edges=False,
-                             scalar_bar_args={"title": f"{tr} [{u}]" if u else tr})
-            self.p3.add_axes()
+            bar = {"title": f"{tr} [{u}]" if u else tr}
+            text = {"color": theme.ink("black")} if theme.dark else {}
+            self.p3.add_mesh(grid, scalars=tr, cmap="jet", show_edges=False, scalar_bar_args=bar | text)
+            self.p3.add_axes(**text)
             if cam is None:                 # first draw; a redraw (Edit Sources, new solution) keeps the view
                 self.p3.reset_camera()
                 self._p3_drawn = True
@@ -3375,18 +3430,39 @@ class ReportWindow(QWidget):
         return theme.css(f"  <span style='color:#b36b00'>{note}</span>") if note else ""
 
     def export(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Export Data", f"{self.report.name}.csv",
-                                              "CSV (*.csv);;Touchstone (*.s*p);;PNG image (*.png)")
+        kinds = "CSV (*.csv);;Touchstone (*.s*p);;PNG image (*.png)"
+        if theme.dark and self.fig is not None:
+            kinds += f";;{WHITE_PNG}"
+        path, kind = QFileDialog.getSaveFileName(self, "Export Data", f"{self.report.name}.csv", kinds)
         if not path:
             return
+        if kind == WHITE_PNG and not path.lower().endswith(".png"):
+            path = str(Path(path).with_suffix(".png"))
         try:
-            self.export_to(path)
+            self.export_to(path, white=kind == WHITE_PNG)
         except Exception as e:  # noqa: BLE001
             self.info.setText(theme.css(f"<span style='color:#c0392b'>Export failed: {e}</span>"))
 
-    def export_to(self, path: str) -> None:
+    def save_plot(self) -> None:
+        """The save button of the plot on the dark theme: as it is shown, or with a white background."""
+        dark = ["PNG image (*.png)", "PDF (*.pdf)", "SVG (*.svg)"]
+        kinds = ";;".join(dark + [k.replace(" (", ", white background (") for k in dark])
+        path, kind = QFileDialog.getSaveFileName(self, "Save Plot", f"{self.report.name}.png", kinds)
+        if not path:
+            return
+        suffix = kind[kind.index("*") + 1:-1]
+        if not path.lower().endswith(suffix):
+            path = str(Path(path).with_suffix(suffix))
+        try:
+            with self._white_background() if "white" in kind else contextlib.nullcontext():
+                self.fig.savefig(path)
+        except Exception as e:  # noqa: BLE001
+            self.info.setText(theme.css(f"<span style='color:#c0392b'>Export failed: {e}</span>"))
+
+    def export_to(self, path: str, white: bool = False) -> None:
         if path.endswith(".png") and self.fig is not None:
-            self.fig.savefig(path, dpi=150)
+            with self._white_background() if white else contextlib.nullcontext():
+                self.fig.savefig(path, dpi=150)
             return
         if ".s" in path[-5:]:
             st, sol, data = self._data()

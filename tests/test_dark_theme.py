@@ -170,3 +170,84 @@ def test_restart_command(tmp_path):
     bundle = {"__CFBundleIdentifier": restart.MAC_BUNDLE}
     assert restart.command(["a.hzn"], "darwin", tmp_path, bundle)[:4] == ["open", "-n", "-b", restart.MAC_BUNDLE]
     assert restart.command(["a.hzn"], "darwin", tmp_path, {}) == own         # started from a terminal
+
+
+@pytest.fixture
+def dark_plots(monkeypatch):
+    matplotlib = pytest.importorskip("matplotlib")
+    before = matplotlib.rcParams.copy()
+    monkeypatch.setattr(theme, "dark", True)
+    theme.style_plots()
+    yield matplotlib
+    theme.dark = False
+    theme.style_plots()
+    assert matplotlib.rcParams["figure.facecolor"] == before["figure.facecolor"]
+    assert matplotlib.rcParams["axes.prop_cycle"] == before["axes.prop_cycle"]
+
+
+def _corner(path):
+    from PySide6.QtGui import QImage
+    return QImage(str(path)).pixelColor(3, 3).lightness()
+
+
+def test_plots_are_dark_and_export_as_shown_or_white(dark_plots, tmp_path):
+    import numpy as np
+    from matplotlib.colors import to_hex
+    from test_solved_points_plot import _window
+
+    w, _, _ = _window(tmp_path, lambda f: f)
+    try:
+        ax = w.fig.axes[0]
+        assert to_hex(w.fig.get_facecolor()) == theme.PLOT_DARK_BG == to_hex(ax.get_facecolor())
+        assert to_hex(ax.get_lines()[0].get_color()) == theme.PLOT_CYCLE[0]
+        ax.set_xlim(2.2, 2.6)                                   # zoomed in: the export keeps the view
+        w.export_to(str(tmp_path / "shown.png"))
+        assert _corner(tmp_path / "shown.png") < 60              # what you see is what you get
+
+        drawn = []
+        save = w.fig.savefig
+
+        def savefig(*a, **k):
+            drawn.append((w.fig.axes[0].get_xlim(), to_hex(w.fig.axes[0].get_lines()[0].get_color())))
+            save(*a, **k)
+
+        w.fig.savefig = savefig
+        w.export_to(str(tmp_path / "white.png"), white=True)
+        assert _corner(tmp_path / "white.png") > 240
+        light = theme._plot_light["axes.prop_cycle"].by_key()["color"][0]
+        assert np.allclose(drawn[0][0], (2.2, 2.6)) and to_hex(drawn[0][1]) == to_hex(light)   # as on the light theme
+
+        ax = w.fig.axes[0]                                       # the window is dark again, as zoomed
+        assert theme.dark and to_hex(w.fig.get_facecolor()) == theme.PLOT_DARK_BG == to_hex(ax.get_facecolor())
+        assert np.allclose(ax.get_xlim(), (2.2, 2.6))
+
+        w.copy_image(white=True)
+        image = QtWidgets.QApplication.clipboard().image()
+        assert image.pixelColor(3, 3).lightness() > 240
+        w.copy_image()
+        assert QtWidgets.QApplication.clipboard().image().pixelColor(3, 3).lightness() < 60
+    finally:
+        w.close()
+
+
+def test_light_theme_keeps_matplotlib_as_it_is():
+    matplotlib = pytest.importorskip("matplotlib")
+    before = dict(matplotlib.rcParams)
+    theme.style_plots()
+    with theme.light_plots():
+        pass
+    assert dict(matplotlib.rcParams) == before and not theme.dark
+
+
+def test_material_library_does_not_restyle_plots():
+    """emsutil sets matplotlib's colours on import; in a fresh process they stay as they were."""
+    import subprocess
+    code = ("import matplotlib\n"
+            "from hertzon.model import materials\n"
+            "before = matplotlib.rcParams['axes.facecolor'], str(matplotlib.rcParams['axes.prop_cycle'])\n"
+            "materials.emerge_object('FR4')\n"
+            "import sys; assert 'emsutil' in sys.modules\n"
+            "assert before == (matplotlib.rcParams['axes.facecolor'], str(matplotlib.rcParams['axes.prop_cycle']))\n")
+    pytest.importorskip("emsutil")
+    done = subprocess.run([sys.executable, "-c", code], cwd=str(ROOT), capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-2000:]
