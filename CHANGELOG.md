@@ -5,6 +5,10 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Fixed
+- Fields Calculator: dragging the border of a panel beside it (AI Chat, Project Manager) makes the Equations tab
+  narrower, as with the 3D Modeler. Before, the tab kept its width and was pushed aside.
+
 ## 0.4.29 (2026-12-27)
 
 ### Added
