@@ -5,10 +5,15 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- Saving a report plot (the save button of the plot or right-click > **Save Plot...**) offers PNG, PDF, EPS, SVG and
+  TIFF, the templates **IEEE_TAP_SingleColumn** and **IEEE_TAP_DoubleColumn** (3.5 and 7.16 in wide, 9 pt lettering,
+  white background, 600 dpi), and **PDF + LaTeX**: a PDF without lettering and a `.pdf_tex` file that sets it in the
+  font of the paper (`\input{plot.pdf_tex}`).
+
 ### Changed
 - Dark theme: report and preview plots are dark too, with lighter curve colours. Saved and copied plots look as on
-  the screen; for reports and papers, the save dialog, the plot's save button and the right-click menu offer a
-  **white background**.
+  the screen; for reports and papers, **Save Plot** and the right-click menu offer a **white background**.
 - The first start no longer draws plots in another style than later ones (loading the material library had changed
   matplotlib's settings).
 - Choosing another theme in Tools > Options says that it takes effect after a restart and offers **Restart Now**

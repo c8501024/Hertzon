@@ -759,19 +759,14 @@ def ff_db(func: str, name: str, v: np.ndarray) -> np.ndarray:
 # ----------------------------------------------------------------------------------------------
 # widgets
 # ----------------------------------------------------------------------------------------------
-WHITE_PNG = "PNG image, white background (*.png)"
-
-
 class _PlotToolbar(NavigationToolbar2QT):
-    """matplotlib's toolbar; on the dark theme its save button offers a white background."""
+    """matplotlib's toolbar with Hertzon's Save Plot dialog behind its save button."""
 
     def __init__(self, canvas, parent, report_window):
         super().__init__(canvas, parent)
         self._report_window = report_window
 
     def save_figure(self, *args):
-        if not theme.dark:
-            return super().save_figure(*args)
         self._report_window.save_plot()
 
 
@@ -2217,6 +2212,8 @@ class ReportWindow(QWidget):
         if theme.dark:
             m.addAction("Copy Image (White Background)", lambda: self.copy_image(white=True))
         m.addAction("Copy Data", self.copy_data)
+        if self.fig is not None:
+            m.addAction("Save Plot...", self.save_plot)
         m.addAction("Export...", self.export)
         m.addSeparator()
         m.addAction("Save As Template...", self.save_template)
@@ -2283,7 +2280,7 @@ class ReportWindow(QWidget):
     def copy_image(self, white: bool = False) -> None:
         if self.fig is None:
             return
-        with self._white_background() if white else contextlib.nullcontext():
+        with self._export_drawing(white=white):
             QApplication.clipboard().setImage(self.canvas.grab().toImage())
         self.info.setText("Plot copied to the clipboard" + (" with a white background" if white else ""))
 
@@ -2566,14 +2563,18 @@ class ReportWindow(QWidget):
             self._draw_rect()
 
     @contextlib.contextmanager
-    def _white_background(self):
-        """The plot in the colours of the light theme, with the axis ranges it has on screen, while it is
-        exported with a white background (an explicit choice on the dark theme)."""
-        if not theme.dark:
-            yield
-            return
+    def _export_drawing(self, white: bool = False, preset=None, change: bool = False):
+        """The figure drawn for a saved or copied picture, with the axis ranges it has on screen: in the light
+        colours for a white background (an explicit choice on the dark theme) or a template for a paper.
+        change: the caller alters the figure. The plot on screen is drawn again afterwards."""
+        from .figure_export import fit_to_preset, paper_settings
+        light = theme.dark and (white or preset is not None)
+        with paper_settings(preset):
+            if not (light or preset is not None or change):
+                yield
+                return
         view = [(a.get_xlim(), a.get_ylim()) for a in self.fig.axes]
-        info, face = self.info.text(), self.fig.get_facecolor()
+        info, face, size = self.info.text(), self.fig.get_facecolor(), self.fig.get_size_inches().copy()
 
         def draw() -> None:
             self._draw()
@@ -2581,16 +2582,22 @@ class ReportWindow(QWidget):
             for a, (x, y) in zip(self.fig.axes, view):
                 a.set_xlim(x)
                 a.set_ylim(y)
-            self.canvas.draw()
 
         try:
-            with theme.light_plots():
-                self.fig.set_facecolor("white")
+            with theme.light_plots() if light else contextlib.nullcontext(), paper_settings(preset):
+                if light or preset is not None:
+                    self.fig.set_facecolor("white")
                 draw()
+                if preset is not None:
+                    fit_to_preset(self.fig, preset)
+                else:
+                    self.canvas.draw()
                 yield
         finally:
+            self.fig.set_size_inches(size, forward=False)
             self.fig.set_facecolor(face)
             draw()
+            self.canvas.draw()
             self.info.setText(info)
 
     def _show_migrated(self) -> None:
@@ -3430,39 +3437,47 @@ class ReportWindow(QWidget):
         return theme.css(f"  <span style='color:#b36b00'>{note}</span>") if note else ""
 
     def export(self) -> None:
-        kinds = "CSV (*.csv);;Touchstone (*.s*p);;PNG image (*.png)"
-        if theme.dark and self.fig is not None:
-            kinds += f";;{WHITE_PNG}"
-        path, kind = QFileDialog.getSaveFileName(self, "Export Data", f"{self.report.name}.csv", kinds)
+        path, _ = QFileDialog.getSaveFileName(self, "Export Data", f"{self.report.name}.csv",
+                                              "CSV (*.csv);;Touchstone (*.s*p);;PNG image (*.png)")
         if not path:
             return
-        if kind == WHITE_PNG and not path.lower().endswith(".png"):
-            path = str(Path(path).with_suffix(".png"))
         try:
-            self.export_to(path, white=kind == WHITE_PNG)
+            self.export_to(path)
         except Exception as e:  # noqa: BLE001
             self.info.setText(theme.css(f"<span style='color:#c0392b'>Export failed: {e}</span>"))
 
     def save_plot(self) -> None:
-        """The save button of the plot on the dark theme: as it is shown, or with a white background."""
-        dark = ["PNG image (*.png)", "PDF (*.pdf)", "SVG (*.svg)"]
-        kinds = ";;".join(dark + [k.replace(" (", ", white background (") for k in dark])
-        path, kind = QFileDialog.getSaveFileName(self, "Save Plot", f"{self.report.name}.png", kinds)
+        """The save button of the plot: format, size (as on screen or a template for a paper) and background."""
+        from .figure_export import SavePlotDialog
+        dlg = SavePlotDialog(self, theme.dark)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        choice = dlg.choice()
+        suffix = f".{choice.suffix}"
+        path, _ = QFileDialog.getSaveFileName(self, "Save Plot", f"{self.report.name}{suffix}",
+                                              f"{choice.format} (*{suffix})")
         if not path:
             return
-        suffix = kind[kind.index("*") + 1:-1]
         if not path.lower().endswith(suffix):
-            path = str(Path(path).with_suffix(suffix))
+            path += suffix
         try:
-            with self._white_background() if "white" in kind else contextlib.nullcontext():
-                self.fig.savefig(path)
+            files = self.save_picture(path, choice)
         except Exception as e:  # noqa: BLE001
             self.info.setText(theme.css(f"<span style='color:#c0392b'>Export failed: {e}</span>"))
+            return
+        self.info.setText("Saved " + " and ".join(Path(f).name for f in files)
+                          + (". EPS has no transparency: shaded areas are drawn in mixed colours."
+                             if choice.suffix == "eps" else ""))
 
-    def export_to(self, path: str, white: bool = False) -> None:
+    def save_picture(self, path: str, choice) -> list[str]:
+        """Save the plot as chosen in the Save Plot dialog (figure_export.Choice); returns the files written."""
+        from .figure_export import save
+        with self._export_drawing(choice.white, choice.preset, change=choice.suffix == "eps"):
+            return save(self.fig, path, choice)
+
+    def export_to(self, path: str) -> None:
         if path.endswith(".png") and self.fig is not None:
-            with self._white_background() if white else contextlib.nullcontext():
-                self.fig.savefig(path, dpi=150)
+            self.fig.savefig(path, dpi=150)
             return
         if ".s" in path[-5:]:
             st, sol, data = self._data()

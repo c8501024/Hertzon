@@ -212,7 +212,12 @@ def test_plots_are_dark_and_export_as_shown_or_white(dark_plots, tmp_path):
             save(*a, **k)
 
         w.fig.savefig = savefig
-        w.export_to(str(tmp_path / "white.png"), white=True)
+        from hertzon.gui.figure_export import WHITE, Choice, SavePlotDialog
+        dlg = SavePlotDialog(w, theme.dark)
+        assert dlg.choice() == Choice()                          # it opens with the plot as on screen
+        dlg.background.setCurrentText(WHITE)
+        assert dlg.choice().white
+        w.save_picture(str(tmp_path / "white.png"), dlg.choice())
         assert _corner(tmp_path / "white.png") > 240
         light = theme._plot_light["axes.prop_cycle"].by_key()["color"][0]
         assert np.allclose(drawn[0][0], (2.2, 2.6)) and to_hex(drawn[0][1]) == to_hex(light)   # as on the light theme
