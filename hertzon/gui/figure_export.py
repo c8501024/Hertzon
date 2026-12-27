@@ -14,7 +14,10 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.text import Text
 
-from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
+                               QVBoxLayout)
 
 from ..paper_export import PRESETS, ExportPreset, TexLabel, write_pdf_tex
 
@@ -26,6 +29,10 @@ FORMATS = {"PNG picture": ("png", False), "PDF": ("pdf", False), PDF_TEX: ("pdf"
 MAX_HEIGHT_IN = 8.8                     # the tallest figure IEEE takes
 # IEEE names Helvetica, Times New Roman and Arial; the later ones have the same widths, or are always there
 PAPER_FONTS = ["Arial", "Helvetica", "Liberation Sans", "Nimbus Sans", "DejaVu Sans"]
+# parts of a plot a saved picture can leave out: name in the dialog
+PARTS = {"title": "Title", "legend": "Legend", "markers": "Markers", "bandwidth": "Bandwidth / beamwidth",
+         "solved_points": "Solved frequencies (circles)"}
+PREVIEW = (560, 420)                    # pixels of the preview in the dialog
 
 
 @dataclass
@@ -33,6 +40,7 @@ class Choice:
     format: str = "PNG picture"
     preset: ExportPreset | None = None      # None: the size on screen
     white: bool = False                     # white background on the dark theme
+    hide: frozenset = frozenset()           # parts left out (PARTS)
 
     @property
     def suffix(self) -> str:
@@ -44,11 +52,12 @@ class Choice:
 
 
 class SavePlotDialog(QDialog):
-    """Format, size and background of a saved plot. It opens with the plot as on screen."""
+    """Format, size, background and contents of a saved plot, with a preview. It opens with the plot as on screen."""
 
-    def __init__(self, parent, dark: bool):
+    def __init__(self, parent, dark: bool, parts=(), render=None):
         super().__init__(parent)
         self.setWindowTitle("Save Plot")
+        self._render = render                   # (Choice, width, height) -> PNG bytes
         form = QFormLayout()
         self.format = QComboBox()
         self.format.addItems(FORMATS)
@@ -60,36 +69,72 @@ class SavePlotDialog(QDialog):
         self.background.addItems([SCREEN, WHITE] if dark else [SCREEN])
         form.addRow("Background:", self.background)
         form.setRowVisible(self.background, dark)          # the light theme is white already
+        self.show_parts: dict[str, QCheckBox] = {}
+        for k, part in enumerate(parts):
+            box = self.show_parts[part] = QCheckBox(PARTS[part])
+            box.setChecked(True)
+            form.addRow("Show:" if not k else "", box)
         self.note = QLabel()
         self.note.setWordWrap(True)
-        box = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        box.accepted.connect(self.accept)
-        box.rejected.connect(self.reject)
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        left = QVBoxLayout()
+        left.addLayout(form)
+        left.addWidget(self.note)
+        left.addStretch(1)
         lay = QVBoxLayout(self)
-        lay.addLayout(form)
-        lay.addWidget(self.note)
-        lay.addWidget(box)
-        self.size.currentTextChanged.connect(lambda *_: self._update())
-        self.format.currentTextChanged.connect(lambda *_: self._update())
+        top = QHBoxLayout()
+        top.addLayout(left, 1)
+        self.preview = QLabel()
+        self.preview.setAlignment(Qt.AlignCenter)
+        if render is not None:
+            self.preview.setFixedSize(*PREVIEW)
+            top.addWidget(self.preview)
+        lay.addLayout(top)
+        lay.addWidget(buttons)
+        for combo in (self.size, self.format, self.background):
+            combo.currentTextChanged.connect(lambda *_: self._update())
+        for box in self.show_parts.values():
+            box.toggled.connect(lambda *_: self._update())
+        self.note.setMinimumWidth(300)
         self._update()
-        self.setMinimumWidth(420)
 
     def _update(self) -> None:
         preset = PRESETS.get(self.size.currentText())
         self.background.setEnabled(preset is None)
         if preset is not None and self.background.count() > 1:
+            self.background.blockSignals(True)
             self.background.setCurrentText(WHITE)
+            self.background.blockSignals(False)
         notes = []
         if preset is not None:
             notes.append(f"{preset.width_in:g} in ({preset.width_mm:.1f} mm) wide, {preset.font_pt:g} pt lettering, "
                          f"white background, pictures at {preset.dpi} dpi.")
         if FORMATS[self.format.currentText()][1]:
-            notes.append("In the paper: \\input{name.pdf_tex}. The lettering takes the font of the paper.")
+            notes.append("In the paper: \\input{name.pdf_tex}. The lettering takes the font of the paper "
+                         "(not the one of the preview).")
         self.note.setText("\n".join(notes))
+        self._show_preview()
+
+    def _show_preview(self) -> None:
+        if self._render is None:
+            return
+        ratio = self.devicePixelRatioF()
+        try:
+            data = self._render(self.choice(), round(PREVIEW[0] * ratio), round(PREVIEW[1] * ratio))
+            picture = QPixmap()
+            picture.loadFromData(data, "PNG")
+            picture.setDevicePixelRatio(ratio)
+            self.preview.setPixmap(picture)
+        except Exception as e:  # noqa: BLE001   (saving says what is wrong; the dialog stays usable)
+            self.preview.setText(f"No preview: {e}")
 
     def choice(self) -> Choice:
         preset = PRESETS.get(self.size.currentText())
-        return Choice(self.format.currentText(), preset, preset is None and self.background.currentText() == WHITE)
+        hide = frozenset(part for part, box in self.show_parts.items() if not box.isChecked())
+        return Choice(self.format.currentText(), preset,
+                      preset is None and self.background.currentText() == WHITE, hide)
 
 
 @contextlib.contextmanager
@@ -135,6 +180,16 @@ def flatten_alpha(fig) -> None:
             art.set_alpha(None)
             art.set_facecolor(face)
             art.set_edgecolor(edge)
+
+
+def preview(fig, choice: Choice, width: int, height: int) -> bytes:
+    """The figure as it is drawn now, as a PNG that fits width x height pixels."""
+    if choice.suffix == "eps":
+        flatten_alpha(fig)
+    w, h = fig.get_size_inches()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=min(width / w, height / h))
+    return buf.getvalue()
 
 
 def save(fig, path: str, choice: Choice) -> list[str]:

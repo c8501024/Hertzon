@@ -83,3 +83,42 @@ def test_formulas_stay_formulas_in_pdf_tex():
     assert tex_escape("S_11") == r"S\_11" and tex_escape("5 $") == r"5 \$"     # no formula: as typed
     assert tex_escape(r"$\mathdefault{10^{2}}$") == r"$\mathrm{10^{2}}$"       # tick labels of a log axis
     assert tex_escape("$50% µ$") == r"$50\% \ensuremath{\mu}$"
+
+
+def test_preview_and_parts_left_out(report, tmp_path):
+    from PySide6.QtGui import QImage
+    from hertzon.gui.figure_export import PREVIEW, SavePlotDialog
+
+    report.report.kind = "Rectangular"
+    report.refresh()
+    report.markers = [float(report.fig.axes[0].get_lines()[0].get_xdata()[1])]
+    report.report.props.update(bandwidth="dB(S(1,1))", bw_level="-3")
+    report.refresh()
+    parts = report._removable_parts()
+    assert parts == ["title", "legend", "markers", "bandwidth"]     # a discrete sweep has no circles
+    lines = len(report.fig.axes[0].get_lines())
+    dlg = SavePlotDialog(report, False, parts, report.preview_picture)
+    picture = dlg.preview.pixmap()
+    assert 0 < picture.width() <= PREVIEW[0] * 2 and 0 < picture.height() <= PREVIEW[1] * 2
+    assert dlg.choice().hide == frozenset()                          # everything, as on screen
+    for part in ("title", "markers", "bandwidth"):
+        dlg.show_parts[part].setChecked(False)
+    assert dlg.choice().hide == {"title", "markers", "bandwidth"}
+
+    drawn = []
+    save = report.fig.savefig
+
+    def savefig(*a, **k):
+        ax = report.fig.axes[0]
+        drawn.append((ax.get_title(), len(ax.get_lines()), [t.get_text() for t in ax.texts],
+                      ax.get_legend() is not None))
+        save(*a, **k)
+
+    report.fig.savefig = savefig
+    report.save_picture(str(tmp_path / "clean.png"), dlg.choice())
+    title, count, texts, legend = drawn[-1]
+    assert title == "" and texts == [] and legend and count < lines
+    assert QImage(str(tmp_path / "clean.png")).width() > 0
+    ax = report.fig.axes[0]                                          # the screen keeps everything
+    assert ax.get_title() and [t.get_text() for t in ax.texts] == ["m1"] and len(ax.get_lines()) == lines
+    assert report.report.props["bandwidth"] == "dB(S(1,1))" and report.markers

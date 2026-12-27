@@ -782,6 +782,8 @@ class ReportWindow(QWidget):
         if report.kind not in ("Smith Chart", "Radiation Pattern", "3D Polar Plot", "Near Field Line", EIGEN_KIND) \
                 + ANTENNA_KINDS and not report.kind.startswith("Monostatic RCS"):
             report.traces[:] = [explicit_magnitude(t) for t in report.traces]
+        self._hidden: frozenset = frozenset()     # parts left out while a picture is saved
+        self._has_solved = False
         self.markers: list[float] = [float(x) for x in report.props.get("markers", "").split(",") if x.strip()]
         self._migrated: list[str] = []          # removed functions of an old report changed on loading
         lay = QHBoxLayout(self)
@@ -2547,6 +2549,7 @@ class ReportWindow(QWidget):
     def _draw(self) -> None:
         """Draw the report into its figure, table or 3D view."""
         theme.style_plots()          # a library imported since the last drawing may have set other colours
+        self._has_solved = False
         if self.report.kind in ("Radiation Pattern", "3D Polar Plot"):
             self._draw_ff()
         elif self.report.kind.startswith("Monostatic RCS"):
@@ -2563,14 +2566,15 @@ class ReportWindow(QWidget):
             self._draw_rect()
 
     @contextlib.contextmanager
-    def _export_drawing(self, white: bool = False, preset=None, change: bool = False):
+    def _export_drawing(self, white: bool = False, preset=None, change: bool = False, hide=()):
         """The figure drawn for a saved or copied picture, with the axis ranges it has on screen: in the light
         colours for a white background (an explicit choice on the dark theme) or a template for a paper.
-        change: the caller alters the figure. The plot on screen is drawn again afterwards."""
+        change: the caller alters the figure; hide: parts left out of the picture ("title", "legend", "markers",
+        "bandwidth", "solved_points"). The plot on screen is drawn again afterwards."""
         from .figure_export import fit_to_preset, paper_settings
         light = theme.dark and (white or preset is not None)
         with paper_settings(preset):
-            if not (light or preset is not None or change):
+            if not (light or preset is not None or change or hide):
                 yield
                 return
         view = [(a.get_xlim(), a.get_ylim()) for a in self.fig.axes]
@@ -2582,11 +2586,16 @@ class ReportWindow(QWidget):
             for a, (x, y) in zip(self.fig.axes, view):
                 a.set_xlim(x)
                 a.set_ylim(y)
+                if "title" in self._hidden:
+                    a.set_title("")
+                if "legend" in self._hidden and a.get_legend() is not None:
+                    a.get_legend().remove()
 
         try:
             with theme.light_plots() if light else contextlib.nullcontext(), paper_settings(preset):
                 if light or preset is not None:
                     self.fig.set_facecolor("white")
+                self._hidden = frozenset(hide)
                 draw()
                 if preset is not None:
                     fit_to_preset(self.fig, preset)
@@ -2594,6 +2603,7 @@ class ReportWindow(QWidget):
                     self.canvas.draw()
                 yield
         finally:
+            self._hidden = frozenset()
             self.fig.set_size_inches(size, forward=False)
             self.fig.set_facecolor(face)
             draw()
@@ -2656,7 +2666,9 @@ class ReportWindow(QWidget):
         delta = p.get("delta", "False") == "True"
         A = self._to_ax
         rows = []
-        for n, mk in enumerate(self.markers, start=1):
+        hidden = self._hidden                     # left out of a saved picture (Save Plot)
+        markers = [] if "markers" in hidden else self.markers
+        for n, mk in enumerate(markers, start=1):
             row = [f"m{n}", f"{mk:.6g}{unit}"]
             for tr, xs, y, target, col in curves:
                 if len(xs) == 0:
@@ -2671,13 +2683,13 @@ class ReportWindow(QWidget):
             ax.axvline(A(mk), color=theme.ink("#888"), lw=0.6, ls=":")
             rows.append(row)
         if delta and len(rows) > 1:
-            base = self.markers[0]
-            for n, mk in enumerate(self.markers[1:], start=2):
+            base = markers[0]
+            for n, mk in enumerate(markers[1:], start=2):
                 row = [f"d(m{n},m1)", f"{mk - base:.6g}{unit}"]
                 for tr, xs, y, target, col in curves:
                     row.append(f"{np.interp(mk, xs, y) - np.interp(base, xs, y):.5g}" if len(xs) else "")
                 rows.append(row)
-        bw = p.get("bandwidth")
+        bw = None if "bandwidth" in hidden else p.get("bandwidth")
         if bw and self.report.kind == "Radiation Pattern":
             for tr, xs, y, target, col in curves:
                 if tr == bw:
@@ -2776,6 +2788,9 @@ class ReportWindow(QWidget):
                 kw["alpha"] = 0.55
             line, = target.plot(xs, y, marker=mk, **kw)
             sx = self._solved_x(tr, root) if p.get("solved_points", "True") == "True" else None
+            self._has_solved = self._has_solved or sx is not None
+            if "solved_points" in self._hidden:
+                sx = None
             if sx is not None:      # the frequencies an interpolating sweep solved: open circles on its curve
                 target.plot(sx, np.interp(sx, xs, y), linestyle="none", marker="o", markersize=4,
                             markerfacecolor="none", markeredgewidth=1.0, color=line.get_color(),
@@ -3449,7 +3464,7 @@ class ReportWindow(QWidget):
     def save_plot(self) -> None:
         """The save button of the plot: format, size (as on screen or a template for a paper) and background."""
         from .figure_export import SavePlotDialog
-        dlg = SavePlotDialog(self, theme.dark)
+        dlg = SavePlotDialog(self, theme.dark, self._removable_parts(), self.preview_picture)
         if dlg.exec() != QDialog.Accepted:
             return
         choice = dlg.choice()
@@ -3469,11 +3484,31 @@ class ReportWindow(QWidget):
                           + (". EPS has no transparency: shaded areas are drawn in mixed colours."
                              if choice.suffix == "eps" else ""))
 
+    def _removable_parts(self) -> list[str]:
+        """What the plot shows that a saved picture can leave out."""
+        axes = self.fig.axes
+        parts = ["title"] if any(a.get_title() for a in axes) else []
+        if any(a.get_legend() is not None for a in axes):
+            parts.append("legend")
+        if self._xy_plot() and self.markers:
+            parts.append("markers")
+        if self._xy_plot() and self.report.props.get("bandwidth"):
+            parts.append("bandwidth")
+        if self._has_solved:
+            parts.append("solved_points")
+        return parts
+
     def save_picture(self, path: str, choice) -> list[str]:
         """Save the plot as chosen in the Save Plot dialog (figure_export.Choice); returns the files written."""
         from .figure_export import save
-        with self._export_drawing(choice.white, choice.preset, change=choice.suffix == "eps"):
+        with self._export_drawing(choice.white, choice.preset, change=choice.suffix == "eps", hide=choice.hide):
             return save(self.fig, path, choice)
+
+    def preview_picture(self, choice, width: int, height: int) -> bytes:
+        """The picture the choice would save, as PNG that fits width x height pixels."""
+        from .figure_export import preview
+        with self._export_drawing(choice.white, choice.preset, change=choice.suffix == "eps", hide=choice.hide):
+            return preview(self.fig, choice, width, height)
 
     def export_to(self, path: str) -> None:
         if path.endswith(".png") and self.fig is not None:
