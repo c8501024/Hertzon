@@ -10,6 +10,8 @@ the GitHub release notes.
   project first"; now the project is saved under a free name in the folder where Save As starts, and the assistant and
   the Message Manager say where. Nothing that exists is overwritten.
 - AI assistants: after `save_project` with a new path the next steps go on with the new file, not the one before.
+- Fields Calculator: dragging the border of a panel beside it (AI Chat, Project Manager) makes the Equations tab
+  narrower, as with the 3D Modeler. Before, the tab kept its width and was pushed aside.
 
 ## 0.4.29 (2026-12-27)
 

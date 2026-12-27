@@ -376,6 +376,38 @@ def test_equations_tab_picks_the_geometry_in_the_3d_view():
     win.close()
 
 
+def test_equations_tab_gives_way_to_the_panels():
+    """Widening a panel beside the Equations tab makes the tab narrower; its long texts and a wide formula do not
+    hold it open (the tab was then pushed aside and the panel on its other side got narrower)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication, QDockWidget
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui.main_window import MainWindow
+    from hertzon.model.design import Project
+    win = MainWindow(Project())
+    win.resize(1500, 900)
+    win.show()
+    win.show_ai_chat(True)
+    win.fields_calculator()
+    calc = win.calc_window
+    calc.set_mode("lin")
+    calc.edit.setPlainText(" + ".join(["0.25*eps0*eps_r*|E|^2"] * 6))
+    calc._analyze()
+    app.processEvents()
+    assert calc.info is not None and not calc.formula.pixmap().isNull()
+    left = next(d for d in win.findChildren(QDockWidget) if d.windowTitle() == "Project Manager")
+    chat = win._ai_chat_dock
+    w_left, w_chat, w_tab = left.width(), chat.width(), calc.width()
+    win.resizeDocks([chat], [w_chat + 250], Qt.Horizontal)
+    app.processEvents()
+    assert chat.width() == w_chat + 250
+    assert left.width() == w_left
+    assert calc.width() == w_tab - 250
+    assert calc.formula.pixmap().width() <= calc.formula.width()
+    assert calc.minimumSizeHint().width() <= win.main_stack.minimumSizeHint().width()
+    win.close()
+
+
 def test_plot_fields_menu_lists_field_equations():
     """Plot Fields (right click in the 3D view, More in the ribbon) has the field equations of the design."""
     from PySide6.QtWidgets import QApplication, QMenu
