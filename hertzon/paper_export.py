@@ -18,6 +18,7 @@ the font of the paper:
 An optional \\def\\svgwidth{0.8\\columnwidth} before \\input changes the width; the lettering keeps its size.
 """
 from __future__ import annotations
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -68,9 +69,20 @@ _GREEK = {"α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "vare
 _TEX |= {c: rf"\ensuremath{{\{name}}}" for c, name in _GREEK.items()}
 
 
+def _tex_math(formula: str) -> str:
+    """The inside of $...$ for LaTeX: matplotlib's own \\mathdefault (log axes) and the letters outside ASCII."""
+    formula = formula.replace(r"\mathdefault", r"\mathrm")
+    formula = re.sub(r"(?<!\\)([%#])", r"\\\1", formula)
+    return "".join(c if c.isascii() and c != "\n" else _TEX.get(c, c) for c in formula)
+
+
 def tex_escape(text: str) -> str:
-    """Plain text as LaTeX shows it: names with _, % or # and the units and Greek letters of Hertzon."""
-    return "".join(_TEX.get(c, c) for c in text)
+    """Text as LaTeX shows it: names with _, % or # and the units and Greek letters of Hertzon. A formula between
+    dollar signs, such as $S_{11}$, stays a formula, as matplotlib draws it in a plot."""
+    dollars = text.count("$") - text.count(r"\$")
+    parts = re.split(r"(?<!\\)\$", text) if dollars and dollars % 2 == 0 else [text]
+    return "".join(f"${_tex_math(part)}$" if k % 2 else "".join(_TEX.get(c, c) for c in part.replace(r"\$", "$"))
+                   for k, part in enumerate(parts))
 
 
 def tex_path(pdf_path: str) -> str:
