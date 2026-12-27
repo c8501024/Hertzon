@@ -585,7 +585,8 @@ These are requests, not conditions of the license: the GPL lets you use Hertzon 
 ## License
 
 GPL-2.0-or-later, the same as EMerge, which Hertzon links against.
-All Python packages Hertzon uses and their licences are listed in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+All Python packages Hertzon uses and their licences are listed in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md). When
+Hertzon connects to other computers and what it sends is listed in the [privacy policy](docs/PRIVACY_POLICY.md).
 
 ## No warranty
 

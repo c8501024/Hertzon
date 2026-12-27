@@ -5,6 +5,10 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- Privacy policy (docs/PRIVACY_POLICY.md, linked from README and website): when Hertzon connects to other computers and
+  what it sends.
+
 ### Changed
 - Windows: `Hertzon.exe` and `hzmesh.dll` in the installer are compiled from their sources on GitHub Actions in the same
   run that builds the installer, and `Hertzon.exe` shows the version of Hertzon in its properties (#858).

@@ -61,6 +61,7 @@ NAV = [
         ("docs/EMERGE_INTEGRATION.md", "EMerge integration"),
         ("docs/EMERGE_CHANGES.md", "EMerge changes"),
         ("docs/THIRD_PARTY.md", "Third-party software"),
+        ("docs/PRIVACY_POLICY.md", "Privacy policy"),
     ]),
 ]
 
@@ -235,6 +236,7 @@ It is not affiliated with any vendor of commercial simulation software. Product 
 their respective owners.</div>
 <div class="foot-links"><a href="{REPO}">GitHub</a> · <a href="{REPO}/releases">Releases</a> ·
 <a href="{REPO}/issues">Issues</a> · <a href="{prefix}docs/changelog.html">Changelog</a> ·
+<a href="{prefix}docs/privacy-policy.html">Privacy policy</a> ·
 <a href="{REPO}/blob/main/LICENSE">GPL-2.0-or-later</a></div>
 </div>
 </footer>"""
