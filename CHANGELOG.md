@@ -6,13 +6,20 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
-- At the end of an optimization the Message Manager says which evaluation is the best, whether it meets the goals and how
-  to apply it to the design. The design itself keeps its values, so optimizations that run one after the other are not
-  disturbed. A click on the message selects the optimization in the Project Manager.
+- **MCP tool `animate_field_plot`.** An AI assistant animates a field plot in the 3D view over the phase, the stored
+  frequencies or the excitations, as with *Animate*, sets the speed, pauses at a frame, and saves the animation as a GIF
+  exactly as the view shows it. It can also save an animation the user started.
 - Every AI assistant now gets Hertzon's design guides, not only Claude Code with its plugin: the MCP tool
   `design_guide` returns the guides (design loop, antennas, circuit first, checking results), and a short version comes
   by itself with the answer of the first tool call. Claude Code with the plugin has them as skills and gets no second
   copy. The agents of the AI chat are pointed to the same tool.
+
+### Changed
+- The window stays responsive while the GIF of an animation is written, and it answers AI assistants while it computes
+  a plot, so they no longer take it for closed.
+- At the end of an optimization the Message Manager says which evaluation is the best, whether it meets the goals and how
+  to apply it to the design. The design itself keeps its values, so optimizations that run one after the other are not
+  disturbed. A click on the message selects the optimization in the Project Manager.
 
 ### Fixed
 - AI assistants: `run_simulation` saves the project itself. In a new project without a file it stopped with "save the
