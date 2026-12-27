@@ -6,8 +6,8 @@
 # installer holds only binaries built from the sources of that commit. The build is reproducible: the same sources
 # and compiler (the workflows pin the runner) give the same bytes. The time stamp of hzmesh.dll is that of the
 # commit. Hertzon.exe has a fixed one and no Hertzon version, so it stays the same file in every release: as long
-# as it is not signed, virus scanners judge it by its hash, and a file cleared once stays cleared. The Hertzon.exe
-# in the repository is that same file; after a change to launcher.c or launcher.rc, copy the new one there.
+# as it is not signed, virus scanners judge it by its hash, and a file cleared once stays cleared. It is
+# byte for byte the file of all releases since 0.1.0. The Hertzon.exe in the repository is that same file; after a change to launcher.c or launcher.rc, copy the new one there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DEST=$(mkdir -p "${1:?usage: build_windows_binaries.sh DEST}" && cd "$1" && pwd)
@@ -21,7 +21,7 @@ rm -rf "$B" && mkdir -p "$B/launcher" "$B/mesher/_bin"
 cp packaging/launcher.c packaging/launcher.rc packaging/hertzon.ico "$B/launcher/"
 (
     cd "$B/launcher"
-    export SOURCE_DATE_EPOCH=1798329600   # 2026-12-27, fixed
+    export SOURCE_DATE_EPOCH=1792525028   # 2026-10-20, fixed: the first Hertzon.exe
     x86_64-w64-mingw32-windres launcher.rc -O coff -o launcher.res
     "$CC" -O2 -municode -mwindows -s launcher.c launcher.res -o Hertzon.exe
 )
