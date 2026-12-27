@@ -5,6 +5,12 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- Every installer and package of a release gets a build attestation by GitHub, so anyone can check that a download was
+  built from this repository (`gh attestation verify <file> -R c8501024/Hertzon`).
+- SECURITY.md says how to report a security problem. CodeQL checks the code of every pull request, and Dependabot keeps
+  the GitHub Actions of the build up to date.
+
 ## 0.4.28 (2026-12-26)
 
 ### Fixed
