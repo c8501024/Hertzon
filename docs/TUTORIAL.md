@@ -92,7 +92,15 @@ there, or drag the cube to rotate freely. The buttons under it zoom in, zoom out
 are set in **Tools > Options > Modeler**. While you draw, the cube is inactive.
 
 **Light or dark.** **Tools > Options > General > Theme** switches Hertzon between Light, Dark and Same as system,
-from the next start on.
+from the next start on; Hertzon offers to restart right away. Plots are saved and copied as they are shown; on the
+dark theme, save and copy also offer a white background.
+
+**Figures for papers.** The save button of a plot (or right-click > **Save Plot...**) saves it as PNG, PDF, EPS, SVG
+or TIFF, as it is on screen or with a template: *IEEE_TAP_SingleColumn* (3.5 in) or *IEEE_TAP_DoubleColumn* (7.16 in),
+with 9 pt lettering on white. *PDF + LaTeX* writes the lettering into a `.pdf_tex` file next to the PDF; with
+`\usepackage{graphicx,xcolor}`, `\input{plot.pdf_tex}` puts the figure into the paper in the paper's own font. A formula between dollar signs in a name, such as
+`$S_{11}$`, is set with its index, in the plot and in the paper. The dialog shows a preview; untick *Title*,
+*Legend*, *Markers* or *Bandwidth* to leave them out of the file (the plot on screen keeps them).
 
 **Drawing with exact values.** You can draw by clicking on the grid, or type a coordinate into the
 X/Y/Z fields of the status bar and press Enter. For the tutorials it is easiest to draw roughly and then
@@ -624,7 +632,7 @@ The assistant works step by step with the same building blocks you used above, a
 | Geometry | `add_object`, `import_geometry`, `modify_object`, `add_operation` (subtract, unite, ...), `duplicate` (along a line, around an axis, mirror), `apply_history` (many edits in one call, all or nothing), `delete`, `get_geometry` (faces with index, centre, normal; edges and vertices for Fillet/Chamfer), `set_coordinate_system` |
 | Boundaries and ports | `assign`, `modify_assignment` (boundaries, wave/lumped ports, plane waves, mesh operations) |
 | Analysis | `set_setup` (also `ConvergePortZo` and `PortZoTolerance`, see 2.3), `set_sweep`, `set_far_field_sphere`, `validate`, `run_simulation`, `get_status`, `abort_simulation` |
-| Results | `get_results` (S-parameters, impedances, gain, RCS, convergence, the modes of every wave port with label, beta and Zo), `evaluate_fields` (Fields Calculator values on the saved fields: Poynting flux through a sheet, face, cut plane or closed surface, integrals, maxima, point values), `get_power_budget` (per port accepted, reflected, transmitted, radiated and lost power, and the losses per object and material), `set_sources` (Edit Sources: power and phase per port for the field plots, far fields and reports, no new solve), `show_result` (a report, a field plot, the 3D view or the convergence table as a picture drawn by Hertzon, as shown in the window), `render_image` (a picture of the model), `set_report` (`open=true` shows it in the window), `set_field_plot`, `set_equation` (Fields Calculator) |
+| Results | `get_results` (S-parameters, impedances, gain, RCS, convergence, the modes of every wave port with label, beta and Zo), `evaluate_fields` (Fields Calculator values on the saved fields: Poynting flux through a sheet, face, cut plane or closed surface, integrals, maxima, point values), `get_power_budget` (per port accepted, reflected, transmitted, radiated and lost power, and the losses per object and material), `set_sources` (Edit Sources: power and phase per port for the field plots, far fields and reports, no new solve), `show_result` (a report, a field plot, the 3D view or the convergence table as a picture drawn by Hertzon, as shown in the window), `animate_field_plot` (a field plot animated in the window over phase, frequency or excitation, also saved as a GIF as shown), `render_image` (a picture of the model), `set_report` (`open=true` shows it in the window), `set_field_plot`, `set_equation` (Fields Calculator) |
 | Parametric and optimization | `set_parametric`, `set_optimization` (Conjugate Gradient, Latin Hypercube + Nelder-Mead, Derivative Trust Region or Space Mapping), run and read with `run_simulation`, `get_status`, `get_results`; `apply_optimization` takes the best result over into the design |
 | Derivative tuning | `compute_tuning` (tuning model of up to 6 variables on the solved mesh), `get_tuning` (S-parameters at other variable values without solving) |
 | Design Wizard | `list_structures` (every structure with the fields of its specification, what it builds and how it is optimized) and `create_structure` (Tools > Design Wizard, also the rectangular patch, the hairpin filter and the hairpin diplexer): complete designs with setup, sweep and optimization |
@@ -634,6 +642,7 @@ The assistant works step by step with the same building blocks you used above, a
 | Where analyses run | `cloud` (this computer, the remote computer or a cloud server per window, also a server of its own per window so that several parts solve in parallel; server types with price per hour) |
 | Line calculator | `line_calc` (Tools > Transmission Line Calculator: Z0, effective permittivity, loss, guided wavelength and cutoffs of microstrip, coupled microstrip, stripline, CPW, grounded CPW, coax, rectangular waveguide and SIW; the width, gap or size for a target Z0, Z0e/Z0o or cutoff; the length of an electrical length; nothing is written to the project) |
 | Many edits at once | `apply_history` (a list of tool steps, checked and applied in one call, all or nothing) and `duplicate` (arrays, rotated and mirrored copies); no tool runs code |
+| Design know-how | `design_guide` (Hertzon's design guides for assistants without the Claude plugin of 5.4; a short version comes by itself with the first answer) |
 | Feedback | `report_issue` (the text of an issue for the Hertzon developers and a link to the prefilled "New issue" page; nothing is sent until the user posts it) |
 
 **No tool runs code.** None of these tools runs code the assistant writes, so a hidden instruction in a project,

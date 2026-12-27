@@ -5,6 +5,53 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.30 (2026-12-27)
+
+### Added
+- **Export of the 3D view for papers**: Modeler > Export > *3D View* (also in File > Export, on the Model and Desktop
+  ribbons and in the context menu of the view) saves the view as PNG, PDF, SVG or EPS. The templates
+  IEEE_TAP_SingleColumn (3.5 in) and IEEE_TAP_DoubleColumn (7.16 in) set width, lettering, resolution and a white
+  background; coordinate system, scale bar, grid and navigation cube can be switched on and off. PDF, SVG and EPS hold
+  the model as shapes and the lettering as text; field plots are embedded as a picture in the chosen resolution, with a
+  slim colour bar and round numbers.
+- **PDF + LaTeX**: a PDF without lettering and a `.pdf_tex` file that sets the lettering in the font of the paper
+  (`\input{model.pdf_tex}`).
+- Saving a report plot (the save button of the plot or right-click > **Save Plot...**) offers PNG, PDF, EPS, SVG and
+  TIFF, the templates **IEEE_TAP_SingleColumn** and **IEEE_TAP_DoubleColumn** (3.5 and 7.16 in wide, 9 pt lettering,
+  white background, 600 dpi), and **PDF + LaTeX**: a PDF without lettering and a `.pdf_tex` file that sets it in the
+  font of the paper (`\input{plot.pdf_tex}`).
+  The dialog shows a preview of the file and can leave out the title, legend, markers, bandwidth and the circles of
+  the solved frequencies; the plot on screen keeps them.
+- **MCP tool `animate_field_plot`.** An AI assistant animates a field plot in the 3D view over the phase, the stored
+  frequencies or the excitations, as with *Animate*, sets the speed, pauses at a frame, and saves the animation as a GIF
+  exactly as the view shows it. It can also save an animation the user started.
+- Every AI assistant now gets Hertzon's design guides, not only Claude Code with its plugin: the MCP tool
+  `design_guide` returns the guides (design loop, antennas, circuit first, checking results), and a short version comes
+  by itself with the answer of the first tool call. Claude Code with the plugin has them as skills and gets no second
+  copy. The agents of the AI chat are pointed to the same tool.
+
+### Changed
+- Dark theme: report and preview plots are dark too, with lighter curve colours. Saved and copied plots look as on
+  the screen; for reports and papers, **Save Plot** and the right-click menu offer a **white background**.
+- The first start no longer draws plots in another style than later ones (loading the material library had changed
+  matplotlib's settings).
+- Choosing another theme in Tools > Options says that it takes effect after a restart and offers **Restart Now**
+  (with the usual question to save; the open project is opened again) or **Later**. Nothing is restarted while an
+  analysis runs.
+- The window stays responsive while the GIF of an animation is written, and it answers AI assistants while it computes
+  a plot, so they no longer take it for closed.
+- At the end of an optimization the Message Manager says which evaluation is the best, whether it meets the goals and how
+  to apply it to the design. The design itself keeps its values, so optimizations that run one after the other are not
+  disturbed. A click on the message selects the optimization in the Project Manager.
+
+### Fixed
+- AI assistants: `run_simulation` saves the project itself. In a new project without a file it stopped with "save the
+  project first"; now the project is saved under a free name in the folder where Save As starts, and the assistant and
+  the Message Manager say where. Nothing that exists is overwritten.
+- AI assistants: after `save_project` with a new path the next steps go on with the new file, not the one before.
+- Fields Calculator: dragging the border of a panel beside it (AI Chat, Project Manager) makes the Equations tab
+  narrower, as with the 3D Modeler. Before, the tab kept its width and was pushed aside.
+
 ## 0.4.29 (2026-12-27)
 
 ### Added

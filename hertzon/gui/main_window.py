@@ -5,6 +5,7 @@ import copy
 import json
 import math
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -16,7 +17,7 @@ from PySide6.QtWidgets import (QMainWindow, QDockWidget, QTabWidget, QSplitter, 
                                QSpinBox, QDoubleSpinBox, QApplication, QWidget, QTableWidget,
                                QTableWidgetItem, QHeaderView)
 
-from . import theme
+from . import restart, theme
 from .. import __version__
 from ..model import groups as G
 from ..model.duplicate import duplicate as duplicate_objects
@@ -84,6 +85,7 @@ def example_projects(folder: Path = EXAMPLES_DIR) -> list[Path]:
 class MainWindow(QMainWindow):
     def __init__(self, project: Project | None = None):
         super().__init__()
+        theme.style_plots()          # before the first figure is made
         self.settings = QSettings("Hertzon", "Hertzon")
         from ..remote import keystore
         try:        # secrets of older versions: from the settings (registry) into the key store of the OS
@@ -338,6 +340,7 @@ class MainWindow(QMainWindow):
         m.addAction(self.a_import)
         m.addAction("Import PCB (KiCad, Gerber, Excellon)...", self.import_pcb)
         ex = m.addMenu("Export")
+        ex.addAction("3D View (PNG, PDF, SVG, EPS)...", self.export_3d_view)
         ex.addAction("Geometry (STEP)...", self.export_step)
         ex.addAction("Touchstone...", self.export_touchstone)
         ex.addAction("EMerge Python Script...", self.export_script)
@@ -435,6 +438,10 @@ class MainWindow(QMainWindow):
         m.addAction("Import...", self.import_geometry)
         m.addAction("PCB Stackup...", self.edit_stackup)
         m.addAction("Import PCB (KiCad, Gerber, Excellon)...", self.import_pcb)
+        ex = m.addMenu("Export")
+        ex.addAction("3D View (PNG, PDF, SVG, EPS)...", self.export_3d_view)
+        ex.addAction("Geometry (STEP)...", self.export_step)
+        ex.addAction("Gerber...", self.export_gerber)
         b = m.addMenu("Boolean")
         for a in (self.a_unite, self.a_subtract, self.a_intersect):
             b.addAction(a)
@@ -802,6 +809,10 @@ class MainWindow(QMainWindow):
         g = pg.group("Measure")
         g.large("Measure", "measure", lambda: self.start_draw("Measure"), menu=self._measure_items())
         g.large("Units", "units", self.set_units)
+        g = pg.group("Export")
+        g.large("Export 3D View", "screenshot", self.export_3d_view,
+                tip="The 3D view as PNG, PDF, SVG or EPS, for example in the column width of an IEEE paper")
+        g.small("Export STEP", "export", self.export_step)
 
         # ---- Simulation --------------------------------------------------------------------
         pg = rb.page("Simulation")
@@ -1028,6 +1039,8 @@ class MainWindow(QMainWindow):
         else:
             g.small("Import Geometry", "import", self.import_geometry)
             g.small("Import PCB", "import", self.import_pcb)
+            g.small("Export 3D View", "screenshot", self.export_3d_view,
+                    tip="The 3D view as PNG, PDF, SVG or EPS, for example in the column width of an IEEE paper")
             g.small("Export STEP", "export", self.export_step)
             g.small("Export Script", "export", self.export_script)
             g.small("Export Gerber", "export", self.export_gerber)
@@ -2077,6 +2090,57 @@ class MainWindow(QMainWindow):
         if dlg.exec() == QDialog.Accepted:
             dlg.apply()
             self.msgs.add("info", "Options saved")
+            if dlg.restart_for_theme:
+                self.offer_restart(dlg.restart_for_theme)
+
+    # ---- restart (a new theme is applied at the start) ------------------------------------------------
+    def _busy_with(self) -> str:
+        """What closing Hertzon now would stop, as a sentence; "" when nothing runs."""
+        if self.solver.busy or self.solver.queue:
+            return "An analysis is running"
+        bench = getattr(self, "_benchmark", None)
+        if bench is not None and bench.proc is not None:
+            return "The Solver Benchmark is running"
+        if getattr(self, "_sparta_proc", None) is not None:
+            return "SPARTA is being installed"
+        chat = self._ai_chat_dock.widget() if self._ai_chat_dock is not None else None
+        if chat is not None and any(c.busy for c in chat.chats):
+            return "The AI chat is answering"
+        return ""
+
+    def offer_restart(self, name: str) -> None:
+        """Say that the theme is applied at the next start, and offer to restart now."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Information)
+        box.setWindowTitle("Theme")
+        box.setText(f"The theme '{name}' takes effect after a restart of Hertzon.")
+        busy = self._busy_with()
+        if busy:
+            box.setInformativeText(f"{busy}, so restart Hertzon yourself when it has finished.")
+            box.addButton(QMessageBox.Ok)
+            box.exec()
+            return
+        now = box.addButton("Restart Now", QMessageBox.AcceptRole)
+        later = box.addButton("Later", QMessageBox.RejectRole)
+        box.setDefaultButton(later)
+        box.setEscapeButton(later)
+        box.exec()
+        if box.clickedButton() is now:
+            self.restart_hertzon()
+
+    def restart_hertzon(self) -> None:
+        """Close Hertzon as the user would (with the question to save) and start it again with its project."""
+        if not self.close():            # cancelled in the question to save or about the cloud server
+            return
+        path = self.doc.project.path
+        args = [str(Path(path).resolve())] if path else []
+        if "--ai-link" in sys.argv:
+            args.append("--ai-link")
+        try:
+            restart.start(args)
+        except OSError as e:
+            QMessageBox.warning(None, "Hertzon", f"Hertzon could not be started again: {e}\nPlease start it yourself.")
+        QApplication.quit()
 
     # ---- design variations (solved parametric variations shown without solving again) --------------
     def _variation_group(self, page) -> None:
@@ -2798,15 +2862,32 @@ class MainWindow(QMainWindow):
             return False
         if not path.endswith(".hzn"):
             path += ".hzn"
-        self.doc.project.name = Path(path).stem
-        self._save_project(path)
+        self.save_as(path)
+        return True
+
+    def save_as(self, path: str) -> None:
+        """Save the project as this file (Save As without the dialog)."""
+        from . import file_folders
+        before, self.doc.project.name = self.doc.project.name, Path(path).stem
+        try:
+            self._save_project(path)
+        except OSError:
+            self.doc.project.name = before
+            raise
         self._ai_chats_saved()
         file_folders.remember_project(path, self.settings, saved=True)
         self.doc.dirty = False
         self._add_recent(path)
         self._update_title()
         self.project_tree.rebuild()
-        return True
+
+    def save_untitled(self) -> str:
+        """Give a project without a file one, without asking: a free name in the folder Save As would start in."""
+        from . import file_folders
+        path = file_folders.free_project_path(file_folders.save_dir(None, self.settings), self.doc.project.name)
+        self.save_as(path)
+        self.msgs.add("info", f"Saved the new project as {path} (File > Save As for another place)")
+        return path
 
     def _fill_examples(self) -> None:
         self.example_menu.clear()
@@ -4455,6 +4536,31 @@ class MainWindow(QMainWindow):
             self._materials_open = False
         self.project_tree.rebuild()
 
+    def export_3d_view(self) -> None:
+        """Modeler > Export > 3D View: a picture or shapes for a document (gui/view_export.py)."""
+        from . import busy
+        from .view_export import export_view
+        from .view_export_dialog import ViewExportDialog, with_extension
+        dlg = ViewExportDialog(self.view, self.settings, self)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        opt, ext = dlg.options(), dlg.extension()
+        path, _ = QFileDialog.getSaveFileName(self, "Export 3D View", f"{self.des.name}.{ext}",
+                                              f"{ext.upper()} (*.{ext})")
+        if not path:
+            return
+        path = with_extension(path, ext)
+        try:
+            with busy.blocking():
+                r = export_view(self.view, path, opt)
+        except (OSError, ValueError, RuntimeError) as e:
+            QMessageBox.warning(self, "Export 3D View", f"The view could not be exported: {e}")
+            return
+        what = f"{r.width} x {r.height} pixels" if ext == "png" else f"{r.width_mm:.1f} mm wide"
+        also = f" and {os.path.basename(r.tex_path)} (in the paper: \\input{{{os.path.basename(r.tex_path)}}})" \
+            if r.tex_path else ""
+        self.msgs.add("info", f"Exported {path}{also}, {what}" + (f"; {r.note}" if r.note else ""))
+
     def screenshot(self) -> None:
         path, _ = QFileDialog.getSaveFileName(self, "Screenshot", "model.png", "PNG (*.png)")
         if path:
@@ -5118,7 +5224,7 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl(release["url"]))
 
     def goto_message(self, text: str) -> None:
-        """Select what a message is about: object, boundary/excitation/mesh operation, setup, report."""
+        """Select what a message is about: object, boundary/excitation/mesh operation, setup, report, optimization."""
         import re
         if not text:
             return
@@ -5128,6 +5234,7 @@ class MainWindow(QMainWindow):
                                               ("meshop", des.mesh_ops)) for a in lst}
         setups = {st.name for st in des.setups}
         reports = {r.name for r in des.reports}
+        optims = {o.name for o in des.optimetrics}
         body = text.split(": ", 1)[1] if re.match(r"^[^:]+ - [^:]+ - [^:]+: ", text) else text
         cands = re.findall(r"'([^']+)'", body)
         names = sorted(objs | set(ass) | setups | reports, key=len, reverse=True)
@@ -5136,6 +5243,9 @@ class MainWindow(QMainWindow):
                 if re.search(r"(?<![\w.])" + re.escape(n) + r"(?![\w.])", src):
                     cands.append(n)
         for n in cands:
+            if n in optims:                       # only quoted names, as in the message at the end of a run
+                self.project_tree.select_data(("optim", n))
+                return
             if n in objs:
                 self.set_mode("object")
                 self.doc.select([Pick(n)])
@@ -6620,60 +6730,71 @@ class MainWindow(QMainWindow):
         fp = next((p for p in self.des.field_plots if p.name == self.anim_plot), None)
         if fp is None:
             return
-        from . import radiation
-        from .animation import AnimationSetupDialog, precompute
-        # every field plot on screen is animated together (local); mesh plots stay as they are, radiation patterns
-        # follow a frequency sweep when their solution has several frequencies
-        on = [p for p in self.des.field_plots if p.name in self.view.overlay_actors or p is fp]
-        patterns = [p for p in on if p.quantity == "RadiationField"
-                    and len(radiation.frequencies(self.doc, p.solution, p.props.get("sphere", ""))) > 1]
-        fps = [p for p in on if p.quantity not in ("Mesh", "RadiationField")]
-        pattern = fp.quantity == "RadiationField"
+        from .animation import AnimationSetupDialog
         try:
-            if pattern:
-                freqs = [f for _, f in radiation.frequencies(self.doc, fp.solution, fp.props.get("sphere", ""))]
-                if len(freqs) < 2:
-                    QMessageBox.information(self, "Animate", f"{fp.name} shows '{fp.solution}', which has the far field "
-                                            "at one frequency only. To animate the pattern over frequency choose a "
-                                            "sweep as its Solution: a Discrete or Fast sweep with 'Save far fields'.")
-                    return
-                fps = [p for p in fps if len(F.solution_frequencies(self.doc, p.solution)) > 1]
-                ports = []
-            else:
-                st, sol = F.store_for(self.doc, fp.solution)
-                flds = F.stored_fields(st, sol)
-                freqs, ports = F.frequencies(flds), F.ports(flds)
+            c = self.animation_choices(fp)
         except Exception as e:  # noqa: BLE001
             self.msgs.add("error", f"Animate: {e}")
             return
-        dlg = AnimationSetupDialog(self, fp, freqs, ports, phase=bool(fps))
-        if pattern:
-            dlg.var.setCurrentText("Frequency")
-            if fps:
-                dlg.var.removeItem(0)             # the phase does not change the selected plot
-        elif all(p.quantity.startswith("ComplexMag") for p in fps):
-            dlg.var.removeItem(0)                 # a complex magnitude does not change with phase
-            if dlg.var.count() == 0:
-                q = fp.quantity.replace("ComplexMag", "Mag")
-                QMessageBox.information(self, "Animate", f"{fp.quantity} is the amplitude: it does not depend on the "
-                                        "phase, and the solution has only one frequency and excitation. Plot "
-                                        f"{q} (the value at a phase) to animate it.")
-                return
+        if not c.variables:
+            QMessageBox.information(self, "Animate", c.why)
+            return
+        dlg = AnimationSetupDialog(self, fp, c.freqs, c.ports, phase=bool(c.plots))
+        for i in reversed(range(dlg.var.count())):
+            if dlg.var.itemText(i) not in c.variables:
+                dlg.var.removeItem(i)
         if dlg.exec() != QDialog.Accepted:
             return
-        if fp.name not in self.view.overlay_actors:
-            self.show_overlays([fp.name])
-        if dlg.var.currentText() == "Frequency":
-            fps = [*fps, *patterns]
         try:
-            frames = precompute(self, fps, dlg.frames(fp))
+            self.start_animation(fp, c, dlg.var.currentText(), dlg.frames(fp))
         except Exception as e:  # noqa: BLE001
             self.msgs.add("error", f"Animate '{fp.name}': {e}")
-            return
-        if frames:
-            self.tabs.setCurrentIndex(0)
-            self.anim_bar.load([p.name for p in fps], frames)
-            self.anim_bar.play()
+
+    def animation_choices(self, fp):
+        """What Animate offers for the plot fp: variables (Phase, Frequency, Excitation; none: why says the reason),
+        freqs (Hz) and ports of its solution, the plots animated together and the patterns that join a frequency
+        sweep. Every field plot on screen is animated together (local); mesh plots stay as they are, radiation patterns
+        follow a frequency sweep when their solution has several frequencies."""
+        from types import SimpleNamespace
+        from . import radiation
+        on = [p for p in self.des.field_plots if p.name in self.view.overlay_actors or p is fp]
+        patterns = [p for p in on if p.quantity == "RadiationField"
+                    and len(radiation.frequencies(self.doc, p.solution, p.props.get("sphere", ""))) > 1]
+        plots = [p for p in on if p.quantity not in ("Mesh", "RadiationField")]
+        if fp.quantity == "RadiationField":
+            freqs = [f for _, f in radiation.frequencies(self.doc, fp.solution, fp.props.get("sphere", ""))]
+            plots = [p for p in plots if len(F.solution_frequencies(self.doc, p.solution)) > 1]
+            # the phase does not change a pattern
+            variables, ports = ["Frequency"] if len(freqs) > 1 else [], []
+            why = (f"{fp.name} shows '{fp.solution}', which has the far field at one frequency only. To animate the "
+                   "pattern over frequency choose a sweep as its Solution: a Discrete or Fast sweep with 'Save far "
+                   "fields'.")
+        else:
+            st, sol = F.store_for(self.doc, fp.solution)
+            flds = F.stored_fields(st, sol)
+            freqs, ports = F.frequencies(flds), F.ports(flds)
+            variables = [v for v, ok in (
+                ("Phase", not all(p.quantity.startswith("ComplexMag") for p in plots)),
+                ("Frequency", len(freqs) > 1), ("Excitation", len(ports) > 1)) if ok]
+            why = (f"{fp.quantity} is the amplitude: it does not depend on the phase, and the solution has only one "
+                   f"frequency and excitation. Plot {fp.quantity.replace('ComplexMag', 'Mag')} (the value at a phase) "
+                   "to animate it.")
+        return SimpleNamespace(variables=variables, why=why, freqs=freqs, ports=ports, plots=plots, patterns=patterns)
+
+    def start_animation(self, fp, choices, variable: str, frames: list, step=None) -> list[str] | None:
+        """Compute the frames of the plot fp and the plots animated with it (animation_choices) and play them.
+        Returns the names of the animated plots, None when the user cancelled."""
+        from .animation import precompute
+        if fp.name not in self.view.overlay_actors:
+            self.show_overlays([fp.name])
+        plots = [*choices.plots, *(choices.patterns if variable == "Frequency" else [])]
+        got = precompute(self, plots, frames, step)
+        if not got:
+            return None
+        self.tabs.setCurrentIndex(0)
+        self.anim_bar.load([p.name for p in plots], got)
+        self.anim_bar.play()
+        return [p.name for p in plots]
 
     def export_animation_gif(self) -> None:
         if not self.anim_bar.frames:
@@ -8121,6 +8242,7 @@ class MainWindow(QMainWindow):
         if not sel:
             self._plot_fields_menu(m)         # on a cut plane: fields need no selected object
         m.addAction("Clear Field Overlays", self.clear_overlays)
+        m.addAction("Export 3D View...", self.export_3d_view)
         m.exec(self.view.mapToGlobal(pos))
 
     def _model_tree_context(self, data, pos) -> None:

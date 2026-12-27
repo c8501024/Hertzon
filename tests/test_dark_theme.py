@@ -94,3 +94,165 @@ def test_dark_icons_are_light_lines(monkeypatch):
         assert brightest() > 180 > light
     finally:
         icons.icon.cache_clear()
+
+
+@pytest.fixture
+def window(tmp_path):
+    from PySide6.QtCore import QSettings
+    from hertzon.gui.main_window import MainWindow
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    w = MainWindow()
+    w.settings = QSettings(str(tmp_path / "s.ini"), QSettings.IniFormat)
+    yield w
+    app.processEvents()
+    w.maybe_save = lambda *a, **k: True
+    w.close()
+
+
+def test_restart_is_asked_only_when_the_look_changes(window, monkeypatch):
+    from hertzon.gui import dialogs
+    monkeypatch.setattr(theme, "system_dark", False)
+
+    def choose(name):
+        dlg = dialogs.OptionsDialog(window, window)
+        dlg.theme.setCurrentText(name)
+        dlg.apply()
+        return dlg.restart_for_theme
+
+    assert choose("Light") == ""
+    assert choose("Same as system") == ""      # the system is light: nothing would change
+    assert choose("Dark") == "Dark"
+    assert choose("Dark") == ""                # asked once, not with every OK
+    assert choose("Light") == ""               # back to what is shown
+
+
+@pytest.mark.parametrize("button, busy, restarts", [("Restart Now", False, True), ("Later", False, False),
+                                                    ("OK", True, False)])
+def test_offer_restart(window, monkeypatch, button, busy, restarts):
+    shown, done = [], []
+
+    def exec_(box):
+        shown.append([b.text().replace("&", "") for b in box.buttons()])
+        next(b for b in box.buttons() if b.text().replace("&", "") == button).click()
+
+    monkeypatch.setattr(QtWidgets.QMessageBox, "exec", exec_)
+    monkeypatch.setattr(window, "restart_hertzon", lambda: done.append(True))
+    if busy:
+        monkeypatch.setattr(window, "_busy_with", lambda: "An analysis is running")
+    window.offer_restart("Dark")
+    assert bool(done) is restarts
+    assert sorted(shown[0]) == (["OK"] if busy else ["Later", "Restart Now"])
+
+
+def test_restart_starts_again_only_when_the_window_closed(window, monkeypatch, tmp_path):
+    from hertzon.gui import restart
+    started = []
+    monkeypatch.setattr(restart, "start", started.append)
+    monkeypatch.setattr(QtWidgets.QApplication, "quit", lambda: None)
+    window.doc.project.path = str(tmp_path / "antenna.hzn")
+    monkeypatch.setattr(window, "maybe_save", lambda: False)       # Cancel in the question to save
+    window.restart_hertzon()
+    assert started == []
+    monkeypatch.setattr(window, "maybe_save", lambda: True)
+    window.restart_hertzon()
+    assert started == [[str((tmp_path / "antenna.hzn").resolve())]]
+
+
+def test_restart_command(tmp_path):
+    from hertzon.gui import restart
+    own = [sys.executable, "-m", "hertzon", "a.hzn"]
+    assert restart.command(["a.hzn"], "linux", tmp_path, {}) == own
+    (tmp_path / "Hertzon.exe").write_bytes(b"")
+    assert restart.command(["a.hzn"], "win32", tmp_path, {}) == own          # a source folder, not set up
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv" / "hertzon_installed.txt").write_text("ok")
+    assert restart.command(["a.hzn"], "win32", tmp_path, {}) == [str(tmp_path / "Hertzon.exe"), "a.hzn"]
+    bundle = {"__CFBundleIdentifier": restart.MAC_BUNDLE}
+    assert restart.command(["a.hzn"], "darwin", tmp_path, bundle)[:4] == ["open", "-n", "-b", restart.MAC_BUNDLE]
+    assert restart.command(["a.hzn"], "darwin", tmp_path, {}) == own         # started from a terminal
+
+
+@pytest.fixture
+def dark_plots(monkeypatch):
+    matplotlib = pytest.importorskip("matplotlib")
+    before = matplotlib.rcParams.copy()
+    monkeypatch.setattr(theme, "dark", True)
+    theme.style_plots()
+    yield matplotlib
+    theme.dark = False
+    theme.style_plots()
+    assert matplotlib.rcParams["figure.facecolor"] == before["figure.facecolor"]
+    assert matplotlib.rcParams["axes.prop_cycle"] == before["axes.prop_cycle"]
+
+
+def _corner(path):
+    from PySide6.QtGui import QImage
+    return QImage(str(path)).pixelColor(3, 3).lightness()
+
+
+def test_plots_are_dark_and_export_as_shown_or_white(dark_plots, tmp_path):
+    import numpy as np
+    from matplotlib.colors import to_hex
+    from test_solved_points_plot import _window
+
+    w, _, _ = _window(tmp_path, lambda f: f)
+    try:
+        ax = w.fig.axes[0]
+        assert to_hex(w.fig.get_facecolor()) == theme.PLOT_DARK_BG == to_hex(ax.get_facecolor())
+        assert to_hex(ax.get_lines()[0].get_color()) == theme.PLOT_CYCLE[0]
+        ax.set_xlim(2.2, 2.6)                                   # zoomed in: the export keeps the view
+        w.export_to(str(tmp_path / "shown.png"))
+        assert _corner(tmp_path / "shown.png") < 60              # what you see is what you get
+
+        drawn = []
+        save = w.fig.savefig
+
+        def savefig(*a, **k):
+            drawn.append((w.fig.axes[0].get_xlim(), to_hex(w.fig.axes[0].get_lines()[0].get_color())))
+            save(*a, **k)
+
+        w.fig.savefig = savefig
+        from hertzon.gui.figure_export import WHITE, Choice, SavePlotDialog
+        dlg = SavePlotDialog(w, theme.dark)
+        assert dlg.choice() == Choice()                          # it opens with the plot as on screen
+        dlg.background.setCurrentText(WHITE)
+        assert dlg.choice().white
+        w.save_picture(str(tmp_path / "white.png"), dlg.choice())
+        assert _corner(tmp_path / "white.png") > 240
+        light = theme._plot_light["axes.prop_cycle"].by_key()["color"][0]
+        assert np.allclose(drawn[0][0], (2.2, 2.6)) and to_hex(drawn[0][1]) == to_hex(light)   # as on the light theme
+
+        ax = w.fig.axes[0]                                       # the window is dark again, as zoomed
+        assert theme.dark and to_hex(w.fig.get_facecolor()) == theme.PLOT_DARK_BG == to_hex(ax.get_facecolor())
+        assert np.allclose(ax.get_xlim(), (2.2, 2.6))
+
+        w.copy_image(white=True)
+        image = QtWidgets.QApplication.clipboard().image()
+        assert image.pixelColor(3, 3).lightness() > 240
+        w.copy_image()
+        assert QtWidgets.QApplication.clipboard().image().pixelColor(3, 3).lightness() < 60
+    finally:
+        w.close()
+
+
+def test_light_theme_keeps_matplotlib_as_it_is():
+    matplotlib = pytest.importorskip("matplotlib")
+    before = dict(matplotlib.rcParams)
+    theme.style_plots()
+    with theme.light_plots():
+        pass
+    assert dict(matplotlib.rcParams) == before and not theme.dark
+
+
+def test_material_library_does_not_restyle_plots():
+    """emsutil sets matplotlib's colours on import; in a fresh process they stay as they were."""
+    import subprocess
+    code = ("import matplotlib\n"
+            "from hertzon.model import materials\n"
+            "before = matplotlib.rcParams['axes.facecolor'], str(matplotlib.rcParams['axes.prop_cycle'])\n"
+            "materials.emerge_object('FR4')\n"
+            "import sys; assert 'emsutil' in sys.modules\n"
+            "assert before == (matplotlib.rcParams['axes.facecolor'], str(matplotlib.rcParams['axes.prop_cycle']))\n")
+    pytest.importorskip("emsutil")
+    done = subprocess.run([sys.executable, "-c", code], cwd=str(ROOT), capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-2000:]

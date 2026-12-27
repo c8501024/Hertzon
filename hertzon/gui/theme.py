@@ -3,11 +3,13 @@ frames change; layout, menus and workflow stay as they are.
 
 The colours in the code are those of the light theme. On the dark theme ink(), paper(), line() and css() give their
 dark counterparts; on the light theme they give the colour back unchanged. The theme is chosen in
-Tools > Options > Modeler and is fixed for a run of Hertzon (apply(), at the start)."""
+Tools > Options > General and is fixed for a run of Hertzon (apply(), at the start)."""
 from __future__ import annotations
 
 import colorsys
+import contextlib
 import re
+import sys
 
 NAVY = "#14213a"
 GOLD = "#c9952f"
@@ -28,6 +30,7 @@ CHOICES = {"Light": "light", "Dark": "dark", "Same as system": "system"}
 DEFAULT = "light"
 
 dark = False        # the theme of this run
+system_dark = False  # the colour scheme of the system at the start
 
 
 def _hls(colour: str) -> tuple[float, float, float, float]:
@@ -88,6 +91,56 @@ def css(sheet: str) -> str:
         return name + m.group(2) + _COLOUR.sub(lambda c: f(c.group()), m.group(3))
 
     return _DECLARATION.sub(declaration, sheet)
+
+
+# ---- matplotlib plots ----------------------------------------------------------------------------
+# matplotlib's colour cycle, lighter, so that the curves stand out on the dark background
+PLOT_CYCLE = ("#55a8e2", "#ff9f4a", "#56c456", "#ff6b6b", "#b99be0", "#c9a093", "#f29bd3", "#b4b4b4",
+              "#d4d54a", "#45d3e3")
+PLOT_DARK_BG = "#1c1f25"            # "Base" of the dark palette
+_plot_light: dict | None = None     # matplotlib's settings before the dark ones replaced them
+
+
+def _plot_dark() -> dict:
+    from cycler import cycler
+    base, text = PLOT_DARK_BG, "#dfe3ea"         # background and "Text" of the dark palette
+    style = {"figure.facecolor": base, "figure.edgecolor": base, "axes.facecolor": base,
+             "axes.edgecolor": "#8b93a3", "axes.labelcolor": text, "text.color": text, "xtick.color": "#b9c0cc",
+             "ytick.color": "#b9c0cc", "grid.color": "#8b93a3", "legend.facecolor": "inherit",
+             "legend.edgecolor": "#4a5160", "patch.edgecolor": text, "axes.prop_cycle": cycler(color=PLOT_CYCLE)}
+    for axis in "xyz":
+        style[f"axes3d.{axis}axis.panecolor"] = "#262a31"
+    return style
+
+
+def style_plots() -> None:
+    """matplotlib in the colours of the theme: dark backgrounds, light text and lighter curves on the dark one.
+    Applies to figures and axes made from then on."""
+    global _plot_light
+    if not dark and _plot_light is None:
+        return
+    import matplotlib
+    style = _plot_dark()
+    if _plot_light is None:
+        _plot_light = {k: matplotlib.rcParams[k] for k in style if k in matplotlib.rcParams}
+    if dark:
+        matplotlib.rcParams.update({k: v for k, v in style.items() if k in matplotlib.rcParams})
+    else:
+        matplotlib.rcParams.update(_plot_light)
+
+
+@contextlib.contextmanager
+def light_plots():
+    """The light colours while something is drawn for an export with a white background."""
+    global dark
+    was = dark
+    dark = False
+    style_plots()
+    try:
+        yield
+    finally:
+        dark = was
+        style_plots()
 
 
 def painter(p):
@@ -186,13 +239,18 @@ def system_is_dark(app) -> bool:
     return app.palette().color(QPalette.Window).lightness() < 128
 
 
+def looks_dark(mode: str) -> bool:
+    """Whether the theme "light", "dark" or "system" is a dark one here."""
+    return mode == "dark" or (mode == "system" and system_dark)
+
+
 def apply(app, mode: str = DEFAULT) -> None:
     """The theme of this run: mode is "light", "dark" or "system". Before the first window is made."""
-    global dark
+    global dark, system_dark
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QColor, QPalette
-    system = system_is_dark(app)          # before the scheme is set below
-    dark = mode == "dark" or (mode == "system" and system)
+    system = system_dark = system_is_dark(app)          # before the scheme is set below
+    dark = looks_dark(mode)
     set_scheme = getattr(app.styleHints(), "setColorScheme", None)      # Qt 6.8: title bars and native dialogs
     if set_scheme is not None and mode != "system":
         set_scheme(Qt.ColorScheme.Dark if dark else Qt.ColorScheme.Light)
@@ -210,6 +268,8 @@ def apply(app, mode: str = DEFAULT) -> None:
             pal.setColor(QPalette.Disabled, role, QColor("#6d7482" if dark else "#bebebe"))
     app.setPalette(pal)
     app.setStyleSheet(css(STYLE))
+    if "matplotlib" in sys.modules:       # otherwise the main window styles the plots
+        style_plots()
 
 
 def fit_screen(window, width: int, height: int) -> None:

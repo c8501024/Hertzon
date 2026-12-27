@@ -27,7 +27,7 @@ jobs:
     outputs:
       release: ${{ steps.check.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: New version?
         id: check
         run: |
@@ -58,8 +58,8 @@ jobs:
       id-token: write              # the signing certificate of the attestation
       attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist
@@ -112,8 +112,8 @@ jobs:
       id-token: write              # the signing certificate of the attestation
       attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: offline-*
           merge-multiple: true

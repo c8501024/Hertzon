@@ -394,6 +394,23 @@ class SolveManager(QObject):
             self._completed = True
             self.message.emit("info", f"{key}: normal completion of simulation ({msg.get('elapsed', 0):.1f} s)")
 
+    def _best_design_hint(self, job: Job, lost: bool = False) -> None:
+        """How to take over the best design of an optimization that ended. Only a message: a dialog or new values in
+        the design would disturb optimizations that run one after the other. Also after an abort or a failure, the
+        designs evaluated so far can be applied; not when the lost cloud server's job is queued again."""
+        from .optimetrics import read_history
+        if lost and any(j.key == job.key for j in self.queue):
+            return
+        rows = [e for e in read_history(job.out)[1] if e.get("cost") is not None]
+        if not rows:
+            return
+        best = min(rows, key=lambda e: e["cost"])
+        goals = "all goals met" if best["cost"] == 0 else f"goals not fully met, cost {best['cost']:.4g}"
+        name = job.optimization
+        self.message.emit("info", f"{job.key}: the best design is evaluation {best['eval']} ({goals}). The design keeps "
+                                  f"its values; to use the best ones, right-click '{name}' in the Project Manager > "
+                                  "Apply Best Variables, or click Apply Best to Design in the results window")
+
     def _done(self, code, status) -> None:
         self._read()
         self._read_err()
@@ -448,6 +465,8 @@ class SolveManager(QObject):
                     pass
         self.progress.emit(key, 100 if ok else 0, "Done" if ok else (
             "Aborted" if self._aborted else ("Cloud server lost" if code == SERVER_LOST else "Failed")))
+        if self.job is not None and self.job.optimization:
+            self._best_design_hint(self.job, code == SERVER_LOST)
         self.proc = None
         self.job = None
         self.finished.emit(key, ok)

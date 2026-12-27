@@ -29,8 +29,8 @@ jobs:
   dylib:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Build libhzmesh.dylib
@@ -73,10 +73,10 @@ jobs:
       HERTZON_NO_UPDATE_CHECK: "1"
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref }}       # includes the dylib the first job may just have committed
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Install Hertzon with the test extras

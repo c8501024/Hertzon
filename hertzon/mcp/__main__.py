@@ -42,8 +42,9 @@ def main(argv: list[str] | None = None) -> int:
     from .protocol import Server
     from .tools import TOOLS, INSTRUCTIONS
     from .geomworker import warm
+    from .guides import note
     warm()
-    Server("hertzon", _version(), INSTRUCTIONS, TOOLS).serve()
+    Server("hertzon", _version(), INSTRUCTIONS, TOOLS, note).serve()
     return 0
 
 
@@ -52,7 +53,7 @@ def _version() -> str:
         from importlib.metadata import version
         return version("hertzon")
     except Exception:  # noqa: BLE001
-        return "0.4.29"
+        return "0.4.30"
 
 
 if __name__ == "__main__":

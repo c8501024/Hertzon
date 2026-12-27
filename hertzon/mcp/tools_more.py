@@ -1217,36 +1217,38 @@ def render_schematic(proj, d: Design, w: int, h: int) -> list:
     matplotlib.use("Agg")
     from matplotlib.figure import Figure
     from ..model import circuit as CK
-    fig = Figure(figsize=(w / 100, h / 100), dpi=100)
-    ax = fig.add_subplot(111)
-    for wi, wr in enumerate(d.wires):
-        xs, ys = zip(*wr.points)
-        ax.plot(xs, [-y for y in ys], color="#2c7a2c", lw=1.4, zorder=1)
-    for c in d.components:
-        ps = CK.pins(c)
-        if ps:
-            xs = [p[0] for p in ps] + [c.x]
-            ys = [p[1] for p in ps] + [c.y]
-            x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
-        else:
-            x0, x1, y0, y1 = c.x - 30, c.x + 30, c.y - 15, c.y + 15
-        pad = 8
-        col = {"PORT": "#c0392b", "GND": "#555555", "SUBST": "#7f8c5a", "EM": "#2e6da4", "SNP": "#2e6da4"}.get(
-            c.type, "#b9770e")
-        ax.add_patch(matplotlib.patches.Rectangle((x0 - pad, -(y1 + pad)), x1 - x0 + 2 * pad, y1 - y0 + 2 * pad,
-                                                  fill=False, ec=col, lw=1.2, zorder=2))
-        ax.text((x0 + x1) / 2, -(y0 - pad - 4), f"{c.name} ({c.type})", ha="center", va="bottom", fontsize=7,
-                color=col)
-        for k, q in enumerate(ps):
-            ax.plot([q[0]], [-q[1]], "o", ms=3.5, color=col, zorder=3)
-            ax.annotate(str(k + 1), (q[0], -q[1]), xytext=(3, 3), textcoords="offset points", fontsize=6, color=col)
-    ax.set_aspect("equal")
-    ax.autoscale()
-    ax.margins(0.08)
-    ax.set_title(f"{d.name} (schematic, y up = -y of the grid)", fontsize=9)
-    ax.tick_params(labelsize=7)
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png")
+    from ..gui import theme
+    with theme.light_plots():        # the assistant's picture stays on white, also with the dark theme
+        fig = Figure(figsize=(w / 100, h / 100), dpi=100)
+        ax = fig.add_subplot(111)
+        for wi, wr in enumerate(d.wires):
+            xs, ys = zip(*wr.points)
+            ax.plot(xs, [-y for y in ys], color="#2c7a2c", lw=1.4, zorder=1)
+        for c in d.components:
+            ps = CK.pins(c)
+            if ps:
+                xs = [p[0] for p in ps] + [c.x]
+                ys = [p[1] for p in ps] + [c.y]
+                x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+            else:
+                x0, x1, y0, y1 = c.x - 30, c.x + 30, c.y - 15, c.y + 15
+            pad = 8
+            col = {"PORT": "#c0392b", "GND": "#555555", "SUBST": "#7f8c5a", "EM": "#2e6da4", "SNP": "#2e6da4"}.get(
+                c.type, "#b9770e")
+            ax.add_patch(matplotlib.patches.Rectangle((x0 - pad, -(y1 + pad)), x1 - x0 + 2 * pad, y1 - y0 + 2 * pad,
+                                                      fill=False, ec=col, lw=1.2, zorder=2))
+            ax.text((x0 + x1) / 2, -(y0 - pad - 4), f"{c.name} ({c.type})", ha="center", va="bottom", fontsize=7,
+                    color=col)
+            for k, q in enumerate(ps):
+                ax.plot([q[0]], [-q[1]], "o", ms=3.5, color=col, zorder=3)
+                ax.annotate(str(k + 1), (q[0], -q[1]), xytext=(3, 3), textcoords="offset points", fontsize=6, color=col)
+        ax.set_aspect("equal")
+        ax.autoscale()
+        ax.margins(0.08)
+        ax.set_title(f"{d.name} (schematic, y up = -y of the grid)", fontsize=9)
+        ax.tick_params(labelsize=7)
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png")
     from .tools import keep_picture
     saved = keep_picture(buf.getvalue(), f"{d.name} schematic")
     return [Image(buf.getvalue(), f"schematic of {d.name}: {len(d.components)} parts, {len(d.wires)} wires"

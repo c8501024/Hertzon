@@ -17,7 +17,7 @@ jobs:
       matrix:
         system: [win, linux, macos]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: uv of packaging/uv.txt (it decides the Python 3.13 release in the package)
         run: |
           UVVER=$(awk '$1 == "version" { print $2 }' packaging/uv.txt)
@@ -43,7 +43,7 @@ jobs:
           f=$(ls dist/*-offline.*)
           echo "| ${{ matrix.system }} | $(basename "$f") | $(du -m "$f" | cut -f1) MB | ${T_NORMAL} s | ${t} s |" > timing.md
           { echo "| system | file | size | normal package | offline part |"; echo "|---|---|---|---|---|"; cat timing.md; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: offline-${{ matrix.system }}
           retention-days: 3
@@ -55,7 +55,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: offline-win
           path: dl
@@ -103,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: offline-linux
           path: dl
@@ -148,7 +148,7 @@ jobs:
       HERTZON_NO_PRELOAD: "1"
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: offline-macos
           path: dl

@@ -11,10 +11,36 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpin
                                QHBoxLayout, QLabel, QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QSlider, QSpinBox,
                                QWidget, QApplication, QStackedWidget)
 
-from . import fields as F
+from . import busy, fields as F
 from .gif_export import MAX_GIF_FPS, FpsMeter, write_gif
 
 VARIABLES = ("Phase", "Frequency", "Excitation")
+PHASE_STEPS = 35                                 # default steps of a phase animation from 0 to 360 deg
+
+
+def animation_frames(fp, variable: str, freqs: list[float], ports: list[int], *, start: float = 0.0,
+                     stop: float = 360.0, steps: int = PHASE_STEPS, phase: float | None = None,
+                     indices: list[int] | None = None) -> list[tuple[str, dict]]:
+    """(label, overrides of freq index / port / phase) per frame of an animation of the plot fp; "swept" names
+    what changes, "fval" is the frequency (Hz) of a frequency frame.
+
+    Phase: steps values from start to stop (deg). Frequency: the stored fields in indices (default all, by
+    frequency) at one phase (default the one of the plot). Excitation: all ports one after the other."""
+    # a radiation pattern stores its frequency in Hz, not as an index; only "fval" of its frames is used
+    fi = int(fp.props.get("freq", 0)) if getattr(fp, "quantity", "") != "RadiationField" else 0
+    port, ph = int(fp.props.get("port", 1)), float(fp.props.get("phase", 0))
+    if variable == "Phase":
+        vals = np.linspace(start, stop, steps)
+        if abs((stop - start) % 360) < 1e-9 and len(vals) > 2:
+            vals = vals[:-1]                      # 0..360: the last frame equals the first
+        return [(f"Phase = {v:.4g} deg", {"freq": fi, "port": port, "phase": float(v), "swept": "phase"})
+                for v in vals]
+    if variable == "Frequency":
+        if indices is None:
+            indices = sorted(range(len(freqs)), key=lambda i: freqs[i])
+        return [(f"Freq = {freqs[i] / 1e9:.6g} GHz", {"freq": i, "port": port, "phase": ph if phase is None else phase,
+                                                      "swept": "freq", "fval": freqs[i]}) for i in indices]
+    return [(f"Excitation = port {p}", {"freq": fi, "port": p, "phase": ph, "swept": "port"}) for p in ports]
 
 
 class AnimationSetupDialog(QDialog):
@@ -42,7 +68,7 @@ class AnimationSetupDialog(QDialog):
             sb.setValue(v)
         self.nph = QSpinBox()
         self.nph.setRange(2, 721)
-        self.nph.setValue(35)
+        self.nph.setValue(PHASE_STEPS)
         f.addRow("Start", self.ph0)
         f.addRow("Stop", self.ph1)
         f.addRow("Steps", self.nph)
@@ -85,25 +111,16 @@ class AnimationSetupDialog(QDialog):
         lay.addRow(bb)
 
     def frames(self, fp) -> list[tuple[str, dict]]:
-        """(label, overrides of freq index / port / phase) per frame; "swept" names what changes, "fval" is
-        the frequency (Hz) of a frequency frame."""
-        # a radiation pattern stores its frequency in Hz, not as an index; only "fval" of its frames is used
-        fi = int(fp.props.get("freq", 0)) if getattr(fp, "quantity", "") != "RadiationField" else 0
-        port, ph = int(fp.props.get("port", 1)), float(fp.props.get("phase", 0))
+        """The frames of this setup (animation_frames)."""
         var = self.var.currentText()
         if var == "Phase":
-            vals = np.linspace(self.ph0.value(), self.ph1.value(), self.nph.value())
-            if abs((self.ph1.value() - self.ph0.value()) % 360) < 1e-9 and len(vals) > 2:
-                vals = vals[:-1]                      # 0..360: the last frame equals the first
-            return [(f"Phase = {v:.4g} deg", {"freq": fi, "port": port, "phase": float(v), "swept": "phase"})
-                    for v in vals]
+            return animation_frames(fp, var, self.freqs, self.ports, start=self.ph0.value(), stop=self.ph1.value(),
+                                    steps=self.nph.value())
         if var == "Frequency":
             a, b = sorted((self.f0.currentIndex(), self.f1.currentIndex()))
-            return [(f"Freq = {self.freqs[i] / 1e9:.6g} GHz", {"freq": i, "port": port, "phase": self.fph.value(),
-                                                               "swept": "freq", "fval": self.freqs[i]})
-                    for i in self.order[a:b + 1]]
-        return [(f"Excitation = port {p}", {"freq": fi, "port": p, "phase": ph, "swept": "port"})
-                for p in self.ports]
+            return animation_frames(fp, var, self.freqs, self.ports, phase=self.fph.value(),
+                                    indices=self.order[a:b + 1])
+        return animation_frames(fp, var, self.freqs, self.ports)
 
 
 class AnimationBar(QWidget):
@@ -258,8 +275,7 @@ class AnimationBar(QWidget):
         return self.meter.fps()
 
     def export_gif(self, path: str | None = None) -> str | None:
-        """Save all frames as a looping GIF: each frame exactly as the view shows it (same pixels, same
-        size) and played at the frames per second measured in the viewer."""
+        """Export GIF: asks for the file without a path, and shows what went wrong (save_gif)."""
         if not self.frames:
             return None
         if path is None:
@@ -269,10 +285,21 @@ class AnimationBar(QWidget):
                 return None
             if not path.lower().endswith(".gif"):
                 path += ".gif"
-        fps = self.measure()
-        if not fps:
-            QMessageBox.warning(self, "Export GIF", "The playback speed could not be measured.")
+        try:
+            return path if self.save_gif(path) else None
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "Export GIF", f"The GIF could not be saved: {e}")
             return None
+
+    def save_gif(self, path: str) -> dict | None:
+        """Save all frames as a looping GIF: each frame exactly as the view shows it (same pixels, same
+        size) and played at the frames per second measured in the viewer. Returns frames, width, height and
+        fps of the file, None when the user cancelled; raises when it could not be saved."""
+        fps = self.measure()
+        if not self.frames:
+            raise RuntimeError("the animation was closed")
+        if not fps:
+            raise RuntimeError("the playback speed could not be measured")
         playing, cur = self.timer.isActive(), self.slider.value()
         self.timer.stop()
         self.meter.pause()
@@ -292,10 +319,7 @@ class AnimationBar(QWidget):
                 self.show_frame(i)
                 images.append(self.win.view.plotter.screenshot(transparent_background=False, return_img=True))
             prog.setValue(len(self.frames))
-            delays = write_gif(path, images, fps)
-        except Exception as e:  # noqa: BLE001
-            QMessageBox.warning(self, "Export GIF", f"The GIF could not be saved: {e}")
-            return None
+            delays = busy.run(lambda: write_gif(path, images, fps))       # the window stays alive
         finally:
             prog.close()
             self.slider.setValue(cur)
@@ -310,13 +334,15 @@ class AnimationBar(QWidget):
         msgs = getattr(self.win, "msgs", None)
         if msgs is not None:
             msgs.add("info", msg)
-        return path
+        return {"frames": len(images), "width": w, "height": h, "fps": round(100 * len(delays) / sum(delays), 2)}
 
 
-def precompute(win, fps, frames: list[tuple[str, dict]]) -> list[tuple[str, dict]] | None:
+def precompute(win, fps, frames: list[tuple[str, dict]], step=None) -> list[tuple[str, dict]] | None:
     """Field overlays of every frame for every plot in fps, each plot with one common colour scale over the
     frames. Each plot keeps its own frequency, excitation and phase except the swept one; a plot
-    of another solution follows a frequency sweep at its nearest frequency."""
+    of another solution follows a frequency sweep at its nearest frequency. step(done, total) follows the
+    work; None when the user cancelled."""
+    step = step or (lambda _done, _total: None)
     prog = QProgressDialog("Computing animation frames ...", "Cancel", 0, len(frames) * len(fps), win)
     prog.setWindowTitle("Animation")
     prog.setWindowModality(Qt.WindowModal)
@@ -334,13 +360,14 @@ def precompute(win, fps, frames: list[tuple[str, dict]]) -> list[tuple[str, dict
     out = [(label, {}) for label, _ in frames]
     for j, fp in enumerate(fps):
         if fp.quantity == "RadiationField":
-            def step(i, j=j, fp=fp):
+            def pattern_step(i, j=j, fp=fp):
                 prog.setValue(j * len(frames) + i)
+                step(j * len(frames) + i, len(frames) * len(fps))
                 prog.setLabelText(f"Computing animation frames ... {fp.name}: {frames[i][0]}")
                 QApplication.processEvents()
                 return not prog.wasCanceled()
             try:
-                pattern = radiation.frames(win.doc, fp, [o["fval"] for _, o in frames], step)
+                pattern = radiation.frames(win.doc, fp, [o["fval"] for _, o in frames], pattern_step)
             except Exception:  # noqa: BLE001
                 if len(fps) == 1:
                     raise
@@ -356,6 +383,7 @@ def precompute(win, fps, frames: list[tuple[str, dict]]) -> list[tuple[str, dict
             if prog.wasCanceled():
                 return None
             prog.setValue(j * len(frames) + i)
+            step(j * len(frames) + i, len(frames) * len(fps))
             prog.setLabelText(f"Computing animation frames ... {fp.name}: {label}")
             QApplication.processEvents()
             fi, port, ph = int(fp.props.get("freq", 0)), int(fp.props.get("port", 1)), float(fp.props.get("phase", 0))

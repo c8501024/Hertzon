@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..model import phased_array as PA
-from . import busy
+from . import busy, theme
 
 
 def _num(v: float, lo: float, hi: float, dec: int = 3, suffix: str = "", step: float | None = None) -> QDoubleSpinBox:
@@ -325,7 +325,8 @@ class PhasedArrayDialog(QDialog):
             ph = PA.steering_phases(s, xy, self.theta.value(), self.phi.value())
             a = PA.amplitudes(s, xy)
             dot = max(1.0, min(60.0, (300 / max(np.ptp(xy[:, 0]), 1)) ** 2 * s.spacing ** 2 * 0.25))
-            sc = ax.scatter(xy[:, 0], xy[:, 1], c=ph, s=dot * (0.3 + 0.7 * a), cmap="twilight", vmin=0, vmax=360)
+            rim = {"edgecolors": "#8b93a3", "linewidths": 0.6} if theme.dark else {}     # "twilight" is dark at 180
+            sc = ax.scatter(xy[:, 0], xy[:, 1], c=ph, s=dot * (0.3 + 0.7 * a), cmap="twilight", vmin=0, vmax=360, **rim)
             cb = fig.colorbar(sc, ax=ax)
             cb.set_label("Phase (deg)", fontsize=9)
             cb.ax.tick_params(labelsize=8)
