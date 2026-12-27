@@ -178,10 +178,13 @@ def test_three_faces_in_a_circle_are_refused():
 def test_lines_are_hidden_behind_opaque_faces_and_drawn_before_translucent_ones():
     seg = np.array([[[-5, 5, 0.5], [15, 5, 0.5]]], float)
     square = [(0, 0), (10, 0), (10, 10), (0, 10)]
-    out = V.visible_lines([face(square, (0, 0, 0.1))], [(seg, (0, 0, 0), 1.0, 1.0)])
+    out = V.visible_lines([face(square, (0, 0, 0.1))], [V.Edges(seg, (0, 0, 0), 1.0)])
     assert sorted(round(float(np.ptp(li.points[:, 0])), 6) for li in out[1]) == [5, 5] and not out.get(0)
-    out = V.visible_lines([face(square, (0, 0, 0.1), opacity=0.5)], [(seg, (0, 0, 0), 1.0, 1.0)])
+    out = V.visible_lines([face(square, (0, 0, 0.1), opacity=0.5)], [V.Edges(seg, (0, 0, 0), 1.0)])
     assert [round(float(np.ptp(li.points[:, 0])), 6) for li in out[0]] == [10]
+    plane = [face(square, (0, 0, 0.5))]                             # in the plane of a face: on it, the grid below
+    assert len(V.visible_lines(plane, [V.Edges(seg, (0, 0, 0), 1.0)])[1]) == 1
+    assert len(V.visible_lines(plane, [V.Edges(seg, (0, 0, 0), 1.0, below=True)])[1]) == 2
 
 
 def test_tex_file(tmp_path):

@@ -58,6 +58,15 @@ class Line:
 
 
 @dataclass
+class Edges:
+    points: np.ndarray          # (n, 2, 3): the ends of the segments on the page, with their depth
+    color: tuple
+    width: float
+    opacity: float = 1.0
+    below: bool = False         # hidden by a face in the same plane (the grid), instead of drawn on it
+
+
+@dataclass
 class Fill:
     shape: object
     color: tuple
@@ -203,7 +212,7 @@ def _flat_groups(P, tris):
 
 
 def _actor_shapes(actor, order: int, page: Page, lights):
-    """(faces, segments, faceted) of one actor; segments are (points (n, 2, 3), colour, width, opacity)."""
+    """(faces, edges, faceted) of one actor."""
     import shapely
     prop, mapper = actor.GetProperty(), actor.GetMapper()
     data = _polydata(actor)
@@ -260,7 +269,7 @@ def _actor_shapes(actor, order: int, page: Page, lights):
             faces.append(Face(shape, np.array([k[0], k[1], mid[2] - k @ mid[:2]]), tuple(color), opacity,
                               (-offset, order)))
     if len(seg):
-        lines.append((Q[seg], line_color, prop.GetLineWidth(), opacity))
+        lines.append(Edges(Q[seg], line_color, prop.GetLineWidth(), opacity))
     return faces, lines, faceted
 
 
@@ -363,14 +372,16 @@ def visible_lines(faces: list, lines: list) -> dict:
     """The visible parts of the lines by the number of the face they are drawn before (len(faces): on top)."""
     import shapely
     out, cut_off = defaultdict(list), defaultdict(list)
-    if sum(len(s) for s, *_ in lines) > MAX_SEGMENTS:
+    if sum(len(e.points) for e in lines) > MAX_SEGMENTS:
         raise NotPossible("it has too many edges")
     shapes = [f.shape for f in faces]
     rims = [s.boundary for s in shapes]
     for s in shapes:
         shapely.prepare(s)
     tree = shapely.STRtree(shapes)
-    for segs, color, width, opacity in lines:
+    for edges in lines:
+        segs, color, width, opacity = edges.points, edges.color, edges.width, edges.opacity
+        tie = -LINE_TIE if edges.below else LINE_TIE
         near = defaultdict(list)
         if faces:
             q, r = tree.query(shapely.linestrings(segs[:, :, :2]), predicate="intersects")
@@ -401,7 +412,7 @@ def visible_lines(faces: list, lines: list) -> dict:
                 m = a + (t0 + t1) / 2 * (b - a)
                 at, hidden = len(faces), False
                 for j in near[i]:
-                    if m[2] - faces[j].plane @ (m[0], m[1], 1) > LINE_TIE and \
+                    if m[2] - faces[j].plane @ (m[0], m[1], 1) > tie and \
                             shapely.intersects_xy(shapes[j], m[0], m[1]):
                         if faces[j].opacity >= 1:
                             hidden = True
@@ -603,6 +614,9 @@ def collect(view, background, opaque_only: bool = False) -> Scene:
         if not isinstance(a, vtk.vtkActor):
             raise NotPossible("it shows dimensions or labels over the model")
         f, li, faceted = _actor_shapes(a, i, page, lights)
+        if a is view.grid_actor:
+            for e in li:
+                e.below = True
         faces += f
         lines += li
         scene.faceted |= faceted
