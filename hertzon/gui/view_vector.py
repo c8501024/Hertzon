@@ -560,6 +560,101 @@ def _color_bar(bar, ren) -> list:
     return items
 
 
+def _text_width(text: str, size: float) -> float:
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextPath
+    return TextPath((0, 0), text, size=size, prop=FontProperties(family=font_family())).get_extents().width \
+        if text.strip() else 0.0
+
+
+def _ticks(lo: float, hi: float, log: bool, most: int = 6) -> list:
+    """Round values from lo to hi as (position from 0 to 1, text)."""
+    from matplotlib.ticker import LogLocator, MaxNLocator, ScalarFormatter
+    if not hi > lo:
+        return [(0.5, f"{lo:.3g}")]
+    slack = 1e-9 * (hi - lo)
+    if log:
+        v = [x for x in LogLocator(numticks=most).tick_values(lo, hi) if lo * (1 - 1e-9) <= x <= hi * (1 + 1e-9)]
+        if len(v) >= 3:
+            return [(float(np.log(x / lo) / np.log(hi / lo)), f"{x:g}") for x in v]
+    v = np.array([x for x in MaxNLocator(most, steps=[1, 2, 2.5, 5, 10]).tick_values(lo, hi)
+                  if lo - slack <= x <= hi + slack])
+    v[np.abs(v) < slack] = 0.0
+    big = np.abs(v).max()
+    if big >= 1e5 or big < 1e-3:
+        text = [f"{x:.3g}" for x in v]
+    else:                                       # the same number of decimals at every tick
+        f = ScalarFormatter(useOffset=False, useMathText=False)
+        f.set_scientific(False)
+        f.create_dummy_axis()
+        f.axis.set_view_interval(lo, hi)
+        f.axis.set_data_interval(lo, hi)
+        f.set_locs(v)
+        text = [f(x) for x in v]
+    at = np.log(v / lo) / np.log(hi / lo) if log else (v - lo) / (hi - lo)
+    return [(float(t), x) for t, x in zip(at, text)]
+
+
+def _paper_bars(view, size: float) -> list:
+    """The colour bars for a figure with lettering of a fixed size: slim, without a frame, with round numbers.
+    They stand at the right edge, in a narrow figure the second one at the left; a bar the user has dragged stays where it was put."""
+    import shapely
+    ren = view.plotter.renderer
+    W, H = ren.GetSize()
+    have = dict(view.plotter.scalar_bars.items())
+    names = [(name, t) for name in view.overlay_actors for t in view.overlay_bars.get(name, [])]
+    bars = [(name, have[t]) for name, t in names if t in have and have[t].GetVisibility()]
+    titles = [[x.strip() for x in (b.GetTitle() or "").split("\n") if x.strip()] for _, b in bars]
+    quantities = [t[-1] if t else "" for t in titles]
+    items, right, left = [], W - 0.6 * size, 0.6 * size
+    for (name, bar), title, quantity in zip(bars, titles, quantities):
+        lut = bar.GetLookupTable()
+        if lut is None:
+            continue
+        lo, hi = lut.GetRange()
+        log = bool(lut.UsingLogScale()) and lo > 0
+        title = title if quantities.count(quantity) > 1 else title[-1:]     # the plot's name only to tell them apart
+        ticks = _ticks(lo, hi, log)
+        bw, gap = 0.9 * size, 0.45 * size
+        numbers = bw + gap + max(_text_width(t, size) for _, t in ticks)
+        width = max([numbers] + [_text_width(t, size) for t in title])
+        height = min(0.5 * H, 16 * size)
+        moved = view.bar_positions.get(name)
+        at_left = not moved and right < W - size and right - width < 0.7 * W    # no room beside the first: other side
+        x = moved[0] * W if moved else left if at_left else right - width
+        x = min(max(x, 0.3 * size), W - 0.3 * size - width)
+        room = (1.25 * len(title) + 0.6) * size             # for the title above the bar
+        y = moved[1] * H if moved else (H - height - room) / 2
+        y = min(max(y, (7 if at_left else 0.8) * size), H - 0.3 * size - height - room)
+        if at_left:
+            left = x + width + 1.2 * size
+        elif not moved:
+            right = x - 1.2 * size
+        x0 = x + (width - numbers) / 2                      # title and bar have the same middle
+        q = bar.GetLabelTextProperty()
+        ink = tuple(q.GetColor())
+        if view.legend_box:                                 # keeps the numbers readable over the model
+            pad = 0.35 * size
+            items.append(Fill(shapely.box(x - pad, y - 0.6 * size - pad / 2, x + width + pad, y + height + room),
+                              (1.0, 1.0, 1.0), 0.85))
+        n = 256
+        rgb = np.zeros((n, 1, 3))
+        for i in range(n):
+            c, t = [0.0, 0.0, 0.0], (i + 0.5) / n
+            lut.GetColor(lo * (hi / lo) ** t if log else lo + (hi - lo) * t, c)
+            rgb[n - 1 - i, 0] = c
+        items.append(Picture(x0, y, np.round(rgb * 255).astype(np.uint8), (bw, height)))
+        thin = 0.055 * size
+        items.append(Line(np.array(shapely.box(x0, y, x0 + bw, y + height).exterior.coords), ink, thin))
+        for t, text in ticks:
+            at = y + t * height
+            items.append(Line(np.array([[x0 + bw, at], [x0 + bw + 0.2 * size, at]]), ink, thin))
+            items.append(Label(x0 + bw + gap, at, text, size, ink, align="l"))
+        for i, line in enumerate(reversed(title)):
+            items.append(Label(x + width / 2, y + height + (1.1 + 1.25 * i) * size, line, size, ink))
+    return items
+
+
 def _cube(cube) -> list:
     if not cube.settings["show"]:
         return []
@@ -589,15 +684,18 @@ def helper_props(view) -> dict:
     return out
 
 
-def helpers(view) -> list:
-    """Axes, scale bar, colour bars and navigation cube as they are drawn now."""
+def helpers(view, font_px: float | None = None) -> list:
+    """Axes, scale bar, colour bars and navigation cube as they are drawn now; with font_px, the size of the
+    lettering in a figure, the colour bars are laid out for it."""
     ren, items = view.plotter.renderer, []
     for a, r in helper_props(view).items():
         if a.GetVisibility():
             if isinstance(a, vtk.vtkAxesActor):
                 items += _triad(a, r)
-            elif isinstance(a, vtk.vtkScalarBarActor):
+            elif isinstance(a, vtk.vtkScalarBarActor) and font_px is None:
                 items += _color_bar(a, r)
+    if font_px is not None:
+        items += _paper_bars(view, font_px)
     if view.scale_bar.visible:
         items += _scale_bar(view.scale_bar, ren)
     return items + _cube(view.cube)
@@ -666,13 +764,22 @@ def _figure(size_in, W: float, H: float):
     return fig, ax
 
 
-def _save(fig, path: str, dpi: float) -> None:
+def _save(fig, path: str, dpi: float, size_px, opaque: bool) -> None:
+    import io
     import matplotlib
     fmt = path.rsplit(".", 1)[-1].lower()
     # lettering stays text: editable, searchable and in the fonts of the document
     with matplotlib.rc_context({"svg.fonttype": "none", "pdf.fonttype": 42, "ps.fonttype": 42,
                                 "path.simplify": False}):
-        fig.savefig(path, format=fmt, dpi=dpi, transparent=True)
+        if fmt != "png":
+            fig.savefig(path, format=fmt, dpi=dpi, transparent=True)
+            return
+        from PIL import Image
+        fig.set_size_inches((size_px[0] + 0.01) / dpi, (size_px[1] + 0.01) / dpi)     # whole pixels, not one less
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=dpi, transparent=True)
+        img = Image.open(buf)
+        (img.convert("RGB") if opaque else img).save(path, dpi=(dpi, dpi))
 
 
 def _image(ax, px, x0, y0, x1, y1, z) -> None:
@@ -725,4 +832,4 @@ def write_scene(path: str, scene: Scene, size_in, size_px, dpi: float) -> None:
             _image(ax, it.pixels, it.x, it.y, it.x + w, it.y + h, z)
     ax.set_xlim(0, W)                           # pictures change the limits
     ax.set_ylim(0, H)
-    _save(fig, path, dpi)
+    _save(fig, path, dpi, size_px, scene.background is not None)

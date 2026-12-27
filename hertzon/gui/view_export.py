@@ -125,6 +125,8 @@ def _apply_choices(view, opt: ViewExport, undo) -> None:
     for axes in (view.working_cs.axes, marker.GetOrientationMarker() if marker is not None else None):
         if isinstance(axes, vtk.vtkAxesActor):
             texts += [c.GetCaptionTextProperty() for c in view_vector.captions(axes)]
+    for bar in dict(p.scalar_bars.items()).values():
+        texts += [bar.GetLabelTextProperty(), bar.GetTitleTextProperty()]
     for tp in texts:
         if min(tp.GetColor()) > 0.8:        # light lettering of a dark view
             _put(undo, tp, "Color", ink)
@@ -170,7 +172,7 @@ def _sized(view, W: int, H: int, unit: float, lines_as_on_screen: bool = True):
                     _put(undo, pr, "LineWidth", pr.GetLineWidth() * rel * (thin if isinstance(a, vtk.vtkActor) else 1))
                     if hasattr(pr, "SetPointSize"):
                         _put(undo, pr, "PointSize", pr.GetPointSize() * rel)
-        grow = rel / (W / w0)               # colour bars grow with their lettering, their right edge stays
+        grow = rel / (W / w0)
         marker = getattr(ren, "axes_widget", None)
         if abs(grow - 1) > 0.02 and marker is not None and isinstance(marker.GetOrientationMarker(), vtk.vtkAxesActor):
             for c in view_vector.captions(marker.GetOrientationMarker()):   # letters as large as the others
@@ -179,14 +181,6 @@ def _sized(view, W: int, H: int, unit: float, lines_as_on_screen: bool = True):
                 undo.append(lambda t=t, m=mode: t.SetTextScaleMode(m))
                 t.SetTextScaleModeToNone()
                 _put(undo, c.GetCaptionTextProperty(), "FontSize", 12)
-        if abs(grow - 1) > 0.02:
-            for bar in dict(p.scalar_bars.items()).values():
-                x, y = bar.GetPosition()
-                bw, bh = bar.GetWidth(), bar.GetHeight()
-                undo.append(lambda b=bar, v=(x, y): b.SetPosition(*v))
-                _put(undo, bar, "Width", min(0.5, bw * grow))
-                _put(undo, bar, "Height", min(0.95 - y, bh * grow))
-                bar.SetPosition(max(0.0, x + bw - bar.GetWidth()), y)
         rw.SetSize(W, H)
         yield
 
@@ -301,7 +295,7 @@ def export_view(view, path: str, opt: ViewExport | None = None) -> ExportResult:
     try:
         W, H, unit, dpi = geometry(view, opt)
         size_in = (W / dpi, H / dpi)
-        if fmt == "png":
+        if fmt == "png" and opt.font_pt is None:
             from PIL import Image
             Image.fromarray(render_picture(view, opt)).save(path, dpi=(dpi, dpi))
             return ExportResult(path, W, H, size_in[0] * 25.4, False, "; ".join(note))
@@ -313,8 +307,8 @@ def export_view(view, path: str, opt: ViewExport | None = None) -> ExportResult:
             with _sized(view, W, H, unit, opt.font_pt is None), _without_ssaa(view):
                 view.plotter.render_window.Render()             # the helpers take their size and place
                 try:
-                    helpers = view_vector.helpers(view)
-                    if opt.shapes:
+                    helpers = view_vector.helpers(view, opt.font_pt and opt.font_pt * dpi / 72)
+                    if opt.shapes and fmt != "png":
                         scene = view_vector.collect(view, background, opaque_only=fmt == "eps")
                 except view_vector.NotPossible as e:
                     note.append(f"the model is embedded as a picture, because {e}")

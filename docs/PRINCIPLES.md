@@ -29,4 +29,5 @@ Options that change the result (higher resolution, other size, transparent backg
 as an explicit choice of the user in the export dialog. The default is always the screen.
 
 The export window of the 3D view is such a dialog: it opens with the size and the colours of the screen, and says which
-helpers are drawn. The navigation cube, a control and not a part of the model, is left out unless it is ticked.
+helpers are drawn. The navigation cube and the drawing grid, no parts of the model, are left out unless they are ticked.
+With a size for a paper the colour bars are laid out anew: slim, without a frame and with round numbers.

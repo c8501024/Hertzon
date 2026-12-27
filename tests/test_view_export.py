@@ -123,7 +123,15 @@ def test_fields_become_a_picture_and_the_colour_bar_stays_text(view, tmp_path):
     r = export_view(view, str(tmp_path / "a.pdf"), ViewExport(**COLUMN, latex=True))
     assert not r.shapes and "fields" in r.note
     tex = Path(r.tex_path).read_text()
-    assert r"Mag\_E [V/m]" in tex and "(mm)" in tex and tex.count(r"\put(") >= 1 + 5 + 4
+    assert r"Mag\_E [V/m]" in tex and "(mm)" in tex and tex.count(r"\put(") >= 1 + 4 + 4
+    assert " f}" not in tex and "0.005" in tex and "0.0099" not in tex      # round numbers, not the ends of the range
+
+
+def test_ticks_of_the_colour_bar_are_round():
+    assert [t for _, t in V._ticks(-0.1198, 0.1198, False)] == ["−0.10", "−0.05", "0.00", "0.05", "0.10"]
+    assert [t for _, t in V._ticks(-40, 0, False)][-1] == "0"
+    assert [t for _, t in V._ticks(0.1, 1000, True)] == ["0.1", "1", "10", "100", "1000"]
+    assert V._ticks(2.0, 2.0, False) == [(0.5, "2")]
 
 
 def test_translucent_model_in_eps_is_a_picture_and_says_so(view, tmp_path):
@@ -202,7 +210,7 @@ def test_dialog(view, tmp_path):
     settings = QSettings(str(tmp_path / "s.ini"), QSettings.IniFormat)
     dlg = ViewExportDialog(view, settings)
     o = dlg.options()
-    assert o.width_mm is None and o.background == "screen" and (o.axes, o.scale_bar, o.cube) == (True, True, False)
+    assert o.width_mm is None and o.background == "screen" and (o.axes, o.scale_bar, o.cube, o.grid) == (True, True, False, False)
     dlg.size.setCurrentText("IEEE_TAP_SingleColumn")
     dlg.format.setCurrentIndex(2)
     dlg.cube.setChecked(True)

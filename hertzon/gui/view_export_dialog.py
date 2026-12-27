@@ -15,7 +15,7 @@ BACKGROUNDS = {"As on screen": "screen", "White": "white", "Transparent": "trans
 
 
 class ViewExportDialog(QDialog):
-    """The first time: the view as on screen without the navigation cube, with axes and scale bar."""
+    """The first time: the view as on screen without navigation cube and grid, with axes and scale bar."""
 
     def __init__(self, view, settings=None, parent=None):
         super().__init__(parent)
@@ -80,7 +80,7 @@ class ViewExportDialog(QDialog):
     # ---- the last choices ----------------------------------------------------------------------------
     def _fields(self) -> dict:
         return {"format": self.format, "size": self.size, "background": self.background, "width": self.width,
-                "font": self.font, "dpi": self.dpi, "axes": self.axes, "scale_bar": self.scale_bar, "cube": self.cube,
+                "font": self.font, "dpi": self.dpi, "axes": self.axes, "scale_bar": self.scale_bar, "cube": self.cube, "grid": self.grid,
                 "as_picture": self.as_picture}
 
     def _restore(self) -> None:
@@ -90,7 +90,6 @@ class ViewExportDialog(QDialog):
         self.axes.setChecked(True)
         self.scale_bar.setChecked(True)
         grid = self.view.grid_actor
-        self.grid.setChecked(grid is not None and bool(grid.GetVisibility()))
         self.grid.setEnabled(grid is not None)
         if self.settings is None:
             return
