@@ -15,7 +15,8 @@ the GitHub release notes.
 
 ### Changed
 - Windows: `Hertzon.exe` and `hzmesh.dll` in the installer are compiled from their sources on GitHub Actions in the same
-  run that builds the installer, and `Hertzon.exe` shows the version of Hertzon in its properties (#858).
+  run that builds the installer. `Hertzon.exe` stays the same file from release to release, so virus scanners do not meet
+  a new unknown program each time (#858).
 
 ## 0.4.28 (2026-12-26)
 

@@ -61,7 +61,7 @@ jobs:
           $dir = "$env:RUNNER_TEMP\Hertzon"
           Start-Process -FilePath $exe -ArgumentList '/S', "/D=$dir" -Wait
           if (-not (Test-Path "$dir\.venv\hertzon_installed.txt")) { throw 'setup.ps1 did not finish: the package installation failed' }
-      - name: Hertzon.exe (compiled in this run) has the version and opens the main window
+      - name: Hertzon.exe (compiled in this run) opens the main window
         timeout-minutes: 15
         shell: pwsh
         env:
@@ -70,10 +70,8 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           $dir = "$env:RUNNER_TEMP\Hertzon"
-          $info = (Get-Item "$dir\Hertzon.exe").VersionInfo
-          $info | Format-List ProductName, ProductVersion, FileVersion, OriginalFilename
-          $ver = & "$dir\.venv\Scripts\python.exe" -c "import hertzon; print(hertzon.__version__)"
-          if ($info.ProductVersion -ne $ver) { throw "Hertzon.exe has version $($info.ProductVersion), not $ver" }
+          (Get-Item "$dir\Hertzon.exe").VersionInfo | Format-List ProductName, FileVersion, OriginalFilename
+          Get-FileHash "$dir\Hertzon.exe" | Format-List Hash
           $log = "$HOME\Hertzon_crash.log"
           Remove-Item $log -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath "$dir\Hertzon.exe" -PassThru
