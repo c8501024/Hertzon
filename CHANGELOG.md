@@ -6,6 +6,14 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Export of the 3D view for papers**: Modeler > Export > *3D View* (also in File > Export, on the Model and Desktop
+  ribbons and in the context menu of the view) saves the view as PNG, PDF, SVG or EPS. The templates
+  IEEE_TAP_SingleColumn (3.5 in) and IEEE_TAP_DoubleColumn (7.16 in) set width, lettering, resolution and a white
+  background; coordinate system, scale bar, grid and navigation cube can be switched on and off. PDF, SVG and EPS hold
+  the model as shapes and the lettering as text; field plots are embedded as a picture in the chosen resolution, with a
+  slim colour bar and round numbers.
+- **PDF + LaTeX**: a PDF without lettering and a `.pdf_tex` file that sets the lettering in the font of the paper
+  (`\input{model.pdf_tex}`).
 - Saving a report plot (the save button of the plot or right-click > **Save Plot...**) offers PNG, PDF, EPS, SVG and
   TIFF, the templates **IEEE_TAP_SingleColumn** and **IEEE_TAP_DoubleColumn** (3.5 and 7.16 in wide, 9 pt lettering,
   white background, 600 dpi), and **PDF + LaTeX**: a PDF without lettering and a `.pdf_tex` file that sets it in the
