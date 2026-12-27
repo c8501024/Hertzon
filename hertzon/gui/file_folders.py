@@ -13,6 +13,7 @@ Folders that no longer exist are skipped.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 DEFAULT_DIR = "files/default_project_dir"      # set by the user in Tools > Options > General
@@ -89,6 +90,18 @@ def remember_project(path, settings=None, saved: bool = False) -> None:
 def remember_touchstone(path, settings=None) -> None:
     if path:
         _settings(settings).setValue(LAST_TOUCHSTONE_DIR, str(Path(path).parent))
+
+
+def free_project_path(folder: str, name: str) -> str:
+    """A project file in the folder that does not exist yet, for a project saved without asking: Name.hzn, else
+    Name_2.hzn, ... A name whose results folder or chat file is left over from another project is taken as well."""
+    stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", name).strip(" .") or "Project"
+    n = 1
+    while True:
+        p = Path(folder) / (f"{stem}.hzn" if n == 1 else f"{stem}_{n}.hzn")
+        if not any(q.exists() for q in (p, p.with_suffix(".hznresults"), p.with_suffix(".hzai"))):
+            return str(p)
+        n += 1
 
 
 def in_dir(folder: str, name: str) -> str:

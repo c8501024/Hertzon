@@ -124,6 +124,10 @@ def mcp_config(pid: int) -> dict:
     return {"mcpServers": {"hertzon": {"command": s["command"], "args": s["args"], "env": env}}}
 
 
+def has_plugin(plugin_dir: Path | None) -> bool:
+    return plugin_dir is not None and (plugin_dir / ".claude-plugin" / "plugin.json").is_file()
+
+
 def claude_args(mcp_file: str, access: str = "hertzon", model: str = "", session: str | None = None,
                 system: str = "", plugin_dir: Path | None = PLUGIN_DIR) -> list[str]:
     """Arguments of the claude command for one chat (without the program)."""
@@ -133,7 +137,7 @@ def claude_args(mcp_file: str, access: str = "hertzon", model: str = "", session
     if access == "hertzon":
         # the project folder may hold a .claude/ or .mcp.json of someone else: only the user's own settings count
         a += ["--tools", ",".join(READ_TOOLS), "--setting-sources", "user"]
-    if plugin_dir is not None and (plugin_dir / ".claude-plugin" / "plugin.json").is_file():
+    if has_plugin(plugin_dir):
         a += ["--plugin-dir", str(plugin_dir)]
     if model:
         a += ["--model", model]
@@ -1562,7 +1566,10 @@ class ChatPanel(QWidget):
         d = Path(os.environ.get("HERTZON_HOME") or (Path.home() / ".hertzon")) / "ai"
         d.mkdir(parents=True, exist_ok=True)
         cfg = d / f"mcp-{os.getpid()}.json"
-        cfg.write_text(json.dumps(mcp_config(os.getpid()), indent=1), encoding="utf-8")
+        servers = mcp_config(os.getpid())
+        if has_plugin(PLUGIN_DIR):       # the skills come with --plugin-dir: the MCP server need not send them too
+            servers["mcpServers"]["hertzon"]["env"]["HERTZON_GUIDES"] = "plugin"
+        cfg.write_text(json.dumps(servers, indent=1), encoding="utf-8")
         cwd = self.project_dir()
         r = ClaudeRunner(chat, program, cwd)
         r.parser.session = chat.session
@@ -1594,10 +1601,8 @@ class ChatPanel(QWidget):
         r = ai_agents.AcpRunner(chat, program, args, self.project_dir(),
                                 ai_agents.acp_mcp_servers(mcp_config(os.getpid())), __version__)
         r.parser.session = chat.session
-        skills = PLUGIN_DIR / "skills"
-        r.context = ("[Hertzon] " + self._system_prompt() + (
-            f" Hertzon's design guides are in {skills} (one folder per skill with a SKILL.md); read the ones that "
-            "fit before you design." if skills.is_dir() else ""))
+        r.context = ("[Hertzon] " + self._system_prompt() + " Before you design, tune or judge a design, read the "
+                     "guide that fits with the hertzon tool design_guide.")
         r.event.connect(chat.on_event)
         r.stopped.connect(chat.stopped)
         r.event.connect(lambda ev, r=r: ev[0] == "session" and r.session_lost and chat.note(

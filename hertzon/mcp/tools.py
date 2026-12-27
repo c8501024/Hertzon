@@ -40,6 +40,8 @@ def window_mode() -> bool:
 
 INSTRUCTIONS = """Hertzon is an electromagnetic AI design suite: 3D full-wave FEM (EMerge solver), circuits and PCBs, local workflow. These tools build
 and run simulations in Hertzon projects (.hzn files).
+Before you design, tune or judge a design, read the guide that fits with design_guide (Claude Code with the Hertzon
+plugin: the skill of the same name): hf-design-loop, antenna-design, circuit-first, results-check.
 
 Workflow
 1. create_project (or open_project). The project opens in a Hertzon window (one is started if none is
@@ -298,6 +300,13 @@ def load(args: dict, design_required: bool = True) -> Ctx:
         S.default_path = proj.path
         S.designs[_abspath(proj.path)] = des.name     # file mode: the design worked on last is the default
     return Ctx(proj, des, gui)
+
+
+def _now_at(path: str | None, design: str) -> None:
+    """The window saved its project as this file: the next calls without a project mean this one."""
+    if path:
+        S.default_path = path
+        S.designs[_abspath(path)] = design
 
 
 def commit(ctx: Ctx, label: str) -> dict:
@@ -648,6 +657,7 @@ def t_save_project(args):
     ctx = load(args)
     if ctx.gui is not None:
         r = ctx.gui.call("save", path=_abspath(args["path"]) if args.get("path") else None)
+        _now_at(r, ctx.des.name)
         return {"saved": r}
     if args.get("path"):
         newp = _abspath(args["path"])
@@ -1881,8 +1891,9 @@ def _run_study(ctx: Ctx, name: str, kind: str, args) -> dict:
     except ValueError as e:
         raise ToolError(f"{name}: {e}") from None
     if ctx.gui is not None:
-        r = ctx.gui.call("solve", design=d.name, setup="", **{kind: name})
-        return {"started": True, "in_window": True, **(r or {}),
+        r = ctx.gui.call("solve", design=d.name, setup="", **{kind: name}) or {}
+        _now_at(r.get("saved_as"), d.name)
+        return {"started": True, "in_window": True, **r,
                 "next": f"get_status({kind}=...) with wait_seconds; get_results({kind}=...)"}
     if not ctx.proj.path:
         raise ToolError("Save the project first")
@@ -1930,8 +1941,9 @@ def t_run_simulation(args):
         raise ToolError(f"Setup '{setup}' not found") from None
     if getattr(d, "kind", "3d") == "circuit":
         if ctx.gui is not None:
-            r = ctx.gui.call("analyze_circuit", design=d.name, setups=[setup], timeout=900)
-            return {"in_window": True, **(r or {}), "next": "get_results kind=sparameters"}
+            r = ctx.gui.call("analyze_circuit", design=d.name, setups=[setup], timeout=900) or {}
+            _now_at(r.get("saved_as"), d.name)
+            return {"in_window": True, **r, "next": "get_results kind=sparameters"}
         from .tools_more import analyze_circuit_file
         return {"in_window": False, **analyze_circuit_file(ctx, [setup]), "next": "get_results kind=sparameters"}
     sweep = args.get("sweep") or ""
@@ -1939,8 +1951,9 @@ def t_run_simulation(args):
     if mesh_only and schema.is_planar(d):
         raise ToolError("mesh_only is for 3D FEM: a Planar MoM design meshes its metal in every analysis")
     if ctx.gui is not None:
-        r = ctx.gui.call("solve", design=d.name, setup=setup, sweep=sweep, mesh_only=mesh_only)
-        return {"started": True, "in_window": True, **(r or {}),
+        r = ctx.gui.call("solve", design=d.name, setup=setup, sweep=sweep, mesh_only=mesh_only) or {}
+        _now_at(r.get("saved_as"), d.name)
+        return {"started": True, "in_window": True, **r,
                 "next": "get_status with wait_seconds to follow the passes"}
     if not ctx.proj.path:
         raise ToolError("Save the project first")
@@ -2966,7 +2979,8 @@ TOOLS = [
     Tool("get_project", "Full description of a design: units, variables, settings, objects with their "
          "history, boundaries, excitations, mesh operations, setups and solution states.",
          _schema({}), t_get_project, True),
-    Tool("save_project", "Save the project (in the window, or to a new path).",
+    Tool("save_project", "Save the project (in the window, or to a new path). Not needed before "
+         "run_simulation, which saves by itself.",
          _schema({"path": {"type": "string", "description": "optional: save as"}}), t_save_project),
     Tool("get_schema", "Available kinds and their properties (type, default, choices, help).",
          _schema({"section": {"type": "string", "enum": ["geometry", "operations", "boundaries", "excitations",
@@ -3140,7 +3154,8 @@ TOOLS = [
     Tool("validate", "Run the validation check (geometry, materials, boundaries, ports, setup).",
          _schema({"timeout_s": TIMEOUT}), t_validate, True),
     Tool("run_simulation", "Analyze a setup (adaptive passes, sweeps, far fields). Runs in the Hertzon window "
-         "when linked, otherwise as a background process. Returns at once; follow with get_status.",
+         "when linked, otherwise as a background process. Returns at once; follow with get_status. "
+         "Saves the project first by itself; one without a file yet gets one (saved_as in the answer: tell the user).",
          _schema({"setup": {"type": "string"}, "sweep": {"type": "string", "description": "only this sweep, "
                                                          "reusing the adaptive mesh of the analyzed setup (when the "
                                                          "model is unchanged: a switched-on sweep that enlarges the "
@@ -3243,8 +3258,9 @@ TOOLS = [
 ]
 
 
+from .guides import TOOLS as _GUIDE_TOOLS  # noqa: E402
 from .tools_io import TOOLS as _IO_TOOLS  # noqa: E402
 from .tools_more import TOOLS as _MORE_TOOLS  # noqa: E402
 from .tools_post import TOOLS as _POST_TOOLS  # noqa: E402
 
-TOOLS += _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS
+TOOLS += _GUIDE_TOOLS + _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS

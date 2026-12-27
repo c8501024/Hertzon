@@ -198,16 +198,9 @@ class AiLink(QObject):
             if path:
                 if not path.lower().endswith(".hzn"):
                     path += ".hzn"
-                doc.project.name = Path(path).stem
-                doc.project.save(path)
-                doc.dirty = False
-                w._add_recent(path)
-                w._update_title()
-                w.project_tree.rebuild()
+                w.save_as(path)
                 return path
-            if not doc.project.path:
-                raise RuntimeError("the project has no file yet; pass a path")
-            w.file_save()
+            self._save(always=True)
             return doc.project.path
         if cmd == "solve":
             from ..model.validate import validate
@@ -215,21 +208,18 @@ class AiLink(QObject):
             des = a.get("design") or doc.design_name
             if des != doc.design_name:
                 doc.set_design(des)
-            if not doc.project.path:
-                raise RuntimeError("save the project first (save_project with a path)")
             if not a.get("sweep") and getattr(doc.design, "kind", "3d") != "circuit":
                 bad = [c.message for c in validate(doc.project, doc.design, doc.tess, doc.errors,
                                                         w.solid_overlaps()) if c.level == "error"]
                 if bad:
                     raise RuntimeError("validation failed: " + "; ".join(bad))
-            if doc.dirty:
-                w.file_save()
+            saved = self._save()
             job = Job(doc.project.path, des, a.get("setup") or "", mesh_only=bool(a.get("mesh_only")),
                       sweep=a.get("sweep") or "", optimization=a.get("optimization") or "",
                       parametric=a.get("parametric") or "")
             w.solver.submit(job)
             w.project_tree.rebuild()
-            return {"key": job.key}
+            return {"key": job.key, **saved}
         if cmd == "open_report":
             # MCP set_report(open=true): the report as a tab of the window
             des = a.get("design") or doc.design_name
@@ -314,10 +304,7 @@ class AiLink(QObject):
             des = a.get("design") or doc.design_name
             if des != doc.design_name:
                 doc.set_design(des)
-            if not doc.project.path:
-                raise RuntimeError("save the project first (save_project with a path)")
-            if doc.dirty:
-                w.file_save()
+            saved = self._save()
             if not w._solve_cross_sections():
                 raise RuntimeError("the cross-sections of the full-wave line model could not be solved")
             out = {}
@@ -334,8 +321,22 @@ class AiLink(QObject):
                 out[s] = {"state": "done", "seconds": round(_time.time() - t, 2), **({"warnings": warns} if warns else {})}
             w.project_tree.rebuild()
             w._refresh_reports()
-            return out
+            return {**out, **saved}
         raise RuntimeError(f"unknown command {cmd!r}")
+
+    def _save(self, always: bool = False) -> dict:
+        """Save before a run: the solver reads the project file. A project without a file gets one, without a
+        dialog (nobody may sit at the window); the answer then names it as "saved_as"."""
+        w, doc = self.win, self.win.doc
+        if not doc.project.path:
+            try:
+                return {"saved_as": w.save_untitled()}
+            except OSError as e:
+                raise RuntimeError(f"the new project could not be saved ({e}); call save_project with a path in a "
+                                   "folder that can be written") from None
+        if doc.dirty or always:
+            w.file_save()
+        return {}
 
     def _cloud(self, a: dict) -> dict:
         """MCP cloud: where this window solves, the cloud offers with prices, a server of its own, its deletion."""

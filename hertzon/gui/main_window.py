@@ -2798,15 +2798,32 @@ class MainWindow(QMainWindow):
             return False
         if not path.endswith(".hzn"):
             path += ".hzn"
-        self.doc.project.name = Path(path).stem
-        self._save_project(path)
+        self.save_as(path)
+        return True
+
+    def save_as(self, path: str) -> None:
+        """Save the project as this file (Save As without the dialog)."""
+        from . import file_folders
+        before, self.doc.project.name = self.doc.project.name, Path(path).stem
+        try:
+            self._save_project(path)
+        except OSError:
+            self.doc.project.name = before
+            raise
         self._ai_chats_saved()
         file_folders.remember_project(path, self.settings, saved=True)
         self.doc.dirty = False
         self._add_recent(path)
         self._update_title()
         self.project_tree.rebuild()
-        return True
+
+    def save_untitled(self) -> str:
+        """Give a project without a file one, without asking: a free name in the folder Save As would start in."""
+        from . import file_folders
+        path = file_folders.free_project_path(file_folders.save_dir(None, self.settings), self.doc.project.name)
+        self.save_as(path)
+        self.msgs.add("info", f"Saved the new project as {path} (File > Save As for another place)")
+        return path
 
     def _fill_examples(self) -> None:
         self.example_menu.clear()
