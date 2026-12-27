@@ -5,6 +5,8 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.29 (2026-12-27)
+
 ### Added
 - A dark theme (#757): Tools > Options > General > *Theme* is Light (the default), Dark or Same as system, which
   follows the light or dark setting of the operating system. It takes effect at the next start. Report and preview
