@@ -1,18 +1,22 @@
 """MCP tools for post-processing on the saved fields: Fields Calculator expressions (Poynting flux through any
 surface, closed or open, volume integrals, maxima, point values) and the power budget of an excitation (accepted,
-radiated and lost power, the losses per object and material split into dielectric/conduction and magnetic).
+radiated and lost power, the losses per object and material split into dielectric/conduction and magnetic),
+Edit Sources and the animation of field plots in the window.
 
 The evaluation is the one of the Fields Calculator in the window (gui.calc_bridge): the same names, units and
 geometry (a solid is its volume, or in flux() its closed boundary with the normal pointing out; a sheet is a
 face, drawn sheets outside the model are cut from the solver mesh)."""
 from __future__ import annotations
 
+import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 
-from .protocol import Tool, ToolError
-from .tools import _out_dir, _r, _schema, load, tessellate
+from . import live
+from .protocol import Tool, ToolError, max_wait, pause, progress
+from .tools import _abspath, _gui_for, _out_dir, _r, _schema, load, tessellate
 
 
 # ------------------------------------------------------------------------------------------------
@@ -477,6 +481,134 @@ def t_set_sources(args):
     return _sources_table(ctx, names)
 
 
+# ------------------------------------------------------------------------------------------------
+# animations
+# ------------------------------------------------------------------------------------------------
+ANIMATE_ACTIONS = ("start", "status", "play", "pause", "export", "close")
+ANIMATE_VARIABLES = ("phase", "frequency", "excitation")
+ANIMATE_WAIT_S = 100.0           # default wait for the frames and the GIF, then the window goes on alone
+_NO_WINDOW = ("Animations run in the 3D view of a Hertzon window: open the project with the live link on "
+              "(Tools > AI Assistants)")
+
+
+def _gif_path(ctx, path: str) -> str:
+    """Absolute path of the GIF; a relative one is next to the project file."""
+    p = Path(path).expanduser()
+    if not p.is_absolute():
+        if not ctx.proj.path:
+            raise ToolError("The project is not saved yet: give gif as an absolute path")
+        p = Path(ctx.proj.path).parent / p
+    if p.suffix.lower() != ".gif":
+        p = p.with_name(p.name + ".gif")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return str(p.resolve())
+
+
+def _number(args, key: str, lo: float, hi: float, whole: bool = False):
+    v = args.get(key)
+    if v is None:
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        raise ToolError(f"{key} is a number") from None
+    if not lo <= x <= hi or (whole and x != int(x)):
+        raise ToolError(f"{key} is a {'whole ' if whole else ''}number from {lo:g} to {hi:g}")
+    return int(x) if whole else x
+
+
+def _animate_job(ctx, args) -> dict:
+    d = ctx.des
+    plots = [p for p in d.field_plots if p.quantity != "Mesh"]
+    name = args.get("name") or (plots[-1].name if plots else None)
+    if name is None:
+        raise ToolError("The design has no field plot (set_field_plot creates one)")
+    if not any(p.name == name for p in plots):
+        raise ToolError(f"No field plot {name!r}; field plots: {[p.name for p in plots]} (set_field_plot creates one)")
+    var = args.get("variable")
+    if var is not None and var not in ANIMATE_VARIABLES:
+        raise ToolError(f"variable is one of {list(ANIMATE_VARIABLES)}")
+    if var is None and any(args.get(k) is not None for k in ("start", "stop", "steps", "phase_deg")):
+        raise ToolError("Give variable (phase or frequency) with start, stop, steps or phase_deg")
+    if var != "phase" and args.get("steps") is not None:
+        raise ToolError("steps is for variable=phase; the others show every stored frequency or excitation")
+    if var != "frequency" and args.get("phase_deg") is not None:
+        raise ToolError("phase_deg is for variable=frequency (the phase of every frame)")
+    job = {"design": d.name, "name": name, "variable": var.capitalize() if var else None,
+           "only": bool(args.get("only"))}
+    if var == "excitation":
+        if args.get("start") is not None or args.get("stop") is not None:
+            raise ToolError("variable=excitation shows all excitations; leave out start and stop")
+    elif var == "frequency":
+        ev = d.evaluator(ctx.proj)
+        for k in ("start", "stop"):
+            v = args.get(k)
+            try:
+                job[k] = None if v is None else float(v) if isinstance(v, (int, float)) else float(ev.freq(str(v)))
+            except Exception as e:  # noqa: BLE001
+                raise ToolError(f"{k}: {e}") from None
+        job["phase"] = _number(args, "phase_deg", -360, 360)
+    else:
+        for k in ("start", "stop"):
+            v = args.get(k)
+            job[k] = _number({k: v.strip().removesuffix("deg") if isinstance(v, str) else v}, k, -3600, 3600)
+        job["steps"] = _number(args, "steps", 2, 721, whole=True)
+    return job
+
+
+def _follow_animation(gui, wait_s) -> dict:
+    """The state of the window's animation; waits while it computes frames or saves the GIF."""
+    end = time.monotonic() + max_wait(ANIMATE_WAIT_S if wait_s is None else wait_s)
+    while True:
+        try:
+            r = gui.call("animation_status", timeout=60)
+        except live.LinkError as e:
+            raise ToolError(str(e)) from None
+        if r["state"] == "failed":
+            raise ToolError(f"Animation: {r['error']}")
+        if r["state"] not in ("computing", "saving gif"):
+            return r
+        done, _, total = r.get("computed", "").partition("/")
+        if total:
+            progress(int(done), int(total))
+        if time.monotonic() >= end or not pause(0.3):
+            r["note"] = "The window goes on; ask again with action=status."
+            return r
+
+
+def t_animate_field_plot(args):
+    action = args.get("action") or "start"
+    if action not in ANIMATE_ACTIONS:
+        raise ToolError(f"action is one of {list(ANIMATE_ACTIONS)}")
+    if action == "status":
+        # without reading the project: the window answers this also while it computes
+        path = args.get("project")
+        gui, _ = _gui_for(_abspath(path) if path else None)
+        if gui is None:
+            raise ToolError(_NO_WINDOW)
+        return _follow_animation(gui, args.get("wait_seconds"))
+    ctx = load(args)
+    if ctx.gui is None:
+        raise ToolError(_NO_WINDOW)
+    fps = _number(args, "fps", 1, 60, whole=True)
+    if action == "start":
+        cmd, job = "animate", _animate_job(ctx, args)
+    else:
+        cmd, job = "animation_control", {"action": action, "frame": _number(args, "frame", 1, 1e6, whole=True)}
+        if action == "export" and not args.get("gif"):
+            raise ToolError("action=export needs gif, the file to write")
+    job["fps"] = fps
+    if args.get("gif"):
+        if action not in ("start", "export"):
+            raise ToolError("gif is for action=start or export")
+        job["gif"] = _gif_path(ctx, args["gif"])
+    try:
+        ctx.gui.call(cmd, timeout=60, **job)
+    except live.LinkError as e:
+        raise ToolError(str(e)) from None
+    return _follow_animation(ctx.gui, args.get("wait_seconds"))
+
+
 TOOLS = [
     Tool("evaluate_fields", "Fields Calculator on the saved fields of a solution: value expressions such as "
          "flux(Obj, re(S)) (Poynting flux, W, through a sheet, face(Obj, k), a cut plane cut_xy(2mm) or the closed "
@@ -516,4 +648,32 @@ TOOLS = [
                                    "(circuit port -> {power_W, phase_deg}, default the first port with 1 W)"},
                   "field_type": {"type": "string", "enum": ["Total", "Scattered", "Incident"],
                                  "description": "incident waves: which field is shown"}}), t_set_sources),
+    Tool("animate_field_plot", "Animate a field plot in the 3D view of the Hertzon window, as Animate there: over the "
+         "phase (the wave travels), the stored frequencies of its solution, or the excitations (ports one after the "
+         "other). The other field plots on screen run along; only=true hides them first (plots on the same plane cover "
+         "each other). With gif the animation is also saved as a looping GIF, exactly as the view shows it (size, colours, measured speed). set_field_plot creates the plot; Mag_E, "
+         "Vector_E, Mag_Jsurf ... change with the phase, ComplexMag_* (amplitude) do not; a radiation pattern runs over "
+         "the frequencies of a sweep with saved far fields. action: start (default), status, pause (with frame: at "
+         "this frame, then show_result what=view gives its picture), play, export (the animation on screen as GIF, "
+         "also one the user started), close.",
+         _schema({"action": {"type": "string", "enum": list(ANIMATE_ACTIONS)},
+                  "name": {"type": "string", "description": "field plot (default the newest)"},
+                  "only": {"type": "boolean", "description": "hide the other field plots of the view (default false)"},
+                  "variable": {"type": "string", "enum": list(ANIMATE_VARIABLES),
+                               "description": "default phase where the plot depends on it"},
+                  "start": {"type": ["string", "number"], "description": "phase in deg (default 0) or frequency: "
+                            "'2GHz', a number is Hz (default the lowest stored)"},
+                  "stop": {"type": ["string", "number"], "description": "phase in deg (default 360) or frequency "
+                                                                        "(default the highest stored)"},
+                  "steps": {"type": "integer", "description": "phase: number of steps (default 35)"},
+                  "phase_deg": {"type": "number", "description": "frequency: phase of the frames (default the "
+                                                                 "plot's)"},
+                  "fps": {"type": "integer", "description": "playback speed, 1 to 60 frames/s (default: as set in "
+                                                            "the player, at first 8)"},
+                  "frame": {"type": "integer", "description": "pause: the frame to show, from 1"},
+                  "gif": {"type": "string", "description": "file to write; a relative path is next to the project "
+                                                           "file, an existing file is replaced"},
+                  "wait_seconds": {"type": "number", "description": "how long to wait for the frames and the GIF "
+                                                                    "(default 100); the window goes on after it"}}),
+         t_animate_field_plot),
 ]

@@ -42,7 +42,8 @@ With **Let AI assistants work in this window** every change appears in the open 
   - parametric sweeps, `set_parametric()`: every value is a full solve; with the property
     `ParallelVariations` several variations are solved at the same time.
 - Reports and pictures: `set_report()`, `set_field_plot()`, `show_result()` (Hertzon draws them as in its
-  window), `export()` (e.g. Touchstone).
+  window), `animate_field_plot()` (a field plot over phase, frequency or excitation, also as GIF), `export()` (e.g.
+  Touchstone).
 
 ## Many variants at once
 

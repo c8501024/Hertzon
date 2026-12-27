@@ -10,6 +10,9 @@ the GitHub release notes.
   TIFF, the templates **IEEE_TAP_SingleColumn** and **IEEE_TAP_DoubleColumn** (3.5 and 7.16 in wide, 9 pt lettering,
   white background, 600 dpi), and **PDF + LaTeX**: a PDF without lettering and a `.pdf_tex` file that sets it in the
   font of the paper (`\input{plot.pdf_tex}`).
+- **MCP tool `animate_field_plot`.** An AI assistant animates a field plot in the 3D view over the phase, the stored
+  frequencies or the excitations, as with *Animate*, sets the speed, pauses at a frame, and saves the animation as a GIF
+  exactly as the view shows it. It can also save an animation the user started.
 - Every AI assistant now gets Hertzon's design guides, not only Claude Code with its plugin: the MCP tool
   `design_guide` returns the guides (design loop, antennas, circuit first, checking results), and a short version comes
   by itself with the answer of the first tool call. Claude Code with the plugin has them as skills and gets no second
@@ -23,6 +26,8 @@ the GitHub release notes.
 - Choosing another theme in Tools > Options says that it takes effect after a restart and offers **Restart Now**
   (with the usual question to save; the open project is opened again) or **Later**. Nothing is restarted while an
   analysis runs.
+- The window stays responsive while the GIF of an animation is written, and it answers AI assistants while it computes
+  a plot, so they no longer take it for closed.
 
 ### Fixed
 - AI assistants: `run_simulation` saves the project itself. In a new project without a file it stopped with "save the
