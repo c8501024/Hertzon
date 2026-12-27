@@ -5,6 +5,12 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Fixed
+- AI assistants: `run_simulation` saves the project itself. In a new project without a file it stopped with "save the
+  project first"; now the project is saved under a free name in the folder where Save As starts, and the assistant and
+  the Message Manager say where. Nothing that exists is overwritten.
+- AI assistants: after `save_project` with a new path the next steps go on with the new file, not the one before.
+
 ## 0.4.29 (2026-12-27)
 
 ### Added
