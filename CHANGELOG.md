@@ -10,6 +10,8 @@ the GitHub release notes.
   TIFF, the templates **IEEE_TAP_SingleColumn** and **IEEE_TAP_DoubleColumn** (3.5 and 7.16 in wide, 9 pt lettering,
   white background, 600 dpi), and **PDF + LaTeX**: a PDF without lettering and a `.pdf_tex` file that sets it in the
   font of the paper (`\input{plot.pdf_tex}`).
+  The dialog shows a preview of the file and can leave out the title, legend, markers, bandwidth and the circles of
+  the solved frequencies; the plot on screen keeps them.
 - **MCP tool `animate_field_plot`.** An AI assistant animates a field plot in the 3D view over the phase, the stored
   frequencies or the excitations, as with *Animate*, sets the speed, pauses at a frame, and saves the animation as a GIF
   exactly as the view shows it. It can also save an animation the user started.

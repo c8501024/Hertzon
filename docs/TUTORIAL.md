@@ -99,7 +99,8 @@ dark theme, save and copy also offer a white background.
 or TIFF, as it is on screen or with a template: *IEEE_TAP_SingleColumn* (3.5 in) or *IEEE_TAP_DoubleColumn* (7.16 in),
 with 9 pt lettering on white. *PDF + LaTeX* writes the lettering into a `.pdf_tex` file next to the PDF; with
 `\usepackage{graphicx,xcolor}`, `\input{plot.pdf_tex}` puts the figure into the paper in the paper's own font. A formula between dollar signs in a name, such as
-`$S_{11}$`, is set with its index, in the plot and in the paper.
+`$S_{11}$`, is set with its index, in the plot and in the paper. The dialog shows a preview; untick *Title*,
+*Legend*, *Markers* or *Bandwidth* to leave them out of the file (the plot on screen keeps them).
 
 **Drawing with exact values.** You can draw by clicking on the grid, or type a coordinate into the
 X/Y/Z fields of the status bar and press Enter. For the tutorials it is easiest to draw roughly and then
