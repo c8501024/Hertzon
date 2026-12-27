@@ -4485,6 +4485,7 @@ class MainWindow(QMainWindow):
 
     def export_3d_view(self) -> None:
         """Modeler > Export > 3D View: a picture or shapes for a document (gui/view_export.py)."""
+        from . import busy
         from .view_export import export_view
         from .view_export_dialog import ViewExportDialog, with_extension
         dlg = ViewExportDialog(self.view, self.settings, self)
@@ -4496,14 +4497,12 @@ class MainWindow(QMainWindow):
         if not path:
             return
         path = with_extension(path, ext)
-        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            r = export_view(self.view, path, opt)
+            with busy.blocking():
+                r = export_view(self.view, path, opt)
         except (OSError, ValueError, RuntimeError) as e:
-            QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, "Export 3D View", f"The view could not be exported: {e}")
             return
-        QApplication.restoreOverrideCursor()
         what = f"{r.width} x {r.height} pixels" if ext == "png" else f"{r.width_mm:.1f} mm wide"
         also = f" and {os.path.basename(r.tex_path)} (in the paper: \\input{{{os.path.basename(r.tex_path)}}})" \
             if r.tex_path else ""
