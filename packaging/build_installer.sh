@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the Windows installer (dist/Hertzon-Setup-<version>.exe, needs NSIS: apt install nsis)
+# Builds the Windows installer (dist/Hertzon-Setup-<version>.exe, needs NSIS and mingw-w64: apt install nsis mingw-w64),
 # the Linux package (dist/Hertzon-<version>-linux.tar.gz) and the macOS package for Apple Silicon
-# (dist/Hertzon-<version>-macos-arm64.tar.gz).
+# (dist/Hertzon-<version>-macos-arm64.tar.gz). WINDOWS=0 leaves out the Windows installer.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VER=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
@@ -33,10 +33,15 @@ stage() {   # stage DEST FILES...
     local dest=$1; shift
     git ls-files -z -- "$@" | xargs -0 cp --parents -t "$dest"
 }
-stage "$STAGE/win" hertzon claude-plugin .claude-plugin examples docs/FEATURE_MATRIX.md docs/THIRD_PARTY.md Hertzon.exe setup.ps1 run.ps1 pyproject.toml uv.lock README.md LICENSE
-uv_binary uv-x86_64-pc-windows-msvc.zip "$STAGE/win"
-rm -f "$STAGE/win/hertzon/mesher/_bin/libhzmesh.so"
-makensis -V2 -DVERSION="$VER" -DSTAGE="$PWD/$STAGE/win" -DOUT="$PWD/dist/Hertzon-Setup-$VER.exe" packaging/installer.nsi
+if [ "${WINDOWS:-1}" != 0 ]; then
+    stage "$STAGE/win" hertzon claude-plugin .claude-plugin examples docs/FEATURE_MATRIX.md docs/THIRD_PARTY.md setup.ps1 run.ps1 pyproject.toml uv.lock README.md LICENSE
+    # Hertzon.exe and hzmesh.dll compiled here from their sources, not the files in the repository
+    rm "$STAGE/win/hertzon/mesher/_bin/hzmesh.dll"
+    bash packaging/build_windows_binaries.sh "$STAGE/win"
+    uv_binary uv-x86_64-pc-windows-msvc.zip "$STAGE/win"
+    rm -f "$STAGE/win/hertzon/mesher/_bin/libhzmesh.so"
+    makensis -V2 -DVERSION="$VER" -DSTAGE="$PWD/$STAGE/win" -DOUT="$PWD/dist/Hertzon-Setup-$VER.exe" packaging/installer.nsi
+fi
 
 L="$STAGE/linux/Hertzon-$VER"
 stage "$L" hertzon claude-plugin .claude-plugin examples docs/FEATURE_MATRIX.md docs/THIRD_PARTY.md pyproject.toml uv.lock README.md LICENSE

@@ -1,15 +1,19 @@
+#include "version.h"   /* written by build_windows_binaries.sh from pyproject.toml */
 1 ICON "hertzon.ico"
 1 VERSIONINFO
-FILEVERSION 0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION VER_NUMBERS
+PRODUCTVERSION VER_NUMBERS
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "FileDescription", "Hertzon - 3D full-wave FEM solver"
+      VALUE "FileVersion", VER_STRING
+      VALUE "InternalName", "Hertzon"
+      VALUE "OriginalFilename", "Hertzon.exe"
       VALUE "ProductName", "Hertzon"
-      VALUE "ProductVersion", "0.1.19"
+      VALUE "ProductVersion", VER_STRING
       VALUE "LegalCopyright", "GPL-2.0-or-later"
     END
   END

@@ -190,9 +190,16 @@ installation the same way and is removed by the normal uninstaller. On Linux the
 (Qt, OpenGL) still come from your package manager. `offline/THIRD_PARTY_LICENSES.txt` lists the licence and source
 of every package; SPARTA's source code is included.
 
-All three are built with `packaging/build_installer.sh` (needs NSIS for the Windows installer); GitHub Actions
-builds them and publishes a release for every version (`.github/workflows/release.yml`). The offline packages
+All three are built with `packaging/build_installer.sh` (needs NSIS and mingw-w64 for the Windows installer);
+GitHub Actions builds them and publishes a release for every version (`.github/workflows/release.yml`). Hertzon's own
+Windows binaries in the installer, `Hertzon.exe` and `hzmesh.dll`, are compiled from source in the same run
+(`packaging/build_windows_binaries.sh`). The offline packages
 come from `packaging/build_offline.sh` (`.github/workflows/offline.yml`).
+
+**Check a download (optional):** from the first release after 0.4.28 on, GitHub attests that each package was built from
+this repository by its release workflow. With the [GitHub CLI](https://cli.github.com),
+`gh attestation verify <file> -R c8501024/Hertzon` checks the file you downloaded. [SECURITY.md](SECURITY.md) also says
+how to report a security problem.
 
 **Windows, without installing:** unzip and double-click **`Hertzon.exe`**. On the first start it installs
 everything it needs next to it (its own Python 3.13 in `.python` and
@@ -583,7 +590,8 @@ These are requests, not conditions of the license: the GPL lets you use Hertzon 
 ## License
 
 GPL-2.0-or-later, the same as EMerge, which Hertzon links against.
-All Python packages Hertzon uses and their licences are listed in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+All Python packages Hertzon uses and their licences are listed in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md). When
+Hertzon connects to other computers and what it sends is listed in the [privacy policy](docs/PRIVACY_POLICY.md).
 
 ## No warranty
 
