@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, Q
                                QWidget, QGroupBox, QListWidget, QListWidgetItem, QFileDialog, QMessageBox,
                                QSplitter, QAbstractItemView)
 
+from . import theme
 from ..export import gerber as G
 
 LAYER_COLORS = ["#c8892b", "#2b7bc8", "#3a9a5b", "#9b59b6", "#c0392b", "#16a085", "#7f8c8d", "#d35400"]
@@ -232,7 +233,7 @@ class GerberExportDialog(QDialog):
                 self.layers.setItem(r, 0, chk)
                 nm = QTableWidgetItem(L.name)
                 nm.setData(Qt.UserRole, L.id)
-                nm.setForeground(QBrush(QColor(LAYER_COLORS[(L.number - 1) % len(LAYER_COLORS)])))
+                nm.setForeground(QBrush(QColor(theme.ink(LAYER_COLORS[(L.number - 1) % len(LAYER_COLORS)]))))
                 self.layers.setItem(r, 1, nm)
                 for c, text in ((2, f"Copper L{L.number} ({L.side})"),
                                 (3, f"{L.z0 * s:.5g}" + ("" if abs(L.z1 - L.z0) < 1e-12 else f" .. {L.z1 * s:.5g}")
@@ -249,7 +250,8 @@ class GerberExportDialog(QDialog):
                 self.objects.setItem(r, 0, QTableWidgetItem(it.label))
                 cat = QTableWidgetItem(CATEGORY_TEXT.get(it.category, it.category))
                 if it.category in ("ambiguous", "error"):
-                    cat.setForeground(QBrush(QColor(MSG_COLORS["warning" if it.category == "ambiguous" else "error"])))
+                    colour = MSG_COLORS["warning" if it.category == "ambiguous" else "error"]
+                    cat.setForeground(QBrush(QColor(theme.ink(colour))))
                 self.objects.setItem(r, 1, cat)
                 combo = QComboBox()
                 choices = [("skip", ROLE_TEXT["skip"])] + [(L.id, f"L{L.number} {L.name}") for L in res.layers] + \
@@ -294,14 +296,15 @@ class GerberExportDialog(QDialog):
         npth = len(res.drills) - pth
         txt = f"{n} copper layer(s), outline: {'yes' if res.outline else 'no'}, drills: {pth} PTH / {npth} NPTH"
         if not res.ok:
-            txt = f"<span style='color:{MSG_COLORS['error']}'>Export blocked: {len(res.errors)} error(s)</span>  " + txt
+            txt = theme.css(f"<span style='color:{MSG_COLORS['error']}'>Export blocked: {len(res.errors)} "
+                            f"error(s)</span>  ") + txt
         self.status.setText(txt)
 
     def _messages(self, msgs: list) -> None:
         self.msgs.clear()
         for m in msgs:
             it = QListWidgetItem(f"{MSG_ICONS.get(m.level, '')} {m.text}")
-            it.setForeground(QBrush(QColor(MSG_COLORS.get(m.level, "#000"))))
+            it.setForeground(QBrush(QColor(theme.ink(MSG_COLORS.get(m.level, "#000000")))))
             self.msgs.addItem(it)
         if not msgs:
             self.msgs.addItem(QListWidgetItem("✔ No problems found."))
@@ -456,7 +459,7 @@ class GerberExportDialog(QDialog):
     def _done(self, text: str, ok: bool) -> None:
         """Result of the last export in the status line (stays visible after the message box)."""
         col = "#1e8449" if ok else MSG_COLORS["error"]
-        self.status.setText(f"<span style='color:{col}'><b>{'✔' if ok else '✖'} {text}</b></span>")
+        self.status.setText(theme.css(f"<span style='color:{col}'><b>{'✔' if ok else '✖'} {text}</b></span>"))
 
 
 def _clean(s: str) -> str:

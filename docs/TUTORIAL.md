@@ -91,12 +91,16 @@ there, or drag the cube to rotate freely. The buttons under it zoom in, zoom out
 (drag the button, or click it to switch the Pan mode on and off). Its size and corner, the buttons or the whole cube
 are set in **Tools > Options > Modeler**. While you draw, the cube is inactive.
 
+**Light or dark.** **Tools > Options > General > Theme** switches Hertzon between Light, Dark and Same as system,
+from the next start on.
+
 **Drawing with exact values.** You can draw by clicking on the grid, or type a coordinate into the
 X/Y/Z fields of the status bar and press Enter. For the tutorials it is easiest to draw roughly and then
 type the exact values: in the **3D Modeler** tree next to the view, expand the object and click its
 creation entry (for example *CreateBox*), then edit Position, sizes and so on in the **Properties** panel.
 Clicking the object itself shows its name, material and display attributes. **Draw > Create Primitive by
-Dialog...** asks for all values at once instead.
+Dialog...** asks for all values at once instead. A double-click on an object opens its values in a dialog:
+**Apply** shows a change in the view and leaves the dialog open, **OK** closes it.
 
 **Thicken.** **Draw > Thicken Sheet...** turns a sheet into a solid. A positive thickness grows to the
 positive side of the sheet's main axis (+Z for a sheet in the XY plane), a negative one to the other side.

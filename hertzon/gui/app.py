@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import sys
 
+from . import theme
+
 
 def _crash_log():
     """Hard crashes (native code) and uncaught Python errors go to Hertzon_crash.log in the user's home,
@@ -308,8 +310,9 @@ def main(argv: list[str] | None = None) -> int:
     app.setOrganizationName("Hertzon")
     app.setStyle("Fusion")
     finder = _finder_files(app) if sys.platform == "darwin" else None
-    from .theme import apply as _theme
-    _theme(app)
+    from PySide6.QtCore import QSettings
+    from . import theme
+    theme.apply(app, QSettings("Hertzon", "Hertzon").value(theme.SETTING, theme.DEFAULT))
     # the Dock on macOS shows the window icon; the PNG is sharper there than the Windows icon file
     ico = Path(__file__).with_name("hertzon.png" if sys.platform == "darwin" else "hertzon.ico")
     if ico.exists():

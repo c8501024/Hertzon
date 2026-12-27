@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QWidget, QTableWidget, QTableWidgetItem, QComboBo
                                QVBoxLayout, QTabWidget, QLineEdit, QColorDialog, QPushButton, QHBoxLayout,
                                QAbstractItemView)
 
+from . import theme
 from ..model.schema import Prop, is_visible
 from ..model.expr import Evaluator, fmt_freq
 
@@ -104,6 +105,12 @@ def _solvers() -> list[str]:
 
 
 DYNAMIC_CHOICES: dict = {"Solver": _solvers}
+
+
+def _swatch(colour: str) -> str:
+    """Style of a button that shows a colour; on the dark theme its text is dark on a light colour."""
+    text = " color:#000000;" if theme.dark and QColor(colour).lightness() > 140 else ""
+    return f"background:{colour};{text}"
 
 
 class _PropTable(QTableWidget):
@@ -208,7 +215,7 @@ class PropertyGrid(QWidget):
             off = p.enabled_if is not None and str(self.values.get(p.enabled_if[0], "")) != p.enabled_if[1]
             ro = ro or off
             if off:
-                name.setForeground(QBrush(QColor("#9a9a9a")))
+                name.setForeground(QBrush(QColor(theme.ink("#9a9a9a"))))
             if p.type == "bool":
                 cb = QCheckBox()
                 cb.setChecked(str(val) == "True" and not off)
@@ -237,7 +244,7 @@ class PropertyGrid(QWidget):
                 t.setCellWidget(r, 1, combo)
             elif p.type == "color":
                 btn = QPushButton(val)
-                btn.setStyleSheet(f"background:{val};")
+                btn.setStyleSheet(_swatch(val))
                 btn.clicked.connect(lambda _=False, n=p.name, b=btn: self._pick_color(n, b))
                 t.setCellWidget(r, 1, btn)
             else:
@@ -254,7 +261,7 @@ class PropertyGrid(QWidget):
                 ev_it = QTableWidgetItem(txt)
                 ev_it.setFlags(Qt.ItemIsEnabled)
                 if not ok:
-                    ev_it.setForeground(QBrush(QColor("#c0392b")))
+                    ev_it.setForeground(QBrush(QColor(theme.ink("#c0392b"))))
                 t.setItem(r, 2, ev_it)
         self._loading = False
 
@@ -275,7 +282,7 @@ class PropertyGrid(QWidget):
         c = QColorDialog.getColor(QColor(self.values.get(name, "#808080")), self)
         if c.isValid():
             btn.setText(c.name())
-            btn.setStyleSheet(f"background:{c.name()};")
+            btn.setStyleSheet(_swatch(c.name()))
             self._set(name, c.name())
 
     _EXPR_TYPES = ("length", "point", "vector", "points", "freq", "angle", "int", "expr", "float", "impedance")
@@ -347,7 +354,7 @@ class PropertyGrid(QWidget):
                 ev_it = QTableWidgetItem(txt)
                 ev_it.setFlags(Qt.ItemIsEnabled)
                 if not ok:
-                    ev_it.setForeground(QBrush(QColor("#c0392b")))
+                    ev_it.setForeground(QBrush(QColor(theme.ink("#c0392b"))))
                 self.table.setItem(r, 2, ev_it)
                 self._loading = False
 
@@ -370,7 +377,7 @@ class PropertyGrid(QWidget):
                 ev_it = QTableWidgetItem(txt)
                 ev_it.setFlags(Qt.ItemIsEnabled)
                 if not ok:
-                    ev_it.setForeground(QBrush(QColor("#c0392b")))
+                    ev_it.setForeground(QBrush(QColor(theme.ink("#c0392b"))))
                 self.table.setItem(r, 2, ev_it)
         finally:
             self._loading = False

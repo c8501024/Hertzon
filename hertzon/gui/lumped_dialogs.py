@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QDialog, QFormLayout, QLineEdit, QComboBox, QChec
                                QPushButton, QHBoxLayout, QVBoxLayout, QDialogButtonBox, QFileDialog, QMessageBox,
                                QWidget)
 
+from . import theme
 from ..model import lumped as LU
 
 KIND_NAMES = {"R": "Resistor", "L": "Inductor", "C": "Capacitor", "S": "Touchstone component"}
@@ -143,8 +144,9 @@ class ComponentDialog(QDialog):
                                   "the design variables <name>_x, _y, _z: change them to move it.")
             return
         if self.gap + 1e-9 < G:
-            self.gap_info.setText(f"<span style='color:#c0392b'>The gap between the traces is {self.gap:.4g} mm, "
-                                  f"smaller than the pad gap G = {G:.4g} mm.</span>")
+            self.gap_info.setText(theme.css(f"<span style='color:#c0392b'>The gap between the traces is "
+                                            f"{self.gap:.4g} mm, "
+                                  f"smaller than the pad gap G = {G:.4g} mm.</span>"))
         else:
             self.gap_info.setText(f"Gap between the traces {self.gap:.4g} mm: pads of {(self.gap - G) / 2:.4g} mm "
                                   f"reach from the traces to the pad gap.")
@@ -167,8 +169,8 @@ class ComponentDialog(QDialog):
                                                           "gap G.")
             return
         if self.gap is not None and self.gap + 1e-9 < self.G.value():
-            QMessageBox.warning(self, "Insert Component", self.gap_info.text().replace("<span style='color:#c0392b'>",
-                                                                                      "").replace("</span>", ""))
+            red = theme.css("<span style='color:#c0392b'>")           # as _gap_text wrote it
+            QMessageBox.warning(self, "Insert Component", self.gap_info.text().replace(red, "").replace("</span>", ""))
             return
         self.accept()
 

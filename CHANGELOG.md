@@ -5,7 +5,14 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.4.29 (2026-12-27)
+
 ### Added
+- A dark theme (#757): Tools > Options > General > *Theme* is Light (the default), Dark or Same as system, which
+  follows the light or dark setting of the operating system. It takes effect at the next start. Report and preview
+  plots stay on white, so they look in a document as on the screen.
+- An **Apply** button in the dialogs that open by double-click on an object or one of its commands: the model follows
+  and the dialog stays open, to try dimensions one after the other (#750). Each Apply is one undo step.
 - Privacy policy (docs/PRIVACY_POLICY.md, linked from README and website): when Hertzon connects to other computers and
   what it sends.
 - Every installer and package of a release gets a build attestation by GitHub, so anyone can check that a download was
@@ -15,7 +22,8 @@ the GitHub release notes.
 
 ### Changed
 - Windows: `Hertzon.exe` and `hzmesh.dll` in the installer are compiled from their sources on GitHub Actions in the same
-  run that builds the installer, and `Hertzon.exe` shows the version of Hertzon in its properties (#858).
+  run that builds the installer. `Hertzon.exe` stays the same file from release to release, so virus scanners do not meet
+  a new unknown program each time (#858).
 
 ## 0.4.28 (2026-12-26)
 

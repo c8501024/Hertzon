@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QPlainTextEdit, QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
+from . import theme
 from ..model import schema
 from ..model import stackup as S
 from ..pcbimport import board as B
@@ -404,12 +405,12 @@ class PcbImportDialog(QDialog):
             it.setFlags(it.flags() & ~Qt.ItemIsEditable)
             msgs = (f.image.messages if f.image else []) + (f.drill.messages if f.drill else [])
             if f.error or any(m.level != "info" for m in msgs):
-                it.setForeground(QColor("#d68910"))
+                it.setForeground(QColor(theme.ink("#d68910")))
                 it.setToolTip("\n".join([f.error] + [m.text for m in msgs]).strip())
             self.table.setItem(r, 3, it)
             if f.kind in B.NOT_SIMULATED:
                 for c in (0, 2, 3):
-                    self.table.item(r, c).setForeground(QColor("#909090"))
+                    self.table.item(r, c).setForeground(QColor(theme.ink("#909090")))
         self.job_label.setText(f"KiCad board: {self.job_name} (stackup, nets)" if self.job and "KicadBoard" in self.job
                                else f"Job file: {self.job_name}" if self.job else "No job file (.gbrjob): the stackup is "
                                "assumed unless the design has one with the same number of copper layers.")

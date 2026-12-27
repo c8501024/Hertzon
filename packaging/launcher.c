@@ -2,7 +2,8 @@
    Python runs inside this process (python3XY.dll of the venv's base installation), so the Task Manager
    lists the program as Hertzon and not as Python. Should that fail, it starts pythonw.exe as before.
    Build (Linux, mingw-w64): packaging/build_windows_binaries.sh DEST. The installers get the file that script
-   compiles on GitHub Actions; the Hertzon.exe in the repository is only for running a downloaded source folder. */
+   compiles on GitHub Actions; the Hertzon.exe in the repository is the same file, for running a downloaded source
+   folder. */
 #include <windows.h>
 #include <shellapi.h>
 #include <wchar.h>

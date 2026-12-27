@@ -196,7 +196,7 @@ Windows binaries in the installer, `Hertzon.exe` and `hzmesh.dll`, are compiled 
 (`packaging/build_windows_binaries.sh`). The offline packages
 come from `packaging/build_offline.sh` (`.github/workflows/offline.yml`).
 
-**Check a download (optional):** from the first release after 0.4.28 on, GitHub attests that each package was built from
+**Check a download (optional):** from 0.4.29 on, GitHub attests that each package was built from
 this repository by its release workflow. With the [GitHub CLI](https://cli.github.com),
 `gh attestation verify <file> -R c8501024/Hertzon` checks the file you downloaded. [SECURITY.md](SECURITY.md) also says
 how to report a security problem.

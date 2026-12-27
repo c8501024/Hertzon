@@ -471,7 +471,7 @@ def _now() -> str:
 def _dot(color: str, d: int = 9) -> QLabel:
     lab = QLabel()
     lab.setFixedSize(d + 6, d + 6)
-    lab.setStyleSheet(f"background:{color}; border-radius:{d // 2}px; margin:3px;")
+    lab.setStyleSheet(theme.css(f"background:{color}; border-radius:{d // 2}px; margin:3px;"))
     return lab
 
 
@@ -493,7 +493,7 @@ def _label(text: str = "", css: str = "", fmt=Qt.PlainText) -> QLabel:
     lab.setTextFormat(fmt)
     lab.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse)
     lab.setOpenExternalLinks(True)
-    lab.setStyleSheet(css)
+    lab.setStyleSheet(theme.css(css))
     lab.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
     return lab
 
@@ -514,15 +514,16 @@ class _ToolGroup(QFrame):
     def __init__(self):
         super().__init__()
         self.setObjectName("tools")
-        self.setStyleSheet(f"QFrame#tools{{background:{theme.WINDOW};border-radius:8px}} "
-                           "QLabel{background:transparent}")
+        self.setStyleSheet(theme.css(f"QFrame#tools{{background:{theme.WINDOW};border-radius:8px}} "
+                           "QLabel{background:transparent}"))
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 6, 10, 6)
         lay.setSpacing(2)
         self.head = QToolButton()
         self.head.setCheckable(True)
         self.head.setChecked(True)
-        self.head.setStyleSheet(f"QToolButton{{border:none;color:{theme.MUTED};font-size:12px;text-align:left}}")
+        self.head.setStyleSheet(theme.css(f"QToolButton{{border:none;color:{theme.MUTED};"
+                                          "font-size:12px;text-align:left}"))
         self.head.toggled.connect(self._fold)
         lay.addWidget(self.head)
         self.rows: dict[str, list] = {}
@@ -558,14 +559,14 @@ class _ToolGroup(QFrame):
 
     def _paint(self, tid: str) -> None:
         row, label, summary, sub, ok = self.rows[tid]
-        mark = {None: f"<span style='color:{STATUS['working'][0]}'>●</span>",
-                True: f"<span style='color:{STATUS['done'][0]}'>✓</span>",
-                False: f"<span style='color:{STATUS['error'][0]}'>✗</span>",
-                "stopped": f"<span style='color:{STATUS['idle'][0]}'>–</span>"}[ok]
+        mark = {None: theme.css(f"<span style='color:{STATUS['working'][0]}'>●</span>"),
+                True: theme.css(f"<span style='color:{STATUS['done'][0]}'>✓</span>"),
+                False: theme.css(f"<span style='color:{STATUS['error'][0]}'>✗</span>"),
+                "stopped": theme.css(f"<span style='color:{STATUS['idle'][0]}'>–</span>")}[ok]
         esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
-        row.setText(f"{'&nbsp;&nbsp;&nbsp;↳ ' if sub else ''}{mark}&nbsp; <span style='font-family:monospace;"
+        row.setText(theme.css(f"{'&nbsp;&nbsp;&nbsp;↳ ' if sub else ''}{mark}&nbsp; <span style='font-family:monospace;"
                     f"color:{theme.INK}'>{esc(label)}</span>&nbsp;&nbsp;<span style='color:{theme.MUTED}'>"
-                    f"{esc(summary)}</span>")
+                    f"{esc(summary)}</span>"))
 
     def pending_names(self) -> set[str]:
         return {r[1] for r in self.rows.values() if r[4] is None}
@@ -580,7 +581,7 @@ class ChatView(QScrollArea):
         self.setFrameShape(QFrame.NoFrame)
         body = QWidget()
         body.setObjectName("body")
-        body.setStyleSheet("QWidget#body{background:white}")
+        body.setStyleSheet(theme.css("QWidget#body{background:white}"))
         self.msgs = QVBoxLayout(body)
         self.msgs.setContentsMargins(14, 14, 14, 14)
         self.msgs.setSpacing(12)
@@ -630,8 +631,8 @@ class ChatView(QScrollArea):
         v.addWidget(lab)
         b = QToolButton()
         b.setText(ACTIONS[action])
-        b.setStyleSheet(f"QToolButton{{border:1px solid {theme.LINE};border-radius:4px;padding:4px 12px;"
-                        f"background:{theme.NAVY};color:white}}")
+        b.setStyleSheet(theme.css(f"QToolButton{{border:1px solid {theme.LINE};border-radius:4px;padding:4px 12px;"
+                        f"background:{theme.NAVY};color:white}}"))
         b.clicked.connect(lambda _=False: self.on_action(action))
         row = QHBoxLayout()
         row.addWidget(b)
@@ -691,9 +692,9 @@ class ChatView(QScrollArea):
         self._group = None
         card = QFrame()
         card.setObjectName("perm")
-        card.setStyleSheet(f"QFrame#perm{{background:white;border:1px solid {STATUS['waiting'][0]};"
+        card.setStyleSheet(theme.css(f"QFrame#perm{{background:white;border:1px solid {STATUS['waiting'][0]};"
                            "border-left:4px solid " + STATUS["waiting"][0] + ";border-radius:8px}"
-                           "QLabel{background:transparent}")
+                           "QLabel{background:transparent}"))
         v = QVBoxLayout(card)
         v.setContentsMargins(10, 8, 10, 8)
         v.addWidget(_label(f"The agent wants to use: {title}", f"color:{theme.INK};font-size:12px;font-weight:600"))
@@ -710,9 +711,9 @@ class ChatView(QScrollArea):
             b = QToolButton()
             b.setText(o.get("name") or o.get("optionId") or "?")
             allow = str(o.get("kind", "")).startswith("allow")
-            b.setStyleSheet(f"QToolButton{{border:1px solid {theme.LINE};border-radius:4px;padding:3px 10px;"
+            b.setStyleSheet(theme.css(f"QToolButton{{border:1px solid {theme.LINE};border-radius:4px;padding:3px 10px;"
                             f"background:{theme.NAVY if allow else 'white'};color:{'white' if allow else theme.INK}}}"
-                            "QToolButton:disabled{background:#eef0f3;color:#9aa0aa}")
+                            "QToolButton:disabled{background:#eef0f3;color:#9aa0aa}"))
             b.clicked.connect(lambda _=False, o=o: pick(o.get("optionId"), o.get("name") or ""))
             buttons.append(b)
             row.addWidget(b)
@@ -1011,13 +1012,13 @@ class ChatPanel(QWidget):
     # ---- layout ---------------------------------------------------------------------------------------------
     def _build(self) -> None:
         self.setObjectName("aichat")
-        self.setStyleSheet("QWidget#aichat{background:white}")
+        self.setStyleSheet(theme.css("QWidget#aichat{background:white}"))
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
         head = QFrame()
         head.setObjectName("head")
-        head.setStyleSheet(f"QFrame#head{{background:white;border-bottom:1px solid {theme.LINE}}}")
+        head.setStyleSheet(theme.css(f"QFrame#head{{background:white;border-bottom:1px solid {theme.LINE}}}"))
         h = QHBoxLayout(head)
         h.setContentsMargins(12, 8, 6, 8)
         self.dot = _dot(STATUS["idle"][0])
@@ -1035,7 +1036,7 @@ class ChatPanel(QWidget):
         self.list_btn = QToolButton()
         self.list_btn.setText("☰")
         self.list_btn.setToolTip("Chats of this project")
-        self.list_btn.setStyleSheet(btn_css)
+        self.list_btn.setStyleSheet(theme.css(btn_css))
         self.list_btn.setPopupMode(QToolButton.InstantPopup)
         self.list_menu = QMenu(self.list_btn)
         self.list_menu.aboutToShow.connect(self._fill_list)
@@ -1044,8 +1045,8 @@ class ChatPanel(QWidget):
         new = QToolButton()
         new.setText("＋")
         new.setToolTip("New chat (the arrow: choose the agent)")
-        new.setStyleSheet(btn_css.replace("QToolButton::menu-indicator{image:none;width:0px}", "")
-                          + "QToolButton::menu-button{border:none;width:12px}")
+        new.setStyleSheet(theme.css(btn_css.replace("QToolButton::menu-indicator{image:none;width:0px}", "")
+                          + "QToolButton::menu-button{border:none;width:12px}"))
         new.setPopupMode(QToolButton.MenuButtonPopup)
         self.new_menu = QMenu(new)
         self.new_menu.aboutToShow.connect(self._fill_new)
@@ -1062,13 +1063,13 @@ class ChatPanel(QWidget):
         f.setContentsMargins(12, 6, 12, 12)
         box = QFrame()
         box.setObjectName("box")
-        box.setStyleSheet("QFrame#box{background:white;border:1px solid #cfd4dc;border-radius:10px}")
+        box.setStyleSheet(theme.css("QFrame#box{background:white;border:1px solid #cfd4dc;border-radius:10px}"))
         bx = QVBoxLayout(box)
         bx.setContentsMargins(10, 8, 8, 8)
         self.input = _Input()
         self.input.setPlaceholderText("Ask Claude about this project …")
         self.input.setFixedHeight(54)
-        self.input.setStyleSheet("QPlainTextEdit{border:none;background:transparent;font-size:13px}")
+        self.input.setStyleSheet(theme.css("QPlainTextEdit{border:none;background:transparent;font-size:13px}"))
         self.input.setToolTip("Enter sends, Shift+Enter starts a new line")
         self.input.submit.connect(self.send)
         bx.addWidget(self.input)
@@ -1076,7 +1077,7 @@ class ChatPanel(QWidget):
         combo_css = (f"QComboBox{{border:1px solid {theme.LINE};border-radius:4px;padding:2px 8px;"
                      f"color:{theme.MUTED};background:white}} QComboBox::drop-down{{border:none;width:0px}}")
         self.agent_box = FlatCombo()
-        self.agent_box.setStyleSheet(combo_css)
+        self.agent_box.setStyleSheet(theme.css(combo_css))
         self.agent_box.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.agent_box.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.agent_box.setToolTip("The agent of a new chat (only agents installed on this computer are listed; "
@@ -1087,7 +1088,7 @@ class ChatPanel(QWidget):
         self.access = FlatCombo()
         for key, text in ACCESS:
             self.access.addItem(text, key)
-        self.access.setStyleSheet(combo_css)
+        self.access.setStyleSheet(theme.css(combo_css))
         self.access.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.access.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.access.setToolTip("Hertzon tools only: the agent works only through the Hertzon tools and may read "
@@ -1098,7 +1099,7 @@ class ChatPanel(QWidget):
         r.addStretch(1)
         self.model = FlatCombo()
         self._fill_models()
-        self.model.setStyleSheet(combo_css)
+        self.model.setStyleSheet(theme.css(combo_css))
         self.model.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.model.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.model.setToolTip("Model of the next new chat")
@@ -1222,8 +1223,8 @@ class ChatPanel(QWidget):
     def _busy_button(self, busy: bool) -> None:
         self.go.setText("■" if busy else "↑")
         self.go.setToolTip("Stop" if busy else "Send (Enter)")
-        self.go.setStyleSheet(f"QToolButton{{background:{theme.NAVY};color:white;border-radius:15px;"
-                              f"font-size:{13 if busy else 16}px;font-weight:700}}")
+        self.go.setStyleSheet(theme.css(f"QToolButton{{background:{theme.NAVY};color:white;border-radius:15px;"
+                              f"font-size:{13 if busy else 16}px;font-weight:700}}"))
 
     def _go_clicked(self) -> None:
         c = self.current
@@ -1284,7 +1285,7 @@ class ChatPanel(QWidget):
         c = self.current
         st = c.status if c else "idle"
         color, text = STATUS[st]
-        self.dot.setStyleSheet(f"background:{color}; border-radius:4px; margin:3px;")
+        self.dot.setStyleSheet(theme.css(f"background:{color}; border-radius:4px; margin:3px;"))
         self.head_title.setText(c.title if c else "New chat")
         claude = c is None or c.agent == "claude"
         model = (model_label(c.model) if c.model else model_title(str(self.win.settings.value(

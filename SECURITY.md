@@ -26,7 +26,7 @@ supported.
 
 ## Checking a download
 
-From the first release after 0.4.28 on, GitHub attests every installer and package of a release: the attestation states that this
+From 0.4.29 on, GitHub attests every installer and package of a release: the attestation states that this
 exact file was built by the release workflow of this repository, and from which commit. To check a file, install the
 [GitHub CLI](https://cli.github.com), sign in once with `gh auth login` and run
 

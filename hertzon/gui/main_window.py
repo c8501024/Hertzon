@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QMainWindow, QDockWidget, QTabWidget, QSplitter, 
                                QSpinBox, QDoubleSpinBox, QApplication, QWidget, QTableWidget,
                                QTableWidgetItem, QHeaderView)
 
+from . import theme
 from .. import __version__
 from ..model import groups as G
 from ..model.duplicate import duplicate as duplicate_objects
@@ -26,7 +27,7 @@ from ..model.expr import LENGTH_UNITS, clean_length, clean_point
 from ..model.materials import is_conductor, normalize_color
 from ..solver.results import results_dir
 from .doc import Document, Pick, material_targets, result_dir
-from .viewer import ModelerView, APPEARANCE, PLANE_NORMAL, SNAP_MODES
+from .viewer import ModelerView, PLANE_NORMAL, SNAP_MODES, appearance_defaults, appearance_group
 from .viewcube import DEFAULTS as NAVCUBE
 from .trees import ProjectTree, ModelTree, ROLE as TREE_ROLE, solution_state
 from .panels import PropertiesPanel, MessageManager, ProgressPanel, SolutionDataDialog, rename_object
@@ -118,7 +119,8 @@ class MainWindow(QMainWindow):
         self.view = ModelerView(self.doc)
         self.view.legend_box = self.settings.value("modeler/legend_box", True, type=bool)
         self.view.set_cube(**{k: self.settings.value(f"navcube/{k}", v, type=type(v)) for k, v in NAVCUBE.items()})
-        self.view.set_appearance({k: self.settings.value(f"appearance/{k}", v) for k, v in APPEARANCE.items()})
+        self.view.set_appearance({k: self.settings.value(f"{appearance_group()}/{k}", v)
+                                  for k, v in appearance_defaults().items()})
         self.model_tree = ModelTree(self.doc)
         split = QSplitter()
         split.addWidget(self.model_tree)
@@ -580,7 +582,7 @@ class MainWindow(QMainWindow):
         t.setMovable(False)
         t.setFloatable(False)
         t.setContextMenuPolicy(Qt.PreventContextMenu)
-        t.setStyleSheet("QToolBar#RibbonTB { border: none; padding: 0px; spacing: 0px; }")
+        t.setStyleSheet(theme.css("QToolBar#RibbonTB { border: none; padding: 0px; spacing: 0px; }"))
         self._ribbon_3d_action = t.addWidget(rb)
         self._circuit_ribbon(t)
         draw = lambda k: (lambda: self.start_draw(k))          # noqa: E731
@@ -3104,8 +3106,8 @@ class MainWindow(QMainWindow):
         dev = QLabel("")
         lay.addWidget(dev)
         if not have:
-            dev.setText("<span style='color:#b35c00'>fast-simplification is not installed "
-                        "(.venv\\Scripts\\python -m pip install fast-simplification).</span>")
+            dev.setText(theme.css("<span style='color:#b35c00'>fast-simplification is not installed "
+                        "(.venv\\Scripts\\python -m pip install fast-simplification).</span>"))
             spin.setEnabled(False)
 
         def update_dev():
@@ -3490,12 +3492,26 @@ class MainWindow(QMainWindow):
             dlg = EquationCurveDialog(self.doc, o, self)
         else:
             dlg = ObjectPropertiesDialog(self.doc, o, self)
-        if dlg.exec() != QDialog.Accepted:
-            return
-        if not created:
-            self.doc.checkpoint()
-        a = dlg.attr_values
-        o.history[0].props.update(dlg.cmd_values)
+        current, done, applied = name, (dict(dlg.cmd_values), dict(dlg.attr_values)), False
+
+        def apply(final: bool = False) -> None:
+            nonlocal current, done, applied
+            values = (dict(dlg.cmd_values), dict(dlg.attr_values))
+            if values == done and (applied or not final):
+                return                       # OK after Apply, or Apply without a change: no empty undo step
+            if applied or not (created and final):       # a new object: OK belongs to its creation
+                self.doc.checkpoint()
+            current = self._set_object_values(current, *values)
+            done, applied = values, True
+
+        dlg.applied.connect(apply)
+        if dlg.exec() == QDialog.Accepted:
+            apply(final=True)
+
+    def _set_object_values(self, name: str, cmd_values: dict, a: dict) -> str:
+        """Take over the values of the object dialog; the name of the object afterwards."""
+        o = self.des.obj(name)
+        o.history[0].props.update(cmd_values)
         new = a.get("Name", o.name).strip()
         if new and new != o.name and new not in self.des.all_names():
             rename_object(self.des, o.name, new)
@@ -3514,20 +3530,27 @@ class MainWindow(QMainWindow):
         o.wireframe = a.get("DisplayWireframe") == "True"
         o.orientation = a.get("Orientation", o.orientation) or "Global"
         self.doc.commit("model")
+        return o.name
 
     def edit_command(self, obj: str, index: int) -> None:
         if index < 0:
             self.edit_object_dialog(obj)
             return
-        o = self.des.obj(obj)
-        c = o.history[index]
+        c = self.des.obj(obj).history[index]
         dlg = NamedPropsDialog(f"Properties: {obj} - {c.kind}", c.kind, schema.GEOMETRY.get(c.kind, []), c.props,
                                self.doc.evaluator(), self._materials(), self)
         dlg.name_edit.setEnabled(False)
+
+        def apply() -> None:
+            command = self.des.obj(obj).history[index]
+            if dlg.values != command.props:      # OK after Apply: no empty undo step
+                self.doc.checkpoint()
+                command.props = dict(dlg.values)
+                self.doc.commit("model")
+
+        dlg.add_apply_button(apply)
         if dlg.exec() == QDialog.Accepted:
-            self.doc.checkpoint()
-            c.props = dlg.values
-            self.doc.commit("model")
+            apply()
 
     def create_region(self) -> None:
         p = schema.defaults(schema.GEOMETRY["CreateRegion"])
