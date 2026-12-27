@@ -75,3 +75,11 @@ def test_pdf_tex_takes_the_lettering_out_of_the_pdf(report, tmp_path):
         import subprocess
         text = subprocess.run([pdftotext, str(pdf), "-"], capture_output=True, text=True).stdout
         assert not text.strip(), text
+
+
+def test_formulas_stay_formulas_in_pdf_tex():
+    from hertzon.paper_export import tex_escape
+    assert tex_escape(r"$S_{11}$ of patch_1") == r"$S_{11}$ of patch\_1"       # subscript, as on screen
+    assert tex_escape("S_11") == r"S\_11" and tex_escape("5 $") == r"5 \$"     # no formula: as typed
+    assert tex_escape(r"$\mathdefault{10^{2}}$") == r"$\mathrm{10^{2}}$"       # tick labels of a log axis
+    assert tex_escape("$50% µ$") == r"$50\% \ensuremath{\mu}$"
