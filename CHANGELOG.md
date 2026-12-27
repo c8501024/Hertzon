@@ -5,6 +5,10 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Changed
+- Windows: `Hertzon.exe` and `hzmesh.dll` in the installer are compiled from their sources on GitHub Actions in the same
+  run that builds the installer, and `Hertzon.exe` shows the version of Hertzon in its properties (#858).
+
 ## 0.4.28 (2026-12-26)
 
 ### Fixed

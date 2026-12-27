@@ -11,7 +11,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04        # as in build.yml: its mingw-w64 compiles Hertzon.exe and hzmesh.dll
     timeout-minutes: 30
     strategy:
       matrix:
@@ -23,19 +23,16 @@ jobs:
           UVVER=$(awk '$1 == "version" { print $2 }' packaging/uv.txt)
           curl -LsSf "https://github.com/astral-sh/uv/releases/download/$UVVER/uv-installer.sh" | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Install NSIS
+      - name: Install NSIS and mingw-w64
         if: matrix.system == 'win'
-        run: sudo apt-get update && sudo apt-get install -y nsis
+        run: sudo apt-get update && sudo apt-get install -y nsis mingw-w64
       - name: Build the normal package
         run: |
           t0=$(date +%s)
           if [ "${{ matrix.system }}" = win ]; then
             bash packaging/build_installer.sh
           else
-            # the Linux and macOS packages need no NSIS: the Windows part is skipped
-            mkdir -p build/nomakensis && printf '#!/bin/sh\nexit 0\n' > build/nomakensis/makensis
-            chmod +x build/nomakensis/makensis
-            PATH="$PWD/build/nomakensis:$PATH" bash packaging/build_installer.sh
+            WINDOWS=0 bash packaging/build_installer.sh   # no NSIS and compiler needed
           fi
           echo "T_NORMAL=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
       - name: Build the offline package

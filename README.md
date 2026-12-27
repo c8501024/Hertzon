@@ -190,8 +190,10 @@ installation the same way and is removed by the normal uninstaller. On Linux the
 (Qt, OpenGL) still come from your package manager. `offline/THIRD_PARTY_LICENSES.txt` lists the licence and source
 of every package; SPARTA's source code is included.
 
-All three are built with `packaging/build_installer.sh` (needs NSIS for the Windows installer); GitHub Actions
-builds them and publishes a release for every version (`.github/workflows/release.yml`). The offline packages
+All three are built with `packaging/build_installer.sh` (needs NSIS and mingw-w64 for the Windows installer);
+GitHub Actions builds them and publishes a release for every version (`.github/workflows/release.yml`). Hertzon's own
+Windows binaries in the installer, `Hertzon.exe` and `hzmesh.dll`, are compiled from source in the same run
+(`packaging/build_windows_binaries.sh`). The offline packages
 come from `packaging/build_offline.sh` (`.github/workflows/offline.yml`).
 
 **Windows, without installing:** unzip and double-click **`Hertzon.exe`**. On the first start it installs
