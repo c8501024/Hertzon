@@ -1741,7 +1741,7 @@ class OptionsDialog(QDialog):
             else:
                 self.win.msgs.add("error", f"Installing SPARTA failed: {text[-2000:]}")
             try:
-                self._sparta_proc = None
+                self._sparta_proc = self.win._sparta_proc = None
                 self.sparta_install.setEnabled(True)
                 self._sparta_status("" if code == 0 else "Installation failed (see Message Manager)")
             except RuntimeError:      # the dialog is gone
@@ -1749,7 +1749,7 @@ class OptionsDialog(QDialog):
         p.finished.connect(done)
         self.sparta_install.setEnabled(False)
         self.sparta_state.setText("Installing ...")
-        self._sparta_proc = p
+        self._sparta_proc = self.win._sparta_proc = p
         p.start(args[0], args[1:])
 
     def _share_status(self, info: dict | None = None, checked: bool = False) -> None:
@@ -2378,9 +2378,12 @@ class OptionsDialog(QDialog):
             else:
                 s.setValue(f"{appearance_group()}/{k}", v)
         chosen = theme.CHOICES[self.theme.currentText()]
+        self.restart_for_theme = ""          # the theme that needs a restart to be seen (MainWindow.options)
         if chosen != s.value(theme.SETTING, theme.DEFAULT):
             s.setValue(theme.SETTING, chosen)
-            w.msgs.add("info", f"Theme '{self.theme.currentText()}': takes effect at the next start of Hertzon")
+            if theme.looks_dark(chosen) != theme.dark:
+                self.restart_for_theme = self.theme.currentText()
+                w.msgs.add("info", f"Theme '{self.restart_for_theme}': takes effect at the next start of Hertzon")
         w.view.set_appearance(self.colors)
         w.a_editnew.setChecked(self.edit_new.isChecked())
         if self.quality.currentText() != w.doc.display_quality:

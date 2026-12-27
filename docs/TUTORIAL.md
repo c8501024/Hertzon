@@ -92,7 +92,7 @@ there, or drag the cube to rotate freely. The buttons under it zoom in, zoom out
 are set in **Tools > Options > Modeler**. While you draw, the cube is inactive.
 
 **Light or dark.** **Tools > Options > General > Theme** switches Hertzon between Light, Dark and Same as system,
-from the next start on.
+from the next start on; Hertzon offers to restart right away.
 
 **Drawing with exact values.** You can draw by clicking on the grid, or type a coordinate into the
 X/Y/Z fields of the status bar and press Enter. For the tutorials it is easiest to draw roughly and then

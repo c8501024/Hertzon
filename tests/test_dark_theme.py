@@ -94,3 +94,79 @@ def test_dark_icons_are_light_lines(monkeypatch):
         assert brightest() > 180 > light
     finally:
         icons.icon.cache_clear()
+
+
+@pytest.fixture
+def window(tmp_path):
+    from PySide6.QtCore import QSettings
+    from hertzon.gui.main_window import MainWindow
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    w = MainWindow()
+    w.settings = QSettings(str(tmp_path / "s.ini"), QSettings.IniFormat)
+    yield w
+    app.processEvents()
+    w.maybe_save = lambda *a, **k: True
+    w.close()
+
+
+def test_restart_is_asked_only_when_the_look_changes(window, monkeypatch):
+    from hertzon.gui import dialogs
+    monkeypatch.setattr(theme, "system_dark", False)
+
+    def choose(name):
+        dlg = dialogs.OptionsDialog(window, window)
+        dlg.theme.setCurrentText(name)
+        dlg.apply()
+        return dlg.restart_for_theme
+
+    assert choose("Light") == ""
+    assert choose("Same as system") == ""      # the system is light: nothing would change
+    assert choose("Dark") == "Dark"
+    assert choose("Dark") == ""                # asked once, not with every OK
+    assert choose("Light") == ""               # back to what is shown
+
+
+@pytest.mark.parametrize("button, busy, restarts", [("Restart Now", False, True), ("Later", False, False),
+                                                    ("OK", True, False)])
+def test_offer_restart(window, monkeypatch, button, busy, restarts):
+    shown, done = [], []
+
+    def exec_(box):
+        shown.append([b.text().replace("&", "") for b in box.buttons()])
+        next(b for b in box.buttons() if b.text().replace("&", "") == button).click()
+
+    monkeypatch.setattr(QtWidgets.QMessageBox, "exec", exec_)
+    monkeypatch.setattr(window, "restart_hertzon", lambda: done.append(True))
+    if busy:
+        monkeypatch.setattr(window, "_busy_with", lambda: "An analysis is running")
+    window.offer_restart("Dark")
+    assert bool(done) is restarts
+    assert sorted(shown[0]) == (["OK"] if busy else ["Later", "Restart Now"])
+
+
+def test_restart_starts_again_only_when_the_window_closed(window, monkeypatch, tmp_path):
+    from hertzon.gui import restart
+    started = []
+    monkeypatch.setattr(restart, "start", started.append)
+    monkeypatch.setattr(QtWidgets.QApplication, "quit", lambda: None)
+    window.doc.project.path = str(tmp_path / "antenna.hzn")
+    monkeypatch.setattr(window, "maybe_save", lambda: False)       # Cancel in the question to save
+    window.restart_hertzon()
+    assert started == []
+    monkeypatch.setattr(window, "maybe_save", lambda: True)
+    window.restart_hertzon()
+    assert started == [[str((tmp_path / "antenna.hzn").resolve())]]
+
+
+def test_restart_command(tmp_path):
+    from hertzon.gui import restart
+    own = [sys.executable, "-m", "hertzon", "a.hzn"]
+    assert restart.command(["a.hzn"], "linux", tmp_path, {}) == own
+    (tmp_path / "Hertzon.exe").write_bytes(b"")
+    assert restart.command(["a.hzn"], "win32", tmp_path, {}) == own          # a source folder, not set up
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv" / "hertzon_installed.txt").write_text("ok")
+    assert restart.command(["a.hzn"], "win32", tmp_path, {}) == [str(tmp_path / "Hertzon.exe"), "a.hzn"]
+    bundle = {"__CFBundleIdentifier": restart.MAC_BUNDLE}
+    assert restart.command(["a.hzn"], "darwin", tmp_path, bundle)[:4] == ["open", "-n", "-b", restart.MAC_BUNDLE]
+    assert restart.command(["a.hzn"], "darwin", tmp_path, {}) == own         # started from a terminal

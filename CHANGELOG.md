@@ -5,6 +5,11 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Changed
+- Choosing another theme in Tools > Options says that it takes effect after a restart and offers **Restart Now**
+  (with the usual question to save; the open project is opened again) or **Later**. Nothing is restarted while an
+  analysis runs.
+
 ## 0.4.29 (2026-12-27)
 
 ### Added

@@ -28,6 +28,7 @@ CHOICES = {"Light": "light", "Dark": "dark", "Same as system": "system"}
 DEFAULT = "light"
 
 dark = False        # the theme of this run
+system_dark = False  # the colour scheme of the system at the start
 
 
 def _hls(colour: str) -> tuple[float, float, float, float]:
@@ -186,13 +187,18 @@ def system_is_dark(app) -> bool:
     return app.palette().color(QPalette.Window).lightness() < 128
 
 
+def looks_dark(mode: str) -> bool:
+    """Whether the theme "light", "dark" or "system" is a dark one here."""
+    return mode == "dark" or (mode == "system" and system_dark)
+
+
 def apply(app, mode: str = DEFAULT) -> None:
     """The theme of this run: mode is "light", "dark" or "system". Before the first window is made."""
-    global dark
+    global dark, system_dark
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QColor, QPalette
-    system = system_is_dark(app)          # before the scheme is set below
-    dark = mode == "dark" or (mode == "system" and system)
+    system = system_dark = system_is_dark(app)          # before the scheme is set below
+    dark = looks_dark(mode)
     set_scheme = getattr(app.styleHints(), "setColorScheme", None)      # Qt 6.8: title bars and native dialogs
     if set_scheme is not None and mode != "system":
         set_scheme(Qt.ColorScheme.Dark if dark else Qt.ColorScheme.Light)
