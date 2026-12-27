@@ -17,6 +17,9 @@ the GitHub release notes.
 ### Changed
 - The window stays responsive while the GIF of an animation is written, and it answers AI assistants while it computes
   a plot, so they no longer take it for closed.
+- At the end of an optimization the Message Manager says which evaluation is the best, whether it meets the goals and how
+  to apply it to the design. The design itself keeps its values, so optimizations that run one after the other are not
+  disturbed. A click on the message selects the optimization in the Project Manager.
 
 ### Fixed
 - AI assistants: `run_simulation` saves the project itself. In a new project without a file it stopped with "save the
