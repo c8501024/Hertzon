@@ -1,5 +1,6 @@
 """Loss along the free edges of thin metal sheets (edge_loss). The finite elements get the current of the outermost
-row of triangles right but too much loss: the conductor loss of a copper line was 1.2 to 3 times the exact one."""
+row of triangles right but too much loss: the conductor loss of a copper line was up to 1.9 times the exact one, and up
+to 3 times on a first pass."""
 import json
 from pathlib import Path
 
