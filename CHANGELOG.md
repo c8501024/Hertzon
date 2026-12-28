@@ -6,6 +6,10 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Import of ODB++ jobs** (Discussion #640): File > Import PCB reads the `.tgz` or `.zip` archive of a layout tool, or its
+  folder, with the copper of all layers, nets, pads, blind and buried vias, slots, the board shape and, when the job has
+  it, the stackup. The net filter and the ports on pads work as for a KiCad board. Checked with jobs of KiCad 9 and 10;
+  jobs of other tools are not tested yet.
 - **Rounded bend for microstrip lines** (*Rounded Bend*, MCURVE, with W and the radius of the centre line) in the
   schematic, on the board and with true arcs in the 3D layout. In Board Layout, right-click a line > Insert Bend >
   *Rounded bend* asks for the radius and splits the line without changing its whole length. *Create Circuit*

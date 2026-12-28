@@ -111,11 +111,12 @@ def t_import_pcb(args):
         pl = B.plan(files, job, jn, stackup=ctx.des.stackup, segments=seg, arcs=arcs)
         if args.get("nets"):
             if not pl.net_names():
-                raise ToolError("nets needs a KiCad board (.kicad_pcb): Gerber files are read without nets")
+                raise ToolError("nets needs a KiCad board (.kicad_pcb) or an ODB++ job: Gerber files are read without nets")
             pl.nets = [str(n) for n in args["nets"]]
         if args.get("ports"):
             if not pl.pads():
-                raise ToolError("ports needs a KiCad board (.kicad_pcb): Gerber files do not say which pads there are")
+                raise ToolError("ports needs a KiCad board (.kicad_pcb) or an ODB++ job: Gerber files do not "
+                                "say which pads there are")
             pl.ports = [tuple(str(q) for q in p) if isinstance(p, (list, tuple)) else str(p) for p in args["ports"]]
             pl.reference = str(args.get("reference_net") or "")
         if args.get("crop_mm"):
@@ -261,16 +262,18 @@ TOOLS = [
                   "plane": {"type": "string", "enum": ["XY", "YZ", "ZX"]},
                   "base": {"type": "string", "description": "file name base of the Gerber files"}},
                  ["kind", "path"]), t_export, True),
-    Tool("import_pcb", "Import a PCB from a KiCad board (.kicad_pcb, with its stackup and nets) or from Gerber, "
-         "Excellon and job files (files, folders or zip archives): the stackup (from the board or job file, "
-         "the design's stackup or a usual stack), the substrate in the board shape, copper on its layers, plated "
+    Tool("import_pcb", "Import a PCB from a KiCad board (.kicad_pcb) or an ODB++ job (.tgz, .zip or its folder), both "
+         "with stackup and nets, or from Gerber, Excellon and job files (files, folders or zip archives): the "
+         "stackup (from the board, the job or the job file, the design's stackup or a usual stack), the substrate "
+         "in the board shape, copper on its layers, plated "
          "vias and holes. crop_mm [x0, y0, x1, y1] from the board's lower left imports only a part. true_arcs "
          "(default true): round pads, track ends, arc tracks and curved edges of the copper become arcs; false "
          "makes them of straight segments. arc_segments: straight segments per full circle for the board outline, "
          "and for the copper without true_arcs (default 48). nets: only the copper and vias of these nets of a "
-         "KiCad board (* and ? as wildcards); name the reference planes too, usually GND. ports: surface pads of a "
-         "KiCad board as part.number, e.g. [\"J1.1\", \"U3.12\"]; each gets a 50 ohm lumped port down to the nearest "
-         "copper of reference_net (default GND) below it. Two pads of a part as a pair, e.g. [\"C1.1\", \"C1.2\"], get a "
+         "KiCad board or an ODB++ job (* and ? as wildcards); name the reference planes too, usually GND. "
+         "ports: surface pads of a KiCad board or an ODB++ job as part.number, e.g. [\"J1.1\", \"U3.12\"]; each gets a "
+         "50 ohm lumped port down to the nearest copper of reference_net (default GND) below it. "
+         "Two pads of a part as a pair, e.g. [\"C1.1\", \"C1.2\"], get a "
          "port across the gap between them instead. The result lists the ports with the pad edge they sit on, and the "
          "pads without a port with the reason.",
          _schema({"files": {"type": "array", "items": {"type": "string"}},
