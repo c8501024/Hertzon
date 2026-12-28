@@ -11,9 +11,9 @@ extend_line() makes a microstrip line longer so that an open end reaches the pin
 of it (the other part already lies in line with it): the line's L in the schematic changes, nothing is added.
 
 insert_bend() splits a microstrip line at a point into two lines with a 90 degree bend between them, turning left
-or right on the board: a mitered bend (MMBEND) or a plain corner (the automatic corner junction of two lines at a
-right angle), or a rounded bend (MCURVE). The schematic gets the second line and the bend, wired in place of the old line; the first piece
-keeps the line's name and its place on the board, the bend and the second piece are placed on it.
+or right on the board: a mitered bend (MMBEND), a rounded bend (MCURVE) or a plain corner (the automatic corner
+junction of two lines at a right angle). The schematic gets the second line and the bend, wired in place of the old
+line; the first piece keeps the line's name and its place on the board, the bend and the second piece are placed on it.
 """
 from __future__ import annotations
 
