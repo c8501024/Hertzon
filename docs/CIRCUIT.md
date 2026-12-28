@@ -98,6 +98,7 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | | Microstrip Open Stub, Short Stub | W, L | as the line, open end with its length extension; the short includes the inductance of the via of line width that shorts it |
 | | Coupled Microstrip | W, S, L | symmetric pair, even and odd mode (Garg-Bahl), four pins; a pin connected to nothing is an open end with its fringing capacitance |
 | Discontinuities | Tee, Cross, Corner, Mitered Bend (50 %), Step, Gap | W1..W4, S | closed-form junction models (Hammerstad, Kirschning-Jansen-Koster); the lines attach at their edges |
+| | Rounded Bend | W, Radius | 90 degree circular bend: a line of the arc length of its centre line; the lines attach at the ends of the arc |
 | Other lines | Coplanar Line | W, S, L, Backed | coplanar waveguide, conformal mapping with the thickness correction after Gupta and the dispersion after Frankel; *Backed* adds a ground plane under the substrate |
 | | Via to Ground | D, N, P | N round vias of diameter D in a row at pitch P through the substrate: partial inductances with their images in the ground plane and the mutual coupling, skin-effect resistance of the barrels |
 | | Stripline | W, L | centred strip between two ground planes spaced H |
@@ -108,7 +109,10 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 
 Against full-wave solves: a shorted 18 mm microstrip line with one and with two 0.4 mm vias agrees within
 3 degrees rms in the S11 phase from 1 to 10 GHz; a stub notch filter with the tee model agrees within 0.4 %
-(with an ideal node instead of the tee: 2 %).
+(with an ideal node instead of the tee: 2 %). A rounded bend of 1.1 mm width on the 0.508 mm default substrate
+against a straight line of the same length, both full wave: with a radius of three line widths the phase of S21 is
+the same within 1.1 degrees up to 10 GHz and |S11| stays below -26 dB, as for the line; with a radius of one width 3
+degrees and -20 dB.
 
 ## Junctions of microstrip lines
 
@@ -531,7 +535,10 @@ Position, Board, Draw and Route:
 * the first time, every part is placed automatically as the schematic is drawn (also **Auto Place**): lines
   attach at the pad edge that faces them, a transistor turns so that the pad of the line's terminal faces it;
 * drag a part, **R** turns the selected parts by 90 degrees; a pin dropped near a pin of the same net snaps onto
-  it;
+  it. Several selected parts move as one group and keep their places to each other;
+* **Move** (**M**) shifts the selected parts by a typed X and Y; **Flip** puts the mirror image of the selection in
+  its place, left to right (**X**) or top to bottom (**Y**), so a bend turns the other way. The pads of a footprint
+  and a 3D design block have no mirror image on this side of the board: they are placed and turned only;
 * with one part selected, **Position** shows its X, Y (of the part's origin, mm) and rotation; a typed value
   places it exactly, without grid or snapping. The mouse position is shown at the right of the status line;
 * **Lock** (**L**, also on right-click) fixes the selected parts: they cannot be dragged or turned, Auto Place
@@ -541,15 +548,22 @@ Position, Board, Draw and Route:
   again at the same place to select the part below, which can then be dragged;
 * connections the copper does not make are drawn as dashed lines (ratsnest), copper of different nets on each
   other is outlined in red, the status line counts both;
-* **Align** (Arrange) lines the selected parts up: Left, Center, Right, Top, Middle, Bottom on the common edge or
+* **Align** (Arrange, also **A** for the menu at the mouse pointer, where the underlined letter picks an entry) lines the selected parts up: Left, Center, Right, Top, Middle, Bottom on the common edge or
   centre, or Distribute Horizontally/Vertically for even spacing (with three parts the middle one is centred
-  between the outer two). Locked parts stay where they are, and if any are selected the others align to them;
+  between the outer two). Locked parts stay where they are, and if any are selected the others align to them. Left, Right, Top and Bottom
+  with **Maintain Spacing** move the parts only as far as 0.2 mm before another selected part in their way, so parts
+  side by side do not land on each other;
+* **drag the end of a line**: a selected microstrip line shows a grip at each end. Dragging it changes the length (L in
+  the schematic), the other end stays; near a pin of its net straight ahead the end snaps onto it;
 * **Extend Line** makes the selected microstrip line longer until an open end reaches the pin of its net that
   lies straight ahead of it (the other part is already in line): the line's L in the schematic changes, nothing
   is added. An L given as an expression becomes a value;
 * right-click a microstrip line > **Insert Bend** splits it where you clicked into two lines with a mitered bend
-  (MMBEND) or a plain corner (the automatic corner junction) between them, turning left or right; the first piece
-  keeps the name and its place, the schematic gets the second line and the bend, wired in;
+  (MMBEND), a plain corner (the automatic corner junction) or a **rounded bend** (MCURVE) between them, turning left
+  or right; the first piece keeps the name and its place, the schematic gets the second line and the bend, wired in.
+  For a rounded bend a dialog asks for the radius of the centre line (three line widths are offered, less near an end
+  of the line). Its middle lies where you clicked and the two lines are shorter by the arc, so the line keeps its
+  whole length and its phase;
 * **Properties** (or a double-click on a part) opens the part's values as in the schematic, and the Properties
   panel shows the selected part;
 * **Track** draws copper the schematic does not have (DC routing): click the corners, double-click or right-click

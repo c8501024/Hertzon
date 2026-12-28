@@ -469,18 +469,23 @@ class Placement:
     y: float = 0.0
     rot: float = 0.0                  # degrees, counter-clockwise, multiple of 90
     locked: bool = False              # fixed on the board: not dragged, turned or moved by Auto Place
+    mirror: bool = False              # the mirror image of the part (y to -y in part coordinates, before turning)
+
+    def turn(self, p):
+        """A vector in part coordinates mirrored and turned into the board."""
+        return rot_pt((p[0], -p[1]) if self.mirror else p, self.rot)
 
     def world(self, p):
-        q = rot_pt(p, self.rot)
+        q = self.turn(p)
         return q[0] + self.x, q[1] + self.y
 
     def wdir(self, d):
-        q = rot_pt(d, self.rot)
+        q = self.turn(d)
         return int(round(q[0])), int(round(q[1]))
 
     def wvec(self, d):
         """A direction turned into the board, as it is (slanted directions stay slanted)."""
-        q = rot_pt(d, self.rot)
+        q = self.turn(d)
         return round(q[0], 12), round(q[1], 12)
 
 
@@ -535,7 +540,8 @@ class Board:
     opts: dict = field(default_factory=dict)      # router settings: z0, style, f0, simulate
 
     def to_json(self) -> str:
-        d = {"placements": {k: [round(float(v.x), 6), round(float(v.y), 6), float(v.rot)] + ([1] if v.locked else [])
+        d = {"placements": {k: [round(float(v.x), 6), round(float(v.y), 6), float(v.rot)]
+                            + ([int(v.locked), 1] if v.mirror else [1] if v.locked else [])
                             for k, v in self.placements.items()},
              "tracks": [{"pts": [[round(x, 6), round(y, 6)] for x, y in t.pts], "w": t.w} for t in self.tracks]}
         if self.routes:
@@ -554,7 +560,8 @@ class Board:
         except ValueError:
             return b
         for k, v in (d.get("placements") or {}).items():
-            b.placements[k] = Placement(float(v[0]), float(v[1]), float(v[2]), len(v) > 3 and bool(v[3]))
+            b.placements[k] = Placement(float(v[0]), float(v[1]), float(v[2]), len(v) > 3 and bool(v[3]),
+                                         len(v) > 4 and bool(v[4]))
         for t in d.get("tracks") or []:
             b.tracks.append(Track([(float(x), float(y)) for x, y in t["pts"]], float(t.get("w", 0.3))))
         for r in d.get("routes") or []:

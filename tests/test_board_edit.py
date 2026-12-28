@@ -185,3 +185,90 @@ def test_rounded_bend_in_3d_has_true_arcs_and_turns_as_drawn(board, rot, mirror)
     assert not err
     area = sum(tess[L.obj("MCV1").consumed_by or "MCV1"].face_area)*1e6
     assert area == pytest.approx(2 * 5 * 1.1 + math.pi / 2 * 3 * 1.1, rel=0.01)
+
+
+def _boxes(parts, b, names):
+    return {n: BE.world_bbox(parts[n], b.placements[n]) for n in names}
+
+
+def test_align_with_maintain_spacing_stops_before_the_parts_in_the_way():
+    """Three lines of 5 mm: two side by side, one below them. Align Left puts all left edges on one line (the first
+    two on each other); with Maintain Spacing the second stops 0.2 mm after the first and only the free one goes to
+    the edge. Parts that touch stay together, a locked part does not move."""
+    p, d, b = _placed()
+    parts, _, _ = BD.board_parts(p, d)
+    names = ["MS1", "MS2", "MS3"]
+    for n, (x, y) in zip(names, ((0, 0), (8, 0.1), (20, -5))):
+        b.placements[n] = BD.Placement(x, y, 0)
+    BE.align(parts, b, names, "Left (Maintain Spacing)")
+    box = _boxes(parts, b, names)
+    assert [box[n][0] for n in names] == pytest.approx([0, box["MS1"][2] + 0.2, 0])
+    BE.align(parts, b, names, "Right (Maintain Spacing)")
+    box = _boxes(parts, b, names)
+    right = max(v[2] for v in box.values())
+    assert box["MS2"][2] == pytest.approx(right) and box["MS3"][2] == pytest.approx(right)
+    assert box["MS1"][2] == pytest.approx(box["MS2"][0] - 0.2)
+    b.placements["MS2"].x = box["MS1"][2]                       # touching: they stay together
+    b.placements["MS1"].locked = True
+    b.placements["MS3"].x = 30
+    BE.align(parts, b, names, "Left (Maintain Spacing)")
+    after = _boxes(parts, b, names)
+    assert after["MS1"] == box["MS1"] and after["MS2"][0] == pytest.approx(box["MS1"][2])
+    assert after["MS3"][0] == pytest.approx(box["MS1"][0])
+    # vertical: down to the lowest edge
+    b.placements["MS1"].locked = False
+    for n, y in zip(names, (0, 6, 12)):
+        b.placements[n] = BD.Placement(0, y, 0)
+    BE.align(parts, b, names, "Bottom (Maintain Spacing)")
+    box = _boxes(parts, b, names)
+    assert box["MS2"][1] == pytest.approx(box["MS1"][3] + 0.2) and box["MS3"][1] == pytest.approx(box["MS2"][3] + 0.2)
+
+
+def test_move_by_and_flip_keep_the_group_together():
+    p, d, b = _straight()
+    BE.insert_bend(p, d, b, "MS1", 8.0, "Left", "Miter")
+    b, _ = BD.complete(p, d, b)
+    parts, nodes, _ = BD.board_parts(p, d)
+    chain = ["Port1", "MS1", "MB1", "MS2"]
+    far = lambda: b.placements["MS2"].world((parts["MS2"].pins[1].x, 0.0))
+    box0 = [f(v) for f, v in zip((min, min, max, max), zip(*_boxes(parts, b, chain).values()))]
+    rats, end = len(BD.ratsnest(parts, b, nodes)), far()
+    assert BE.move_by(parts, b, chain, 1.25, -2.0) == chain and far() == pytest.approx((end[0] + 1.25, end[1] - 2.0))
+    BE.move_by(parts, b, chain, -1.25, 2.0)
+    for axis, k in (("X", 0), ("Y", 1)):
+        moved, notes = BE.flip(parts, b, chain, axis)
+        assert moved == chain and not notes and b.placements["MB1"].mirror != (axis == "Y")
+        mid = box0[k] + box0[k + 2]
+        end = (mid - end[0], end[1]) if k == 0 else (end[0], mid - end[1])
+        assert far() == pytest.approx(end) and len(BD.ratsnest(parts, b, nodes)) == rats       # still joined
+    BE.flip(parts, b, chain, "X")
+    again = BD.Board.from_json(b.to_json())                        # the mirror image is stored
+    assert again.placements["MB1"] == b.placements["MB1"] and again.placements["MB1"].mirror
+    b.placements["MB1"].locked = True
+    with pytest.raises(BE.EditError, match="locked"):
+        BE.flip(parts, b, ["MB1"], "X")
+
+
+def test_flip_does_not_mirror_a_footprint():
+    p, d, b = _placed()
+    parts, _, _ = BD.board_parts(p, d)
+    moved, notes = BE.flip(parts, b, ["Q1", "MS1"], "X")
+    assert moved == ["Q1", "MS1"] and "Q1" in notes[0] and not b.placements["Q1"].mirror
+
+
+def test_resize_line_moves_one_end():
+    p, d, b = _straight()
+    parts, _, _ = BD.board_parts(p, d)
+    pl = b.placements["MS1"]
+    end = lambda: pl.world((float(d.components[2].props["L"].removesuffix("mm")), 0))
+    assert d.components[2].name == "MS1"
+    x1 = end()
+    assert "20mm -> 15mm" in BE.resize_line(p, d, b, "MS1", 0, 15.0)[0]
+    assert end() == pytest.approx(x1)                              # end 1 stays, pin 1 moved
+    x0 = (pl.x, pl.y)
+    BE.resize_line(p, d, b, "MS1", 1, 18.0)
+    assert (pl.x, pl.y) == x0 and d.components[2].props["L"] == "18mm"
+    with pytest.raises(BE.EditError, match="at least"):
+        BE.resize_line(p, d, b, "MS1", 1, 0.0)
+    with pytest.raises(BE.EditError, match="cannot be moved"):
+        BE.resize_line(p, d, b, "Port1", 0, 1.0)

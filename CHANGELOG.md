@@ -5,6 +5,17 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Rounded bend for microstrip lines** (*Rounded Bend*, MCURVE, with W and the radius of the centre line) in the
+  schematic, on the board and with true arcs in the 3D layout. In Board Layout, right-click a line > Insert Bend >
+  *Rounded bend* asks for the radius and splits the line without changing its whole length.
+- **Board Layout, arranging parts:** *Align* with *Maintain Spacing* (parts stop before the ones in their way), the
+  Align menu on the key **A**, *Move* by X and Y (**M**), *Flip* left to right (**X**) and top to bottom (**Y**), and
+  grips at the ends of a selected microstrip line to drag it longer or shorter.
+
+### Changed
+- Several parts dragged together on the board keep their places to each other and snap as one group.
+
 ## 0.4.30 (2026-12-27)
 
 ### Added
