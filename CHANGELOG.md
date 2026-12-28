@@ -10,6 +10,8 @@ the GitHub release notes.
   folder, with the copper of all layers, nets, pads, blind and buried vias, slots, the board shape and, when the job has
   it, the stackup. The net filter and the ports on pads work as for a KiCad board. Checked with jobs of KiCad 9 and 10;
   jobs of other tools are not tested yet.
+- The project file format (`.hzn`) is described in `docs/FILE_FORMAT.md`: layout, modelling history, how assignments
+  refer to faces, units and expressions, the format version (discussion #406).
 
 ## 0.4.30 (2026-12-27)
 
