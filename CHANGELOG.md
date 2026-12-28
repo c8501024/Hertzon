@@ -12,6 +12,8 @@ the GitHub release notes.
 - **Board Layout, arranging parts:** *Align* with *Maintain Spacing* (parts stop before the ones in their way), the
   Align menu on the key **A**, *Move* by X and Y (**M**), *Flip* left to right (**X**) and top to bottom (**Y**), and
   grips at the ends of a selected microstrip line to drag it longer or shorter.
+- The project file format (`.hzn`) is described in `docs/FILE_FORMAT.md`: layout, modelling history, how assignments
+  refer to faces, units and expressions, the format version (discussion #406).
 
 ### Changed
 - Several parts dragged together on the board keep their places to each other and snap as one group.
