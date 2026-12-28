@@ -1047,7 +1047,7 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
     from shapely.ops import unary_union
 
     from . import schema
-    from .circuit_layout import DIMS, LINK, PORT_MAP, VARS, LayoutError
+    from .circuit_layout import DIMS, LINK, PORT_MAP, VARS, LayoutError, own_value
     from .design import Assignment, Command, Design, Setup, Sweep
     from .materials import Material
 
@@ -1143,7 +1143,7 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
                 src = next((c for c in circuit.components
                             if v in (CK.var_name(f"{c.name}_W"), CK.var_name(f"{c.name}_L"))), None)
                 if src is not None:
-                    d.variables[v] = src.props[v.rsplit("_", 1)[1]]
+                    d.variables[v] = own_value(v, src.props[v.rsplit("_", 1)[1]], circuit)
             sx_, sy_ = pc["start"]
             u = pc["u"]
             if u[0]:

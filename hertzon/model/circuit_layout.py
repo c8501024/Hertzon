@@ -120,6 +120,16 @@ class LayoutError(Exception):
     pass
 
 
+def own_value(name: str, value: str, circuit: Design) -> str:
+    """The value of the layout variable of a part's dimension. A circuit made from a 3D design already has the
+    variable of that name and uses it in the part (L = MS1_L, or MS1_L*Cal_L): its definition goes in its place, as
+    the variable would refer to itself."""
+    if name not in circuit.variables or not re.search(rf"\b{re.escape(name)}\b", value):
+        return value
+    own = circuit.variables[name]
+    return own if value.strip() == name else re.sub(rf"\b{re.escape(name)}\b", lambda _: f"({own})", value)
+
+
 def layout_design(project: Project, circuit: Design, name: str | None = None) -> tuple[Design, list[str]]:
     """A new 3D design with the physical layout of the circuit design; the list says what was left out or
     approximated."""
@@ -173,7 +183,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
 
     def setvar(n: str, value: str) -> Lin:
         n = CK.var_name(n)              # a part name may hold characters a variable name cannot (#670)
-        d.variables[n] = value
+        d.variables[n] = own_value(n, value, circuit)
         return var(n)
 
     cached: list = [None, None]
@@ -1249,9 +1259,12 @@ def update_schematic(project: Project, layout: Design) -> tuple[Design, list[str
         for prop in BACK.get(c.type, ()):
             vn = CK.var_name(f"{c.name}_{prop}")
             v = edited.get(vn) or layout.variables.get(vn)
-            if v is not None and v.strip() != c.props.get(prop, "").strip():
+            if v is not None and v.strip() != own_value(vn, c.props.get(prop, ""), circuit).strip():
                 changes.append(f"{c.name}.{prop}: {c.props.get(prop, '')} → {v}")
-                c.props[prop] = v.strip()
+                if c.props.get(prop, "").strip() == vn and vn in circuit.variables:
+                    circuit.variables[vn] = v.strip()             # the part keeps its variable, with the new value
+                else:
+                    c.props[prop] = v.strip()
     return circuit, changes
 
 
@@ -1301,8 +1314,10 @@ def layout_differences(project: Project, layout: Design) -> list[str]:
             out.append(f"{c.name} of {circuit.name} is not in the layout {layout.name}")
             continue
         for prop in props:
-            v = layout.variables.get(CK.var_name(f"{c.name}_{prop}"))
-            if v is not None and c.props.get(prop, "").strip() and v.strip() != c.props[prop].strip():
+            vn = CK.var_name(f"{c.name}_{prop}")
+            v = layout.variables.get(vn)
+            if v is not None and c.props.get(prop, "").strip() \
+                    and v.strip() != own_value(vn, c.props[prop], circuit).strip():
                 out.append(f"{c.name}.{prop} is {c.props[prop]} in {circuit.name} but {v} in the layout "
                            f"{layout.name}")
     if out:

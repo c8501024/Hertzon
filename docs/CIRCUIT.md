@@ -436,6 +436,8 @@ of constant cross-section and every piece gets a circuit model:
 * lines, open and shorted stubs (MLIN, MLOC, MLSC), coupled lines where two parallel lines are closer than two
   substrate heights (MCLIN, also in sections), tees, crosses, corners, mitered bends, width steps and gaps
   (MTEE, MCROSS, MCORN, MMBEND, MSTEP, MGAP), vias to ground (MVIA);
+* rounded bends (MCURVE): two concentric arcs over 90 degrees between horizontal and vertical lines, drawn as true
+  arcs or as fine polygons; a U-turn becomes two of them. Arcs of other angles are reported as not recognized;
 * a ring with radial feeds (rat-race) as one tee per feed and lines of the arc lengths;
 * Lumped RLC sheets as R, L, C, series or parallel RLC, in series or to ground; lumped ports as ports, wave ports
   as 50 ohm ports at the line end.

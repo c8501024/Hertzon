@@ -6,8 +6,10 @@ Steps
      - the copper on top of it as 2D polygons (horizontal faces of the conductors),
      - vias (conductors from the ground plane to the top), lumped ports and lumped RLC parts.
   2. recognize(): cut the copper into pieces of constant cross-section (grid of the polygon corners), classify
-     them as lines and junctions, find coupled pairs and gaps, connect them into a netlist.
-  3. to_circuit(): a circuit design with MLIN / MLOC / MLSC / MCLIN / MTEE / MCORN / MCROSS / MSTEP / MGAP / MVIA,
+     them as lines and junctions, find coupled pairs and gaps, connect them into a netlist. Rounded bends
+     (concentric arcs over quarter turns) are cut out before.
+  3. to_circuit(): a circuit design with MLIN / MLOC / MLSC / MCLIN / MTEE / MCORN / MCURVE / MCROSS / MSTEP / MGAP /
+     MVIA,
      the ports and the lumped parts; every dimension is the 3D design's variable where one has the same value and
      is used by the object the piece comes from, a number otherwise. The table element -> 3D objects -> variables
      is returned with it (the link of the pair).
@@ -273,7 +275,7 @@ def _extract(project: Project, design: Design) -> Board:
 # ------------------------------------------------------------------------------------------------ recognition
 @dataclass
 class Piece:
-    kind: str                      # "line", "junction", "coupled"
+    kind: str                      # "line", "junction", "coupled", "curve"
     x0: float
     y0: float
     x1: float
@@ -282,9 +284,13 @@ class Piece:
     poly: int = 0                  # index of the copper polygon
     name: str = ""
     other: "Piece | None" = None   # coupled: the second line
+    curve: tuple | None = None     # curve: (centre x, centre y, inner radius, outer radius, side x, side y)
+    shape: Polygon | None = None   # curve: its copper
 
     @property
     def rect(self):
+        if self.shape is not None:
+            return self.shape
         return box(self.x0, self.y0, self.x1, self.y1)
 
     @property
@@ -529,6 +535,139 @@ def _ring_elements(rec, r):
                            (float(q[0]), float(q[1]))))
 
 
+ARC_STEP = math.radians(23.5)    # a bend drawn with chords is still an arc up to this turn per corner
+
+
+def _circle(points) -> tuple[np.ndarray, float]:
+    """The least-squares circle through points: centre and radius."""
+    q = np.array(points)
+    off = q.mean(axis=0)
+    size = np.abs(q - off).max()
+    q = (q - off) / size
+    a = np.linalg.lstsq(np.c_[2 * q, np.ones(len(q))], (q ** 2).sum(axis=1), rcond=None)[0]
+    return a[:2] * size + off, float(math.sqrt(max(a[2] + a[0] ** 2 + a[1] ** 2, 0.0)) * size)
+
+
+def _arcs(poly: Polygon) -> list[tuple]:
+    """Circular arcs in the outline of a polygon, also as fine chords: (centre x, centre y, radius, first angle,
+    last angle, points), angles increasing."""
+    out = []
+    for ring in [poly.exterior, *poly.interiors]:
+        P = [np.array(q) for q in ring.coords[:-1]]
+        P = [q for i, q in enumerate(P) if np.hypot(*(q - P[i - 1])) > 1e-7]
+        n = len(P)
+        if n < 4:
+            continue
+        turn = []
+        for i in range(n):
+            u, v = P[i] - P[i - 1], P[(i + 1) % n] - P[i]
+            turn.append(math.atan2(u[0] * v[1] - u[1] * v[0], u @ v))
+        bend = [0 if abs(t) > ARC_STEP or abs(t) < 1e-7 else (1 if t > 0 else -1) for t in turn]
+        start = next((i for i in range(n) if bend[i] == 0 or bend[i] != bend[i - 1]), None)
+        if start is None:
+            continue                                   # a full circle: no bend of a line
+        i = 0
+        while i < n:
+            sg = bend[(start + i) % n]
+            j = i
+            while j < n and bend[(start + j) % n] == sg:
+                j += 1
+            ids = [(start + q) % n for q in range(i, j)] if sg else []
+            while len(ids) >= 3:
+                # the run may hold several arcs (two bends of one direction with a line between them): the first
+                # points give the circle, further ones join as long as they are on it
+                m = 3
+                while True:
+                    c, rad = _circle([P[q] for q in ids[:m]])
+                    e = m
+                    while e < len(ids) and abs(np.hypot(*(P[ids[e]] - c)) - rad) < 1e-4 * rad:
+                        e += 1
+                    if e == m:
+                        break
+                    m = e
+                arc = ids[:m]
+                # an arc that starts at a corner of the outline: the corner is its first point
+                for q, at_start in (((arc[0] - 1) % n, True), ((arc[-1] + 1) % n, False)):
+                    step = np.hypot(*(P[q] - P[arc[0 if at_start else -1]]))
+                    if abs(np.hypot(*(P[q] - c)) - rad) < 1e-4 * rad and step < 2.01 * rad * math.sin(ARC_STEP / 2):
+                        arc = [q, *arc] if at_start else [*arc, q]
+                if len(arc) >= 4:
+                    pts = np.array([P[q] for q in arc])
+                    ang = np.unwrap(np.arctan2(*(pts - c).T[::-1]))
+                    if ang[-1] < ang[0]:
+                        ang, pts = ang[::-1], pts[::-1]
+                    out.append((float(c[0]), float(c[1]), rad, float(ang[0]), float(ang[-1]), pts))
+                ids = ids[m:]
+            i = j
+    return out
+
+
+def _cut_curves(poly: Polygon, k: int) -> tuple[list[Piece], list[Polygon]]:
+    """The rounded bends of a copper polygon (two concentric arcs over quarter turns from axis to axis), one piece
+    per quarter turn, and the copper left without them."""
+    quarter = math.pi / 2
+    arcs = []
+    for cx, cy, rad, a0, a1, pts in _arcs(poly):
+        q0, q1 = round(a0 / quarter), round(a1 / quarter)
+        if q1 > q0 and abs(a0 - q0 * quarter) < 2e-3 and abs(a1 - q1 * quarter) < 2e-3:
+            # the ends of the arc give the centre exactly, on the grid of the straight copper
+            for q, (x, y) in ((q0, pts[0]), (q1, pts[-1])):
+                cx, cy = (x, cy) if q % 2 else (cx, y)
+            x, y = pts[0]
+            chord = max(np.hypot(*np.diff(pts, axis=0).T))
+            sag = rad - math.sqrt(max(rad ** 2 - (chord / 2) ** 2, 0.0))     # the chords run this far inside
+            arcs.append((_r(cx), _r(cy), _r(math.hypot(x - cx, y - cy)), q0, q1, sag))
+    pieces, cuts = [], []
+    done = set()
+    arcs.sort(key=lambda a: a[2])
+    for i, (cx, cy, rin, q0, q1, sag) in enumerate(arcs):
+        for j in range(i + 1, len(arcs)):
+            ox, oy, rout, p0, p1, osag = arcs[j]
+            if i in done or j in done or rout - rin < 1e-3 or math.hypot(ox - cx, oy - cy) > 2e-3 \
+                    or (p0 - q0) % 4 or p1 - p0 != q1 - q0:
+                continue
+            d = 1e-3 * min(1.0, rout - rin)
+
+            def sector(lo, hi, a, b):
+                th = np.linspace(a * quarter, b * quarter, 180 * (b - a) + 1)
+                cs = np.c_[np.cos(th), np.sin(th)]
+                for e, q in ((0, a), (-1, b)):                     # exact on the axes
+                    cs[e] = [(1, 0), (0, 1), (-1, 0), (0, -1)][q % 4]
+                return Polygon(np.vstack([cs * hi, cs[::-1] * lo]) + (cx, cy))
+            solid = sector(rin, rout - osag, q0, q1) if rout - osag > rin else None
+            if solid is None or poly.intersection(solid).area < 0.99 * solid.area:
+                continue                                           # not one strip of copper between the arcs
+            done |= {i, j}
+            cuts.append(sector(max(rin - d - sag, 0.0), rout + d, q0, q1))
+            for q in range(q0, q1):
+                sx, sy = ((1, 1), (-1, 1), (-1, -1), (1, -1))[q % 4]
+                xs, ys = sorted((cx, cx + sx * rout)), sorted((cy, cy + sy * rout))
+                pieces.append(Piece("curve", xs[0], ys[0], xs[1], ys[1], poly=k, curve=(cx, cy, rin, rout, sx, sy),
+                                    shape=sector(rin, rout, q, q + 1)))
+    if not pieces:
+        return [], [poly]
+    rest = poly.difference(unary_union(cuts))
+    left = []
+    for g in (rest.geoms if hasattr(rest, "geoms") else [rest]):
+        if g.area > 1e-6:
+            g = Polygon([(_r(x), _r(y)) for x, y in g.exterior.coords],
+                        [[(_r(x), _r(y)) for x, y in i.coords] for i in g.interiors]).buffer(0).simplify(1e-6)
+            left += [x for x in (g.geoms if hasattr(g, "geoms") else [g]) if x.area > 1e-6]
+    return pieces, left
+
+
+def _align_to_curves(pieces: list[Piece]) -> None:
+    """A line shorter than its width at a rounded bend runs in the direction of the bend's end (alone it looks like
+    a line across)."""
+    ends = [t.seg for c in pieces if c.kind == "curve" for t in _terminals(c)]
+    for p in pieces:
+        if p.kind != "line" or p.length < p.width:
+            continue
+        p.axis = "y" if p.axis == "x" else "x"             # as if it ran the other way
+        if not any(t.seg.hausdorff_distance(s) < 1e-3 for t in _terminals(p) for s in ends):
+            p.axis = "y" if p.axis == "x" else "x"
+
+
 def _fill_miters(poly: Polygon):
     """Square off 45 degree corner cuts (mitered bends): returns the filled polygon and the added triangles."""
     tris = []
@@ -575,6 +714,25 @@ def _touch(a: Piece, b: Piece):
     return g
 
 
+def _manhattan(poly: Polygon, k: int, pieces: list, miters: list, notes: list) -> float:
+    """Cut straight copper into pieces (added to pieces, its mitered corners to miters); returns the area without."""
+    poly, tris = _fill_miters(poly)
+    miters += tris
+    diag = _diagonal_length(poly)
+    if diag > 1e-3:
+        notes.append(f"copper {k} ({poly.area:.3g} mm² at ({poly.centroid.x:.2f}, {poly.centroid.y:.2f}) mm) has "
+                     f"{diag:.3g} mm of slanted or curved edges: not recognized (an EM block in a full "
+                     "implementation)")
+        return poly.area
+    ps, rest = _pieces_of(poly, k, notes)
+    if rest > 1e-6:
+        notes.append(f"copper {k}: {rest:.4g} mm² are not Manhattan pieces (not recognized; needs an EM block)")
+    else:
+        rest = 0.0
+    pieces += ps
+    return rest
+
+
 def recognize(board: Board) -> Recognition:
     notes = list(board.notes)
     pieces = []
@@ -589,20 +747,11 @@ def recognize(board: Board) -> Recognition:
         if ring is not None:
             rings.append(ring)
             continue
-        poly, tris = _fill_miters(poly)
-        miters += tris
-        diag = _diagonal_length(poly)
-        if diag > 1e-3:
-            notes.append(f"copper {k} ({poly.area:.3g} mm² at ({poly.centroid.x:.2f}, {poly.centroid.y:.2f}) mm) has "
-                         f"{diag:.3g} mm of slanted or curved edges: not recognized (an EM block in a full "
-                         "implementation)")
-            unrec += poly.area
-            continue
-        ps, rest = _pieces_of(poly, k, notes)
-        if rest > 1e-6:
-            notes.append(f"copper {k}: {rest:.4g} mm² are not Manhattan pieces (not recognized; needs an EM block)")
-            unrec += rest
-        pieces += ps
+        curves, left = _cut_curves(poly, k)
+        pieces += curves
+        for poly in left:
+            unrec += _manhattan(poly, k, pieces, miters, notes)
+    _align_to_curves(pieces)
     rec = Recognition(board, pieces, notes=notes, unrecognized_area=unrec,
                       copper_area=sum(p.area for p, _ in board.copper))
     rec.miters = miters
@@ -637,6 +786,13 @@ def recognize(board: Board) -> Recognition:
         else:
             notes.append(f"coupling neglected: lines at gap {gap:.3f} mm over {hi - lo:.3f} mm "
                          f"(near ({(a.x0 + a.x1) / 2:.2f}, {(a.y0 + a.y1) / 2:.2f}) mm)")
+    bends = [p for p in pieces if p.kind == "curve"]
+    for i, a in enumerate(bends):
+        for b in bends[i + 1:]:
+            gap = a.rect.distance(b.rect)
+            if a.curve[4:] == b.curve[4:] and math.dist(a.curve[:2], b.curve[:2]) < TOL and gap < NOTE_H * h:
+                notes.append(f"coupling neglected: rounded bends side by side at gap {gap:.3f} mm (centre "
+                             f"({a.curve[0]:.2f}, {a.curve[1]:.2f}) mm)")
     # cut the paired lines at the ends of all their overlaps
     subs: dict[int, list] = {}
     for p in list(pieces):
@@ -666,6 +822,10 @@ def recognize(board: Board) -> Recognition:
 
 def _terminals(p: Piece) -> list[Terminal]:
     """The attachment edges of a piece, in the pin order of its element."""
+    if p.kind == "curve":
+        cx, cy, a, b, sx, sy = p.curve
+        return [Terminal(p, LineString([(cx, cy + sy * a), (cx, cy + sy * b)]), (-sx, 0), b - a, 0),
+                Terminal(p, LineString([(cx + sx * a, cy), (cx + sx * b, cy)]), (0, -sy), b - a, 1)]
     r = p.rect
     edges = {(-1, 0): LineString([(p.x0, p.y0), (p.x0, p.y1)]), (1, 0): LineString([(p.x1, p.y0), (p.x1, p.y1)]),
              (0, -1): LineString([(p.x0, p.y0), (p.x1, p.y0)]), (0, 1): LineString([(p.x0, p.y1), (p.x1, p.y1)])}
@@ -806,7 +966,7 @@ def _connect(rec: Recognition):
     for g, name in b.vias:
         hit = [i for i in range(len(terms)) if terms[i][1].seg.distance(g) < 1e-3 or
                terms[i][0].rect.buffer(-1e-4).intersects(g)]
-        hit = [i for i in hit if terms[i][0].kind == "line"]
+        hit = [i for i in hit if terms[i][0].kind in ("line", "curve")]
         if not hit:
             rec.notes.append(f"{name}: via not at a line (left out)")
             continue
@@ -815,7 +975,7 @@ def _connect(rec: Recognition):
         rec.via_terms.append((i, g, name))
     # gaps between facing free ends
     rec.gaps = []
-    free = [i for i, (_, t) in enumerate(terms) if t.node < 0 and t.piece.kind in ("line", "coupled")]
+    free = [i for i, (_, t) in enumerate(terms) if t.node < 0 and t.piece.kind in ("line", "coupled", "curve")]
     for x, i in enumerate(free):
         for j in free[x + 1:]:
             ta, tb = terms[i][1], terms[j][1]
@@ -866,6 +1026,25 @@ def elements(rec: Recognition) -> list[Element]:
         if p.kind == "junction" and (id(p) in rec.bad_junctions or
                                      not any(t.node >= 0 for t in by_piece.get(id(p), []))):
             unrec.append(p.rect)
+
+    def em_end(t, cen) -> bool:
+        """An open end at a region without a model becomes a port of its EM block."""
+        g = next((g for g in unrec if t.seg.distance(g) < 1e-3 and t.seg.intersection(g).length > TOL), None)
+        if g is None:
+            return False
+        rec.n_nodes += 1
+        t.node = rec.n_nodes
+        rec.em_ports.append(t.node)
+        c = t.seg.intersection(g).centroid
+        _em_region(rec, g, (t.node, (c.x, c.y), (-t.out[0], -t.out[1]), t.width))
+        rec.notes.append(f"line at ({cen[0]:.2f}, {cen[1]:.2f}) mm ends at a region without a circuit "
+                         "model: that end is a port of an EM block")
+        return True
+
+    def wall(g, w) -> bool:
+        """A via that is a wall of the line width."""
+        dx, dy = g.bounds[2] - g.bounds[0], g.bounds[3] - g.bounds[1]
+        return min(dx, dy) < 1e-3 and abs(max(dx, dy) - w) < 1e-3
     for p in rec.pieces:
         ts = by_piece[id(p)]
         cen = ((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2)
@@ -877,16 +1056,8 @@ def elements(rec: Recognition) -> list[Element]:
                 rec.notes.append(f"line at ({cen[0]:.2f}, {cen[1]:.2f}) mm is connected to nothing (left out)")
                 continue
             for t in list(open_):
-                if any(t.seg.distance(g) < 1e-3 and t.seg.intersection(g).length > TOL for g in unrec):
-                    rec.n_nodes += 1
-                    t.node = rec.n_nodes
-                    rec.em_ports.append(t.node)
+                if em_end(t, cen):
                     open_.remove(t)
-                    g = next(g for g in unrec if t.seg.distance(g) < 1e-3 and t.seg.intersection(g).length > TOL)
-                    c = t.seg.intersection(g).centroid
-                    _em_region(rec, g, (t.node, (c.x, c.y), (-t.out[0], -t.out[1]), t.width))
-                    rec.notes.append(f"line at ({cen[0]:.2f}, {cen[1]:.2f}) mm ends at a region without a circuit "
-                                     "model: that end is a port of an EM block")
             if len(open_) == 1 and not shorted:
                 t_in = next(t for t in ends if t.node >= 0)
                 out.append(Element("MLOC", name("MSO"), {"W": p.width, "L": p.length}, [t_in.node], [t_in.out], cen))
@@ -894,9 +1065,7 @@ def elements(rec: Recognition) -> list[Element]:
             if len(open_) == 1 and shorted and shorted[0] is open_[0]:
                 t_in = next(t for t in ends if t.node >= 0)
                 g, vn = via_at[id(open_[0])]
-                gw = min(g.bounds[2] - g.bounds[0], g.bounds[3] - g.bounds[1])
-                gl = max(g.bounds[2] - g.bounds[0], g.bounds[3] - g.bounds[1])
-                if gw < 1e-3 and abs(gl - p.width) < 1e-3:       # a wall of the line width at its end: MLSC
+                if wall(g, p.width):                             # a wall of the line width at its end: MLSC
                     out.append(Element("MLSC", name("MSS"), {"W": p.width, "L": p.length}, [t_in.node], [t_in.out],
                                        cen, [vn]))
                     continue
@@ -905,6 +1074,27 @@ def elements(rec: Recognition) -> list[Element]:
                 open_[0].node = rec.n_nodes
             nodes = [t.node for t in ends]
             out.append(Element("MLIN", name("MS"), {"W": p.width, "L": p.length}, nodes, [t.out for t in ends], cen))
+        elif p.kind == "curve":
+            cx, cy, rin, rout, sx, sy = p.curve
+            w, rm = rout - rin, (rin + rout) / 2
+            corner = (cx + sx * rm, cy + sy * rm)
+            if all(t.node < 0 for t in ts):
+                rec.notes.append(f"rounded bend at ({corner[0]:.2f}, {corner[1]:.2f}) mm is connected to nothing "
+                                 "(left out)")
+                continue
+            vias = []
+            for t in ts:
+                if t.node >= 0 or em_end(t, corner):
+                    continue
+                g, vn = via_at.get(id(t), (None, ""))
+                if g is not None and wall(g, w):                 # shorted at its end
+                    t.node = 0
+                    vias.append(vn)
+                    continue
+                rec.n_nodes += 1                                 # open, or a via part follows
+                t.node = rec.n_nodes
+            out.append(Element("MCURVE", name("MCV"), {"W": w, "Radius": rm}, [t.node for t in ts],
+                               [t.out for t in ts], corner, vias))
         elif p.kind == "coupled":
             q = p.other
             w = (p.width + q.width) / 2
@@ -1262,6 +1452,8 @@ def link_variables(project: Project, design: Design, elems: list[Element], board
             for key in SIZE_KEYS:
                 v = cmd.props.get(key, "")
                 out += [x for x in IDENT.findall(v) if x in vals]
+            if "Arc" in cmd.props.get("SegmentTypes", ""):       # a rounded bend: its sizes are in its points
+                out += [x for x in IDENT.findall(cmd.props.get("Points", "")) if x in vals]
         return out
     # the objects behind a piece: those whose own (pre-boolean) footprint overlaps it; consumed tools included
     table = {}
@@ -1270,6 +1462,8 @@ def link_variables(project: Project, design: Design, elems: list[Element], board
         if e.type in ("MLIN", "MLOC", "MLSC", "MCLIN", "MTEE", "MCORN", "MCROSS", "MSTEP", "MGAP"):
             top = {n for _, objs in board.copper for n in objs}
             cand += [n for n in _objects_at(design, ev, e) if n in top or objs[n].consumed_by in top]
+        if e.type == "MCURVE":
+            cand += _bends_at(design, ev, e)
         dims = {}
         pool = []
         for n in cand:
@@ -1286,6 +1480,28 @@ def link_variables(project: Project, design: Design, elems: list[Element], board
             dims[prop] = hit[0] if hit else v
         table[e.name] = {"type": e.type, "objects": sorted(set(cand)), "dims": dims}
     return table
+
+
+def _bends_at(design: Design, ev, e: Element) -> list[str]:
+    """Polylines with arcs that have the four corners of a rounded bend."""
+    rm, w = e.props["Radius"], e.props["W"]
+    corners = []
+    for d, o in ((e.dirs[0], e.dirs[1]), (e.dirs[1], e.dirs[0])):
+        # an end of the arc: the radius along its arm from the corner, half the width to either side
+        x, y = e.centre[0] + d[0] * rm, e.centre[1] + d[1] * rm
+        corners += [(x + s * o[0] * w / 2, y + s * o[1] * w / 2) for s in (-1, 1)]
+    out = []
+    for o in design.objects:
+        c = o.history[0] if o.history else None
+        if c is None or c.kind != "CreatePolyline" or "Arc" not in c.props.get("SegmentTypes", ""):
+            continue
+        try:
+            pts = [(q[0] * 1e3, q[1] * 1e3) for q in ev.points(c.props["Points"])]
+        except Exception:  # noqa: BLE001
+            continue
+        if all(any(math.dist(k, q) < 1e-3 for q in pts) for k in corners):
+            out.append(o.name)
+    return out
 
 
 def _objects_at(design: Design, ev, e: Element) -> list[str]:
@@ -1340,7 +1556,7 @@ def _orient(c: CK.Component, e: Element) -> None:
                 ok = _phys_dir(pp[1], pp[0]) == tuple(e.dirs[0])
             elif e.type in ("MLOC", "MLSC"):
                 ok = _phys_dir(pp[0], cen) == (-e.dirs[0][0], -e.dirs[0][1])
-            elif e.type in ("MTEE", "MCORN", "MCROSS", "MMBEND"):
+            elif e.type in ("MTEE", "MCORN", "MCROSS", "MMBEND", "MCURVE"):
                 ok = all(_phys_dir(cen, pp[k]) == tuple(e.dirs[k]) for k in range(len(pp)))
             elif e.type == "MCLIN":
                 # pins 0/1 strip A (along), 2/3 strip B: B lies on the side _dir(pp[0], pp[2])
@@ -1372,19 +1588,30 @@ def to_circuit(project: Project, design: Design, rec: Recognition, name: str = "
     table = link_variables(project, design, elems, rec.board)
     # an element whose dimensions are all variables "<P>_<prop>" of one prefix P gets the name P (Hertzon's
     # convention of generated layouts): the link reads the same on both sides
-    used = {e.name for e in elems}
+    own = {}
     for e in elems:
         dims = table[e.name]["dims"]
         if not dims or not all(isinstance(v, str) for v in dims.values()):
             continue
         pre = {v.rsplit("_", 1)[0] for v in dims.values()}
-        if len(pre) == 1 and all(v == f"{next(iter(pre))}_{k}" for k, v in dims.items()):
-            new = next(iter(pre))
-            if new not in used and re.match(r"^[A-Za-z]\w*$", new):
-                used.discard(e.name)
-                used.add(new)
-                table[new] = table.pop(e.name)
-                e.name = new
+        new = next(iter(pre))
+        if len(pre) == 1 and all(v == f"{new}_{k}" for k, v in dims.items()) and new not in own.values() \
+                and re.match(r"^[A-Za-z]\w*$", new):
+            own[e.name] = new
+    # all at once: two lines may have each other's names; an element without such dimensions gives way
+    taken = set(own.values()) | {e.name for e in elems}
+    old, table = table, {}
+    for e in elems:
+        was = e.name
+        if was in own:
+            e.name = own[was]
+        elif was in own.values():
+            stem, i = re.match(r"(.*?)\d*$", was).group(1), 1
+            while f"{stem}{i}" in taken:
+                i += 1
+            e.name = f"{stem}{i}"
+            taken.add(e.name)
+        table[e.name] = old[was]
     b = rec.board
     d = Design(name=name or f"{design.name}_Circuit", kind="circuit", units="mm")
     d.variables = dict(design.variables)
