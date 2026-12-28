@@ -21,6 +21,13 @@ the GitHub release notes.
   grips at the ends of a selected microstrip line to drag it longer or shorter.
 - The project file format (`.hzn`) is described in `docs/FILE_FORMAT.md`: layout, modelling history, how assignments
   refer to faces, units and expressions, the format version (discussion #406).
+- **Planar MoM on boards that end where they are drawn** (setup option *Board: As drawn*, experimental): the substrate ends
+  at its outline and the ground is as large as it is drawn, with any shape or none. Antennas on small boards or at the
+  board edge, such as inverted-F antennas, are solved in about a second per sweep, with S-parameters, surface currents,
+  the far field in all directions, and gain and efficiency over frequency. Against 3D FEM the resonances are within
+  0.5 % and the radiation efficiency within about 2 points on the boards tested. One dielectric layer with metal on both
+  faces, vias, lumped ports from the ground to the line or across a gap ([docs/PLANAR_MOM.md](docs/PLANAR_MOM.md)).
+  Example: File > Open Example > PlanarInvertedF_2G4.
 - **Planar MoM, large boards:** arrays with more than 16,000 unknowns, or whose matrix does not fit into the memory, are
   solved with a compressed matrix and characteristic basis functions (CBFM, after OpenCBFM by Rob Maaskant): 32
   patches with 39,819 unknowns in 38 s and 3 GB per frequency. Smaller models are solved as before.

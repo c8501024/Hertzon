@@ -22,10 +22,17 @@ from a wizard design and change it.
 A printed antenna on a solid ground plane (the inset-fed patch, the side-fed patch element of an array, any
 board whose metal lies on the layer interfaces with ports on line ends) can also be solved with the planar
 solver, SolutionType "Planar MoM" (2.5D method of moments): a solve with a sweep takes seconds instead of
-minutes. What it leaves out: substrate and ground are laterally infinite (no board edge, no finite or partial
-ground, so no IFA or UWB monopole), the metal has no thickness, there are no probe feeds from below and no
-housing; the far field is that of the currents over the infinite ground. The finite board of the FEM model
-shifts the resonance by about a percent and changes gain and back radiation.
+minutes. What it leaves out: the metal has no thickness, there are no probe feeds from below and no housing. The
+setup option `Board` decides about the board edge:
+
+- `"Infinite"` (default): substrate and ground are laterally infinite, the far field is that of the currents over the
+  infinite ground. The finite board of the FEM model shifts the resonance by about a percent and changes gain and
+  back radiation.
+- `"As drawn"`: the board ends at its outline and the ground is as large as drawn, with any shape or none: printed IFAs
+  and monopoles beside a ground, antennas at the board edge, small boards. One dielectric layer, metal on its two
+  faces, lumped ports (from the ground up to the line, or across a gap in the metal of one face). Resonance and
+  efficiency agree with FEM (about 0.5 % and 2 points on the boards tested). `SaveFarFields` in a sweep gives gain and
+  efficiency over frequency. Set it with `set_setup(props={"Board": "As drawn"})`.
 
 Ask the user which way they want, or take what they already said, for a structure where `list_structures()`
 shows `solvers`:

@@ -24,7 +24,8 @@ With **Let AI assistants work in this window** every change appears in the open 
   solves the starting design itself.
 - Planar MoM: a 3D design of a layered board (metal on the layer interfaces over a solid ground) can be
   solved with the method of moments instead of FEM (SolutionType "Planar MoM", seconds per solve, laterally
-  infinite substrate and ground). The optimizers work on it as on FEM designs. `create_structure(solver=...)`
+  infinite substrate and ground; with the setup option `Board` = "As drawn" a one-layer board with its real edge and
+  any ground). The optimizers work on it as on FEM designs. `create_structure(solver=...)`
   offers FEM, MoM or "MoM then FEM" where the structure fits (skill `antenna-design`).
 - Shipped examples: `list_examples()`, `open_example()`.
 - Boards: `import_pcb()`, `set_stackup()`. Ask for the board file first: the `.kicad_pcb` of a KiCad board

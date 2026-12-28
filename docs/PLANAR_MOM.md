@@ -20,7 +20,8 @@ Start page > 3D FEM > High frequency > Planar MoM, or Simulation > Solution Type
 The 3D model stays as it is; at the start of an analysis Hertzon reads it as a layered board:
 
 - **Layers**: the dielectric boxes stacked in z (one material per layer, no gaps). The board is laterally
-  infinite; the outline of the boxes, an air box, Radiation and PML boundaries are not used.
+  infinite unless the setup option *Board* is *As drawn* ([see below](#boards-as-drawn)); an air box, Radiation and
+  PML boundaries are not used.
 - **Metal**: horizontal faces with a Perfect E or Finite Conductivity boundary (traces, patches, inner
   planes). A face that covers the whole board is a ground plane; the bottom one is required.
 - **Vias**: conductor cylinders between two metal levels, to a trace or to a ground plane.
@@ -60,7 +61,46 @@ Touchstone files as for the 3D designs.
   optimizes the goals on the copy first and then continues in 3D from that optimum, so the 3D solves only
   correct the finite board.
 
-**Start with the example:** `examples/PlanarPatchArray_10G.hzn`, a 1×4 patch array with its feed network, solved in
+### Boards as drawn
+
+With the setup option **Board: As drawn** the board ends at its outline and the ground is as large as it is drawn, with
+any shape or none at all. That is the model for small boards, for antennas at the board edge such as inverted-F antennas,
+and for ground planes with slots. The default *Infinite* stays the right choice for filters, feed networks, multilayer
+boards and large arrays.
+
+![Patch and inverted-F antenna on small boards](screenshots/planar_board.png)
+*Left: patch on a board of 40 × 40 mm; the infinite board puts its resonance 40 MHz too high. Right: inverted-F antenna 1 mm
+from the edge of the board, which the infinite board cannot represent.*
+
+| Antenna on 1.6 mm FR4 | Planar MoM, 201 frequencies | 3D FEM (ΔS 0.02) | Resonance, MoM / FEM (finest mesh) | Radiation efficiency at 2.45 GHz, MoM / FEM |
+|---|---|---|---|---|
+| Patch, board 40 × 40 mm | 0.5 s | 44 s | 2.440 / 2.436 GHz | 53.9 / 54.1 % |
+| Patch, board 60 × 60 mm | 0.5 s | 69 s | 2.475 / 2.470 GHz | 47.1 / 48.4 % |
+| Patch, substrate 40 × 40 mm on a ground of 60 × 60 mm | 0.6 s | 92 s | 2.475 / 2.470 GHz | 48.3 / 49.7 % |
+| Inverted-F antenna, 1 mm from the edge | 0.3 s | 38 s | 2.380 / 2.390 GHz | 89.0 / 89.4 % |
+
+These are times on four cores of a cloud computer; starting the solver takes another second. The far field of all four
+antennas lies within 2 % of its peak from that of the FEM in every direction.
+
+**Start with the example:** `examples/PlanarInvertedF_2G4.hzn`, an inverted-F antenna 1 mm from the edge of a 30 × 45 mm
+board with its gain and efficiency over 201 frequencies, and the same model for 3D FEM.
+
+- **Board**: one dielectric layer of any outline, holes included, with metal on its two faces. The dielectric needs
+  vertical sides.
+- **Ground**: the metal on the bottom face as it is drawn, or none. The space around the board is open on all sides, with or
+  without Auto Open, so a ground on the bottom must be drawn.
+- **Vias**: conductor cylinders from the bottom to the top face.
+- **Ports**: Lumped Ports with a real impedance, either a vertical sheet from the ground up to the line, or a flat sheet
+  across a gap in the metal of one face, as inverted-F antennas on one face need it. No feed line is added outside the port.
+- **Results**: S-parameters, surface currents of both faces, and the far field in all directions, also below the board.
+  With *Save far fields (all frequencies)* in a sweep, gain and efficiency over frequency. The log says where the
+  power goes: radiated, lost in the metal, lost in the substrate, reflected. E and H fields in the volume are not
+  available.
+- **Accuracy**: compared with 3D FEM, resonances within 0.5 % and the radiation efficiency within about 2 points on the
+  boards tested. The conductor loss of microstrip lines is within about 10 % of the exact value. Below 10 MHz the S-parameters
+  are off by up to 1 %.
+
+**Example with an infinite board:** `examples/PlanarPatchArray_10G.hzn`, a 1×4 patch array with its feed network, solved in
 about 11 s, and the same model for 3D FEM ([tutorial](TUTORIAL.md#18-a-patch-array-with-planar-mom)).
 
 ![Planar MoM and 3D FEM on the example](tutorial/planar_fem.png)
@@ -75,10 +115,11 @@ about 11 s, and the same model for 3D FEM ([tutorial](TUTORIAL.md#18-a-patch-arr
   array of 32 patches (39,819 unknowns) takes 38 s and 3 GB per frequency on four cores; its full matrix alone
   would need 25 GB. The method follows [OpenCBFM](https://github.com/RobMaaskant/CAESAR-OpenCBFM) by Rob Maaskant
 - Radiation pattern, directivity, gain and radiation efficiency over the infinite ground plane
+- Boards of finite size: one layer with metal on both faces, ground of any shape, vias, lumped ports
 - Optional GPU acceleration (CUDA) for large layouts
 
-The substrate and the ground plane are laterally infinite, and enclosures or dielectric bodies are outside
-the model. For those, the 3D FEM solver remains the right tool.
+The substrate and the ground plane are laterally infinite, or end at the board outline with *Board: As drawn*.
+Enclosures and dielectric bodies are outside the model. For those, the 3D FEM solver remains the right tool.
 
 ## Compared with 3D FEM
 

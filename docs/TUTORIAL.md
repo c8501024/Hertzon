@@ -1598,7 +1598,8 @@ tuned with sliders, and a check against 3D FEM. The finished project is `example
 
 Planar MoM (experimental) solves only for the currents on the metal; the layers of the board are in the Green's
 functions. It needs no air box, no radiation boundary and no adaptive passes. In return the board and its ground
-plane are infinite in x and y. [PLANAR_MOM.md](PLANAR_MOM.md) lists what it can and cannot model.
+plane are infinite in x and y, unless the setup option *Board* is *As drawn*. [PLANAR_MOM.md](PLANAR_MOM.md) lists what
+it can and cannot model.
 
 ### 18.1 The board
 

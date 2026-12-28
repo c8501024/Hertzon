@@ -115,6 +115,8 @@ def setup_key(setup) -> str:
     d.pop("name", None)
     d["props"] = _legacy_values(d.get("props", {}))
     d.get("props", {}).pop("SaveFields", None)
+    if d["props"].get("Board") == "Infinite":
+        d["props"].pop("Board")                # the state of planar setups saved before the option existed
     for sw in d.get("sweeps", []):
         if "Enabled" in sw.get("props", {}):
             sw["props"]["Enabled"] = "True"    # enabling / disabling a sweep keeps the solution valid
