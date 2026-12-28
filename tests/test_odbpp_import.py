@@ -277,6 +277,50 @@ def test_negative_layer_drill_span_and_slot(tmp_path):
     assert slot.slot and not slot.plated and not slot.net and slot.x1 - slot.x == pytest.approx(0.2 * 25.4e-3)
 
 
+STACKUP = """<?xml version="1.0" encoding="UTF-8"?>
+<StackupFile Version="8.1" xmlns="http://www.odbplusplus.com/schema"><EdaData CompanyName="X"><Specs><Spec SpecName="S">
+<Material MaterialName="CU"><Conductor ConductorType="COPPER" CopperWeight_oz_ft2="0.5"/>
+ <Default_Thickness Thickness="0.7"/></Material>
+<Material MaterialName="PP"><Dielectric DielectricType="PREPREG"><Properties PropertyName="P">
+ <Property FrequencyVal="1" DielectricConstant_Dk="4.0" LossTangent_Df="0.01"/>
+ <Property FrequencyVal="10" DielectricConstant_Dk="3.7" LossTangent_Df="0.012"/></Properties></Dielectric>
+ <Default_Thickness Thickness="0.1" Units="MM"/></Material>
+<Material MaterialName="CORE"><Dielectric DielectricType="CORE"/><Default_Thickness Thickness="40"/></Material>
+</Spec></Specs><Stackup StackupName="B" StackupThickness="1">
+<Group GroupName="G">
+<Layer LayerName="top" LayerType="SIGNAL"><SpecRef MaterialSpecName="S"><Material MaterialName="CU"/></SpecRef></Layer>
+<Layer LayerName="d1" LayerType="DIELECTRIC">
+ <SpecRef MaterialSpecName="S"><Material MaterialName="PP" FrequencyVal="8"/></SpecRef>
+ <SpecRef MaterialSpecName="S"><Material MaterialName="PP" FrequencyVal="8"/></SpecRef></Layer>
+<Layer LayerName="gnd" LayerType="POWER_GROUND"/>
+<Layer LayerName="d2" LayerType="DIELECTRIC"><SpecRef MaterialSpecName="S"><Material MaterialName="CORE"/></SpecRef></Layer>
+<Layer LayerName="bot" LayerType="SIGNAL"><SpecRef MaterialSpecName="S"><Material MaterialName="CU"/></SpecRef></Layer>
+</Group></Stackup></EdaData></StackupFile>
+"""
+
+
+def test_stackup_xml_and_copper_weight(tmp_path):
+    files = _files() | {"matrix/stackup.xml": STACKUP, "steps/board/layers/bot/attrlist": "UNITS=MM\n.copper_weight=12\n"}
+    st = _plan(_tgz(tmp_path, files)).stackup
+    top, d1, _, d2, bot = st.layers
+    # in mil unless it says otherwise; two sheets of prepreg; the values at the frequency nearest to 8 GHz
+    assert (top.thickness, d1.thickness, d2.thickness) == ("17.78um", "0.2mm", "1.016mm")
+    assert (d1.permittivity, d1.loss_tangent, d1.subtype, d2.subtype) == ("3.7", "0.012", "Prepreg", "Core")
+    assert bot.thickness == "12um"                   # the attributes of the layer go first; metric weights are µm
+    inch, mm = O.UNIT["INCH"], O.UNIT["MM"]
+    assert [O._copper_thickness({".copper_weight": w}, u) for w, u in ((1, inch), (35, inch), (35, mm), (0.5, mm))] == (
+        pytest.approx([34.8e-6, 35e-6, 35e-6, 17.4e-6]))
+    files["matrix/stackup.xml"] = "<StackupFile>"
+    assert any("stackup.xml of the job is not read" in t for t in _texts(_plan(_tgz(tmp_path, files))))
+
+
+def test_resized_pad(tmp_path):
+    files = _files()
+    files["steps/board/layers/bot/features"] = "UNITS=INCH\n$0 r100\nP 0 0 -1 0 20 P 0 0\n"      # 20 mil larger
+    g = _plan(_tgz(tmp_path, files)).copper_files()[3].image.geometry
+    assert g.bounds[2] - g.bounds[0] == pytest.approx(120 * 25.4e-6, rel=1e-4)
+
+
 def test_what_is_not_read_is_reported(tmp_path):
     files = _files()
     files["steps/board/layers/top/features"] += "P 1 1 5 P 0 0\nT 0 0 standard P 0 0.1 0.1 1 'HI' 1\n"
@@ -326,7 +370,9 @@ def test_archives_folders_and_packed_files(tmp_path, monkeypatch):
     ("donut_r100x60", math.pi * (50 ** 2 - 30 ** 2)), ("donut_s100x60", 6400), ("donut_sr100x60", 1e4 - math.pi * 900),
     ("donut_rc100x60x10", 6000 - 80 * 40), ("donut_o100x60x10", 40 * 20 + math.pi * (900 - 400)), ("hex_l100x60x20", 60 * 80),
     ("hex_s60x100x20", 60 * 80), ("tri100x60", 3000), ("el100x60", math.pi * 50 * 30), ("bfr100", math.pi * 1250),
-    ("bfs100", 5000), ("s_tho100x80x0x4x10", 3600 - 4 * 100), ("rc_tho100x60x0x2x10x5", 6000 - 90 * 50 - 2 * 50), ("null5", 0)])
+    ("bfs100", 5000), ("s_tho100x80x0x4x10", 3600 - 4 * 100), ("rc_tho100x60x0x2x10x5", 6000 - 90 * 50 - 2 * 50), ("null5", 0),
+    ("s_ths100x80x45x4x1xr20", 3600 - (4 - math.pi) * (20 ** 2 - 10 ** 2) - 4 * 10),
+    ("o_ths100x60x90x2x10x5", 40 * 10 + math.pi * (900 - 625) - 2 * 50)])
 def test_standard_symbols(name, area):
     assert O.standard_symbol(name, 720).area == pytest.approx(area, rel=1e-4, abs=1e-9)
 

@@ -97,7 +97,8 @@ filter, and [ports on pads](#ports-on-pads). The reader is part of Hertzon and r
   are not read.
 * **Nets and pads** come from `eda/data` and the component files. A job without them is read like Gerber files,
   without nets and pads.
-* **Stackup**: thickness, εr and tan δ from the attributes of the layers (KiCad 10 writes them, KiCad 9 does not).
+* **Stackup**: thickness, εr and tan δ from the attributes of the layers (KiCad 10 writes them, KiCad 9 does not) and,
+  where they say nothing, from `matrix/stackup.xml`.
   Without thicknesses a usual stack is assumed; check it in the stackup editor.
 * **Negative layers** are the board shape without the shapes of the file, up to the edge of the board. Their net is not
   known.

@@ -8,7 +8,8 @@ A job is a folder tree, usually packed (.tgz, .tar.gz, .tar, .zip). Read are
   the job (``symbols/<name>``), positive and negative;
 * ``steps/<step>/eda/data`` and ``layers/comp_+_top|bot/components``: which feature has which net and belongs to which
   pin of which part;
-* the ``attrlist`` of the layers: thickness, permittivity and loss tangent of the stack.
+* the ``attrlist`` of the layers, and where it says nothing ``matrix/stackup.xml``: thickness, permittivity and loss
+  tangent of the stack.
 
 Files packed one by one with Unix compress (``features.Z``) are opened. The result is the same as for a KiCad board
 (:mod:`.kicad`): source files in metres, X to the right, Y up, seen from the top. What is not read becomes a message.
@@ -19,6 +20,7 @@ import math
 import re
 import tarfile
 import zipfile
+import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -176,7 +178,7 @@ def _job_folder(path: Path) -> Path | None:
 
 def _needed(name: str) -> bool:
     """Files the reader looks at (a job also holds netlists, reports, fonts and the input files of the CAM tool)."""
-    return bool(re.search(r"(^|/)(matrix/matrix|misc/(info|attrlist)|profile|stephdr|attrlist|features|tools|components|"
+    return bool(re.search(r"(^|/)(matrix/(matrix|stackup\.xml)|misc/(info|attrlist)|profile|stephdr|attrlist|features|tools|components|"
                           r"eda/data)(\.z)?$", name.replace("\\", "/"), re.I))
 
 
@@ -263,7 +265,7 @@ def standard_symbol(name: str, n: int) -> BaseGeometry | None:
     words = re.findall(r"([rc]?)(\d+\.?\d*|\.\d+)", m.group(2).lower())
     p = [float(v) for _, v in words]
     corner = next((k for k, (c, _) in enumerate(words) if c), None)      # position of the corner radius (xr, xc)
-    if corner is not None and kind in ("rect", "donut_s", "donut_rc"):
+    if corner is not None and kind in ("rect", "donut_s", "donut_rc", "s_ths", "rc_ths"):
         worked = {"r": p[corner], "corners": words[corner + 1][1] if corner + 1 < len(words) else "1234",
                   "cut": words[corner][0] == "c", "n": n}
         p = p[:corner]
@@ -313,11 +315,17 @@ def standard_symbol(name: str, n: int) -> BaseGeometry | None:
         if kind in ("thr", "ths"):
             return _spokes(circle(p[0]).difference(circle(p[1])), p[2], p[3], p[4], p[0])
         if kind in ("s_ths", "s_tho", "s_thr"):
-            return _spokes(_rectangle(p[0], p[0]).difference(_rectangle(p[1], p[1])), p[2], p[3], p[4], p[0])
+            inner = dict(worked, r=max(0.0, worked.get("r", 0.0) - (p[0] - p[1]) / 2))
+            ring = _rectangle(p[0], p[0], **worked).difference(_rectangle(p[1], p[1], **inner))
+            return _spokes(ring, p[2], p[3], p[4], p[0])
         if kind == "sr_ths":
             return _spokes(_rectangle(p[0], p[0]).difference(circle(p[1])), p[2], p[3], p[4], p[0])
         if kind in ("rc_ths", "rc_tho"):
-            ring = _rectangle(p[0], p[1]).difference(_rectangle(p[0] - 2 * p[5], p[1] - 2 * p[5]))
+            inner = dict(worked, r=max(0.0, worked.get("r", 0.0) - p[5]))
+            ring = _rectangle(p[0], p[1], **worked).difference(_rectangle(p[0] - 2 * p[5], p[1] - 2 * p[5], **inner))
+            return _spokes(ring, p[2], p[3], p[4], max(p[0], p[1]))
+        if kind == "o_ths":
+            ring = _stadium(p[0], p[1], n).difference(_stadium(p[0] - 2 * p[5], p[1] - 2 * p[5], n))
             return _spokes(ring, p[2], p[3], p[4], max(p[0], p[1]))
         if kind == "null":
             return Polygon()
@@ -757,14 +765,72 @@ def _span(layer: Layer, order: dict[str, int]) -> tuple[int, int] | None:
 
 
 def _copper_thickness(attrs: dict[str, float], unit: float) -> float | None:
-    """Thickness of a copper layer (m): given itself, else from its weight. The weight is in ounces per square foot,
-    in metric jobs in g/m²; KiCad writes µm there."""
+    """Thickness of a copper layer (m): given itself, else from its weight: µm in a metric file, ounces per square foot
+    in an imperial one. A number that makes no sense in its unit (0.5 µm, 35 oz) is taken in the other one."""
     if attrs.get(".layer_dielectric"):
         return attrs[".layer_dielectric"] * unit
     w = attrs.get(".copper_weight")
     if not w:
         return None
-    return w * OZ if w <= 12 else w * 1e-6 if w < 150 else w / 8.96 * 1e-6
+    return w * OZ if w < 4 or unit != UNIT["MM"] and w <= 12 else w * 1e-6
+
+
+def _stackup_xml(text: str | None) -> list[dict]:
+    """The layers of ``matrix/stackup.xml`` from top to bottom: name, type, and thickness (m), er, tand, material and
+    kind (core, prepreg) where given. Of the design, else of the first supplier. It raises ValueError."""
+    if not text:
+        return []
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+        raise ValueError("it has a document type")
+    try:
+        root = ET.fromstring(re.sub(r"^\s*<\?xml.*?\?>", "", text.lstrip("\ufeff"), flags=re.S))
+    except ET.ParseError as e:
+        raise ValueError(str(e)) from None
+    for q in root.iter():
+        q.tag = str(q.tag).rsplit("}", 1)[-1]                            # without the namespace
+    size = {"MM": 1e-3, "MICRON": 1e-6, "INCH": 25.4e-3, "MIL": 25.4e-6}
+    default = size.get(root.get("DefaultUnits", "").upper(), size["MIL"])
+
+    def thickness(q, units: str) -> float:
+        v = _number(q.get("Finished_Thickness")) or _number(q.get("Thickness")) or 0.0
+        return v * size.get(q.get(units, "").upper(), default)
+
+    data = next((d for t in ("EdaData", "SupplierData") for d in root.iter(t) if d.find("Stackup") is not None), None)
+    if data is None:
+        return []
+    materials = {(s.get("SpecName"), m.get("MaterialName")): m for s in data.iter("Spec") for m in s.findall("Material")}
+    out = []
+    for q in data.find("Stackup").iter("Layer"):
+        e: dict = {"name": q.get("LayerName", ""), "type": q.get("LayerType", "").upper(), "thickness": 0.0}
+        for ref in q.findall("SpecRef"):
+            use = ref.find("Material")
+            m = materials.get((ref.get("MaterialSpecName"), use.get("MaterialName"))) if use is not None else None
+            if m is None:
+                continue
+            part = m.find("Dielectric")
+            if part is None:
+                part = m.find("Conductor")
+            sets = part.findall("Properties") if part is not None else []
+            sets = [s for s in sets if s.get("PropertyName") == use.get("PropertyName")] or sets[:1]
+            props = [v for s in sets for v in s.findall("Property")]
+            f = _number(use.get("FrequencyVal"))
+            if f is not None:                     # the values at the frequency nearest to that of the layer
+                props.sort(key=lambda v: abs((_number(v.get("FrequencyVal")) or 0.0) - f))
+            given = m.find("Default_Thickness")
+            t = next((t for v in props for t in [thickness(v, "Units_Thickness")] if t), 0.0)
+            t = t or (thickness(given, "Units") if given is not None else 0.0)
+            if part is not None:
+                t = t or (_number(part.get("CopperWeight_oz_ft2")) or 0.0) * OZ
+            e["thickness"] += t                   # a layer of several sheets
+            for key, a in (("er", "DielectricConstant_Dk"), ("tand", "LossTangent_Df")):
+                v = next((n for v in props for n in [_number(v.get(a))] if n is not None), None)
+                if v is not None:
+                    e.setdefault(key, v)
+            e.setdefault("material", m.get("MaterialName", ""))
+            if part is not None and part.get("DielectricType", "") in ("CORE", "PREPREG"):
+                e.setdefault("kind", part.get("DielectricType").lower())
+        out.append(e)
+    return out
 
 
 def _attrlist(job: Job, path: str) -> tuple[dict[str, str], float]:
@@ -772,7 +838,8 @@ def _attrlist(job: Job, path: str) -> tuple[dict[str, str], float]:
     return {k.lower(): v for k, v in head.items()}, _unit(head.get("UNITS"), 0.0)
 
 
-def _stack(job: Job, step: str, layers: list[Layer], copper: list[Layer], unit: float) -> dict:
+def _stack(job: Job, step: str, layers: list[Layer], copper: list[Layer], unit: float,
+           notes: list[str]) -> dict:
     """The stack in the form of a Gerber job file (what the stackup reader understands)."""
     out: dict = {JOB_KEY: job.name, "GeneralSpecs": {"LayerNumber": len(copper)}}
     for path in (f"steps/{step}/attrlist", "misc/attrlist"):
@@ -781,33 +848,56 @@ def _stack(job: Job, step: str, layers: list[Layer], copper: list[Layer], unit: 
         if t:
             out["GeneralSpecs"]["BoardThickness"] = t * (u or unit) * 1e3
             break
+    try:
+        sheet = _stackup_xml(job.text("matrix/stackup.xml"))
+    except ValueError as e:
+        sheet = []
+        notes.append(f"matrix/stackup.xml of the job is not read: {e}")
+    place = {e["name"].lower(): i for i, e in enumerate(sheet)}
     stack, known, k = [], False, 0
+
+    def dielectric(name: str, attrs: dict[str, str], u: float, x: dict, kind: str, material: str) -> dict:
+        """One dielectric: the attributes of the layer first, then stackup.xml."""
+        nonlocal known
+        e: dict = {"Type": "Dielectric", "Name": name}
+        t = (_number(attrs.get(".layer_dielectric")) or 0.0) * u or x.get("thickness", 0.0)
+        if t:
+            known, e["Thickness"] = True, round(t * 1e3, 5)              # 10 nm: a job in inches rounds
+        for key, a, b in (("DielectricConstant", ".dielectric_constant", "er"), ("LossTangent", ".loss_tangent", "tand")):
+            v = _number(attrs.get(a))
+            v = x.get(b) if v is None else v
+            if v is not None:
+                e[key] = v
+        mat = attrs.get(".material", "") or material or x.get("material", "")
+        if mat and mat.lower() not in ("not_specified", "none"):
+            e["Material"] = mat
+        e["Notes"] = (kind or x.get("kind", "")).lower()
+        return e
+
     inner = [q for q in layers if copper[0].row < q.row < copper[-1].row and q.type == "DIELECTRIC"]
     for q in layers:
         if q not in copper and q not in inner and q.type != "SOLDER_MASK":
             continue
         attrs, u = _attrlist(job, f"steps/{step}/layers/{q.key}/attrlist")
+        u, x = u or unit, sheet[place[q.key]] if q.key in place else {}
+        if q in inner:
+            stack.append(dielectric(f"{copper[k - 1].name}/{copper[k].name}", attrs, u, x,
+                                    q.fields.get("DIELECTRIC_TYPE", ""), q.fields.get("DIELECTRIC_NAME", "")))
+            continue
+        e: dict = {"Type": "Copper" if q in copper else "SolderMask", "Name": q.name}
         num = {a: v for a, t in attrs.items() for v in [_number(t)] if v is not None}
-        e: dict = {"Type": "Copper" if q in copper else "Dielectric" if q in inner else "SolderMask", "Name": q.name}
         if q in copper:
             if stack and stack[-1]["Type"] == "Copper":                   # the matrix has no layer between the two
-                stack.append({"Type": "Dielectric", "Name": f"{copper[k - 1].name}/{q.name}"})
+                name, i, j = f"{copper[k - 1].name}/{q.name}", place.get(copper[k - 1].key), place.get(q.key)
+                between = [y for y in sheet[i:j] if y["type"] == "DIELECTRIC"] if None not in (i, j) else []
+                stack += [dielectric(name, {}, u, y, "", "") for y in between or [{}]]
             k += 1
-            t = _copper_thickness(num, u or unit)
+            t = _copper_thickness(num, u)
         else:
-            t = num.get(".layer_dielectric", 0) * (u or unit)
-        if q in inner:
-            e["Name"] = f"{copper[k - 1].name}/{copper[k].name}"
-            known |= bool(t)
-            for key, a in (("DielectricConstant", ".dielectric_constant"), ("LossTangent", ".loss_tangent")):
-                if a in num:
-                    e[key] = num[a]
-            mat = attrs.get(".material", "") or q.fields.get("DIELECTRIC_NAME", "")
-            if mat and mat.lower() not in ("not_specified", "none"):
-                e["Material"] = mat
-            e["Notes"] = q.fields.get("DIELECTRIC_TYPE", "").lower()
+            t = num.get(".layer_dielectric", 0) * u
+        t = t or x.get("thickness")
         if t:
-            e["Thickness"] = round(t * 1e3, 5)                           # 10 nm: a job in inches rounds
+            e["Thickness"] = round(t * 1e3, 5)
         stack.append(e)
     if known:
         out["MaterialStackup"] = stack
@@ -901,6 +991,7 @@ def read(job: Job, segments: int = G.DEFAULT_SEGMENTS) -> tuple[list, dict]:
         img = G.Image(G._clean(shapely.union_all(list(nets.values()))), messages=msgs)
         files.append(SourceFile(f"{name}: {q.name}", "", COPPER, k, {1: "Top", len(copper): "Bot"}.get(k, "Inr"), HOW, img,
                                 nets=nets if eda else None))
+    stack = _stack(job, step, layers, copper, unit, notes)
     files[0].image.messages += [G.Msg("warning", t) for t in notes]
     if outline:
         files.append(SourceFile(f"{name}: profile", "", PROFILE, how=HOW, image=G.Image(shapely.MultiPolygon(outline)),
@@ -934,4 +1025,4 @@ def read(job: Job, segments: int = G.DEFAULT_SEGMENTS) -> tuple[list, dict]:
                  for s, c in (("T", "comp_+_top"), ("B", "comp_+_bot"))}
         for p in _pads(eda, parts, feats, order, at):
             files[p.layer - 1].pads.append(p)
-    return files, _stack(job, step, layers, copper, unit)
+    return files, stack
