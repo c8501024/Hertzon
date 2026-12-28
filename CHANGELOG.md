@@ -21,6 +21,9 @@ the GitHub release notes.
   grips at the ends of a selected microstrip line to drag it longer or shorter.
 - The project file format (`.hzn`) is described in `docs/FILE_FORMAT.md`: layout, modelling history, how assignments
   refer to faces, units and expressions, the format version (discussion #406).
+- **Planar MoM, large boards:** arrays with more than 16,000 unknowns, or whose matrix does not fit into the memory, are
+  solved with a compressed matrix and characteristic basis functions (CBFM, after OpenCBFM by Rob Maaskant): 32
+  patches with 39,819 unknowns in 38 s and 3 GB per frequency. Smaller models are solved as before.
 
 ### Fixed
 - A CAD design of many imported parts opens and solves much faster: building it removed temporary copies of the
@@ -28,6 +31,8 @@ the GitHub release notes.
   first opening 285 s before, about a minute now).
 - *Create 3D Layout* of a circuit made with *Create Circuit* stopped with a circular variable reference where the parts
   use the variables of a generated layout (`MS1_L`).
+- Planar MoM: the coupling of distant parts of a board of many wavelengths was wrong (an array 33 cm wide at 10 GHz:
+  S11 off by 0.007, now below 0.0001). Smaller boards are not affected.
 
 ### Changed
 - Several parts dragged together on the board keep their places to each other and snap as one group.
