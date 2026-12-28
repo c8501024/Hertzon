@@ -338,7 +338,7 @@ class MainWindow(QMainWindow):
         m.addAction("New Window", self.new_window)
         m.addSeparator()
         m.addAction(self.a_import)
-        m.addAction("Import PCB (KiCad, Gerber, Excellon)...", self.import_pcb)
+        m.addAction("Import PCB (KiCad, ODB++, Gerber, Excellon)...", self.import_pcb)
         ex = m.addMenu("Export")
         ex.addAction("3D View (PNG, PDF, SVG, EPS)...", self.export_3d_view)
         ex.addAction("Geometry (STEP)...", self.export_step)
@@ -437,7 +437,7 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&Modeler")
         m.addAction("Import...", self.import_geometry)
         m.addAction("PCB Stackup...", self.edit_stackup)
-        m.addAction("Import PCB (KiCad, Gerber, Excellon)...", self.import_pcb)
+        m.addAction("Import PCB (KiCad, ODB++, Gerber, Excellon)...", self.import_pcb)
         ex = m.addMenu("Export")
         ex.addAction("3D View (PNG, PDF, SVG, EPS)...", self.export_3d_view)
         ex.addAction("Geometry (STEP)...", self.export_step)
@@ -3248,7 +3248,7 @@ class MainWindow(QMainWindow):
         self.doc.commit("stackup")
 
     def import_pcb(self, paths=None) -> None:
-        """File > Import PCB: copper, vias, holes and substrate from Gerber, Excellon and job files."""
+        """File > Import PCB: copper, vias, holes and substrate from a KiCad board, an ODB++ job or Gerber files."""
         from .pcb_import_dialog import PcbImportDialog
         dlg = PcbImportDialog(self, self.doc, paths)
         if dlg.exec() != QDialog.Accepted:

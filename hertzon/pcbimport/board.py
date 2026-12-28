@@ -1,4 +1,4 @@
-"""PCB import: a KiCad board or a set of Gerber, Excellon and job files becomes copper, vias, holes and substrate of a design.
+"""PCB import: a KiCad board, an ODB++ job or a set of Gerber, Excellon and job files becomes copper, vias, holes and substrate of a design.
 
 Steps (each can be checked and changed in the import dialog before anything is made):
 
@@ -36,6 +36,7 @@ from . import arcs as A
 from . import excellon as E
 from . import gerber as G
 from . import kicad as K
+from . import odbpp as O
 from . import ports as P
 
 COPPER, PROFILE, DRILL, MASK, LEGEND, PASTE, OTHER, JOB = (
@@ -58,9 +59,9 @@ class SourceFile:
     image: G.Image | None = None
     drill: E.Drill | None = None
     error: str = ""
-    nets: dict[str, BaseGeometry] | None = None       # copper by net name (KiCad boards; None: not known)
-    outline: list[Polygon] | None = None              # board shape as areas (KiCad boards), else from the image
-    pads: list[P.Pad] = field(default_factory=list)   # pads on this layer (KiCad boards)
+    nets: dict[str, BaseGeometry] | None = None       # copper by net name (KiCad, ODB++; None: not known)
+    outline: list[Polygon] | None = None              # board shape as areas (KiCad, ODB++), else from the image
+    pads: list[P.Pad] = field(default_factory=list)   # pads on this layer (KiCad, ODB++)
 
     def board_polygons(self, segments: int) -> list[Polygon]:
         """The board shape of an outline file."""
@@ -77,6 +78,29 @@ class SourceFile:
 # reading the files
 # ------------------------------------------------------------------------------------------------
 AUTOSAVE = "_autosave-"       # KiCad's copy of an open board, next to the board itself
+KICAD = "KiCad board"
+BOARDS = {KICAD: "in the KiCad board", O.HOW: "in the ODB++ job"}      # SourceFile.how of files that hold a whole board
+
+
+def board_kind(job: dict | None) -> str:
+    """What the stack comes from when one file holds the whole board: "KiCad board", "ODB++ job", else empty."""
+    return "" if not job else KICAD if "KicadBoard" in job else O.HOW if O.JOB_KEY in job else ""
+
+
+def _odb_jobs(paths) -> tuple[list[Path], list[Path]]:
+    """The ODB++ jobs among the paths (folders or archives, also archives in a folder) and all other paths."""
+    jobs, rest = [], []
+    for p in map(Path, paths):
+        if O.is_job(p):
+            jobs.append(p)
+        elif p.is_dir():
+            inside = [q for q in sorted(p.iterdir()) if q.is_file() and not q.name.startswith(AUTOSAVE)]
+            packed = [q for q in inside if O.is_archive(q) and O.is_job(q)]
+            jobs += packed
+            rest += [q for q in inside if q not in packed]
+        else:
+            rest.append(p)
+    return jobs, rest
 
 
 def _texts(paths) -> list[tuple[str, str]]:
@@ -145,16 +169,30 @@ def load(paths, segments: int = G.DEFAULT_SEGMENTS, arcs: bool = False) -> tuple
     files: list[SourceFile] = []
     job, job_name = None, ""
     boards = 0
-    for name, text in _texts(paths):
+    jobs, rest = _odb_jobs(paths)
+    for p in jobs:
+        boards += 1
+        try:
+            if boards > 1:
+                raise O.OdbError("only one board can be imported at a time")
+            made, job = O.read(O.open_job(p), segments)
+        except Exception as e:  # noqa: BLE001
+            why = str(e) if isinstance(e, O.OdbError) else f"the job cannot be read: {type(e).__name__}: {e}"
+            files.append(SourceFile(p.name, "", OTHER, how=O.HOW, error=why))
+            continue
+        files += made
+        job_name = p.name
+    for name, text in _texts(rest):
         if name.lower().endswith(K.SUFFIX):
             boards += 1
             try:
                 if boards > 1:
-                    raise K.KicadError("only one KiCad board can be imported at a time")
+                    raise K.KicadError("only one KiCad board can be imported at a time" if not jobs else
+                                       "only one board can be imported at a time")
                 made, kjob = K.read(text, name, segments)
             except Exception as e:  # noqa: BLE001
                 why = str(e) if isinstance(e, K.KicadError) else f"the board cannot be read: {type(e).__name__}: {e}"
-                files.append(SourceFile(name, "", OTHER, how="KiCad board", error=why))
+                files.append(SourceFile(name, "", OTHER, how=KICAD, error=why))
                 continue
             files += made
             job, job_name = kjob, name
@@ -162,7 +200,7 @@ def load(paths, segments: int = G.DEFAULT_SEGMENTS, arcs: bool = False) -> tuple
         if name.lower().endswith(".gbrjob") or (text.lstrip().startswith("{") and '"Header"' in text[:2000]):
             try:
                 read = json.loads(text)
-                if not (job and "KicadBoard" in job):        # the board itself knows its stackup best
+                if not board_kind(job):        # the board itself knows its stackup best
                     job, job_name = read, name
             except json.JSONDecodeError as e:
                 files.append(SourceFile(name, "", OTHER, error=f"job file cannot be read: {e}"))
@@ -170,7 +208,7 @@ def load(paths, segments: int = G.DEFAULT_SEGMENTS, arcs: bool = False) -> tuple
         files.append(SourceFile(name, text))
     jobf = _job_functions(job) if job else {}
     for f in files:
-        if f.error or f.how == "KiCad board":
+        if f.error or f.how in BOARDS:
             continue
         low = f.name.lower()
         try:
@@ -209,10 +247,11 @@ def load(paths, segments: int = G.DEFAULT_SEGMENTS, arcs: bool = False) -> tuple
         if f.kind == DRILL and f.image is not None:     # X2 drill file written as Gerber
             f.drill = _drill_from_gerber(f.image)
     # the board has all layers and holes itself: its plotted files next to it would double them
-    if any(f.how == "KiCad board" and not f.error for f in files):
+    whole = next((f.how for f in files if f.how in BOARDS and not f.error), "")
+    if whole:
         for f in files:
-            if f.how != "KiCad board" and not f.error:
-                f.kind, f.layer, f.how = OTHER, None, "in the KiCad board"
+            if f.how not in BOARDS and not f.error:
+                f.kind, f.layer, f.how = OTHER, None, BOARDS[whole]
     # bottom copper (-1) becomes the last layer
     n = copper_count(files, job)
     for f in files:
@@ -347,17 +386,19 @@ class Plan:
         return shapely.union_all(geo).bounds
 
 
-def _kicad_stackup(job: dict) -> tuple[S.Stackup, list[str]]:
-    """Stackup of a KiCad board (its job file form, see :mod:`.kicad`) and what to check in it."""
-    name = job["KicadBoard"]
+def _board_stackup(job: dict) -> tuple[S.Stackup, list[str]]:
+    """Stackup of a KiCad board or an ODB++ job (its job file form, see :mod:`.kicad`) and what to check in it."""
+    kind = board_kind(job)
+    name = job["KicadBoard" if kind == KICAD else O.JOB_KEY]
     st, issues = S.read_gbrjob(job)
-    st.source = f"KiCad board {name}"
+    st.source = f"{kind} {name}"
     if "MaterialStackup" not in job:
-        notes = [f"{name} has no stackup (Board Setup > Physical Stackup in KiCad): a usual "
+        where = "(Board Setup > Physical Stackup in KiCad)" if kind == KICAD else "with thicknesses"
+        notes = [f"{name} has no stackup {where}: a usual "
                  f"{len(st.copper())}-layer stack of {st.nominal_thickness or '1.6mm'} is assumed. Check it in the "
                  "stackup editor."]
     else:
-        notes = [i.text for i in issues]
+        notes = [i.text.replace("job file states", f"{name} states") for i in issues]
     return st, notes
 
 
@@ -367,8 +408,8 @@ def plan(files: list[SourceFile], job: dict | None = None, job_name: str = "", s
     fits, else a usual stack for the copper files. The board origin is the lower left of the board."""
     notes: list[str] = []
     n = copper_count(files, job)
-    if job and "KicadBoard" in job:
-        st, kn = _kicad_stackup(job)
+    if board_kind(job):
+        st, kn = _board_stackup(job)
         notes += kn
     elif job:
         st, issues = S.read_gbrjob(job)

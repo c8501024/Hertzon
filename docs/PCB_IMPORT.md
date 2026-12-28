@@ -1,7 +1,7 @@
-# PCB import (KiCad, Gerber, Excellon)
+# PCB import (KiCad, ODB++, Gerber, Excellon)
 
-**File > Import PCB (KiCad, Gerber, Excellon)...** (also in the Modeler menu and as *Import PCB* in the ribbon)
-turns a KiCad board or the manufacturing files of a board into a simulation model: the stackup with its `stk_` variables,
+**File > Import PCB (KiCad, ODB++, Gerber, Excellon)...** (also in the Modeler menu and as *Import PCB* in the ribbon)
+turns a KiCad board, an ODB++ job or the manufacturing files of a board into a simulation model: the stackup with its `stk_` variables,
 the substrate in the board shape, the copper of every layer, the vias and the holes.
 
 The rule of the import: **what is loaded is simulated**. Solder mask, legend (silkscreen), paste and files
@@ -15,6 +15,7 @@ Add single files, a folder or a zip archive. Read are:
 | File | What is read |
 |---|---|
 | KiCad board (.kicad_pcb), see [below](#kicad-boards) | copper of every layer with its nets (pads, tracks, arcs, vias, filled zones, copper text and graphics), holes and slots incl. blind/buried, outline with cut-outs, stackup (thicknesses, εr, tan δ, core/prepreg) |
+| ODB++ job (.tgz, .tar.gz, .tar, .zip or its folder), see [below](#odb-jobs) | copper of every layer with its nets (lines, arcs, pads, surfaces, standard symbols and those of the job, positive and negative), the pads of the parts, holes and slots incl. blind/buried, board profile with cut-outs, stackup when the job has thicknesses |
 | Gerber X2 and RS-274X | apertures C, R, O, P (with holes), aperture macros (primitives 1, 2/20, 21, 22, 4, 5, 6, 7, variables and arithmetic), block apertures (AB), flashes, lines, arcs (G75 and single quadrant G74), regions with several contours and cut-ins, clear polarity, LM/LR/LS, step and repeat; deprecated: G70/G71, G90/G91, G54/G55, MI/OF/SF, trailing zero omission, coordinates without an operation code |
 | Excellon | METRIC/INCH, LZ/TZ, `FILE_FORMAT`, tool table, hits, G85 slots, routed slots (G00/M15/G01/M16), plated/non-plated per tool (KiCad `;TYPE=`), the layer span of the X2 comment (`Plated,1,2,Blind`) |
 | Gerber job file (.gbrjob) | stackup (thicknesses, εr, tan δ, materials), board thickness, which file is which layer |
@@ -81,9 +82,33 @@ second pad to the first. It needs no reference net.
 
 The import makes no air region: add one before the solve, so that the ports lie inside the model.
 
-The file is read by the package `kicad-prism-geometry`, which is installed with Hertzon on Windows (x64), Linux
+KiCad boards are read by the package `kicad-prism-geometry`, which is installed with Hertzon on Windows (x64), Linux
 (x86_64) and macOS (Apple silicon). Elsewhere the dialog says that it is missing, and the Gerber files of the board
 can be imported instead.
+
+## ODB++ jobs
+
+An ODB++ job holds the whole board in one archive. Altium Designer and most other layout tools write it, KiCad since
+version 9. It is read as it is, without unpacking, and gives the same as a KiCad board: copper with its nets, the net
+filter, and [ports on pads](#ports-on-pads). The reader is part of Hertzon and runs on every platform.
+
+* **Layers** come from the matrix of the job: signal, power/ground and mixed layers of the board are copper, from top to
+  bottom. Drill layers say which copper layers they connect. Solder mask, silkscreen, paste and documentation layers
+  are not read.
+* **Nets and pads** come from `eda/data` and the component files. A job without them is read like Gerber files,
+  without nets and pads.
+* **Stackup**: thickness, εr and tan δ from the attributes of the layers (KiCad 10 writes them, KiCad 9 does not).
+  Without thicknesses a usual stack is assumed; check it in the stackup editor.
+* **Negative layers** are the board shape without the shapes of the file, up to the edge of the board. Their net is not
+  known.
+* **Holes** are plated or not as the job says it for each hole, its tool table or its layer name. Paths on a rout layer
+  inside the board are slots; those along its edge are left out, the profile has the board shape.
+* A job with several boards or a panel: the first single board is read, and the report names the others.
+* Reported as missing: text drawn with an ODB++ font, bar codes, unknown symbols, holes that are not round or oval, and
+  back-drills.
+
+The reader is checked against jobs of KiCad 9 and 10, which give the same model as the KiCad boards they come from. Jobs
+of other tools have not been tested yet: compare the preview with your layout, and please report what differs.
 
 ## Stackup
 

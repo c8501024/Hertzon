@@ -96,7 +96,7 @@ solver is Hertzon's own.
 > under the GPL.
 >
 > Around this core, Hertzon brings its own parts: the graphical workflow, the planar MoM solver, a circuit simulator with
-> schematics that turn into 3D layouts and back, PCB import from KiCad boards or Gerber and Excellon files with the stackup,
+> schematics that turn into 3D layouts and back, PCB import from KiCad boards, ODB++ jobs or Gerber and Excellon files with the stackup,
 > the adaptive pass loop with its convergence criteria, a second local refinement method (hzmesh, local
 > Delaunay), fast and interpolating sweeps with parallel sweep points, far-field and RCS post-processing
 > (also of half and quarter models with symmetry planes), optimizers, parametric sweeps, derivative tuning
@@ -372,9 +372,10 @@ sphere RCS against the Mie series, scaling from small to large models) with thei
 `python examples/make_examples.py` builds the first versions of five of them (waveguide, microstrip, patch,
 hairpin, differential pair) from code; the shipped files were finished in Hertzon.
 
-## PCB import and manufacturing data (KiCad, Gerber)
+## PCB import and manufacturing data (KiCad, ODB++, Gerber)
 
-**File > Import PCB...** reads a KiCad board (`.kicad_pcb`, KiCad 7 to 10) directly, with its nets, or the
+**File > Import PCB...** reads a KiCad board (`.kicad_pcb`, KiCad 7 to 10) directly, with its nets, an
+ODB++ job (`.tgz`, `.zip` or its folder), also with nets, or the
 manufacturing files of a board (Gerber X2 and RS-274X, Excellon drill
 files, the `.gbrjob` job file, zip archives or folders; the usual KiCad, Altium and Eagle file names are
 recognised) and builds the simulation model: the stackup with its `stk_` variables, the substrate in the board

@@ -5,6 +5,12 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Import of ODB++ jobs** (Discussion #640): File > Import PCB reads the `.tgz` or `.zip` archive of a layout tool, or its
+  folder, with the copper of all layers, nets, pads, blind and buried vias, slots, the board shape and, when the job has
+  it, the stackup. The net filter and the ports on pads work as for a KiCad board. Checked with jobs of KiCad 9 and 10;
+  jobs of other tools are not tested yet.
+
 ## 0.4.30 (2026-12-27)
 
 ### Added
