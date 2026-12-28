@@ -21,6 +21,9 @@ the GitHub release notes.
   refer to faces, units and expressions, the format version (discussion #406).
 
 ### Fixed
+- A CAD design of many imported parts opens and solves much faster: building it removed temporary copies of the
+  bodies read from the files, which took time that grew with the square of the number of parts (400 STEP parts:
+  first opening 285 s before, about a minute now).
 - *Create 3D Layout* of a circuit made with *Create Circuit* stopped with a circular variable reference where the parts
   use the variables of a generated layout (`MS1_L`).
 

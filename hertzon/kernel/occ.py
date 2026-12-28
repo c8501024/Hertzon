@@ -5,6 +5,7 @@ process (inside EMerge's gmsh model), so face indices mean the same thing in bot
 """
 from __future__ import annotations
 
+import collections
 import hashlib
 from pathlib import Path
 import json
@@ -450,6 +451,8 @@ class BuildContext:
     warnings: dict[str, str] = field(default_factory=dict)     # built, but probably not as meant
     stack: list[str] = field(default_factory=list)
     seam_turn: float = 0.0              # cylinders and cones are turned by this about their axis (_build_meshable)
+    import_uses: collections.Counter | None = None     # Imports per (file, simplify, body), see _only_user
+    booleans: set[str] = field(default_factory=set)    # objects with boolean tools, and those tools
 
 
 EQUATION_MODES = ("Cartesian", "Cylindrical", "Y = f(X)")
@@ -847,12 +850,39 @@ def _create(cmd: Command, ctx: BuildContext) -> list[tuple[int, int]]:
         idx = ev.integer(p.get("Body", "0") or "0")
         if idx >= len(bodies):
             raise GeometryError(f"Body {idx} not found in '{path}' ({len(bodies)} bodies)")
-        # every Import gets its own copy of the body read from the file (#685): a Subtract that consumes its
-        # tool would otherwise take the body read from the file with it, and a later Import of the same body
-        # (the <tool>_tool copy of a Subtract from two objects) would be copied from nothing. The bodies read
-        # from the files are removed at the end of the build.
-        return [o.copy([bodies[idx]])[0]]
+        # An Import that shares its body with another one, or whose object takes part in a boolean, gets its own
+        # copy of the body read from the file (#685): a Subtract that consumes its tool would otherwise take that
+        # body with it, and a later Import of the same body (the <tool>_tool copy of a Subtract from two objects)
+        # would be copied from nothing. Every other Import takes the body as it is (#753): the bodies read from the
+        # files and not taken are removed at the end of the build, and OpenCASCADE's removal takes time that grows
+        # with the square of their number (minutes for a CAD design of a few hundred parts, in every solve).
+        if not _only_user(path, simp, idx, ctx):
+            return [o.copy([bodies[idx]])[0]]
+        body, bodies[idx] = bodies[idx], None
+        return [body]
     raise GeometryError(f"Unknown create command {k}")
+
+
+def _only_user(path: str, simplify: int, idx: int, ctx: BuildContext) -> bool:
+    """Whether the object being built is the only one that needs this body of this file, and is built once: no
+    other Import of the design names it, and the object neither has boolean tools (a seam in the way builds it a
+    second time, _build_meshable) nor is the tool of another object."""
+    if not ctx.stack:
+        return False
+    if ctx.import_uses is None:
+        ctx.import_uses, ctx.booleans = collections.Counter(), set()
+        for o in ctx.design.objects:
+            for c in o.history:
+                if c.kind == "Import":
+                    try:
+                        body = ctx.ev.integer(c.props.get("Body", "0") or "0")
+                        ctx.import_uses[c.props.get("File", ""), int(float(c.props.get("Simplify", "0") or 0)), body] += 1
+                    except (ExprError, ValueError):
+                        pass                    # that object reports its own error when it is built
+                tools = [t.strip() for t in c.props.get("Tools", "").split(",") if t.strip()]
+                if tools:
+                    ctx.booleans.update([o.name, *tools])
+    return ctx.import_uses[path, simplify, idx] == 1 and ctx.stack[-1] not in ctx.booleans
 
 
 def import_cad(path: str, unit_scale: float) -> list[tuple[int, int]]:
@@ -1875,8 +1905,8 @@ def build_design(design: Design, ev: Evaluator, names: list[str] | None = None,
             ctx.built[obj.name] = dt
         except Exception as e:  # noqa: BLE001
             ctx.errors[obj.name] = str(e)
-    # drop the bodies read from the files: every Import works on a copy of its body
-    read = [dt for lst in ctx.imports.values() for dt in lst]
+    # drop the bodies read from the files that no Import took as they are (_only_user)
+    read = [dt for lst in ctx.imports.values() for dt in lst if dt is not None]
     if read:
         _occ().remove(read, recursive=True)
     _occ().synchronize()
