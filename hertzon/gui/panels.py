@@ -1408,8 +1408,9 @@ class SolutionDataDialog(QDialog):
         w = QWidget()
         lay = QVBoxLayout(w)
         n = d.get("unknowns")
-        lay.addWidget(QLabel(f"{n} unknowns on the metal ({d.get('mesh_level', 'Fast')} mesh). One mesh for the whole "
-                             "setup, no adaptive passes." if n else "No data"))
+        where = "on the metal and around the board" if d.get("board") == "As drawn" else "on the metal"
+        lay.addWidget(QLabel(f"{n} unknowns {where} ({d.get('mesh_level', 'Fast')} mesh). One mesh for the whole setup, "
+                             "no adaptive passes." if n else "No data"))
         lay.addWidget(self._table(["Layer (bottom to top)", "Thickness (mm)", "Permittivity", "Loss tangent"], [
             [", ".join(q.get("names") or [str(k + 1)]), f"{q['h'] * 1e3:.4g}", f"{q['er']:.4g}", f"{q['tand']:.4g}"]
             for k, q in enumerate(d.get("layers") or [])]))

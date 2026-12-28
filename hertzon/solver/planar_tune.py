@@ -34,13 +34,13 @@ def set_variables(project, design, values: dict) -> None:
 
 def solve_at(project, design, setup_name: str, sweep: str, values: dict, log=None) -> dict:
     """S-parameters of the design with the given variable values over one sweep (or the solution frequency)."""
-    from .planar import extract, planar_frequencies, solve_model
+    from .planar import extract, finite_board, planar_frequencies, solve_model
     set_variables(project, design, values)
     setup = design.setup(setup_name)
     ev = design.evaluator(project)
     f0, sweeps = planar_frequencies(setup, ev)
     sweeps = [s for s in sweeps if s[0] == sweep] if sweep != ADAPTIVE else []
-    model = extract(project, design, ev, f0, log=log)
+    model = extract(project, design, ev, f0, log=log, finite=finite_board(setup))
     out = solve_model(model, f0, sweeps, setup.props.get("MeshLevel", "Fast"), log=log)
     f, S, zc = out[sweep if sweeps else ADAPTIVE]
     zref = [p["zref"] for p in model.ports]

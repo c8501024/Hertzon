@@ -408,7 +408,9 @@ def edit_setup(parent, doc, s: Setup) -> bool:
                                parent=parent,
                                info="The planar solver (2.5D method of moments) meshes the metal of the layers once "
                                     "and solves the solution frequency and the sweeps on that mesh. There are no "
-                                    "adaptive passes; 'Accurate' refines the mesh along narrow gaps.")
+                                    "adaptive passes; 'Accurate' refines the mesh along narrow gaps. Board 'As drawn' "
+                                    "ends the board at its outline and takes the ground as it is drawn, for small "
+                                    "boards and antennas at the board edge.")
         if dlg.exec() != QDialog.Accepted:
             return False
         s.name = dlg.name or s.name
@@ -488,7 +490,8 @@ def edit_sweep(parent, doc, sw: Sweep) -> bool:
     dlg = NamedPropsDialog("Edit Frequency Sweep", sw.name, schema.sweep_props(doc.design), sw.props, doc.evaluator(),
                            parent=parent, extra_widget=preview,
                            info="The planar solver solves a few points and gets the others from them. Fields and "
-                                "far fields are computed at the solution frequency of the setup."
+                                "far fields are computed at the solution frequency of the setup, far fields also at "
+                                "every frequency of the sweep where the setup has Board 'As drawn'."
                            if schema.is_planar(doc.design) else
                                 "Discrete solves every point. Interpolating solves a few points and fits a "
                                 "rational model until the error tolerance is met.")
