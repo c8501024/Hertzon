@@ -263,7 +263,8 @@ TOOLS = [
                   "base": {"type": "string", "description": "file name base of the Gerber files"}},
                  ["kind", "path"]), t_export, True),
     Tool("import_pcb", "Import a PCB from a KiCad board (.kicad_pcb) or an ODB++ job (.tgz, .zip or its folder), both "
-         "with stackup and nets, or from Gerber, Excellon and job files (files, folders or zip archives): the "
+         "with nets, pads and their stackup, or from Gerber, Excellon and job files (files, folders or zip archives), "
+         "which have no nets and pads. Prefer the .kicad_pcb of a KiCad board, then an ODB++ job, then Gerber. Made are the "
          "stackup (from the board, the job or the job file, the design's stackup or a usual stack), the substrate "
          "in the board shape, copper on its layers, plated "
          "vias and holes. crop_mm [x0, y0, x1, y1] from the board's lower left imports only a part. true_arcs "

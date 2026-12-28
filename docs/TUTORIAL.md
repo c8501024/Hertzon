@@ -1131,7 +1131,8 @@ the library. See [CIRCUIT.md](CIRCUIT.md).
 **Goal:** a simulation model from the manufacturing files of a board: substrate in the board shape, the
 copper of each layer, vias and holes, all on a stackup whose variables drive the geometry. This section reads
 back the files written in [section 6](#6-gerber-export-of-a-printed-circuit-board); files from KiCad, Altium or
-Eagle work the same way. The reference of the import is [PCB_IMPORT.md](PCB_IMPORT.md).
+Eagle work the same way. If you have the KiCad board itself (`.kicad_pcb`) or an ODB++ job, load that instead: it also
+brings the nets and pads. The reference of the import is [PCB_IMPORT.md](PCB_IMPORT.md).
 
 1. Write the files of `examples/GerberTestBoard.hzn` as in section 6 into a folder.
 2. **File > New**, **3D FEM**, units **mm**, **Create**.

@@ -106,8 +106,11 @@ class PcbImportDialog(QDialog):
             b = QPushButton(text)
             b.clicked.connect(fn)
             bar.addWidget(b)
-        bar.addWidget(QLabel("A KiCad board (.kicad_pcb), an ODB++ job (.tgz, .zip or its folder), or Gerber (X2 or "
-                             "older), Excellon drill files, a .gbrjob job file, or a zip of them."))
+        hint = QLabel("Best: the KiCad board (.kicad_pcb). From other tools: an ODB++ job (.tgz, .zip or its folder). "
+                      "Otherwise: Gerber, Excellon and .gbrjob files.")
+        hint.setToolTip("A KiCad board and an ODB++ job bring the nets, the pads for ports and, when the file has it, the "
+                        "stackup.\nGerber files have no nets and no pads.")
+        bar.addWidget(hint)
         bar.addStretch(1)
         lay.addLayout(bar)
 

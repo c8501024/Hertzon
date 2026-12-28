@@ -10,6 +10,14 @@ is folded silently into other values.
 
 ## Files
 
+Which file to take, best first:
+
+1. **The KiCad board** (`.kicad_pcb`), if the board was drawn in KiCad: nets, pads for ports and the stackup, without
+   an export in between.
+2. **An ODB++ job** from Altium Designer and other layout tools: also nets and pads, and the stackup when the job has it.
+3. **Gerber and drill files**, if there is neither: copper and holes only, no nets and no pads. The stackup needs a job
+   file (`.gbrjob`).
+
 Add single files, a folder or a zip archive. Read are:
 
 | File | What is read |

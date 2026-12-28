@@ -27,7 +27,10 @@ With **Let AI assistants work in this window** every change appears in the open 
   infinite substrate and ground). The optimizers work on it as on FEM designs. `create_structure(solver=...)`
   offers FEM, MoM or "MoM then FEM" where the structure fits (skill `antenna-design`).
 - Shipped examples: `list_examples()`, `open_example()`.
-- Boards: `import_pcb()`, `set_stackup()`. Circuits: `create_circuit()`, `edit_circuit()`; `circuit_layout()`
+- Boards: `import_pcb()`, `set_stackup()`. Ask for the board file first: the `.kicad_pcb` of a KiCad board
+  (nets, pads for ports, stackup), an ODB++ job from other layout tools (the same, a stackup only when the job has
+  thicknesses), Gerber and drill files only when there is neither: they have no nets and no pads, so `nets` and
+  `ports` do not work. Check the stackup in the answer; an assumed one is not that of the board. Circuits: `create_circuit()`, `edit_circuit()`; `circuit_layout()`
   turns a schematic into a 3D design and back. A circuit evaluates in milliseconds, a full-wave solve in
   minutes (skill `circuit-first`). Antennas have no circuit model (skill `antenna-design`).
 - `set_design()` variables let sweeps, optimizers and derivative tuning change a dimension; `set_design()` can
