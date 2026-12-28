@@ -5,6 +5,15 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.5.0 (2026-12-29)
+
+Hertzon 0.5 brings Hertzon's own method of moments to boards that end. The experimental solution type *Planar MoM* now
+solves antennas on small boards and at the board edge with the substrate and the ground as they are drawn, in about a
+second for a whole sweep with gain and efficiency, and agrees well with the 3D FEM on the boards tested. The 3D FEM
+itself used to overestimate the conductor loss along the edges of traces. This is corrected, so efficiencies are higher
+and insertion losses lower than in earlier versions. Also new: the import of ODB++ jobs, rounded microstrip bends and
+tools to arrange parts on the board.
+
 ### Added
 - **Import of ODB++ jobs** (Discussion #640): File > Import PCB reads the `.tgz` or `.zip` archive of a layout tool, or its
   folder, with the copper of all layers, nets, pads, blind and buried vias, slots, the board shape and, when the job has
@@ -31,6 +40,8 @@ the GitHub release notes.
 - **Planar MoM, large boards:** arrays with more than 16,000 unknowns, or whose matrix does not fit into the memory, are
   solved with a compressed matrix and characteristic basis functions (CBFM, after OpenCBFM by Rob Maaskant): 32
   patches with 39,819 unknowns in 38 s and 3 GB per frequency. Smaller models are solved as before.
+- Design guide *results-check*: passive multiports are also checked with all ports driven together (largest singular
+  value of the S matrix), by Jiachen Li.
 
 ### Fixed
 - **Conductor loss of traces, patches and ground planes** (Finite Conductivity on sheets) was mostly too high, up to
@@ -74,8 +85,6 @@ the GitHub release notes.
   `design_guide` returns the guides (design loop, antennas, circuit first, checking results), and a short version comes
   by itself with the answer of the first tool call. Claude Code with the plugin has them as skills and gets no second
   copy. The agents of the AI chat are pointed to the same tool.
-- Design guide *results-check*: passive multiports are also checked with all ports driven together (largest singular
-  value of the S matrix), by Jiachen Li.
 
 ### Changed
 - Dark theme: report and preview plots are dark too, with lighter curve colours. Saved and copied plots look as on

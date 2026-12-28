@@ -179,3 +179,10 @@ def test_example_inverted_f():
     r = solve_at(p, d, "Setup1", "Sweep", {})
     s = np.abs(r["S"][:, 0, 0])
     assert r["freq"][s.argmin()] == pytest.approx(2.45e9, rel=0.012) and s.min() < 0.08
+
+
+def test_install_check(capsys):
+    """The check that the build runs on Windows and macOS solves the example of a board as drawn too."""
+    from hertzon.solver.planar_tune import check
+    assert check(str(EXAMPLES / "Microstrip.hzn")) == 0
+    assert "board as drawn" in capsys.readouterr().out
