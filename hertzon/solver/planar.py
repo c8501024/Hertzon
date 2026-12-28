@@ -1035,8 +1035,10 @@ class PlanarRun:
             z0 = np.array([p["zref"] if p["zref"] is not None else float(np.mean(zc[:, k].real))
                            for k, p in enumerate(model.ports)], float)
             self.store.save_sparams(name, f, S, z0, port_map, zo=zc)
-            if name != "LastAdaptive":
+            if name != "LastAdaptive" and not (finite and len(sweeps) > 1):
                 info(f"Sweep '{name}' finished in {res['times'][name]:.1f} s")
+        if finite and len(sweeps) > 1:           # a board as drawn solves all frequencies of the setup together
+            info(f"{len(sweeps)} sweeps finished together in {res['times'][sweeps[0][0]]:.1f} s")
         self.step("Planar solve", t)
         conv = {"passes": [{"pass": 1, "tets": n, "time": res["times"]["mesh"] + res["times"]["single"]}],
                 "converged": True, "planar": True, "unknowns": n, "mesh_level": level, "frequencies": [f0],
