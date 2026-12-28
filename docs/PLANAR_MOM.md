@@ -70,6 +70,10 @@ about 11 s, and the same model for 3D FEM ([tutorial](TUTORIAL.md#18-a-patch-arr
 - Metal on one or more layers of a grounded dielectric stack, with vias, conductor and dielectric loss
 - Edge ports with the reference plane at the board edge, S-parameters renormalised to 50 Ω
 - A whole frequency sweep from a few full solutions (reduced-basis method)
+- Large boards such as patch arrays: from 16,000 unknowns, or when the full matrix does not fit into the memory, the
+  coupling of distant parts is compressed and solved iteratively with characteristic basis functions (CBFM). An
+  array of 32 patches (39,819 unknowns) takes 38 s and 3 GB per frequency on four cores; its full matrix alone
+  would need 25 GB. The method follows [OpenCBFM](https://github.com/RobMaaskant/CAESAR-OpenCBFM) by Rob Maaskant
 - Radiation pattern, directivity, gain and radiation efficiency over the infinite ground plane
 - Optional GPU acceleration (CUDA) for large layouts
 
