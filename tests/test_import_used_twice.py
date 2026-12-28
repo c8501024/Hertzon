@@ -60,3 +60,42 @@ def test_an_imported_body_subtracted_from_two_objects(tmp_path, monkeypatch, cop
         assert len(gmsh.model.getEntities(3)) == 2
     finally:
         gmsh.model.remove()
+
+
+def test_a_body_only_one_import_needs_is_taken_as_read(tmp_path, monkeypatch):
+    """#753: no copy and no removal for it (the removal of the bodies read takes quadratic time); a body two
+    Imports name, or of an object with a boolean, is still copied."""
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    K.ensure_gmsh("gen")
+    o = gmsh.model.occ
+    for x in (0, 10, 20, 30):
+        o.addBox(x, 0, 0, 2, 2, 2)
+    o.synchronize()
+    gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+    step = tmp_path / "blocks.step"
+    gmsh.write(str(step))
+    gmsh.option.setString("Geometry.OCCTargetUnit", "")
+    gmsh.model.remove()
+
+    d = Design("D")
+    d.add_object("Import", "Alone", File=str(step), Body="0")
+    d.add_object("Import", "Twin", File=str(step), Body="1")
+    d.add_object("Import", "Other_twin", File=str(step), Body="1")
+    cut = d.add_object("Import", "Cut", File=str(step), Body="2")     # body 3 of the file: no Import at all
+    d.add_object("CreateBox", "Hole", Position="20,0,0", XSize="1", YSize="1", ZSize="1").consumed_by = "Cut"
+    cut.history.append(Command.new("Subtract", Tools="Hole", KeepOriginals="False"))
+
+    gmsh.model.add("t")
+    try:
+        ctx = K.build_design(d, Evaluator({}, model_unit="mm"))
+        assert ctx.errors == {}
+        (bodies,) = ctx.imports.values()
+        assert [b is None for b in bodies] == [True, False, False, False]
+        v = _volumes(ctx)
+        assert v["Alone"] == pytest.approx(8e-9, rel=1e-6) and v["Cut"] == pytest.approx(7e-9, rel=1e-6)
+        assert v["Twin"] == pytest.approx(8e-9, rel=1e-6) and v["Other_twin"] == pytest.approx(8e-9, rel=1e-6)
+        # nothing read from the file is left over: one solid per object, and no loose faces
+        assert len(gmsh.model.getEntities(3)) == 4
+        assert len(gmsh.model.getEntities(2)) == 3 * 6 + 9
+    finally:
+        gmsh.model.remove()
