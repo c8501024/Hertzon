@@ -120,6 +120,16 @@ class LayoutError(Exception):
     pass
 
 
+def own_value(name: str, value: str, circuit: Design) -> str:
+    """The value of the layout variable of a part's dimension. A circuit made from a 3D design already has the
+    variable of that name and uses it in the part (L = MS1_L, or MS1_L*Cal_L): its definition goes in its place, as
+    the variable would refer to itself."""
+    if name not in circuit.variables or not re.search(rf"\b{re.escape(name)}\b", value):
+        return value
+    own = circuit.variables[name]
+    return own if value.strip() == name else re.sub(rf"\b{re.escape(name)}\b", lambda _: f"({own})", value)
+
+
 def layout_design(project: Project, circuit: Design, name: str | None = None) -> tuple[Design, list[str]]:
     """A new 3D design with the physical layout of the circuit design; the list says what was left out or
     approximated."""
@@ -173,7 +183,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
 
     def setvar(n: str, value: str) -> Lin:
         n = CK.var_name(n)              # a part name may hold characters a variable name cannot (#670)
-        d.variables[n] = value
+        d.variables[n] = own_value(n, value, circuit)
         return var(n)
 
     cached: list = [None, None]
@@ -211,6 +221,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
     shorts: list[tuple] = []          # (component, end point, direction, width)
     node_dirs: dict[int, list[tuple]] = {}   # node -> [(direction away from the node, width)]
     same: list[tuple[int, int]] = []
+    curves: list[tuple] = []          # rounded bends: (name, corner, arm 1, arm 2, radius, width, nodes)
     pts: list[tuple] = []             # mitered bends: (name, centre, arm 1, arm 2, width, nodes)
 
     start = None
@@ -468,6 +479,18 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
                 for j in range(len(pp)):
                     node_dirs.setdefault(n_[j], []).append(((-dirs[j][0], -dirs[j][1]), ws[j]))
                     reach(n_[j], centre + rel[j], c)
+            elif t == "MCURVE":
+                dirs = [_dir((c.x, c.y), q) for q in pp]
+                n_ = nodes[c.name]
+                w, r = wvar(c, "W"), setvar(f"{c.name}_Radius", c.props["Radius"])
+                vals = values()
+                if r.num(vals) <= w.num(vals) / 2:
+                    raise LayoutError(f"{c.name}: the radius of a rounded bend must be larger than W/2")
+                corner = here - along(dirs[k], r)
+                curves.append((oname(c), corner, dirs[0], dirs[1], r, w, n_))
+                for j in range(2):
+                    node_dirs.setdefault(n_[j], []).append(((-dirs[j][0], -dirs[j][1]), w))
+                    reach(n_[j], corner + along(dirs[j], r), c)
             elif t == "MSTEP":
                 n_ = nodes[c.name]
                 for j in (1, 2):
@@ -498,7 +521,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
     for c in comps:
         if c.name not in placed and c.type not in ("GND", "LABEL", "SUBST"):
             warnings.append(f"{c.name}: not connected to the layout, left out")
-    if not rects and not blocks:
+    if not rects and not curves and not blocks:
         raise LayoutError("the circuit has no lines to lay out")
 
     vals = values()
@@ -561,6 +584,12 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
         a, b = ext(r)
         xs += a
         ys += b
+    for _, cen, a1, a2, r, w, _ in curves:      # the arc ends reach furthest out
+        for a, o in ((a1, a2), (a2, a1)):
+            for s in (0.5, -0.5):
+                v = cen + along(a, r) + along(o, w * s)
+                xs.append(v.x)
+                ys.append(v.y)
     for c, p, dd, g, na, nb, wg in gaps:
         w = wg or max(width_at(na), width_at(nb), key=lambda q: q.num(vals))
         r = _Rect("", p, dd, g, w)
@@ -634,6 +663,20 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
         o = d.add_object("CreatePolyline", name=d.unique_name(nm), material="vacuum", Points=ptxt, Closed="True",
                          Covered="True")
         metal.append(o)
+        obj_nodes.append(set(ns))
+    for nm, cen, a1, a2, r, w, ns in curves:
+        # the strip along the quarter circle about the point r along both arms, its edges as true arcs
+        mid, diag = cen + along(a1, r) + along(a2, r), (a1[0] + a2[0], a1[1] + a2[1])
+        half = w * 0.5
+        q = [cen + along(a1, r) - along(a2, half), mid - along(diag, (r + half) * math.sqrt(0.5)),
+             cen + along(a2, r) - along(a1, half), cen + along(a2, r) + along(a1, half),
+             mid - along(diag, (r - half) * math.sqrt(0.5)), cen + along(a1, r) + along(a2, half)]
+        area = sum(a.x.num(vals) * b.y.num(vals) - b.x.num(vals) * a.y.num(vals) for a, b in zip(q, q[1:] + q[:1]))
+        if area < 0:                                   # counter-clockwise: the normal points up
+            q = q[::-1]
+        ptxt = ";".join(f"{v.x.text()},{v.y.text()},{zt.text()}" for v in q + q[:1])
+        metal.append(d.add_object("CreatePolyline", name=d.unique_name(nm), material="vacuum", Points=ptxt,
+                                  SegmentTypes="Arc,Line,Arc,Line", Closed="True", Covered="True"))
         obj_nodes.append(set(ns))
     # a square patch at every corner and junction keeps the copper continuous where traces meet at an angle
     for n, ds in node_dirs.items():
@@ -803,10 +846,10 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
         port_map[str(nxt)] = {"part": c.name, "terminal": "+", "pad": ""}
         nxt += 1
     d.settings[PORT_MAP] = json.dumps(port_map)
-    if rects:
+    if rects or curves:
         # half the narrowest trace, and not more than the smallest gap of coupled lines: a gap must be resolved
         # from the first pass (the adaptive mesh at a frequency in the stopband would not refine it)
-        lmax = min([r.w * 0.5 for r in rects] + spacings, key=lambda q: q.num(vals))
+        lmax = min([r.w * 0.5 for r in rects] + [q[5] * 0.5 for q in curves] + spacings, key=lambda q: q.num(vals))
         assign(d.mesh_ops, schema.MESH_OPS, "Length Based On Selection", "Length_Traces", conductors,
                MaxLength=lmax.text())
     st = Setup("Setup1")
@@ -1174,6 +1217,7 @@ def _rlc(c: CK.Component) -> dict[str, str]:
 # ---- back to the schematic ---------------------------------------------------------------------------------
 BACK = {"MLIN": ("W", "L"), "MLOC": ("W", "L"), "MLSC": ("W", "L"), "SLIN": ("W", "L"),
         "MCLIN": ("W", "S", "L"), "MTEE": ("W1", "W2", "W3"), "MCORN": ("W", "W2"), "MMBEND": ("W", "W2"),
+        "MCURVE": ("W", "Radius"),
         "MSTEP": ("W1", "W2"), "MGAP": ("W1", "W2", "S"), "MCROSS": ("W1", "W2", "W3", "W4"),
         "SUBST": ("H", "T"), "CPWLIN": ("W", "S", "L"), "MVIA": ("D", "P")}
 DIMS = "LayoutDims"              # layout setting: which object size holds which dimension variable (JSON)
@@ -1215,9 +1259,12 @@ def update_schematic(project: Project, layout: Design) -> tuple[Design, list[str
         for prop in BACK.get(c.type, ()):
             vn = CK.var_name(f"{c.name}_{prop}")
             v = edited.get(vn) or layout.variables.get(vn)
-            if v is not None and v.strip() != c.props.get(prop, "").strip():
+            if v is not None and v.strip() != own_value(vn, c.props.get(prop, ""), circuit).strip():
                 changes.append(f"{c.name}.{prop}: {c.props.get(prop, '')} → {v}")
-                c.props[prop] = v.strip()
+                if c.props.get(prop, "").strip() == vn and vn in circuit.variables:
+                    circuit.variables[vn] = v.strip()             # the part keeps its variable, with the new value
+                else:
+                    c.props[prop] = v.strip()
     return circuit, changes
 
 
@@ -1267,8 +1314,10 @@ def layout_differences(project: Project, layout: Design) -> list[str]:
             out.append(f"{c.name} of {circuit.name} is not in the layout {layout.name}")
             continue
         for prop in props:
-            v = layout.variables.get(CK.var_name(f"{c.name}_{prop}"))
-            if v is not None and c.props.get(prop, "").strip() and v.strip() != c.props[prop].strip():
+            vn = CK.var_name(f"{c.name}_{prop}")
+            v = layout.variables.get(vn)
+            if v is not None and c.props.get(prop, "").strip() \
+                    and v.strip() != own_value(vn, c.props[prop], circuit).strip():
                 out.append(f"{c.name}.{prop} is {c.props[prop]} in {circuit.name} but {v} in the layout "
                            f"{layout.name}")
     if out:

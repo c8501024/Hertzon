@@ -25,7 +25,7 @@ from .design import Design, Project
 CAL = {"Cal_Er": "substrate permittivity", "Cal_L": "line lengths", "Cal_W": "line widths"}
 DEFAULT_CAL = ("Cal_L", "Cal_W")     # well determined together; Cal_Er and Cal_W overlap (both set impedance and
 #                                     effective permittivity), measured on the Design Wizard filters
-LENGTH_PROPS = ("L",)
+LENGTH_PROPS = ("L", "Radius")
 WIDTH_PROPS = ("W", "W1", "W2", "W3", "W4")
 TO_CIRCUIT, TO_3D = "to_circuit", "to_3d"
 

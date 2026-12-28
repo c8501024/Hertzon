@@ -107,6 +107,11 @@ TYPES: dict[str, TypeInfo] = {
                        "90 degree microstrip bend with a 50 % miter (Kirschning, Jansen, Koster). The lines attach "
                        "at the edges of the corner square. W is the width of the line at pin 1, W2 the one at pin "
                        "2 (empty: W)", "Transmission Lines"),
+    "MCURVE": TypeInfo("Rounded Bend", "MCV", {**_SUB, "W": "1.1mm", "Radius": "3.3mm"}, [(-30, 0), (0, 30)],
+                       "90 degree circular bend of a microstrip line: a line of the arc length of its centre line. "
+                       "W is the line width, Radius the radius of the centre line (more than W/2; three widths or "
+                       "more bend almost without reflection). The lines attach at the ends of the arc",
+                       "Transmission Lines"),
     "MSTEP": TypeInfo("Microstrip Step", "MSP", {**_SUB, "W1": "2mm", "W2": "1.1mm"}, [(-30, 0), (30, 0)],
                       "Width step from W1 to W2 at one reference plane", "Transmission Lines"),
     "MGAP": TypeInfo("Microstrip Gap", "MG", {**_SUB, "W1": "1.1mm", "W2": "1.1mm", "S": "0.2mm"},
@@ -164,10 +169,10 @@ NPORT_TYPES = ("SNP", "EM")
 MODEL = "Model"                     # block property: MODEL_DATA or MODEL_CIRCUIT
 MODEL_DATA, MODEL_CIRCUIT = "Data", "Circuit"
 CIRCUIT_MODEL = "CircuitModel"      # block property: name of the circuit design that models the block ("": none)
-LINE_TYPES = ("MLIN", "MLOC", "MLSC", "MCLIN", "MTEE", "MCORN", "MMBEND", "MSTEP", "MGAP", "MCROSS",
-              "SLIN", "CPWLIN")
+LINE_TYPES = ("MLIN", "MLOC", "MLSC", "MCLIN", "MTEE", "MCORN", "MMBEND", "MCURVE", "MSTEP", "MGAP",
+              "MCROSS", "SLIN", "CPWLIN")
 LINE_MODEL = "LineModel"            # design setting: "Closed form" or "Full wave" (cross-section solve)
-FULL_WAVE_TYPES = ("MLIN", "MLOC", "MLSC", "CPWLIN")     # lines the full-wave line model applies to
+FULL_WAVE_TYPES = ("MLIN", "MLOC", "MLSC", "MCURVE", "CPWLIN")     # lines the full-wave line model applies to
 DEVICE_TYPES = ("DEVICE",)          # drawn as a block with one pin per terminal
 NONLINEAR_TYPES = ("DEVICE", "VDC", "IDC")       # parts only an external circuit engine simulates
 BLOCK_TYPES = NPORT_TYPES + DEVICE_TYPES

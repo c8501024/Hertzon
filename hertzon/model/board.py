@@ -52,6 +52,15 @@ def rect(x0, y0, x1, y1) -> list[tuple[float, float]]:
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 
+def arc_strip(r: float, w: float) -> tuple[list[tuple[float, float]], str]:
+    """A strip of width w along a quarter circle of radius r (centre line) about (-r, -r), from (0, -r) to (-r, 0):
+    the points and segment types of its outline with true arcs (three points each)."""
+    def arc(q, ks):
+        return [(-r + q * math.cos(k * math.pi / 4), -r + q * math.sin(k * math.pi / 4)) for k in ks]
+    pts = arc(r + w / 2, (0, 1, 2)) + arc(r - w / 2, (2, 1, 0))
+    return pts + pts[:1], "Arc,Line,Arc,Line"
+
+
 def bbox(pts):
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     return min(xs), min(ys), max(xs), max(ys)
@@ -93,6 +102,8 @@ class Copper:
     name: str = ""                    # object name suffix in 3D (MS1, C1_Pad1, ...)
     dims: dict[str, str] = field(default_factory=dict)   # for lines: the variables of its size (W, L)
     holes: list = field(default_factory=list)            # inner rings (a ring conductor)
+    curve: tuple | None = None        # the outline with true arcs: (points, segment types) of a closed
+    #                                   CreatePolyline; pts are then points along it
 
 
 @dataclass
@@ -259,6 +270,22 @@ def _fill(bp: BoardPart, c, ev, width, subs, pdir, notes) -> None:
         else:                                  # 50 % miter: the outer corner (top right... here: left-down arms)
             bp.copper.append(Copper([(-w2 / 2, -w / 2), (w2 / 2, -w / 2), (-w2 / 2, w / 2)], 0, c.name))
         bp.pins = [Pin(-w2 / 2, 0, (-1, 0), w), Pin(0, -w / 2, (0, -1), w2)]
+        return
+    if t == "MCURVE":
+        w, _ = width(c, "W")
+        r = _len(ev, p["Radius"])
+        if r <= w / 2:
+            raise ValueError("the radius of a rounded bend must be larger than W/2")
+        # as the mitered bend, but a mirrored part is the mirror image: it turns as it does in the schematic
+        m = -1 if c.mirror else 1
+        curve = arc_strip(r, w)
+        curve = [(x, m * y) for x, y in curve[0]], curve[1]
+        n = max(8, math.ceil(math.degrees(math.pi / 2) / 3))
+        ring = [(-r + q * math.cos(a), m * (-r + q * math.sin(a)))
+                for q, ks in ((r + w / 2, range(n + 1)), (r - w / 2, range(n, -1, -1)))
+                for a in (math.pi / 2 * k / n for k in ks)]
+        bp.copper.append(Copper(ring, -1, c.name, curve=curve))
+        bp.pins = [Pin(-r, 0, (-1, 0), w), Pin(0, -m * r, (0, -m), w)]
         return
     if t == "MCROSS":
         ws = [width(c, f"W{k}")[0] for k in (1, 2, 3, 4)]
@@ -442,18 +469,23 @@ class Placement:
     y: float = 0.0
     rot: float = 0.0                  # degrees, counter-clockwise, multiple of 90
     locked: bool = False              # fixed on the board: not dragged, turned or moved by Auto Place
+    mirror: bool = False              # the mirror image of the part (y to -y in part coordinates, before turning)
+
+    def turn(self, p):
+        """A vector in part coordinates mirrored and turned into the board."""
+        return rot_pt((p[0], -p[1]) if self.mirror else p, self.rot)
 
     def world(self, p):
-        q = rot_pt(p, self.rot)
+        q = self.turn(p)
         return q[0] + self.x, q[1] + self.y
 
     def wdir(self, d):
-        q = rot_pt(d, self.rot)
+        q = self.turn(d)
         return int(round(q[0])), int(round(q[1]))
 
     def wvec(self, d):
         """A direction turned into the board, as it is (slanted directions stay slanted)."""
-        q = rot_pt(d, self.rot)
+        q = self.turn(d)
         return round(q[0], 12), round(q[1], 12)
 
 
@@ -508,7 +540,8 @@ class Board:
     opts: dict = field(default_factory=dict)      # router settings: z0, style, f0, simulate
 
     def to_json(self) -> str:
-        d = {"placements": {k: [round(float(v.x), 6), round(float(v.y), 6), float(v.rot)] + ([1] if v.locked else [])
+        d = {"placements": {k: [round(float(v.x), 6), round(float(v.y), 6), float(v.rot)]
+                            + ([int(v.locked), 1] if v.mirror else [1] if v.locked else [])
                             for k, v in self.placements.items()},
              "tracks": [{"pts": [[round(x, 6), round(y, 6)] for x, y in t.pts], "w": t.w} for t in self.tracks]}
         if self.routes:
@@ -527,7 +560,8 @@ class Board:
         except ValueError:
             return b
         for k, v in (d.get("placements") or {}).items():
-            b.placements[k] = Placement(float(v[0]), float(v[1]), float(v[2]), len(v) > 3 and bool(v[3]))
+            b.placements[k] = Placement(float(v[0]), float(v[1]), float(v[2]), len(v) > 3 and bool(v[3]),
+                                         len(v) > 4 and bool(v[4]))
         for t in d.get("tracks") or []:
             b.tracks.append(Track([(float(x), float(y)) for x, y in t["pts"]], float(t.get("w", 0.3))))
         for r in d.get("routes") or []:
@@ -931,6 +965,8 @@ def _choose_rot(bp: BoardPart, j: int, comp, d_out) -> float:
     pins = CK.pins(comp)
     if len(bp.pins) == 2 and len(pins) == 2 and comp.type not in ("VDC", "IDC"):
         sd = _sdir(pins[1 - j][0] - pins[j][0], pins[1 - j][1] - pins[j][1])   # from pin j into the part
+        if comp.type == "MCURVE":                       # its other pin lies diagonally: the arm points to the corner
+            sd = _sdir(comp.x - pins[j][0], comp.y - pins[j][1])
         want_in = sd
         for q in (0, 90, 180, 270):
             d = rot_pt(bp.pins[j].d, q)
@@ -1011,7 +1047,7 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
     from shapely.ops import unary_union
 
     from . import schema
-    from .circuit_layout import DIMS, LINK, PORT_MAP, VARS, LayoutError
+    from .circuit_layout import DIMS, LINK, PORT_MAP, VARS, LayoutError, own_value
     from .design import Assignment, Command, Design, Setup, Sweep
     from .materials import Material
 
@@ -1046,7 +1082,8 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
             continue
         for cu in bp.copper:
             wpts = [pl.world(p) for p in cu.pts]
-            pieces.append({"name": cu.name or pname, "pts": wpts, "dims": cu.dims, "part": pname,
+            curve = ([pl.world(p) for p in cu.curve[0]], cu.curve[1]) if cu.curve else None
+            pieces.append({"name": cu.name or pname, "pts": wpts, "dims": cu.dims, "part": pname, "curve": curve,
                            "start": pl.world((0, 0)), "u": pl.wdir((1, 0)), "poly": Polygon(wpts).buffer(0)})
     for i, tr in enumerate(board.tracks):
         geo = LineString(tr.pts).buffer(tr.w / 2, cap_style=3, join_style=2)
@@ -1106,7 +1143,7 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
                 src = next((c for c in circuit.components
                             if v in (CK.var_name(f"{c.name}_W"), CK.var_name(f"{c.name}_L"))), None)
                 if src is not None:
-                    d.variables[v] = src.props[v.rsplit("_", 1)[1]]
+                    d.variables[v] = own_value(v, src.props[v.rsplit("_", 1)[1]], circuit)
             sx_, sy_ = pc["start"]
             u = pc["u"]
             if u[0]:
@@ -1123,13 +1160,14 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
             o = d.add_object("CreateRectangle", name=nm, Position=f"{_mm(bx[0])},{_mm(bx[1])},{zt}", Axis="Z",
                              XSize=_mm(bx[2] - bx[0]), YSize=_mm(bx[3] - bx[1]))
         else:
-            pts = pc["pts"]
+            pts, kinds = pc.get("curve") or (pc["pts"], "")
             area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))
             if area < 0:
                 pts = pts[::-1]
+                kinds = ",".join(kinds.split(",")[::-1])
             o = d.add_object("CreatePolyline", name=nm, material="vacuum",
                              Points=";".join(f"{_mm(x)},{_mm(y)},{zt}" for x, y in pts), Closed="True",
-                             Covered="True")
+                             Covered="True", **({"SegmentTypes": kinds} if kinds else {}))
         objs.append(o)
     # join the copper that touches
     n = len(pieces)

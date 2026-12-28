@@ -6,8 +6,22 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Rounded bend for microstrip lines** (*Rounded Bend*, MCURVE, with W and the radius of the centre line) in the
+  schematic, on the board and with true arcs in the 3D layout. In Board Layout, right-click a line > Insert Bend >
+  *Rounded bend* asks for the radius and splits the line without changing its whole length. *Create Circuit*
+  recognizes rounded bends in a 3D design, true arcs as well as polygons.
+- **Board Layout, arranging parts:** *Align* with *Maintain Spacing* (parts stop before the ones in their way), the
+  Align menu on the key **A**, *Move* by X and Y (**M**), *Flip* left to right (**X**) and top to bottom (**Y**), and
+  grips at the ends of a selected microstrip line to drag it longer or shorter.
 - The project file format (`.hzn`) is described in `docs/FILE_FORMAT.md`: layout, modelling history, how assignments
   refer to faces, units and expressions, the format version (discussion #406).
+
+### Fixed
+- *Create 3D Layout* of a circuit made with *Create Circuit* stopped with a circular variable reference where the parts
+  use the variables of a generated layout (`MS1_L`).
+
+### Changed
+- Several parts dragged together on the board keep their places to each other and snap as one group.
 
 ## 0.4.30 (2026-12-27)
 

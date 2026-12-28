@@ -42,7 +42,7 @@ BAND = 13                                       # height of the model band at th
 # size (w, h) of the body at rotation 0, for the outline used in selection and label placement
 SIZES = {"GND": (24, 28), "MVIA": (28, 44), "PORT": (26, 80), "LABEL": (20, 20), "TLIN": (80, 20), "TLOC": (18, 70),
          "TLSC": (24, 80), "MLIN": (80, 20), "MLOC": (18, 70), "MLSC": (24, 80), "MCLIN": (80, 40),
-         "MTEE": (60, 40), "MCORN": (60, 60), "MMBEND": (60, 60), "MSTEP": (60, 22), "MGAP": (60, 18),
+         "MTEE": (60, 40), "MCORN": (60, 60), "MMBEND": (60, 60), "MCURVE": (60, 60), "MSTEP": (60, 22), "MGAP": (60, 18),
          "MCROSS": (60, 60), "SLIN": (80, 24), "CPWLIN": (80, 26), "COAX": (80, 22), "SUBST": (80, 46), "SRLC": (80, 20), "PRLC": (80, 40),
          "ATTEN": (60, 24), "DCBLOCK": (60, 44), "DCFEED": (60, 44), "VDC": (28, 60), "IDC": (28, 60),
          "SPICELIB": (80, 46)}
@@ -268,6 +268,16 @@ def paint_symbol(p: QPainter, c: CK.Component, pen: QPen, img: QImage | None = N
         p.setBrush(COPPER)
         p.drawPolygon(QPolygonF([QPointF(-30, -4), QPointF(30, -4), QPointF(30, 4), QPointF(4, 4), QPointF(4, 30),
                                  QPointF(-4, 30), QPointF(-4, 4), QPointF(-30, 4)]))
+    elif t == "MCURVE":
+        for a, brush in ((9, SUBSTRATE), (4, COPPER)):       # the strip along a quarter circle about (-30, 30)
+            path = QPainterPath(QPointF(-30, -a))
+            ro, ri = 30 + a, 30 - a
+            path.arcTo(QRectF(-30 - ro, 30 - ro, 2 * ro, 2 * ro), 90, -90)
+            path.lineTo(-30 + ri, 30)
+            path.arcTo(QRectF(-30 - ri, 30 - ri, 2 * ri, 2 * ri), 0, 90)
+            path.closeSubpath()
+            p.setBrush(brush)
+            p.drawPath(path)
     elif t in ("MCORN", "MMBEND", "MSTEP", "MGAP", "MCROSS"):
         def poly(pts):
             p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in pts]))
@@ -433,6 +443,8 @@ def value_lines(c: CK.Component) -> list[str]:
     if t in ("MCORN", "MMBEND"):
         w2 = p.get("W2", "").strip()
         return [f"W={p.get('W')}" + (f"  W2={w2}" if w2 else ""), f"{p.get('Subst')}"]
+    if t == "MCURVE":
+        return [f"W={p.get('W')}  Radius={p.get('Radius')}", f"{p.get('Subst')}"]
     if t == "MSTEP":
         return [f"W1={p.get('W1')}  W2={p.get('W2')}", f"{p.get('Subst')}"]
     if t == "MGAP":
@@ -574,7 +586,7 @@ class ComponentItem(QGraphicsItem):
         if c.type == "GND":
             p.restore()
             return
-        if c.type in ("MTEE", "MCORN", "MMBEND") and c.rot % 180 == 0:          # the text goes to the side away from the branch
+        if c.type in ("MTEE", "MCORN", "MMBEND", "MCURVE") and c.rot % 180 == 0:          # the text goes to the side away from the branch
             n = 1 + len(lines)
             y0 = -h / 2 - n * lh - 3 if (c.rot == 0) != c.mirror else h / 2 + 3
             p.setPen(QPen(INKC))
