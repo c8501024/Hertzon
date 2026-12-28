@@ -546,6 +546,7 @@ small fixes such as typos can go straight to a pull request. The list follows th
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/alexanha98"><img src="https://avatars.githubusercontent.com/u/141921655?v=4?s=80" width="80px;" alt="alexanha98"/><br /><sub><b>alexanha98</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Aalexanha98" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/VolkerMuehlhaus"><img src="https://avatars.githubusercontent.com/u/47922981?v=4?s=80" width="80px;" alt="VolkerMuehlhaus"/><br /><sub><b>VolkerMuehlhaus</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3AVolkerMuehlhaus" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/WoutersDries"><img src="https://avatars.githubusercontent.com/u/187533895?v=4?s=80" width="80px;" alt="WoutersDries"/><br /><sub><b>WoutersDries</b></sub></a><br /><a href="#ideas-WoutersDries" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/utjiachenli2001"><img src="https://avatars.githubusercontent.com/u/188951489?v=4?s=80" width="80px;" alt="Jiachen Li"/><br /><sub><b>Jiachen Li</b></sub></a><br /><a href="#content-utjiachenli2001" title="Content">🖋</a> <a href="#ideas-utjiachenli2001" title="Ideas, Planning, & Feedback">🤔</a></td>
     </tr>
   </tbody>
 </table>

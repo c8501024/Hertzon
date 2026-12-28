@@ -29,6 +29,8 @@ the GitHub release notes.
   `design_guide` returns the guides (design loop, antennas, circuit first, checking results), and a short version comes
   by itself with the answer of the first tool call. Claude Code with the plugin has them as skills and gets no second
   copy. The agents of the AI chat are pointed to the same tool.
+- Design guide *results-check*: passive multiports are also checked with all ports driven together (largest singular
+  value of the S matrix), by Jiachen Li.
 
 ### Changed
 - Dark theme: report and preview plots are dark too, with lighter curve colours. Saved and copied plots look as on
