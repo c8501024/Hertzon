@@ -26,6 +26,12 @@ the GitHub release notes.
   patches with 39,819 unknowns in 38 s and 3 GB per frequency. Smaller models are solved as before.
 
 ### Fixed
+- **Conductor loss of traces, patches and ground planes** (Finite Conductivity on sheets) was mostly too high, up to
+  1.9 times the exact loss of strips and microstrip lines and 3 times on a coarse first pass, because the finite
+  elements overestimate the loss along the free edges of a sheet. From the second adaptive pass on it is now within
+  about 10 %, so antennas show a higher efficiency and filters a lower insertion loss: 1.8 instead of 2.1 dB for an
+  edge-coupled filter at 5 GHz. Passes, time and memory stay the same. Solutions with Finite Conductivity from earlier
+  versions are marked as outdated.
 - A CAD design of many imported parts opens and solves much faster: building it removed temporary copies of the
   bodies read from the files, which took time that grew with the square of the number of parts (400 STEP parts:
   first opening 285 s before, about a minute now).

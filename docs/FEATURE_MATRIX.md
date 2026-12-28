@@ -59,7 +59,7 @@ Legend: **✔** implemented and tested · **◐** implemented with limitations �
 |---|---|---|---|
 | Perfect E | Perfect E | `PEC` | ✔ |
 | Perfect H | Perfect H | `PMC` | ✔ |
-| Finite Conductivity (material / σ, roughness, thickness) | Finite Conductivity | `SurfaceImpedance` / `ThinConductor` | ✔ |
+| Finite Conductivity (material / σ, roughness, thickness, loss at the free edges of thin sheets) | Finite Conductivity | `SurfaceImpedance` / `ThinConductor`, edges in `hertzon/solver/edge_loss.py` | ✔ |
 | Impedance (R + jX) | Impedance | `SurfaceImpedance` | ✔ |
 | Lumped RLC (parallel or series RLC, Touchstone component) | Lumped RLC | `LumpedElement` with Z(f) | ✔ |
 | SMD components between two traces (0201 to 1206, vendor series, pads, optional 3D terminations, Touchstone parts) | Lumped Elements tab | `LumpedElement` | ✔ |

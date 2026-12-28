@@ -40,6 +40,8 @@ def model_key(project, design, setup) -> str:
     settings, sweeps and post-processing. Equal keys allow continuing the adaptive passes."""
     import hashlib
     from dataclasses import asdict
+
+    from ..model.schema import is_planar
     d = asdict(design)
     for k in ("reports", "field_plots", "spheres", "notes", "name", "setups", "optimetrics", "parametrics"):
         d.pop(k, None)
@@ -68,6 +70,9 @@ def model_key(project, design, setup) -> str:
         elif b.get("kind") == "Finite Conductivity" and p.get("TwoSided") == "True":
             # two-sided without a thickness was one-sided up to 0.3.6: the solutions of then are outdated
             b["props"] = {**p, "_TwoSidedSheet": "v2"}
+        if b.get("kind") == "Finite Conductivity" and not is_planar(design):
+            # up to 0.4.30 the 3D FEM found too much loss along the free edges of sheets (edge_loss)
+            b["props"] = {**b.get("props", {}), "_EdgeLoss": "v1"}
     used = {o.get("orientation", "Global") for o in objs}
     if used <= {"Global"}:
         d.pop("coord_systems", None)
