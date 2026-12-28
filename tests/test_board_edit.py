@@ -97,3 +97,91 @@ def test_line_with_a_bend_inserted_still_analyzes_like_the_line():
     assert abs(after[1, 0]) == pytest.approx(abs(before[1, 0]), abs=0.02)
     dphi = np.degrees(np.angle(after[1, 0] / before[1, 0]))
     assert 0.0 < abs(dphi) < 15.0 and abs(after[0, 0]) < 0.2
+
+
+def _straight(L="20mm", W="1.1mm"):
+    from test_circuit_layout import P, _circuit, _line
+    p, d = _circuit(P("Port1", 60, -10), _line("MS1", 100, -10, L=L, W=W), P("Port2", 140, -10))
+    b, _ = BD.auto_place(p, d)
+    BD.store(d, b)
+    return p, d, b
+
+
+@pytest.mark.parametrize("turn", ["Left", "Right"])
+def test_insert_a_rounded_bend_keeps_the_length_of_the_line(turn):
+    """The two lines and the arc between them are as long as the line was: the same S-parameters, and on the board
+    the chain is joined, tangent, and turns as asked."""
+    import math
+
+    import numpy as np
+
+    from hertzon.solver.circuit import analyze
+    p, d, b = _straight()
+    f = np.linspace(1e9, 10e9, 7)
+    before = analyze(p, d, f).S
+    msg = BE.insert_bend(p, d, b, "MS1", 8.0, turn, "Round", 3.0)
+    assert "rounded bend, radius 3 mm" in msg[0] and f"turning {turn.lower()}" in msg[0]
+    comps = {c.name: c for c in d.components}
+    assert comps["MCV1"].type == "MCURVE" and comps["MCV1"].props["Radius"] == "3mm"
+    la, lb = (float(comps[n].props["L"].removesuffix("mm")) for n in ("MS1", "MS2"))
+    assert la == pytest.approx(8 - 0.75 * math.pi, abs=1e-5) and la + lb + 1.5 * math.pi == pytest.approx(20, abs=1e-5)
+    assert np.abs(analyze(p, d, f).S - before).max() < 1e-5
+    parts, nodes, _ = BD.board_parts(p, d)
+    s = 1 if turn == "Left" else -1
+    end = b.placements["MS2"].world((parts["MS2"].pins[1].x, parts["MS2"].pins[1].y))
+    assert end == pytest.approx((la + 3, s * (lb + 3)))
+    b, _ = BD.complete(p, d, b)
+    joined = [r for r in BD.ratsnest(parts, b, nodes) if not math.dist(r[1], end) < 1e-6 and
+              not math.dist(r[2], end) < 1e-6]
+    assert not joined and not BD.overlaps(parts, b, nodes)
+
+
+def test_rounded_bend_radius_default_and_limits():
+    p, d, b = _straight()
+    assert BE.round_radius(1.1, 20, 8) == 3.3                                # three widths
+    assert BE.round_radius(1.1, 20, 2) == pytest.approx((2 - 0.55) * 1.27324, abs=1e-3)      # less near an end
+    for r in (0.5, 12.0):
+        with pytest.raises(BE.EditError, match="needs a radius"):
+            BE.insert_bend(p, d, b, "MS1", 8.0, "Left", "Round", r)
+    assert [c.name for c in d.components if c.type != "SUBST"] == ["Port1", "MS1", "Port2"]
+
+
+@pytest.mark.parametrize("board", [False, True])
+@pytest.mark.parametrize("rot,mirror", [(0, False), (0, True), (90, False), (90, True), (180, True), (270, False)])
+def test_rounded_bend_in_3d_has_true_arcs_and_turns_as_drawn(board, rot, mirror):
+    """Schematic to 3D, directly and by way of the board: one copper sheet whose area is that of the lines and of
+    the ring sector, and the lines leave the bend in the directions of the schematic."""
+    import math
+
+    from test_circuit_layout import P, _circuit, _line
+
+    from hertzon.mcp.tools import tessellate
+    from hertzon.model import circuit_layout as CL
+    bend = CK.Component("MCV1", "MCURVE", 300, 300, rot, {"Subst": "Sub1", "W": "1.1mm", "Radius": "3mm"}, mirror)
+    ends = CK.pins(bend)
+    comps, outs = [bend], []
+    for k, (x, y) in enumerate(ends):
+        u = ((x > 300) - (x < 300), (y > 300) - (y < 300))
+        outs.append((u[0], -u[1]))
+        comps.append(_line(f"MS{k + 1}", x + 40 * u[0], y + 40 * u[1], 0 if u[0] else 90, L="5mm"))
+        comps.append(CK.Component(f"Port{k + 1}", "PORT", x + 80 * u[0], y + 80 * u[1] + 40, 0, {"Z0": "50ohm"}))
+    p, d = _circuit(*comps)
+    if board:
+        b, _ = BD.auto_place(p, d)
+        parts, nodes, _ = BD.board_parts(p, d)
+        assert BD.ratsnest(parts, b, nodes) == []
+        BD.store(d, b)
+    L, warn = CL.layout_design(p, d)
+    assert not warn
+    p.designs.append(L)
+    arc = L.obj("MCV1").history[0].props
+    assert sorted(arc["SegmentTypes"].split(",")) == ["Arc", "Arc", "Line", "Line"]
+    ev = L.evaluator(p)
+    at = [ev.point(e.props["IntegrationLine"].split(";")[0]) for e in L.excitations]
+    dx, dy = (at[1][0] - at[0][0]) * 1e3, (at[1][1] - at[0][1]) * 1e3
+    want = [8 * (outs[1][i] - outs[0][i]) for i in (0, 1)]                  # 5 mm line and 3 mm radius on each arm
+    assert (dx, dy) == pytest.approx(want, abs=1e-6)
+    tess, err = tessellate(p, L)
+    assert not err
+    area = sum(tess[L.obj("MCV1").consumed_by or "MCV1"].face_area)*1e6
+    assert area == pytest.approx(2 * 5 * 1.1 + math.pi / 2 * 3 * 1.1, rel=0.01)

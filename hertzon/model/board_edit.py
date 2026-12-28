@@ -8,7 +8,7 @@ of it (the other part already lies in line with it): the line's L in the schemat
 
 insert_bend() splits a microstrip line at a point into two lines with a 90 degree bend between them, turning left
 or right on the board: a mitered bend (MMBEND) or a plain corner (the automatic corner junction of two lines at a
-right angle). The schematic gets the second line and the bend, wired in place of the old line; the first piece
+right angle), or a rounded bend (MCURVE). The schematic gets the second line and the bend, wired in place of the old line; the first piece
 keeps the line's name and its place on the board, the bend and the second piece are placed on it.
 """
 from __future__ import annotations
@@ -201,14 +201,29 @@ def _equivalent(old_comps, old_wires, new_comps, new_wires, gone: str, a: tuple,
     return not any(npins.get(key) in inner for key in keep) and (npins.get(a) == 0) == (old1 == 0)
 
 
+ROUND_W = 3.0                       # default radius of a rounded bend (centre line), in line widths
+
+
+def round_limit(w: float, ln: float, at: float) -> float:
+    """The largest radius (mm) of a rounded bend whose middle lies at the distance at on a line of length ln: half
+    a line width of straight line stays on both sides."""
+    return (min(at, ln - at) - w / 2) * 4 / math.pi
+
+
+def round_radius(w: float, ln: float, at: float) -> float:
+    """The radius (mm) offered for a rounded bend: three line widths, less where the line is too short."""
+    return round(min(ROUND_W * w, math.floor(round_limit(w, ln, at) * 1e3) / 1e3), 4)
+
+
 def insert_bend(project, circuit, board: BD.Board, name: str, at: float, turn: str = "Left",
-                kind: str = "Miter") -> list[str]:
+                kind: str = "Miter", radius: float | None = None) -> list[str]:
     """Split the microstrip line name at the distance at (mm from its pin 1) into two lines with a 90 degree bend
     (kind Miter: MMBEND; Corner: the automatic corner junction) between them, the second line turning left or
-    right on the board. Changes the schematic (circuit.components, circuit.wires) and the placements of board.
+    right on the board. A kind Round bend (MCURVE) of the centre line radius (mm; None: round_radius) has its middle
+    at that distance, and the two lines are shorter by its arc: the whole keeps the length of the line. Changes the schematic (circuit.components, circuit.wires) and the placements of board.
     Returns what was done."""
-    if turn not in ("Left", "Right") or kind not in ("Miter", "Corner"):
-        raise EditError("turn is Left or Right, kind Miter or Corner")
+    if turn not in ("Left", "Right") or kind not in ("Miter", "Corner", "Round"):
+        raise EditError("turn is Left or Right, kind Miter, Corner or Round")
     c = _comp(circuit, name)
     if c.type != "MLIN":
         raise EditError(f"{name} is not a microstrip line (MLIN)")
@@ -224,6 +239,14 @@ def insert_bend(project, circuit, board: BD.Board, name: str, at: float, turn: s
     if not (w <= at <= ln - w):
         raise EditError(f"{name}: split at least one line width ({w:.3g} mm) from its ends")
     at = round(at, 4)
+    la, lb = at, ln - at                                    # lengths of the two pieces
+    if kind == "Round":
+        rmax = round_limit(w, ln, at)
+        r = round_radius(w, ln, at) if radius is None else round(radius, 4)
+        if r <= w / 2 or r > rmax + 1e-6:
+            raise EditError(f"{name}: a rounded bend here needs a radius of more than {w / 2:.3g} mm (half the line "
+                            f"width) and at most {max(rmax, 0):.3g} mm (the line is {ln:.4g} mm long)")
+        la, lb = round(at - math.pi * r / 4, 6), round(ln - at - math.pi * r / 4, 6)
     old_comps, old_wires = circuit.components, circuit.wires
     p1, p2 = CK.pins(c)
     u = ((p2[0] - p1[0]) // 80, (p2[1] - p1[1]) // 80)
@@ -244,22 +267,22 @@ def insert_bend(project, circuit, board: BD.Board, name: str, at: float, turn: s
         wires = [copy.deepcopy(o) for o in old_wires]
         shift = (0, 0) if kind == "Corner" else (-30 * u[0], -30 * u[1])
         base = add(add(p1, shift), sv, off)
-        ms_a = _placed_like("MLIN", [base, add(base, u, 80)], name, {**c.props, "L": _mm(at)})
+        ms_a = _placed_like("MLIN", [base, add(base, u, 80)], name, {**c.props, "L": _mm(la)})
         if ms_a is None:
             continue
         a2 = add(base, u, 80)
         new = [ms_a]
-        if kind == "Miter":
+        if kind != "Corner":
             b = add(add(a2, u, 30), sv, -30)
-            bend = _placed_like("MMBEND", [b, a2] if flip else [a2, b], CK.next_name(comps + new, "MMBEND"),
-                                {**sub, "W2": ""})
+            bt, extra = ("MMBEND", {"W2": ""}) if kind == "Miter" else ("MCURVE", {"Radius": _mm(r)})
+            bend = _placed_like(bt, [b, a2] if flip else [a2, b], CK.next_name(comps + new, bt), {**sub, **extra})
             if bend is None:
                 continue
             new.append(bend)
         else:
             b = a2
         ms_b = _placed_like("MLIN", [b, add(b, sv, -80)], CK.next_name(comps + new, "MLIN"),
-                            {**c.props, "L": _mm(ln - at)})
+                            {**c.props, "L": _mm(lb)})
         if ms_b is None:
             continue
         new.append(ms_b)
@@ -285,9 +308,10 @@ def insert_bend(project, circuit, board: BD.Board, name: str, at: float, turn: s
         board.placements.update(placements)
         n0 = len(board.routes)
         board.routes = [r for r in board.routes if name not in (r.a[0], r.b[0])]
-        msg = [f"{name} split at {at:g} mm: {name} {_mm(at)}, "
-               + (f"{new[1].name} (mitered bend), " if kind == "Miter" else "a corner, ")
-               + f"{ms_b.name} {_mm(ln - at)}, turning {turn.lower()}"] + note
+        what = {"Miter": f"{new[1].name} (mitered bend)", "Corner": "a corner",
+                "Round": f"{new[1].name} (rounded bend, radius {r:g} mm)" if kind == "Round" else ""}[kind]
+        msg = [f"{name} split at {at:g} mm: {name} {_mm(la)}, {what}, "
+               + f"{ms_b.name} {_mm(lb)}, turning {turn.lower()}"] + note
         if len(board.routes) < n0:
             msg.append(f"{n0 - len(board.routes)} route(s) at {name} removed: Connect again")
         return msg

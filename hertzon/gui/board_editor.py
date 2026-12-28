@@ -21,7 +21,7 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QGraphicsScene,
     QGraphicsView,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLayout,
     QMenu,
@@ -61,6 +62,12 @@ RLC = QColor("#c4473a")
 RATS = QColor("#2f6db5")
 BAD = QColor("#d0021b")
 BOARD_BG = QColor("#1f3b28")
+
+
+# the Align menu: the underlined letter picks the entry while the menu is open (A, then L: left edges)
+ALIGN_TEXT = {"Left": "&Left", "Center": "&Center", "Right": "&Right", "Top": "&Top", "Middle": "&Middle",
+              "Bottom": "&Bottom", "Distribute Horizontally": "Distribute &Horizontally",
+              "Distribute Vertically": "Distribute &Vertically"}
 
 
 class FlowLayout(QLayout):
@@ -379,6 +386,8 @@ class BoardView(QGraphicsView):
             self.editor.rotate_selected()
         elif e.key() == Qt.Key_L:
             self.editor.toggle_lock()
+        elif e.key() == Qt.Key_A and e.modifiers() == Qt.NoModifier:
+            self.editor.align_popup()
         elif e.key() in (Qt.Key_Delete, Qt.Key_Backspace):
             self.editor.delete_selected()
         elif e.key() == Qt.Key_Escape:
@@ -476,15 +485,13 @@ class BoardEditor(QWidget):
                              "double-click on the part); the Properties panel shows them too", self.edit_selected)
 
         group("Arrange")
-        self.align_btn = add(QPushButton("Align"))
+        self.align_btn = add(QPushButton("Align (A)"))
         self.align_btn.setToolTip("Line the selected parts up on an edge or centre, or space them evenly. Locked "
                                   "parts stay where they are and are the reference the others align to")
-        am = QMenu(self.align_btn)
-        for i, mode in enumerate(BE.ALIGN_MODES):
-            if i in (3, 6):
-                am.addSeparator()
-            am.addAction(mode, lambda m=mode: self.align_selected(m))
-        self.align_btn.setMenu(am)
+        self.align_menu = QMenu(self.align_btn)
+        self._fill_align(self.align_menu, keys=True)
+        self.align_menu.aboutToShow.connect(self._align_enabled)
+        self.align_btn.setMenu(self.align_menu)
         self.extend_btn = btn("Extend Line", "Make the selected microstrip line longer until its open end reaches "
                               "the pin of its net straight ahead (the line's L in the schematic changes). Right-click "
                               "a line to insert a bend", self.extend_selected)
@@ -674,6 +681,33 @@ class BoardEditor(QWidget):
             return
         self.editRequested.emit(sel[0].bp.name)
 
+    def _fill_align(self, menu: QMenu, keys: bool = False) -> QMenu:
+        """The alignments as entries of a menu; keys: with the letter that picks each while the menu is open."""
+        for i, mode in enumerate(BE.ALIGN_MODES):
+            if i in (3, 6):
+                menu.addSeparator()
+            a = menu.addAction(ALIGN_TEXT[mode] if keys else mode, lambda md=mode: self.align_selected(md))
+            a.setData(mode)
+        return menu
+
+    def _align_enabled(self, menu: QMenu | None = None) -> None:
+        """Entries that need more parts than are selected are greyed out."""
+        n = len(self.selected_parts())
+        for a in (menu or self.align_menu).actions():
+            if a.data():
+                a.setEnabled(n >= (3 if a.data().startswith("Distribute") else 2))
+
+    def align_popup(self) -> None:
+        """The Align menu at the mouse pointer (key A)."""
+        if len(self.selected_parts()) < 2:
+            self.status.setText("Align: select two or more parts (Distribute: three)")
+            return
+        view = self.view.viewport()
+        at = QCursor.pos()
+        if not view.rect().contains(view.mapFromGlobal(at)):
+            at = view.mapToGlobal(view.rect().center())
+        self.align_menu.popup(at)
+
     def align_selected(self, mode: str) -> None:
         b = self._collect()
         try:
@@ -720,9 +754,24 @@ class BoardEditor(QWidget):
         self._schematic_edit("Extend Line",
                              lambda b: BE.extend_line(self.doc.project, self.des, b, name)[1])
 
-    def insert_bend(self, name: str, at: float, turn: str, kind: str) -> None:
+    def insert_bend(self, name: str, at: float, turn: str, kind: str, radius: float | None = None) -> None:
         self._schematic_edit("Insert Bend",
-                             lambda b: BE.insert_bend(self.doc.project, self.des, b, name, at, turn, kind))
+                             lambda b: BE.insert_bend(self.doc.project, self.des, b, name, at, turn, kind, radius))
+
+    def ask_round_bend(self, name: str, at: float, turn: str) -> None:
+        """A rounded bend: asks for its radius first."""
+        pins = self.parts[name].pins
+        w, ln = pins[0].w, pins[1].x
+        rmax = BE.round_limit(w, ln, at)
+        if rmax > w / 2:
+            radius, ok = QInputDialog.getDouble(
+                self, "Rounded Bend", f"Radius of the centre line (mm), at most {rmax:.4g} mm here:",
+                BE.round_radius(w, ln, at), 0.0, 1e4, 3)
+            if not ok:
+                return
+        else:
+            radius = None                   # no room: insert_bend says what is missing
+        self.insert_bend(name, at, turn, "Round", radius)
 
     def moved(self) -> None:
         self._dirty = True
@@ -822,6 +871,9 @@ class BoardEditor(QWidget):
             x, y = to_board(at)
             s = round(((x - pin0[0]) * d[0] + (y - pin0[1]) * d[1]) / GRID_MM) * GRID_MM
             ins = m.addMenu(f"Insert Bend at {s:.4g} mm")
+            for turn in ("Left", "Right"):
+                ins.addAction(f"Rounded bend, turning {turn.lower()}...",
+                              lambda t=turn, n=part.bp.name, s=s: self.ask_round_bend(n, s, t))
             for kind in ("Miter", "Corner"):
                 for turn in ("Left", "Right"):
                     ins.addAction(f"{'Mitered bend' if kind == 'Miter' else 'Corner'}, turning {turn.lower()}",
@@ -831,12 +883,7 @@ class BoardEditor(QWidget):
         if len(sel) == 1 and not sel[0].bp.name.startswith("~"):
             m.addAction("Properties...", self.edit_selected)
         if len(sel) >= 2:
-            am = m.addMenu("Align")
-            for i, mode in enumerate(BE.ALIGN_MODES):
-                if i in (3, 6):
-                    am.addSeparator()
-                am.addAction(mode, lambda md=mode: self.align_selected(md)).setEnabled(
-                    len(sel) >= (3 if mode.startswith("Distribute") else 2))
+            self._align_enabled(self._fill_align(m.addMenu("Align (A)")))
         if sel:
             m.addAction("Rotate (R)", self.rotate_selected).setEnabled(not all(it.locked for it in sel))
             m.addAction("Unlock (L)" if all(it.locked for it in sel) else "Lock (L)", self.toggle_lock)
