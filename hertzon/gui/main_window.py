@@ -1135,6 +1135,7 @@ class MainWindow(QMainWindow):
         part(g, "MCROSS", True)
         part(g, "MCORN")
         part(g, "MMBEND")
+        part(g, "MCURVE")
         part(g, "MSTEP")
         part(g, "MGAP")
         g = pg.group("Other")

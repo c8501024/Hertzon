@@ -239,11 +239,13 @@ def _params(c: CK.Component, ev, subst: dict) -> object:
         if name not in subst:
             raise CircuitError(f"no substrate named '{name}'. Place a Substrate (Transmission Lines) and "
                                "enter its name.")
-        q = {k: ev.length(p[k]) for k in ("W", "S", "L", "W1", "W2", "W3", "W4")
+        q = {k: ev.length(p[k]) for k in ("W", "S", "L", "W1", "W2", "W3", "W4", "Radius")
              if k in p and (t not in ("MCORN", "MMBEND") or k != "W2" or p[k].strip())}   # empty W2: W
         if any(v <= 0 for k, v in q.items() if k != "L") or (q.get("L", 1) < 0 and t != "MLIN"):
             raise CircuitError("W and S must be positive, L not negative (only a Microstrip Line may have a "
                                "negative length: a de-embedding line)")
+        if t == "MCURVE" and q["Radius"] <= q["W"] / 2:
+            raise CircuitError("the radius of a rounded bend (of its centre line) must be larger than W/2")
         return q, subst[name]
     if t == "MVIA":
         name = p.get("Subst", "")
@@ -319,7 +321,7 @@ def element_y(c: CK.Component, f: float, v, table=None) -> np.ndarray | None:
     if t in ("TLOC", "TLSC"):
         z0, e, f0 = v
         return np.array([[TL.stub_y(z0, 1j * e * f / f0, t == "TLOC")]])
-    if t in ("MLIN", "MLOC", "MLSC"):
+    if t in ("MLIN", "MLOC", "MLSC", "MCURVE"):
         q, s = v
         if table is not None:
             z0, g = table.at(f, s["cond"])
@@ -327,6 +329,8 @@ def element_y(c: CK.Component, f: float, v, table=None) -> np.ndarray | None:
             z0, g = TL.microstrip(f, q["W"], s["h"], s["t"], s["er"], s["tand"], s["cond"])
         if t == "MLIN":
             return TL.line_y(z0, g * q["L"])
+        if t == "MCURVE":                   # a line of the arc length of the centre line
+            return TL.line_y(z0, g * q["Radius"] * np.pi / 2)
         if t == "MLSC":                     # shorted by a via of the line width, as in the 3D layout
             zv = 1j * 2 * np.pi * f * TL.via_inductance(q["W"], s["h"])
             return np.array([[TL.shorted_line_y(z0, g * q["L"], zv)]])
