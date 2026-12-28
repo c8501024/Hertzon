@@ -5,6 +5,10 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- The project file format (`.hzn`) is described in `docs/FILE_FORMAT.md`: layout, modelling history, how assignments
+  refer to faces, units and expressions, the format version (discussion #406).
+
 ## 0.4.30 (2026-12-27)
 
 ### Added

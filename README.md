@@ -403,7 +403,8 @@ region, ports, radiation boundaries) are left out. See [docs/GERBER_EXPORT.md](d
   status bar switches between this computer, the remote one and the cloud. See [docs/REMOTE.md](docs/REMOTE.md).
 * Project files (`.hzn`) are plain JSON; results go to `<project>.hznresults/<design>/<setup>/`
   (`sparams_*.npz`, Touchstone `*.sNp`, `fields_*.npz`, `farfield_*.npz`, `convergence.json`); their layout,
-  units and status values are in [docs/RESULT_FILES.md](docs/RESULT_FILES.md).
+  units and status values are in [docs/RESULT_FILES.md](docs/RESULT_FILES.md). The project file itself is described in
+  [docs/FILE_FORMAT.md](docs/FILE_FORMAT.md).
 
 ## AI assistants (MCP)
 
