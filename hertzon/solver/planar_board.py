@@ -24,7 +24,7 @@ from .planar import SNAP, Extractor, PlanarError, PlanarModel, _bbox, _plan_segm
 
 THICKNESS = 35e-6             # m: metal without a thickness (as in edge_loss)
 F_MIN = 1e6                   # Hz: single precision ends below
-MOST = 12000                  # unknowns up to which a new setup starts as drawn: 6 GB of memory, a minute on four cores
+MOST = 12000                  # unknowns up to which a new setup starts as drawn: 4 GB of memory, half a minute on four cores
 
 
 class BoardExtractor(Extractor):
@@ -282,14 +282,13 @@ def too_large(model: PlanarModel, f: float) -> bool:
     from hertzon_mom import BoardModel
     for g in (f / 16, f / 4, f):
         o = BoardModel(model.geometry(), fmax=g).layout
-        ring = o.ring(0.95 * g, g)
-        if sum(p.n for p in (*o.sheets.values(), ring)) + ring.nt > MOST:
+        if o.unknowns(o.ring(0.95 * g, g)) > MOST:
             return True
     return False
 
 
 def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "Fast", log=None, with_fields: bool = False,
-                far_fields: tuple = ()) -> dict:
+                far_fields: tuple = (), warn=None) -> dict:
     """solve_model of a board as drawn. All frequencies are solved together, so the sweeps share their matrices. 'fields'
     has (BoardSweep, its frequency numbers) of the solutions with currents and far fields."""
     from hertzon_mom import BoardModel
@@ -306,13 +305,12 @@ def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
         m = BoardModel(model.geometry(), sigma=model.sigma, fmax=float(f[-1]),
                        mesh_level=mesh_level.lower(), thickness=model.thickness or THICKNESS)
         out["times"]["mesh"] = time.time() - t
-        faces = m.layout.sheets.values()
-        log(f"Planar mesh: {sum(len(p.t) for p in faces)} triangles on the metal ({mesh_level.lower()} mesh)")
-        if (n := sum(p.n for p in faces)) > MOST:
+        log(f"Planar mesh: {sum(len(p.t) for p in m.layout.sheets.values())} triangles on the metal ({mesh_level.lower()} mesh)")
+        if (n := m.layout.unknowns()) > MOST:
             log(f"{n} unknowns on the metal alone: a board of this size with a ground under all of it is solved faster with "
                 "the setup option Board 'Infinite'")
         t = time.time()
-        r = m.sweep(f, z0=z0, power=with_fields, log=log)
+        r = m.sweep(f, z0=z0, power=with_fields, log=log, warn=warn)
     except MemoryError as e:
         raise PlanarError(f"Out of memory: {e}. Use the mesh Fast, a lower highest frequency, or 'Board' = 'Infinite'") from e
     except ValueError as e:

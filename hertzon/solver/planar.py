@@ -817,13 +817,13 @@ def planar_frequencies(setup, ev, only: str | None = None) -> tuple[float, list[
 
 
 def solve_model(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "Fast", log=None,
-                threads: int = 0, with_fields: bool = False, volume: bool = False, far_fields: tuple = ()) -> dict:
+                threads: int = 0, with_fields: bool = False, volume: bool = False, far_fields: tuple = (), warn=None) -> dict:
     """Mesh and solve: S at the solution frequency and over every sweep. Returns
-    {'LastAdaptive': (f, S, zc), sweep name: (f, S, zc), 'unknowns': N, 'times': {...}}. far_fields: sweeps whose far
-    fields are wanted (a board as drawn only)."""
+    {'LastAdaptive': (f, S, zc), sweep name: (f, S, zc), 'unknowns': N, 'times': {...}}. For a board as drawn only:
+    far_fields, the sweeps whose far fields are wanted, and warn, called with what makes a result doubtful (else log)."""
     if model.board is not None:
         from .planar_board import solve_board
-        return solve_board(model, f0, sweeps, mesh_level, log, with_fields, far_fields)
+        return solve_board(model, f0, sweeps, mesh_level, log, with_fields, far_fields, warn)
     from hertzon_mom import Model, rb_sweep
     from hertzon_mom.solver import renorm
     log = log or (lambda s: None)
@@ -1047,7 +1047,7 @@ class PlanarRun:
         return only or None
 
     def run(self) -> None:
-        from .bridge import emit, info, solver_threads, hard_exit, _mark_compiled
+        from .bridge import emit, info, warn, solver_threads, hard_exit, _mark_compiled
         from .keys import model_key, setup_key
         from .results import running_status
         keys = {"model_key": model_key(self.project, self.design, self.setup),
@@ -1091,7 +1091,7 @@ class PlanarRun:
             info("E and H fields in and above the board will be computed at the solution frequency")
         far = tuple(sw.name for sw in self.setup.sweeps if finite and sw.props.get("SaveFarFields", "False") == "True")
         res = solve_model(model, f0, sweeps, level, log=info, threads=threads, with_fields=True, volume=volume,
-                          far_fields=far)
+                          far_fields=far, warn=warn)
         n = res["unknowns"]
         t2 = time.time()
         if finite:
