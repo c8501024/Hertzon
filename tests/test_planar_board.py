@@ -48,17 +48,125 @@ def _inverted_f():
     return p, d
 
 
-def test_the_option_is_off_and_old_solutions_stay_valid():
-    from hertzon.solver.keys import setup_key
+def test_new_setups_start_as_drawn_and_old_solutions_stay_valid(tmp_path):
+    from hertzon.model.planar_stage import planar_copy
+    from hertzon.solver.keys import model_key, setup_key
     from hertzon.solver.planar import finite_board
-    _, d = _microstrip()
+    assert schema.defaults(schema.PLANAR_SETUP)["Board"] == "As drawn"
+    p, d = _microstrip()                          # Board "Infinite"
     st = d.setups[0]
-    assert st.props["Board"] == "Infinite" and not finite_board(st)
-    key = setup_key(st)
+    key = setup_key(st, d)
+    assert not finite_board(st)
+    p.save(tmp_path / "now.hzn")
     st.props.pop("Board")                         # a setup saved before the option existed
-    assert setup_key(st) == key and not finite_board(st)
+    assert setup_key(st, d) == key and not finite_board(st)
+    p.save(tmp_path / "old.hzn")
+    now, old = (Project.load(tmp_path / f).designs[0] for f in ("now.hzn", "old.hzn"))
+    assert old.setups[0].props["Board"] == "Infinite" and setup_key(old.setups[0], old) == setup_key(now.setups[0], now)
+    assert planar_copy(old).setups[0].props["Board"] == "As drawn"                # as the wizard makes a design planar
     st.props["Board"] = "As drawn"
-    assert setup_key(st) != key and finite_board(st)
+    assert setup_key(st, d) != key and finite_board(st)
+    # a 3D FEM design does not use the option: its solutions stay valid when it is left in the setup
+    d.settings["SolutionType"] = "Modal"
+    keys = model_key(p, d, st), setup_key(st, d)
+    st.props.pop("Board")
+    assert (model_key(p, d, st), setup_key(st, d)) == keys
+
+
+def test_board_of_a_new_setup():
+    """As drawn wherever that can be solved, else infinite with the reason."""
+    from hertzon.solver.planar import add_boards, new_board
+    p = Project()
+    assert new_board(p, p.designs[0], 1e9) == ("As drawn", "")                    # nothing drawn yet
+    p, d = _microstrip()
+    assert new_board(p, d) == new_board(p, d, 3e9) == ("As drawn", "")
+    board, why = new_board(p, d, 60e9)
+    assert board == "Infinite" and "unknowns at 60 GHz" in why
+    d.excitations[1].kind = "Wave Port"
+    board, why = new_board(p, d, 3e9)
+    assert board == "Infinite" and "Lumped Ports only" in why
+    p, d = _microstrip()                                                          # the outer boundary is the ground
+    d.objects = [o for o in d.objects if o.name != "Ground"]
+    d.boundaries = [b for b in d.boundaries if b.name != "Gnd"]
+    board, why = new_board(p, d, 3e9)
+    assert board == "Infinite" and "ground" in why
+    p, d = _microstrip()
+    d.add_object("CreateBox", "Upper", material="sub", Position="-W/2,0,h", XSize="W", YSize="L", ZSize="h")
+    board, why = new_board(p, d)
+    assert board == "Infinite" and "several dielectric layers" in why
+    p, d = _inverted_f()                                                          # neither can be solved: no reason to change
+    d.excitations[0].kind = "Wave Port"
+    assert new_board(p, d, 2.4e9) == ("As drawn", "")
+    # setups of a design that has become planar; an option that is set stays
+    p, d = _microstrip()
+    d.setups[0].props.pop("Board")
+    d.setups.append(Setup("Setup2", props={"Frequency": "3GHz", "Board": "Infinite"}))
+    d.setups.append(Setup("Setup3", props={"Frequency": "60GHz"}))
+    why = add_boards(p, d)
+    assert [s.props["Board"] for s in d.setups] == ["As drawn", "Infinite", "Infinite"]
+    assert set(why) == {"Setup1", "Setup3"} and why["Setup1"] == "" and "unknowns" in why["Setup3"]
+
+
+def test_window_gives_new_setups_a_board(monkeypatch):
+    """Add Solution Setup and the change of the solution type in the window."""
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    mw = pytest.importorskip("hertzon.gui.main_window", exc_type=ImportError)
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication, QDialog
+    app = QApplication.instance() or QApplication([])
+
+    def window(p, d):
+        d.setups.clear()
+        doc = SimpleNamespace(project=p, design=d, evaluator=lambda: d.evaluator(p), checkpoint=lambda: None,
+                              commit=lambda *a, **k: None)
+        w = SimpleNamespace(des=d, doc=doc, _check_port_backing=lambda: None,
+                            msgs=SimpleNamespace(add=lambda level, text: said.append(text)))
+        for name in ("add_setup", "_new_board", "_check_board", "solution_type"):
+            setattr(w, name, getattr(mw.MainWindow, name).__get__(w))
+        return w
+
+    said, notes, answer = [], [], [mw.QMessageBox.Yes]
+    frequency = ["3GHz"]
+
+    def edit(parent, doc, s, note=""):
+        notes.append(note)
+        s.props["Frequency"] = frequency[0]
+        return True
+
+    monkeypatch.setattr(mw, "edit_setup", edit)
+    monkeypatch.setattr(mw.QMessageBox, "question", lambda parent, title, text: said.append(text) or answer[0])
+    p, d = _microstrip()
+    w = window(p, d)
+    w.add_setup()
+    assert d.setups[0].props["Board"] == "As drawn" and notes == [""] and said == []
+    frequency[0] = "60GHz"                       # too large at the frequency entered: asks
+    w.add_setup()
+    assert d.setups[1].props["Board"] == "Infinite" and "unknowns at 60 GHz" in said.pop()
+    answer[0] = mw.QMessageBox.No
+    w.add_setup()
+    assert d.setups[2].props["Board"] == "As drawn" and said.pop()
+    d.add_object("CreateBox", "Upper", material="sub", Position="-W/2,0,h", XSize="W", YSize="L", ZSize="h")
+    w.add_setup()
+    assert d.setups[3].props["Board"] == "Infinite" and "several dielectric layers" in notes[-1] and said == []
+
+    # a 3D FEM design becomes planar
+    monkeypatch.setattr(mw, "SolutionTypeDialog", lambda doc, parent: SimpleNamespace(
+        exec=lambda: QDialog.Accepted, result=lambda: {"SolutionType": "Planar MoM"}))
+    p, d = _microstrip()
+    w = window(p, d)
+    d.settings["SolutionType"] = "Modal"
+    d.setups.append(Setup("Setup1"))
+    w.solution_type()
+    assert d.setups[0].props["Board"] == "As drawn" and said == []
+    p, d = _microstrip()
+    d.excitations[0].kind = "Wave Port"
+    w = window(p, d)
+    d.settings["SolutionType"] = "Modal"
+    d.setups.append(Setup("Setup1"))
+    w.solution_type()
+    assert d.setups[0].props["Board"] == "Infinite" and "Setup1: Board is 'Infinite'" in said.pop()
+    app.processEvents()
 
 
 def test_reads_the_board_as_drawn():

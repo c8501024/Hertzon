@@ -2,10 +2,10 @@
 design solved with the 2.5D method of moments, SolutionType "Planar MoM") or MoM then FEM (multi-fidelity: a
 planar copy of the design is optimized first, its optimum is the start design of the 3D optimization).
 
-The planar solver sees laterally infinite substrate and ground here (no board edge); the 3D finite element model
-has the finite board. With "MoM then FEM" the 3D design's optimizations name the planar copy in PlanarStage
-(hertzon.solver.optimize runs the same goals and variables on it first, then continues on the 3D design from
-its optimum)."""
+Both see the board as it is drawn: these structures have one dielectric layer, so their planar setups have the option
+Board "As drawn" (the default of schema.PLANAR_SETUP). With "MoM then FEM" the 3D design's optimizations name the
+planar copy in PlanarStage (hertzon.solver.optimize runs the same goals and variables on it first, then continues on
+the 3D design from its optimum)."""
 from __future__ import annotations
 
 import json
@@ -14,14 +14,13 @@ from dataclasses import asdict
 from . import schema
 
 SOLVERS = ("FEM", "MoM", "MoM then FEM")
-# wizard structures whose optimized design the planar solver reads (probe-fed patches, IFA, UWB monopoles, wires
-# and partial grounds do not fit it)
+# wizard structures whose optimized design is offered with the planar solver
 PLANAR_STRUCTURES = {"patch": "the inset-fed patch on its ground plane",
                      "array": "the side-fed patch element (its optimization); the array and feed designs stay FEM"}
 SUFFIX = "_MoM"
-LIMITS = ("the substrate and the ground are laterally infinite (no board edge, no finite ground) unless the setup "
-          "option Board is 'As drawn', the metal sits on the layer interfaces (no thickness); the far field is that of "
-          "the currents over the infinite ground")
+LIMITS = ("the metal has no thickness and nothing around the board is computed (no housing, no connector). The board "
+          "and its ground end where they are drawn (setup option Board 'As drawn'); with 'Infinite' they go on without "
+          "an edge")
 
 
 def solver_choice(text) -> str:

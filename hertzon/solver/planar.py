@@ -41,13 +41,23 @@ from ..model.materials import debye, djordjevic_sarkar, is_conductor
 
 METAL_BOUNDARIES = schema.PLANAR_BOUNDARIES
 UNUSED_BOUNDARIES = ("Radiation", "PML")          # the open half space of the planar solver replaces them
-SNAP = 1e-8                   # m: grid the outlines of metal faces are snapped to (curve ends meet within 1e-7)
+SNAP = 1e-8                   # m: grid the outlines of metal faces are snapped to
+TOUCH = 1e-7                  # m: tolerance of OCC, edges of faces that touch are up to this far apart
 PLANE_COVER = 0.99            # a conductor covering this fraction of the board footprint is a ground plane
 MESH_LEVELS = ("Fast", "Accurate")
 
 
 class PlanarError(RuntimeError):
     """The model is not a layered board the planar solver can compute (the message says what to change)."""
+
+    def reasons(self) -> list[str]:
+        """The parts of the model that stop it, one by one."""
+        return [line.lstrip("- ") for line in str(self).splitlines()
+                if line.strip() and not line.startswith("The model has parts")]
+
+
+class SeveralLayers(PlanarError):
+    """Only an infinite board can have several dielectric layers."""
 
 
 @dataclass
@@ -137,6 +147,7 @@ def _curve_points(c: int, tol: float) -> np.ndarray:
 def face_polygon(f: int, tol: float):
     """A flat horizontal face of the gmsh model as a shapely geometry (holes and arcs included)."""
     import gmsh
+    import shapely
     from shapely.geometry import LineString
     from shapely.ops import polygonize, unary_union
     lines = []
@@ -144,19 +155,34 @@ def face_polygon(f: int, tol: float):
     for _, c in gmsh.model.getBoundary([(2, f)], oriented=False, combined=False):
         P = _curve_points(abs(c), tol)
         z = P[0, 2]
+        # curves that meet share a vertex and both end there: their own ends differ by up to the OCC tolerance, and each
+        # rounded alone they can fall on two sides of half a step, which opened the outline and lost the whole face
+        V = np.reshape([gmsh.model.getValue(0, v, []) for _, v in
+                        gmsh.model.getBoundary([(1, abs(c))], oriented=False, combined=False)], (-1, 3))
+        for i in (0, -1):
+            if len(V):
+                P[i] = V[np.argmin(np.linalg.norm(V - P[i], axis=1))]
         lines.append(LineString(P[:, :2]))
-    # the curve ends of a fused face meet only within the OCC tolerance (~1e-7 m): snap them to a 10 nm grid
-    import shapely
-    merged = unary_union([shapely.set_precision(ln, SNAP) for ln in lines])
     keep = []
-    for poly in polygonize(merged):
+    for poly in polygonize(unary_union(lines)):
         try:
             hits = [gmsh.model.isInside(2, f, [x, y, z]) > 0 for x, y in _inner_points(poly)]
         except Exception:  # noqa: BLE001
             hits = [True]
         if 2 * sum(hits) > len(hits):
             keep.append(poly)
-    return unary_union(keep).buffer(0)
+    return shapely.set_precision(unary_union(keep).buffer(0), SNAP)
+
+
+def join_outlines(polys):
+    """The union of outlines. Sheets that touch become one piece, also where their edges are up to TOUCH apart: rounded
+    to the grid, the edges of rotated sheets differ by a step."""
+    import shapely
+    from shapely.ops import unary_union
+    g = unary_union(polys).buffer(0)
+    grown = unary_union([p.buffer(TOUCH, join_style=2, mitre_limit=100) for p in polys])
+    closed = shapely.set_precision(grown.buffer(-TOUCH, join_style=2, mitre_limit=100), SNAP)
+    return g if len(_polys(closed)) == len(_polys(g)) and abs(closed.area - g.area) < 1e-9 * g.area else closed
 
 
 def _inner_points(poly, n: int = 5) -> list[tuple[float, float]]:
@@ -241,10 +267,10 @@ class Extractor:
         if kind == "Djordjevic-Sarkar":
             e = djordjevic_sarkar(float(np.real(ev.value(mat.permittivity))),
                                   float(np.real(ev.value(mat.loss_tangent or "0"))),
-                                  float(np.real(ev.value(mat.measured_frequency))))(self.f0)
+                                  ev.freq(mat.measured_frequency))(self.f0)
         else:
             e = debye(float(np.real(ev.value(mat.eps_static))), float(np.real(ev.value(mat.eps_infinity))),
-                      float(np.real(ev.value(mat.relaxation_frequency))))(self.f0)
+                      ev.freq(mat.relaxation_frequency))(self.f0)
         self.notes.append(f"'{name}': dispersive material '{mat.name}' taken at {self.f0 / 1e9:g} GHz "
                           f"(er {e.real:.4g}, tan d {-e.imag / e.real:.3g}) over the whole sweep")
         return float(e.real), float(-e.imag / e.real)
@@ -282,7 +308,6 @@ class Extractor:
 
     # ---- the model ------------------------------------------------------------------------
     def run(self) -> PlanarModel:
-        from shapely.ops import unary_union
         des = self.design
         live = [o for o in des.live_objects() if o.model]
         # bodies: dielectric layers, conductor bodies, ignored air
@@ -358,7 +383,7 @@ class Extractor:
             s = None if mat.pec else float(np.real(self.ev.value(mat.conductivity)))
             sig.setdefault(s, set()).add(o.name)
         self.outer_ground(live, z, footprint, per_if, names)
-        return self.finish(layers, {i: unary_union(p).buffer(0) for i, p in per_if.items()}, names, sig, vias)
+        return self.finish(layers, {i: join_outlines(p) for i, p in per_if.items()}, names, sig, vias)
 
     def vertical_metal(self, obj: str, b) -> None:
         self.notes.append(f"'{obj}': a vertical face with {b.kind} is not used (metal is flat in the planar solver)")
@@ -685,6 +710,46 @@ def finite_board(setup) -> bool:
     return setup.props.get("Board", "Infinite") == "As drawn"
 
 
+def new_board(project, design, frequency: float | None = None) -> tuple[str, str]:
+    """(option Board of a new setup of this design, why it is not "As drawn"). A setup starts with the board as it is drawn
+    wherever that can be solved. "Infinite" is for boards of several dielectric layers, for designs that only the
+    infinite board reads (Wave Ports, the outer boundary as ground) and, at a given frequency, for boards that are too
+    large, such as big arrays."""
+    ev, f = design.evaluator(project), frequency or 1e9
+    try:
+        model = extract(project, design, ev, f, finite=True)
+    except SeveralLayers:
+        return "Infinite", "the board has several dielectric layers, 'As drawn' is for one"
+    except PlanarError as e:
+        try:
+            extract(project, design, ev, f)
+        except PlanarError:                           # not complete yet, or nothing that the planar solver reads
+            return "As drawn", ""
+        return "Infinite", e.reasons()[0]
+    except Exception:  # noqa: BLE001 - a geometry that cannot be built yet
+        return "As drawn", ""
+    if frequency:
+        from .planar_board import MOST, too_large
+        if too_large(model, f):
+            return "Infinite", f"as drawn it needs more than {MOST} unknowns at {f / 1e9:.4g} GHz, an infinite board is " \
+                               "solved faster"
+    return "As drawn", ""
+
+
+def add_boards(project, design) -> dict[str, str]:
+    """The option Board for setups that have none, those of a 3D FEM design that has become planar: {setup: why it is not
+    "As drawn"}."""
+    out = {}
+    for s in design.setups:
+        if "Board" not in s.props:
+            try:
+                f = design.evaluator(project).freq(s.props["Frequency"])
+            except Exception:  # noqa: BLE001 - the frequency is checked with the setup
+                f = None
+            s.props["Board"], out[s.name] = new_board(project, design, f)
+    return out
+
+
 def extract(project, design, ev, frequency: float, log=None, finite: bool = False) -> PlanarModel:
     """Build the design into a scratch gmsh model and read it as a layered board. finite: a board that ends at its
     outline (finite_board of the setup)."""
@@ -722,7 +787,7 @@ def check_design(project, design) -> list[tuple[str, str]]:
     f0, finite = 1e9, any(finite_board(st) for st in design.setups[:1])
     for st in design.setups:
         try:
-            f0 = float(np.real(ev.value(st.props.get("Frequency", "1GHz"))))
+            f0 = ev.freq(st.props.get("Frequency", "1GHz"))
             finite = finite_board(st)
             break
         except Exception:  # noqa: BLE001
@@ -730,8 +795,7 @@ def check_design(project, design) -> list[tuple[str, str]]:
     try:
         model = extract(project, design, ev, f0, finite=finite)
     except PlanarError as e:
-        return [("error", line.lstrip("- ")) for line in str(e).splitlines() if line.strip()
-                and not line.startswith("The model has parts")]
+        return [("error", line) for line in e.reasons()]
     except Exception as e:  # noqa: BLE001 - a check must never stop the Validation Check
         return [("error", f"The planar model could not be read: {type(e).__name__}: {e}")]
     out = [("info", n) for n in model.notes]
@@ -747,7 +811,7 @@ def planar_frequencies(setup, ev, only: str | None = None) -> tuple[float, list[
     """The solution frequency and the frequencies of every enabled sweep; only: of this sweep alone, enabled or
     not ("LastAdaptive": of none)."""
     from .sweeps import sweep_frequencies
-    f0 = float(np.real(ev.value(setup.props.get("Frequency", "5GHz"))))
+    f0 = ev.freq(setup.props.get("Frequency", "5GHz"))
     sweeps = []
     for sw in setup.sweeps:
         if (sw.name != only) if only else (sw.props.get("Enabled", "True") != "True"):
@@ -780,7 +844,7 @@ def solve_model(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
 
     def refer(S, zc):
         if all(z is None for z in zref):
-            return S
+            return renorm(S, zc, None)
         z0 = np.array([zc[k].real if z is None else z for k, z in enumerate(zref)], float)
         return renorm(S, zc, z0)
 
@@ -978,7 +1042,8 @@ class PlanarRun:
         from .bridge import emit, info, solver_threads, hard_exit, _mark_compiled
         from .keys import model_key, setup_key
         from .results import running_status
-        keys = {"model_key": model_key(self.project, self.design, self.setup), "setup_key": setup_key(self.setup)}
+        keys = {"model_key": model_key(self.project, self.design, self.setup),
+                "setup_key": setup_key(self.setup, self.design)}
         (self.out / "ABORT").unlink(missing_ok=True)
         if os.environ.get("HERTZON_MESH_ONLY") == "1":
             raise PlanarError("Generate Mesh is for 3D FEM: a planar design meshes its metal in every analysis")

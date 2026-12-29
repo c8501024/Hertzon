@@ -9,8 +9,12 @@ The setup option **Board** decides how the edge of the board is treated:
 
 | Board | Substrate and ground | Good for | Whole analysis, examples below |
 |---|---|---|---|
-| **Infinite** (default) | have no edge | multilayer boards, large arrays and feed networks, E and H fields in the layers | 13 to 14 s |
-| **As drawn** (new in 0.5) | end where they are drawn, with a ground of any shape or none | boards with one dielectric layer: small antennas, antennas at the board edge, slotted grounds, filters | 1.4 to 8 s, the 1×4 array 39 s |
+| **As drawn** (default) | end where they are drawn, with a ground of any shape or none | boards with one dielectric layer: antennas, also at the board edge, slotted grounds, filters | 1.4 to 8 s, the 1×4 array 39 s |
+| **Infinite** | have no edge | boards of several layers, large arrays and feed networks, Wave Ports, E and H fields in the layers | 13 to 14 s |
+
+A new setup starts with *As drawn* wherever the design can be solved that way. For several dielectric layers, for Wave Ports and
+for layouts of more than about 12,000 unknowns, such as arrays of 16 patches, it starts with *Infinite*, and the setup dialog
+says why. Setups of projects saved before version 0.5.2 keep *Infinite* until you change them.
 
 ![Patch and inverted-F antenna on small boards, Planar MoM and 3D FEM](screenshots/planar_board.png)
 *Two antennas on small boards, solved as drawn, with 3D FEM for comparison. The infinite board puts the resonance of the
@@ -22,8 +26,8 @@ It is the middle level of Hertzon's multi-fidelity design:
 *A 5 GHz edge-coupled filter on all three levels, four CPU cores. 3 dB band: circuit 4.780 to 5.201 GHz, Planar MoM
 (board as drawn) 4.787 to 5.140 GHz, 3D FEM (6 passes) 4.783 to 5.145 GHz.*
 
-**Status:** experimental, in Hertzon since 0.4.22 as the solution type *Planar MoM*, with boards as drawn since 0.5.0. It
-also runs as a Python package and from the command line.
+**Status:** experimental, in Hertzon since 0.4.22 as the solution type *Planar MoM*, with boards as drawn since 0.5.0 and as the
+default since 0.5.2. It also runs as a Python package and from the command line.
 
 ## Compared with 3D FEM
 
@@ -53,11 +57,27 @@ FEM.
 | Edge-coupled filter, 0.508 mm | 8 s | 14 s | 7 min 15 s | 3 dB band 4.787 to 5.140 / 4.772 to 5.107 / 4.783 to 5.145 GHz |
 | Hairpin filter, 0.508 mm | 2 s | 14 s | 6 min 32 s | 3 dB band 2.351 to 2.632 / 2.362 to 2.616 / 2.393 to 2.700 GHz |
 | Patch antenna, 0.25 mm FR4 | 5 s | 13 s | 1 min 51 s | resonance 2.548 / 2.547 / 2.546 GHz |
+| Patch antenna, 0.1 mm FR4 | 4 s | needs more than 13 GB | 2 min 36 s | resonance 2.434 / – / 2.425 GHz |
 | 1×4 patch array with feed network (example `PlanarPatchArray_10G`) | 39 s | 13 s | 4 min 16 s | resonance 9.98 / 9.99 / 9.98 GHz, gain 13.2 / 13.5 / 13.2 dBi |
 
-On one dielectric layer *As drawn* is the closer model and, up to a few thousand unknowns, also the faster one. A larger board has
-more substrate to mesh, so the infinite board is faster for arrays. The insertion loss of the edge-coupled filter is 1.8 / 1.9 / 1.8 dB, that
-of the hairpin filter 1.3 / 1.4 / 1.1 dB, in the same order.
+On one dielectric layer *As drawn* is the closer model and, except for large boards, also the faster one. The insertion loss of the
+edge-coupled filter is 1.8 / 1.9 / 1.8 dB, that of the hairpin filter 1.3 / 1.4 / 1.1 dB, in the same order. More layouts of the
+Design Wizard, each with its own sweep:
+
+| Layout | Planar MoM, as drawn | Planar MoM, infinite board |
+|---|---|---|
+| Six patch antennas, 2.45 to 24 GHz | 2 to 5 s | 5 to 17 s |
+| Branch-line and coupled-line coupler, tee divider, quarter-wave transformer | 3 to 4 s | 10 to 25 s |
+| Stub bandstop filter, 0.3 to 5.7 GHz | 8 s | 31 s |
+| Stepped low-pass filter, 0.1 to 5.4 GHz | 10 s | 4 min 48 s |
+| Series feed with four outputs, 2.2 to 2.7 GHz | 37 s | 2 min 3 s |
+| Corporate feed with four outputs, 0.508 mm, 2 to 2.9 GHz | 1 min 23 s | 2 min 30 s |
+| Corporate feed with four outputs, 1.6 mm FR4, 8 to 12 GHz | 1 min 49 s | 53 s |
+
+The six patches were also solved with 3D FEM, in 23 s to 2 min 42 s: S11 of the board as drawn is closer to it on all six. A board
+of several wavelengths has much substrate to mesh, so the infinite board is the faster one for the array above and for the last
+feed. That feed radiates from its thick board: as drawn all S-parameters are within 0.11 of the 3D FEM, which needs 1 min 47 s,
+on the infinite board within 0.32.
 
 The 3D FEM of both filters ended at the memory limit of the computer (15 GB), at ΔS 0.03 and 0.06. A finer 3D FEM mesh
 puts the band of the hairpin filter at 2.374 to 2.676 GHz, closer to the MoM (dots below). The mesh level *Accurate* refines
@@ -72,19 +92,18 @@ Start page > 3D FEM > High frequency > Planar MoM, or Simulation > Solution Type
 3D design.
 The 3D model stays as it is; at the start of an analysis Hertzon reads it as a layered board:
 
-- **Layers**: the dielectric boxes stacked in z (one material per layer, no gaps). The board is laterally
-  infinite unless the setup option *Board* is *As drawn* ([see below](#boards-as-drawn)); an air box, Radiation and
+- **Layers**: the dielectric boxes stacked in z (one material per layer, no gaps). An air box, Radiation and
   PML boundaries are not used.
-- **Metal**: horizontal faces with a Perfect E or Finite Conductivity boundary (traces, patches, inner
-  planes). A face that covers the whole board is a ground plane; the bottom one is required.
+- **Metal**: horizontal faces with a Perfect E or Finite Conductivity boundary (traces, patches, grounds, inner
+  planes).
 - **Vias**: conductor cylinders between two metal levels, to a trace or to a ground plane.
-- **Ports**: a Lumped Port on a vertical face from a trace down to the plane below, or a Wave Port crossing one
-  line; the line must leave the port on one side, in any horizontal direction. The reference impedance is the
-  port impedance (Lumped Port) or the renormalisation impedance (Wave Port).
+- **Ports**: a Lumped Port on a vertical face from a trace down to the plane below; the line must leave the port on
+  one side, in any horizontal direction. The reference impedance is the port impedance.
 
-What the planar solver cannot represent (half planes, lumped elements, dielectric bodies that are not
+What more a board can have depends on the setup option *Board*, see [boards as drawn](#boards-as-drawn) and
+[infinite boards](#infinite-boards). What the planar solver cannot represent (lumped elements, dielectric bodies that are not
 layers, anisotropic materials, de-embedding) stops the analysis with a list; Simulation > Validate shows the
-same list before the solve. The setup has the solution frequency, the mesh level (*Fast* or *Accurate*,
+same list before the solve. The setup has the solution frequency, the option *Board*, the mesh level (*Fast* or *Accurate*,
 which refines between coupled lines) and the sweeps; results are S-parameters, port impedances and
 Touchstone files as for the 3D designs.
 
@@ -93,15 +112,15 @@ Touchstone files as for the 3D designs.
   each driven port, the other ports matched).
 - **Reports**: Results > Create MoM Solution Data Report for S-parameters; far field and antenna parameter reports
   with an infinite sphere. Entries that need 3D FEM are greyed out, the tooltip says why.
-- **E and H fields** (setup option *E and H fields*, off by default): Plot Fields also shows Mag_E,
+- **E and H fields** (setup option *E and H fields*, off by default, for infinite boards): Plot Fields also shows Mag_E,
   ComplexMag_E, Vector_E and the same for H on cut planes, faces and objects, in the layers and above the board,
   at the solution frequency. They are computed from the currents and charges on the metal with the Green's
   functions of the layered board (on a matched microstrip the power through a cross-section is 1 W within
   4 %). They take a few seconds per port; close to metal edges the grid limits the detail, and via currents
   are not included.
-- **Far field**: an infinite sphere gives the radiation pattern, directivity, gain and radiation efficiency
-  over the laterally infinite board (the lower half space is shielded by the ground plane). A board covered
-  by a top ground plane does not radiate.
+- **Far field**: an infinite sphere gives the radiation pattern, directivity, gain and radiation efficiency, for a board as drawn in
+  all directions. An infinite board radiates only upwards (its ground plane shields the lower half space), and not at all when a
+  top ground plane covers it.
 - **Tuning**: Derivative Tuning on a planar design is *Start Tuning*: every slider position solves the
   design again (seconds), and the reports on the tuned solution draw the result over the solved curves.
 - **Optimization**: all optimizers run on planar designs. The *Derivative Trust Region* has no tuning model
@@ -111,13 +130,13 @@ Touchstone files as for the 3D designs.
 - **MoM then FEM**: the Design Wizard offers the solver *FEM*, *MoM* or *MoM then FEM* for the inset-fed patch
   and the side-fed patch element of an array (MCP `create_structure(solver=...)`). *MoM then FEM* adds a
   planar copy of the 3D design (`<name>_MoM`); its optimization (property *Planar MoM design (first stage)*)
-  optimizes the goals on the copy first and then continues in 3D from that optimum, so the 3D solves only
-  correct the finite board.
+  optimizes the goals on the copy first and then continues in 3D from that optimum, so the 3D optimization has
+  little left to do.
 
 ### Boards as drawn
 
-With the setup option **Board: As drawn** the board ends at its outline and the ground is as large as it is drawn, with
-any shape or none at all. The default *Infinite* is for multilayer boards, large arrays and for E and H fields in the layers.
+With the setup option **Board: As drawn**, the default, the board ends at its outline and the ground is as large as it is drawn,
+with any shape or none at all.
 
 Start with the example `examples/PlanarInvertedF_2G4.hzn`, an inverted-F antenna 1 mm from the edge of a 30 × 45 mm board with its
 gain and efficiency over 201 frequencies, and the same model for 3D FEM
@@ -138,6 +157,18 @@ gain and efficiency over 201 frequencies, and the same model for 3D FEM
   on the [boards tested](#small-boards-as-drawn). The conductor loss of microstrip lines is within about 10 % of the exact value.
   Below 10 MHz the S-parameters are off by up to 1 %.
 
+### Infinite boards
+
+With **Board: Infinite** the layers and the ground plane go on without an edge.
+
+- **Board**: any number of dielectric layers.
+- **Ground**: a metal face that covers the whole board is a ground plane; the bottom one is required, or the outer boundary
+  under the board. Half planes and slotted grounds are not possible.
+- **Vias**: also from and to inner layers and planes.
+- **Ports**: Lumped Ports from a line down to the plane below, and Wave Ports crossing one line, referred to the
+  renormalisation impedance.
+- **Results**: also E and H fields in the layers and above the board (setup option *E and H fields*).
+
 ## What it computes
 
 - Metal on one or more layers of a grounded dielectric stack, with vias, conductor and dielectric loss
@@ -151,7 +182,7 @@ gain and efficiency over 201 frequencies, and the same model for 3D FEM
 - Boards of finite size: one layer with metal on both faces, ground of any shape, vias, lumped ports
 - Optional GPU acceleration (CUDA) for large layouts
 
-The substrate and the ground plane are laterally infinite, or end at the board outline with *Board: As drawn*.
+The substrate and the ground end at the board outline, or are laterally infinite with *Board: Infinite*.
 Enclosures and dielectric bodies are outside the model. For those, the 3D FEM solver remains the right tool.
 
 ## Example of the Python package: a patch antenna in 25 seconds

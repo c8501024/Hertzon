@@ -22,10 +22,10 @@ With **Let AI assistants work in this window** every change appears in the open 
   its fields, what it builds and its optimization; `create_structure(key, spec)` builds it. A structure
   sets up mesh, ports and, where it applies, an optimization; `run_simulation()` with `optimization=...`
   solves the starting design itself.
-- Planar MoM: a 3D design of a layered board (metal on the layer interfaces over a solid ground) can be
-  solved with the method of moments instead of FEM (SolutionType "Planar MoM", seconds per solve, laterally
-  infinite substrate and ground; with the setup option `Board` = "As drawn" a one-layer board with its real edge and
-  any ground). The optimizers work on it as on FEM designs. `create_structure(solver=...)`
+- Planar MoM: a 3D design of a layered board (metal on the layer interfaces) can be solved with the method of
+  moments instead of FEM (SolutionType "Planar MoM", seconds per solve). A board of one dielectric layer is solved with
+  its real edge and any ground (setup option `Board` = "As drawn", the default there: the band of an edge-coupled filter
+  within 0.1 % of FEM); several layers and Wave Ports need `Board` = "Infinite" (no edge, a solid ground). The optimizers work on it as on FEM designs. `create_structure(solver=...)`
   offers FEM, MoM or "MoM then FEM" where the structure fits (skill `antenna-design`).
 - Shipped examples: `list_examples()`, `open_example()`.
 - Boards: `import_pcb()`, `set_stackup()`. Ask for the board file first: the `.kicad_pcb` of a KiCad board

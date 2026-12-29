@@ -559,8 +559,8 @@ class DesignWizard(QDialog):
         self.solver = QComboBox()
         self.solver.addItems(SOLVERS)
         self.solver.setToolTip("FEM: the 3D design with its finite board. MoM: the planar solver (method of moments) solves and "
-            "optimizes it in seconds; substrate and ground are laterally infinite (no board edge). MoM then FEM: a "
-            "planar copy is optimized first, the 3D optimization fine-tunes the finite board from its optimum")
+            "optimizes it in seconds, with the board and its ground as they are drawn. MoM then FEM: a planar copy is "
+            "optimized first, the 3D optimization fine-tunes the design from its optimum")
         self._solver_tip = self.solver.toolTip()
         f.addRow(self.mf)
         f.addRow("Solver", self.solver)
