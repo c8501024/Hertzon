@@ -63,9 +63,11 @@ class LocalAiDialog(QDialog):
         self.group = QButtonGroup(self)
         best, have = runtime.recommend(ram), runtime.ready()
         for i, m in enumerate(runtime.MODELS):
-            tags = [t for t, on in (("recommended for this computer", m is best), ("set up", m.tag in have)) if on]
+            tags = [t for t, on in ((f"needs {m.min_ram:.0f} GB of memory", not runtime.fits(m, ram)),
+                                    ("recommended for this computer", m is best), ("set up", m.tag in have)) if on]
             b = QRadioButton(f"{m.title}  ·  {_gb(m.download)} GB" + (f"  ({', '.join(tags)})" if tags else ""))
             b.setEnabled(runtime.fits(m, ram))
+            b.setStyleSheet(theme.css(f"QRadioButton:disabled {{ color:{theme.MUTED} }}"))
             b.setChecked(m is best)
             self.group.addButton(b, i)
             v.addWidget(b)
@@ -87,7 +89,8 @@ class LocalAiDialog(QDialog):
         mem.setWordWrap(True)
         v.addWidget(mem)
         line = QFrame()
-        line.setFrameShape(QFrame.HLine)
+        line.setFixedHeight(1)
+        line.setStyleSheet(theme.css(f"background:{theme.LINE}"))
         v.addWidget(line)
         self.status = QLabel("")
         self.status.setWordWrap(True)
@@ -95,6 +98,9 @@ class LocalAiDialog(QDialog):
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.hide()
+        keep = self.bar.sizePolicy()             # its room is there from the start: nothing jumps or is cut off
+        keep.setRetainSizeWhenHidden(True)
+        self.bar.setSizePolicy(keep)
         v.addWidget(self.bar)
         row = QHBoxLayout()
         self.remove_btn = QPushButton("Remove…")
@@ -122,11 +128,18 @@ class LocalAiDialog(QDialog):
             self.group.button(i).setEnabled(not run and runtime.fits(m, runtime.total_ram()))
         self.bar.setVisible(run)
 
+    def _say(self, text: str) -> None:
+        """Show the status; the window grows when a longer text (an error) needs more lines."""
+        self.status.setText(text)
+        need = self.layout().totalHeightForWidth(self.width())
+        if need > self.height():
+            self.resize(self.width(), need)
+
     def _go(self) -> None:
         if self.worker is not None:
             self.worker.cancel.set()
             self.go.setEnabled(False)
-            self.status.setText("Stopping…")
+            self._say("Stopping…")
             return
         m = runtime.MODELS[self.group.checkedId()]
         self._rate = []
@@ -141,7 +154,7 @@ class LocalAiDialog(QDialog):
             return
         if not total:
             self.bar.setRange(0, 0)
-            self.status.setText(f"{text}…")
+            self._say(f"{text}…")
             return
         self.bar.setRange(0, 1000)
         self.bar.setValue(int(1000 * min(1.0, done / total)))
@@ -154,7 +167,7 @@ class LocalAiDialog(QDialog):
         if dt > 3 and db > 0:
             s = (total - done) * dt / db
             left = f", about {s / 60:.0f} min left" if s > 90 else ", about a minute left"
-        self.status.setText(f"{text}: {_gb(done)} of {_gb(total)} GB{left}")
+        self._say(f"{text}: {_gb(done)} of {_gb(total)} GB{left}")
 
     def _ended(self, tag: str, speed: float, error: str) -> None:
         if self.worker is not None:
@@ -163,15 +176,15 @@ class LocalAiDialog(QDialog):
         self.worker = None
         self._idle()
         if error == "cancelled":
-            self.status.setText("Stopped. The next setup goes on with what is already downloaded.")
+            self._say("Stopped. The next setup goes on with what is already downloaded.")
         elif error:
-            self.status.setText(error)
+            self._say(error)
             self.win.msgs.add("error", f"Local AI: {error}")
             self.show()
         else:
             m = runtime.model(tag)
             text = f"✓ {m.title} is ready ({speed:.0f} tokens per second on this computer)."
-            self.status.setText(text)
+            self._say(text)
             self.win.msgs.add("info", f"Local AI: {m.title} is ready")
             self.win.set_ai_chat_enabled(True)
             self.win._make_ai_chat().widget().local_ready(tag, text + " Write your first message below.")
@@ -182,7 +195,7 @@ class LocalAiDialog(QDialog):
                                 f"({_gb(runtime.disk_used())} GB)? Your chats stay.") != QMessageBox.Yes:
             return
         runtime.remove()
-        self.status.setText("Removed.")
+        self._say("Removed.")
         self._idle()
 
 

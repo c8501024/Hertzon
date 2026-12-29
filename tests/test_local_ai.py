@@ -120,6 +120,53 @@ def test_damaged_or_stopped_download_leaves_nothing(monkeypatch):
     assert runtime.program() is None and not list(runtime.home().iterdir())
 
 
+def test_missing_zstd_is_said_before_the_download(monkeypatch):
+    monkeypatch.setitem(runtime.OLLAMA_FILES, runtime.system(), ("ollama-linux-amd64.tar.zst", "0" * 64, 1))
+    monkeypatch.setattr(runtime.shutil, "which", lambda name: None)
+    monkeypatch.setattr(runtime.urllib.request, "urlopen", lambda *a, **k: pytest.fail("downloaded"))
+    with pytest.raises(runtime.LocalAiError, match="needs the program zstd"):
+        runtime.install_program(lambda *a: None, lambda: False)
+
+
+@pytest.mark.parametrize("name", ["p.zip", "p.tgz", "p.tar.zst"])
+def test_unpack_every_kind_and_stop(name, tmp_path):
+    src, to = tmp_path / "src", tmp_path / "to"
+    (src / "lib").mkdir(parents=True)
+    (src / "lib" / "a.txt").write_text("abc")
+    if name.endswith(".zst") and not runtime.shutil.which("zstd"):
+        pytest.skip("no zstd here")
+    if name.endswith(".zip"):
+        runtime.shutil.make_archive(str(tmp_path / "p"), "zip", src)
+    else:
+        with tarfile.open(tmp_path / "p.tar", "w") as t:
+            t.add(src / "lib", "lib")
+        cmd = ["gzip", "-S", ".gz"] if name.endswith(".tgz") else ["zstd", "-q"]
+        runtime.subprocess.run([*cmd, str(tmp_path / "p.tar")], check=True)
+        if name.endswith(".tgz"):
+            (tmp_path / "p.tar.gz").rename(tmp_path / name)
+    with pytest.raises(runtime.Cancelled):
+        runtime._unpack(tmp_path / name, name, to, lambda: True)
+    runtime._unpack(tmp_path / name, name, to)
+    assert (to / "lib" / "a.txt").read_text() == "abc"
+
+
+def test_rename_waits_for_a_virus_scanner(tmp_path, monkeypatch):
+    (tmp_path / "a").mkdir()
+    real, tries = os.replace, []
+
+    def replace(a, b):
+        tries.append(1)
+        if len(tries) < 3:
+            raise PermissionError(13, "in use")
+        real(a, b)
+    monkeypatch.setattr(runtime.os, "replace", replace)
+    runtime._rename(tmp_path / "a", tmp_path / "b", seconds=20)
+    assert (tmp_path / "b").is_dir() and len(tries) == 3
+    tries.clear()
+    with pytest.raises(PermissionError):
+        runtime._rename(tmp_path / "b", tmp_path / "c", seconds=0)
+
+
 def test_setup_downloads_checks_and_remembers(monkeypatch, ollama):
     _package(monkeypatch)
     ollama.answers = [[{"status": "pulling manifest"}, {"digest": "a", "total": 100, "completed": 40},
@@ -371,3 +418,20 @@ def test_setup_dialog_closes():
         app.processEvents()
         leave()
         assert not d.isVisible()
+
+
+def test_setup_dialog_says_what_a_model_needs(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui.local_ai import LocalAiDialog
+    monkeypatch.setattr(runtime, "total_ram", lambda: 15.7)
+    d = LocalAiDialog(None)
+    big, middle, small = (d.group.button(i) for i in range(3))
+    assert "needs 48 GB of memory" in big.text() and not big.isEnabled()
+    assert "needs 32 GB of memory" in middle.text() and not middle.isEnabled()
+    assert "recommended" in small.text() and "needs" not in small.text() and small.isEnabled() and small.isChecked()
+    d.show()
+    app.processEvents()
+    d._say("The model could not be downloaded. " * 20)          # a long error: the window grows, nothing is cut off
+    assert d.height() >= d.layout().totalHeightForWidth(d.width())
+    d.close()
