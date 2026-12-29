@@ -11,6 +11,11 @@ the GitHub release notes.
   structure", although the planar solver computes them since it solves boards as they are drawn. Where the choice does not
   apply, the message now says why.
 
+### Changed
+- **AI assistants:** a finished optimization says that its best values are not in the design until `apply_optimization`
+  writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
+  S-parameters of a setup that is not solved, the answer says how to solve it.
+
 ## 0.5.3 (2026-12-29)
 
 The AI Chat can now work with an open language model that runs on your own computer: no account, no cost per message, and
