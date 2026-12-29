@@ -1625,7 +1625,7 @@ Start page > 3D FEM > High frequency > **Planar MoM**, or **Simulation > Solutio
 
 ### 18.2 Solve and look at the results
 
-Select `Array1x4_MoM` and **Analyze**. The whole run, with 201 frequencies, currents and far field, takes 13 s on
+Select `Array1x4_MoM` and **Analyze**. The whole run, with 201 frequencies, currents and far field, takes 4 s on
 4 cores for about 2,700 unknowns.
 
 * *Input match*: S11 is below −10 dB from 9.81 to 10.15 GHz, with the minimum at 9.99 GHz.
@@ -1651,7 +1651,7 @@ Fields also offers Mag_E, Vector_H and the others on cut planes.
 
 1. Open *Input match*, then **Results > Tuning**. Setup `Setup1`, Sweep `Sweep`.
 2. Check `Lp` and `inset`, **Start Tuning**.
-3. Type `9.4` next to `Lp` or drag its slider. When the slider rests, Hertzon solves the design again (8 s here) and
+3. Type `9.4` next to `Lp` or drag its slider. When the slider rests, Hertzon solves the design again (3 s here) and
    draws the new S11 over the solved one: a 0.34 mm shorter patch resonates about 0.28 GHz higher.
 
 ![Tuning the patch length: solved (dashed) and with Lp = 9.4 mm (solid)](tutorial/planar_tuning.png)
@@ -1674,8 +1674,8 @@ Planar MoM can also solve the array with its real board edge: set **Board** in t
 
 | | Planar MoM, infinite board | Planar MoM, as drawn | 3D FEM |
 |---|---|---|---|
-| Time on 4 cores | 13 s | 39 s | 4 min 16 s |
-| S11 minimum | −41 dB at 9.99 GHz | −22 dB at 9.98 GHz | −17 dB at 9.98 GHz |
+| Time on 4 cores | 4 s | 39 s | 4 min 16 s |
+| S11 minimum | −42 dB at 9.99 GHz | −22 dB at 9.98 GHz | −17 dB at 9.98 GHz |
 | S11 below −10 dB | 9.81 to 10.15 GHz | 9.78 to 10.16 GHz | 9.76 to 10.16 GHz |
 | Peak gain | 13.5 dBi | 13.2 dBi | 13.2 dBi |
 | Radiation efficiency | 95 % | 94 % | 95 % |
@@ -1686,7 +1686,7 @@ the pattern ends at the horizon. The depth of the S11 minimum differs most: near
 the step from −41 to −17 dB. With the real board edge, 8 mm from the patches and directly at the port, the MoM gets closer (−22 dB).
 
 For an array the infinite board is the fast way to its dimensions. *As drawn* is the closer model, and on small boards,
-such as single antennas and filters, also the faster one ([comparison](PLANAR_MOM.md#compared-with-3d-fem)). Confirm
+such as single antennas and filters, about as fast ([comparison](PLANAR_MOM.md#compared-with-3d-fem)). Confirm
 the final design once with 3D FEM, above all when a housing or other bodies are near.
 
 ---

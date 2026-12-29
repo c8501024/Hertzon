@@ -613,7 +613,7 @@ SWEEP: list[Prop] = [
     P("Parallel", "bool", "False", label="Solve frequencies in parallel"),
 ]
 
-# the planar solver has one kind of sweep (a few full solves and a reduced basis between them) and computes fields at the
+# the planar solver has one kind of sweep (one factorised matrix and a reduced basis for a band) and computes fields at the
 # solution frequency only, and so far fields unless the board is as drawn
 _PLANAR_SWEEP_UNUSED = ("SweepType", "SaveFields", "SaveFarFields", "ErrorTolerance", "MaxSolutions", "Parallel")
 _PLANAR_FAR_FIELDS = P("SaveFarFields", "bool", "False", label="Save far fields (all frequencies)",

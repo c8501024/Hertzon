@@ -842,31 +842,45 @@ def solve_model(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
         z0 = np.array([zc[k].real if z is None else z for k, z in enumerate(zref)], float)
         return renorm(S, zc, z0)
 
-    t = time.time()
-    S, gam, tm, X = m.solve(f0)
-    zc = m.port_zc(f0, gam)
-    out["LastAdaptive"] = (np.array([f0]), refer(S, zc)[None], zc[None])
-    out["times"]["single"] = time.time() - t
+    def single(f):
+        S, gam, _, X = m.solve(float(f))
+        zc = m.port_zc(float(f), gam)
+        return refer(S, zc), zc, X
+
+    wide = [len(fr) > 1 and fr.max() - fr.min() >= 1e-6 * fr.max() for _, fr in sweeps]
+    # the first sweep over the solution frequency brings the currents there as well
+    home = next((i for i, (_, fr) in enumerate(sweeps) if wide[i] and fr.min() <= f0 <= fr.max()), None)
+    order = sorted(range(len(sweeps)), key=lambda i: i != home)
+    if home is None:
+        t = time.time()
+        S, zc, X = single(f0)
+        out["LastAdaptive"] = (np.array([f0]), S[None], zc[None])
+        out["times"]["single"] = time.time() - t
+    for i in order:
+        name, fr = sweeps[i]
+        t = time.time()
+        if not wide[i]:
+            rows = [single(f) for f in fr]
+            out[name] = (fr, np.array([r[0] for r in rows]), np.array([r[1] for r in rows]))
+        else:
+            f, S, mid, tm, err = rb_sweep(m, float(fr.min()), float(fr.max()), freqs=fr, z0=None, at=[f0] if i == home else (),
+                                          log=lambda s, n=name: log(f"Sweep '{n}': {s}"))
+            ZC = tm["zc"]
+            out[name] = (f, np.array([refer(S[j], ZC[j]) for j in range(len(f))]), ZC)
+            log(f"Sweep '{name}': {len(f)} frequencies from {len(mid)} factorised matri{'x' if len(mid) == 1 else 'ces'}")
+            if i == home:
+                X = tm["X"][0]
+        out["times"][name] = time.time() - t
+        if i == home:
+            out["times"]["single"] = out["times"][name]                 # solved together
+    if home is not None or with_fields:
+        S, gam = m.waves(X, f=f0)                                       # also for the currents of driven ports below
+        zc = m.port_zc(f0, gam)
+        out["LastAdaptive"] = (np.array([f0]), refer(S, zc)[None], zc[None])
     if with_fields:
         t = time.time()
         out["fields"] = port_fields(m, model, f0, X, volume)
         out["times"]["fields"] = time.time() - t
-    for name, fr in sweeps:
-        t = time.time()
-        if len(fr) == 1 or fr.max() - fr.min() < 1e-6 * fr.max():
-            rows, zcs = [], []
-            for f in fr:
-                S, gam, _, _ = m.solve(float(f))
-                z = m.port_zc(float(f), gam)
-                rows.append(refer(S, z)); zcs.append(z)
-            out[name] = (fr, np.array(rows), np.array(zcs))
-        else:
-            f, S, snaps, tm, err = rb_sweep(m, float(fr.min()), float(fr.max()), freqs=fr, z0=None,
-                                            log=lambda s, n=name: log(f"Sweep '{n}': {s}"))
-            ZC = tm["zc"]
-            out[name] = (f, np.array([refer(S[i], ZC[i]) for i in range(len(f))]), ZC)
-            log(f"Sweep '{name}': {len(snaps)} full solves for {len(f)} frequencies")
-        out["times"][name] = time.time() - t
     return out
 
 
