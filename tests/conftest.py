@@ -57,6 +57,18 @@ def pytest_sessionstart(session):
 _exit_status = 0
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _memory_of_a_solver_process():
+    """The memory guard between adaptive passes learns the memory per tetrahedron from the peak of its process. The tests
+    share one process, whose peak comes from everything that ran before (10 GB late in the full suite): small solves then
+    stopped after their first pass, depending on the computer and on the tests before. Here the guard takes its default
+    per tetrahedron, as in a solver process of its own."""
+    from hertzon.solver import bridge
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(bridge, "_peak_rss", lambda: 0.0)
+        yield
+
+
 def pytest_sessionfinish(session, exitstatus):
     global _exit_status
     _exit_status = int(exitstatus)
