@@ -67,6 +67,7 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | F | fit the schematic into the view |
 | Wheel | zoom about the mouse pointer |
 | Middle drag / Space + drag | pan the schematic |
+| Trackpad (Mac, Linux) | two-finger swipe pans, pinch zooms |
 | Esc | end wire drawing or placing, back to Select |
 
 * **Wires follow their parts.** Drag a part and its wires stay attached; an elbow is added where a wire would

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 
 from PySide6.QtCore import QByteArray, QMimeData, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QPainter, QPainterPath, QPen,
@@ -23,6 +24,7 @@ from .circuit_thumb import THUMB, design_thumbnail
 from .theme import (GOLD, INK, MODEL_CIRCUIT, MODEL_CIRCUIT_BG, MODEL_ERROR, MODEL_FEM, MODEL_FEM_BG, MODEL_NONE,
                     MODEL_NONE_BG, MUTED)
 from .trees import MIME_DESIGN
+from .view_zoom import pan, pinch_factor, swipe, wheel_factor, zoom
 
 MIME_PART = "application/x-hertzon-part"
 MIME_CIRCUIT = "application/x-hertzon-circuit"          # copied schematic parts on the clipboard
@@ -735,6 +737,9 @@ def _project_files(md) -> list[str]:
 
 
 class SchematicView(QGraphicsView):
+    GRID_PIXELS = 10                    # smallest distance of the grid dots on the screen
+    MAX_SCALE = 20.0                    # closest zoom, pixels per drawing unit
+
     def __init__(self, editor: "CircuitEditor"):
         super().__init__(editor.scene)
         self.editor = editor
@@ -750,18 +755,39 @@ class SchematicView(QGraphicsView):
     def drawBackground(self, p: QPainter, rect: QRectF) -> None:
         p = theme.painter(p)
         p.fillRect(rect, QColor("#fbfbfc"))
-        step = CK.GRID * 2
+        step = self.grid_step()
         p.setPen(QPen(QColor("#d6dae1"), 0))
-        x0 = int(rect.left()) - int(rect.left()) % step
-        y0 = int(rect.top()) - int(rect.top()) % step
-        pts = [QPointF(x, y) for x in range(x0, int(rect.right()) + step, step)
-               for y in range(y0, int(rect.bottom()) + step, step)]
-        if len(pts) < 40000:
-            p.drawPoints(pts)
+        x0 = math.floor(rect.left() / step) * step
+        y0 = math.floor(rect.top() / step) * step
+        p.drawPoints([QPointF(x, y) for x in range(x0, int(rect.right()) + step, step)
+                      for y in range(y0, int(rect.bottom()) + step, step)])
+
+    def grid_step(self) -> int:
+        """Distance of the grid dots: every second grid line, coarser when zoomed out, so that the dots stay
+        GRID_PIXELS apart. The number of dots is then bounded by the size of the window; without that, a schematic
+        zoomed far out froze the window and took gigabytes at every repaint."""
+        step, s = CK.GRID * 2, self.transform().m11()
+        while step * s < self.GRID_PIXELS:
+            step *= 2
+        return step
 
     def wheelEvent(self, e) -> None:
-        f = 1.15 if e.angleDelta().y() > 0 else 1 / 1.15
-        self.scale(f, f)
+        d = swipe(e)
+        if d is None:
+            self.zoom(wheel_factor(e))
+        else:
+            pan(self, d.x(), d.y())
+        e.accept()
+
+    def zoom(self, f: float) -> None:
+        zoom(self, f, self.MAX_SCALE)
+
+    def viewportEvent(self, e) -> bool:
+        f = pinch_factor(e)
+        if f is None:
+            return super().viewportEvent(e)
+        self.zoom(f)
+        return True
 
     def _accepts(self, md) -> bool:
         return md.hasFormat(MIME_DESIGN) or md.hasFormat(MIME_PART) or bool(_project_files(md))
@@ -827,9 +853,7 @@ class SchematicView(QGraphicsView):
 
     def pan_by(self, dx: float, dy: float) -> None:
         """Move the drawing with the mouse: dx, dy in screen pixels."""
-        h, v = self.horizontalScrollBar(), self.verticalScrollBar()
-        h.setValue(h.value() - int(round(dx)))
-        v.setValue(v.value() - int(round(dy)))
+        pan(self, dx, dy)
 
     def keyReleaseEvent(self, e) -> None:
         if e.key() == Qt.Key_Space and not e.isAutoRepeat():
@@ -998,7 +1022,7 @@ class CircuitEditor(QWidget):
             self.view.fitInView(r.adjusted(-30, -30, 30, 30), Qt.KeepAspectRatio)
 
     def zoom(self, f: float) -> None:
-        self.view.scale(f, f)
+        self.view.zoom(f)
 
     # ---- modes --------------------------------------------------------------------------------
     def set_mode(self, mode: str, ctype: str = "") -> None:

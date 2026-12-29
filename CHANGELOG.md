@@ -15,6 +15,12 @@ the GitHub release notes.
   and the circularly polarized patch and both UWB monopoles. They were refused with "the planar solver does not compute this
   structure", although the planar solver computes them since it solves boards as they are drawn. Where the choice does not
   apply, the message now says why.
+- **Schematic:** the window froze and took gigabytes of memory when the schematic was zoomed far out, again at every
+  progress step of a running analysis or optimization (seen during a multi-fidelity optimization on a Mac). The grid
+  dots become coarser when zoomed out, and zooming out stops while the drawing is still easy to see.
+- **Trackpad:** a two-finger swipe moves the schematic, the board layout and the 3D view, a pinch zooms them. Before, a
+  swipe in any direction zoomed, much too fast in the schematic. Cmd (Ctrl) with a swipe zooms too; a mouse wheel zooms
+  as before. On Windows a swipe still zooms: there it looks like a mouse wheel.
 - **AI Chat, width:** long links, file names, code and tables wrap at the width of the chat. Before, one long link made the
   whole chat wider than its window, and every message had to be scrolled sideways.
 - **AI Chat, links:** every web address can be clicked, also a long one and one written as code; long addresses are shown
