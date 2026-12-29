@@ -179,7 +179,7 @@ assistant that reads files from others the narrowest access that does the job.
 
 An AI agent is good at understanding a goal, planning and combining steps. It is not a field solver. In
 Hertzon the AI does not guess physics: it uses the same validated methods an engineer uses, and the
-numbers come from the FEM solver. The more powerful the methods Hertzon offers, the less the AI has to
+numbers come from the solvers. The more powerful the methods Hertzon offers, the less the AI has to
 iterate by hand, and the fewer tokens and the smaller the models it needs:
 
 - **Multi-fidelity**: circuits (under a second), Hertzon's own [planar MoM solver](PLANAR_MOM.md) (seconds) and 3D

@@ -42,8 +42,8 @@ and back.
 | Level | Solver | Time for this filter | Use it to |
 |---|---|---|---|
 | 1. Circuit | Analytic line and junction models | 0.3 s | explore and optimize freely, hundreds of designs |
-| 2. Planar MoM (experimental) | Hertzon's own 2.5D method of moments, [hertzon-mom](https://github.com/c8501024/hertzon-mom) | 14 s | see all coupling between the traces, currents and patterns, tune with sliders |
-| 3. 3D FEM | Adaptive finite elements with the [EMerge](https://github.com/FennisRobert/EMerge) core | 6 min 44 s | confirm the whole structure: board edges, connectors, housings, any 3D shape |
+| 2. Planar MoM (experimental) | Hertzon's own 2.5D method of moments, [hertzon-mom](https://github.com/c8501024/hertzon-mom) | 8 s | see all coupling between the traces, currents and patterns, tune with sliders |
+| 3. 3D FEM | Adaptive finite elements with the [EMerge](https://github.com/FennisRobert/EMerge) core | 7 min 15 s | confirm the whole structure: board edges, connectors, housings, any 3D shape |
 
 The levels work together:
 
@@ -52,9 +52,11 @@ The levels work together:
 * **MoM, then 3D FEM:** for patch antennas and patch-array elements the Design Wizard optimizes with MoM first and
   continues in 3D from that optimum ([Planar MoM](docs/PLANAR_MOM.md)).
 * **Any layered board:** copy the 3D design and set its solution type to *Planar MoM*: a sweep takes seconds
-  ([tutorial](docs/TUTORIAL.md#18-a-patch-array-with-planar-mom): a 1×4 patch array in 11 s instead of 3 min 53 s).
-  Small boards and antennas at the board edge are solved with their real outline and ground
-  ([Board: As drawn](docs/PLANAR_MOM.md#boards-as-drawn)).
+  ([tutorial](docs/TUTORIAL.md#18-a-patch-array-with-planar-mom): a 1×4 patch array in 13 s instead of 4 min 16 s).
+* **Boards as they are drawn (new in 0.5):** the MoM also takes the real edge of a one-layer board and a ground of any shape.
+  An inverted-F antenna 1 mm from the edge takes 1.4 s instead of 22 s with 3D FEM, with the same resonance within
+  0.6 % and the same efficiency within 1 point ([tutorial](docs/TUTORIAL.md#19-an-antenna-at-the-board-edge-with-planar-mom)).
+  The filter above is solved this way, too: its band is within 0.1 % of 3D FEM ([comparison](docs/PLANAR_MOM.md#compared-with-3d-fem)).
 
 ## The idea
 
@@ -75,10 +77,11 @@ The levels work together:
 > in a field (array synthesis, filters, EMC, ...), please [contribute to the skills](docs/CONTRIBUTING_SKILLS.md):
 > your knowledge becomes available to everyone, and contributors are co-authors when the skills are published.
 
-> 🆕 **New in 0.4:** Hertzon's own [planar MoM solver](docs/PLANAR_MOM.md), and designing with an AI assistant. The MCP server lets an assistant such as Claude Code build,
-> mesh, solve and evaluate models, and the [Claude plugin](claude-plugin/README.md) that ships with Hertzon adds the
-> design workflow on top (four skills, `/hertzon:design`, `/hertzon:verify` and a pane with Hertzon's pictures).
-> See [AI assistants (MCP)](#ai-assistants-mcp) and the [changelog](CHANGELOG.md).
+> 🆕 **New in 0.5:** Hertzon's own [planar MoM solver](docs/PLANAR_MOM.md) solves small boards and antennas at the board edge as
+> they are drawn, a whole sweep in under two seconds. Conductor losses at the edges of traces are corrected in the 3D FEM, boards
+> come in as ODB++ jobs, and an AI assistant works right inside the window (**View > AI Chat**, experimental) or through the MCP
+> server with the [Claude plugin](claude-plugin/README.md). See [AI assistants (MCP)](#ai-assistants-mcp) and the
+> [changelog](CHANGELOG.md).
 
 Hertzon is by **Dominik Mair**. Its FEM solver core, EMerge, is by **Robert Fennis**; the planar MoM
 solver is Hertzon's own.
@@ -363,8 +366,8 @@ reports and field plots ready: after **Analyze All** (F5) double-click a report,
 | `examples/LNA_2G4.hzn` | **Circuit design with a transistor**: a 2.4 GHz amplifier that can be built (onsemi NSVF4009SG4 on RO4350B, 0402 parts, 5 V), 13 dB gain, S11 and S22 below −14 dB, unconditionally stable; bias point and S-parameters with **ngspice**, gain compression with **circuitRF** (harmonic balance), and the same board with the measured transistor data ([tutorial](docs/TUTORIAL.md#13-a-24-ghz-lna-from-the-schematic-to-the-board), [docs](docs/CIRCUIT.md#example-a-24-ghz-lna-that-can-be-built)). Needs ngspice, circuitRF and OpenVAF-Reloaded |
 | `examples/VNA_TestSet_2G4.hzn` | **Subdesigns connected on the board**: the reflectometer test set of a two-port network analyzer at 2.45 GHz, built from Design Wizard blocks (a Wilkinson divider and two 15 dB coupled-line couplers, each a 3D design with its circuit model) and 50 ohm loads on vias. **Connect** laid all lines with 50 ohm and circular bends, **Match Phase** gave the lines to the receivers R, A and B the same phase with meanders; the circuit simulation includes the routes. Built by `python examples/make_vna_testset.py` ([tutorial](docs/TUTORIAL.md#15-connect-subdesigns-into-one-large-schematic), [docs](docs/CIRCUIT.md#connecting-subdesigns-automatically)) |
 | `examples/PatchArray4x4_10G.hzn` | **Array as elements plus feed network**: sixteen probe-fed patches at 10 GHz with one lumped port each (coupling included, no feed lines), uniform and Taylor 1:4 corporate feeds of the Design Wizard as circuits in front of the array's EM block, and **Edit Sources > From Circuit** for the pattern and gain of the fed array without a new 3D solve; the Taylor feed lowers the side lobes from 13 to 23-25 dB. Built by `python examples/make_patch_array.py` ([tutorial](docs/TUTORIAL.md#17-a-44-patch-array-elements-and-feed-network-apart)) |
-| `examples/PlanarPatchArray_10G.hzn` | **Planar MoM** (2.5D method of moments, experimental): a 1×4 patch array with its feed network at 10 GHz; S11 over 201 frequencies, surface current, pattern and gain in about 11 s, tuning with sliders, and the same model as a second design for 3D FEM. Built by `python examples/make_planar_array.py` ([tutorial](docs/TUTORIAL.md#18-a-patch-array-with-planar-mom), [docs](docs/PLANAR_MOM.md)) |
-| `examples/PlanarInvertedF_2G4.hzn` | **Planar MoM on a board as drawn** (experimental): a printed inverted-F antenna for 2.45 GHz, 1 mm from the edge of a 30 × 45 mm board; S11, surface current, pattern, gain and efficiency over 201 frequencies in about two seconds, and the same model as a second design for 3D FEM. Built by `python examples/make_planar_ifa.py` ([docs](docs/PLANAR_MOM.md#boards-as-drawn)) |
+| `examples/PlanarPatchArray_10G.hzn` | **Planar MoM** (2.5D method of moments, experimental): a 1×4 patch array with its feed network at 10 GHz; S11 over 201 frequencies, surface current, pattern and gain in about 13 s, tuning with sliders, and the same model as a second design for 3D FEM. Built by `python examples/make_planar_array.py` ([tutorial](docs/TUTORIAL.md#18-a-patch-array-with-planar-mom), [docs](docs/PLANAR_MOM.md)) |
+| `examples/PlanarInvertedF_2G4.hzn` | **Planar MoM on a board as drawn** (experimental): a printed inverted-F antenna for 2.45 GHz, 1 mm from the edge of a 30 × 45 mm board; S11, surface current, pattern, gain and efficiency over 201 frequencies in about two seconds, and the same model as a second design for 3D FEM. Built by `python examples/make_planar_ifa.py` ([tutorial](docs/TUTORIAL.md#19-an-antenna-at-the-board-edge-with-planar-mom), [docs](docs/PLANAR_MOM.md#boards-as-drawn)) |
 | `examples/SphereRCS.hzn` | RCS of a 100 mm PEC sphere at 1 GHz, plane wave, **Auto Open**, bistatic and monostatic RCS reports, checked against the Mie series ([tutorial](docs/TUTORIAL.md#4-radar-cross-section-of-a-sphere)) |
 | `examples/Showcase_AllFeatures.hzn` | Test project that uses nearly every feature in eight designs: patch array (all report types, reports against a design variable, field overlays, Fields Calculator, output variables with S, Y, Z and VSWR, conjugate-gradient and Derivative Trust Region optimizations with goals on antenna parameters, parametric sweeps, setups with every matrix solver family, all sweep types, all mesh operations, coordinate systems), half-model iris filter (Symmetry, de-embedding, renormalization, ports-only setup), eigenmode cavity, a geometry zoo with every create command and operation under a plane wave (RCS), a terminal coax monopole with PML, a periodic unit cell (Floquet port, scan angles), a terminal differential pair (two terminals per wave port, reference conductor, mixed-mode S-parameters) and an over-moded waveguide (two-mode wave ports with TE10 and TE01, mode conversion). Built by `python examples/make_showcase.py` |
 
