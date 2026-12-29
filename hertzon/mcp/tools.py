@@ -40,10 +40,15 @@ def window_mode() -> bool:
 
 INSTRUCTIONS = """Hertzon is an electromagnetic AI design suite: 3D full-wave FEM (EMerge solver), circuits and PCBs, local workflow. These tools build
 and run simulations in Hertzon projects (.hzn files).
-Before you design, tune or judge a design, read the guide that fits with design_guide (Claude Code with the Hertzon
-plugin: the skill of the same name): hf-design-loop, antenna-design, circuit-first, results-check.
+Standard structures (patch antenna, IFA, dipole, monopole, UWB, arrays; filters, couplers, dividers, matching, feed
+networks) come from the Design Wizard: list_structures shows them, create_structure(key, spec) builds the complete
+design with ports, setup, sweep and optimization, e.g. create_structure(key="patch", spec={"f0": 2.45}). Look there
+before you model by hand; model by hand what it lacks, or start from its design and change it.
+Before you design, tune or judge a design, read the guide that fits with design_guide(topic=...): hf-design-loop,
+antenna-design, circuit-first, results-check. In Claude Code with the Hertzon plugin they are also skills
+(hertzon:antenna-design ...).
 
-Workflow
+Workflow (steps 2 to 6 are for models built by hand; create_structure does them)
 1. create_project (or open_project). The project opens in a Hertzon window (one is started if none is
    open); every change shows up there at once (the user can undo it) and analyses run in that window's
    solve queue. Do everything through these tools: do not edit .hzn files or start the solver yourself.

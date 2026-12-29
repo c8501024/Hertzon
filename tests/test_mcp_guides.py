@@ -82,7 +82,7 @@ def test_not_twice_for_claude_code_with_the_plugin(client, tmp_path):
     _install_plugin(tmp_path, on=False)
     assert "design_guide" in _names(srv)
     _install_plugin(tmp_path)
-    assert "design_guide" not in _names(srv)
+    assert "design_guide" in _names(srv)                          # named in the instructions: never missing
     assert len(_call(srv, "create_project", path=str(tmp_path / "a.hzn"))[0]) == 1
     # another client on the same computer still gets the guides
     assert "design_guide" in _names(client("codex-mcp-client"))
@@ -91,8 +91,17 @@ def test_not_twice_for_claude_code_with_the_plugin(client, tmp_path):
 def test_ai_chat_tells_the_server_that_claude_has_the_skills(client, monkeypatch):
     monkeypatch.setenv(guides.ENV, "plugin")
     srv = client("claude-code")
-    assert "design_guide" not in _names(srv)
+    assert "design_guide" in _names(srv)
     assert len(_call(srv, "get_context")[0]) == 1
+
+
+def test_wizard_and_guides_stand_at_the_top_of_the_instructions():
+    """Claude Code cuts the instructions of a server after 4096 characters and shows only the names of the tools until
+    it searches for them: a small model then built a patch by hand, because the wizard came after the cut."""
+    top = tools.INSTRUCTIONS[:tools.INSTRUCTIONS.index("\nWorkflow")]
+    assert len(top) < 1500
+    for word in ("list_structures", "create_structure", "patch antenna", "design_guide", "antenna-design"):
+        assert word in top
 
 
 def test_a_broken_note_does_not_cost_the_answer():

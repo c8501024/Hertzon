@@ -71,7 +71,8 @@ guides from the MCP server:
   assistant sees it even if it never asks. Later `create_project`, `open_project` and `open_example` answers carry one
   line that points to the tool.
 
-Claude Code with the plugin switched on has the guides as skills; the server leaves both out there. Hertzon can make sure
+Claude Code with the plugin switched on has the guides as skills; there the server leaves out the short version, the tool
+stays available. Hertzon can make sure
 that an assistant receives the short version, not that it follows it: check its results as you would check your own.
 
 ## AI Chat inside Hertzon (experimental)

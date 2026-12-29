@@ -3,6 +3,13 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- **AI assistants:** the instructions of the MCP server name the Design Wizard and the design guides first. Claude Code
+  shows a model only the first 4096 characters, and the wizard came after them, so small models built a patch antenna by
+  hand. The tool `design_guide` is now also there for Claude Code with the Hertzon plugin.
+
 ## 0.5.1 (2026-12-29)
 
 Small corrections after 0.5.0, above all for field plots in the dark theme and for the benchmark. The solvers and their
