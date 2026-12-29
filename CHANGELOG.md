@@ -3,6 +3,14 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- **Design Wizard and AI assistants, solver *MoM* and *MoM then FEM*:** also offered for the inverted-F antenna, the circular
+  and the circularly polarized patch and both UWB monopoles. They were refused with "the planar solver does not compute this
+  structure", although the planar solver computes them since it solves boards as they are drawn. Where the choice does not
+  apply, the message now says why.
+
 ## 0.5.3 (2026-12-29)
 
 The AI Chat can now work with an open language model that runs on your own computer: no account, no cost per message, and

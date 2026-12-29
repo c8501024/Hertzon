@@ -299,14 +299,15 @@ def _builds_text(st) -> str:
 
 def _solver(args, key: str = "patch") -> str:
     """The solver choice of create_structure (planar_stage.SOLVERS), checked against the structure."""
-    from ..model.planar_stage import PLANAR_STRUCTURES, solver_choice
+    from ..model.planar_stage import NOT_PLANAR, PLANAR_STRUCTURES, solver_choice, why_fem_only
     try:
         s = solver_choice(args.get("solver"))
     except ValueError as e:
         raise ToolError(str(e)) from None
     if s != "FEM" and key not in PLANAR_STRUCTURES:
-        raise ToolError(f"solver '{s}': the planar solver (method of moments) does not compute this structure; "
-                        f"it fits {', '.join(PLANAR_STRUCTURES)} (see list_structures 'solvers'). Use solver 'FEM'")
+        raise ToolError(f"solver '{s}': {why_fem_only(key)}. Use solver 'FEM' here"
+                        + ("" if key in NOT_PLANAR else ", then set_design(solution_type='Planar MoM') on the 3D design")
+                        + f"; the solver choice is for {', '.join(PLANAR_STRUCTURES)}")
     return s
 
 
@@ -431,14 +432,15 @@ def t_create_structure(args):
     ctx.proj.materials.extend(m for m in r.materials if m.name not in known)
     if len(r.designs) == 1:                    # an antenna: the 3D design holds the optimization
         d3 = r.designs[0]
-        errors = _new_design_ctx(ctx, d3, f"{st.title} {d3.name}")
+        errors = _new_design_ctx(ctx, d3, f"{st.title} {d3.name}", solver)
         return {"structure": st.key, "design_3d": d3.name, "optimization": r.optimization,
                 "variables": [{"name": v.name, "start": v.text(), "min": v.text(v.lo), "max": v.text(v.hi),
                                "meaning": v.meaning, "optimized": v.include} for v in r.synthesis.variables],
                 "synthesis": r.synthesis.note, "goals": d3.optimetrics[0].goals, "warnings": r.warnings,
                 **({"geometry_errors": errors} if errors else {}),
                 "next": f"run_simulation(design='{d3.name}', optimization='{r.optimization}') tunes the design on the "
-                        "adaptive solution at the frequency (a few 3D solves); then apply_optimization"}
+                        "adaptive solution at the frequency (a few 3D solves); then apply_optimization",
+                **(_solver_result(d3, solver) if solver != "FEM" else {})}
     if solver != "FEM" and not r.optimization:
         raise ToolError(f"solver '{solver}' applies to the side-fed patch element (its optimization); this "
                         f"{st.title} has none. Use solver 'FEM' or element 'Side-fed patch'")
@@ -1688,8 +1690,8 @@ TOOLS = [
                   "range_pct": {"type": "number", "description": "variable ranges +- % (default 20)"},
                   "multi_fidelity": {"type": "boolean", "description": "default true"},
                   "solver": {"type": "string", "enum": ["FEM", "MoM", "MoM then FEM"],
-                             "description": "for structures with 'solvers' in list_structures (patch, the "
-                                            "side-fed patch element of array): FEM (default, the 3D design); MoM "
+                             "description": "for structures with 'solvers' in list_structures (the "
+                                            "printed antennas and the side-fed patch element of array): FEM (default, the 3D design); MoM "
                                             "(Planar MoM: solved and optimized with the method of moments, "
                                             "seconds per solve, the board as drawn); MoM then FEM "
                                             "(multi-fidelity: a planar copy is optimized first, the 3D design is "

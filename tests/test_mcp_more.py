@@ -513,10 +513,20 @@ def test_structure_solver_choice(server, tmp_path):
     assert s["optimizations"][0]["props"]["PlanarStage"] == "P2_MoM"
     s = call(server, "get_project", design="P2_MoM")
     assert s["settings"]["SolutionType"] == "Planar MoM" and s["optimizations"][0]["name"] == "PatchOpt"
-    assert "does not compute this structure" in error(server, "create_structure", key="ifa", solver="MoM")
+    f = call(server, "create_structure", key="ifa", solver="MoM then FEM", name="I")
+    assert f["design_3d"] == "I" and f["planar_design"] == "I_MoM" and "planar copy I_MoM" in f["next"]
+    s = call(server, "get_project", design="I")
+    assert s["optimizations"][0]["props"]["PlanarStage"] == "I_MoM"
+    assert call(server, "get_project", design="I_MoM")["settings"]["SolutionType"] == "Planar MoM"
+    f = call(server, "create_structure", key="ifa", solver="MoM", name="I2")
+    assert f["solver"] == "MoM" and call(server, "get_project", design="I2")["settings"]["SolutionType"] == "Planar MoM"
+    e = error(server, "create_structure", key="dipole", solver="MoM")
+    assert "does not compute this structure" in e and "Planar MoM'" not in e
+    assert "set_design(solution_type='Planar MoM')" in error(server, "create_structure", key="branchline", solver="MoM")
     assert "choose one of" in error(server, "create_structure", key="patch", spec={"f0": 2.45}, solver="SPICE")
     rows = {r["key"]: r for r in call(server, "list_structures")["structures"]}
-    assert rows["patch"]["solvers"] == ["FEM", "MoM", "MoM then FEM"] and "solvers" not in rows["ifa"]
+    assert rows["patch"]["solvers"] == ["FEM", "MoM", "MoM then FEM"] and "solvers" not in rows["dipole"]
+    assert rows["ifa"]["solvers"] == ["FEM", "MoM", "MoM then FEM"]
     assert [r["key"] for r in call(server, "list_structures", key="hairpin")["structures"]] == ["hairpin"]
     assert "No structure" in error(server, "list_structures", key="nothing")
 

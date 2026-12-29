@@ -13,13 +13,38 @@ from dataclasses import asdict
 from . import schema
 
 SOLVERS = ("FEM", "MoM", "MoM then FEM")
-# wizard structures whose optimized design is offered with the planar solver
+# wizard structures whose optimized 3D design is offered with the planar solver. tests/test_planar.py reads every structure
+# of the wizard with the planar solver and fails when this list and the solver disagree
 PLANAR_STRUCTURES = {"patch": "the inset-fed patch on its ground plane",
+                     "cpatch": "the probe-fed circular patch",
+                     "cppatch": "the probe-fed patch for circular polarization",
+                     "ifa": "the printed inverted-F antenna at the edge of its ground",
+                     "uwb": "the disc monopole with its feed line and ground",
+                     "uwbrect": "the rectangular monopole with its feed line and ground",
                      "array": "the side-fed patch element (its optimization); the array and feed designs stay FEM"}
 SUFFIX = "_MoM"
 LIMITS = ("the metal has no thickness and nothing around the board is computed (no housing, no connector). The board "
           "and its ground end where they are drawn (setup option Board 'As drawn'); with 'Infinite' they go on without "
           "an edge")
+
+
+# structures with a 3D design that the planar solver cannot read at all, and why
+NOT_PLANAR = {"dipole": "it is a wire antenna without a board",
+              "monopole": "it is a wire antenna without a board",
+              "arraycell": "it is a unit cell with periodic boundaries",
+              "stub": "its load is a lumped RLC boundary",
+              "wilkinson": "its resistor is a lumped RLC boundary",
+              "stubbp": "its short circuits are vertical metal walls"}
+
+
+def why_fem_only(key: str) -> str:
+    """Why the wizard offers no solver choice for a structure; "" when it does (PLANAR_STRUCTURES)."""
+    if key in PLANAR_STRUCTURES:
+        return ""
+    if key in NOT_PLANAR:
+        return f"the planar solver (method of moments) does not compute this structure: {NOT_PLANAR[key]}"
+    return ("this structure is optimized on its circuit and corrected with its 3D design, which starts as FEM. The planar "
+            "solver can compute that 3D design: set its solution type to Planar MoM after creating it")
 
 
 def solver_choice(text) -> str:
