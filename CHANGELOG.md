@@ -14,6 +14,9 @@ the GitHub release notes.
 - **Dark theme:** empty check boxes, also in tables and lists, have an outline that can be seen, and the empty Properties
   panel has the colour of the other panels.
 - **First start:** the note about compiling the solver kernels no longer stands on top of "Ready" in the status bar.
+- **AI assistants:** the instructions of the MCP server name the Design Wizard and the design guides first. Claude Code
+  shows a model only the first 4096 characters, and the wizard came after them, so small models built a patch antenna by
+  hand. The tool `design_guide` is now also there for Claude Code with the Hertzon plugin.
 
 ## 0.5.1 (2026-12-29)
 

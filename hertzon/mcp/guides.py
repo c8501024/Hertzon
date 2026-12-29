@@ -4,7 +4,8 @@ The guides are the skills of the Claude plugin (claude-plugin/skills/*/SKILL.md)
 every other assistant gets them from here: the tool design_guide returns a whole guide, and the short version comes
 with the answer of the first tool call without being asked for, because an assistant may never call the tool. Later
 create_project / open_project answers carry one line that points to it: one server process can serve several chats
-(Claude Desktop), and a new chat has not seen the short version. Claude Code with the plugin gets neither.
+(Claude Desktop), and a new chat has not seen the short version. Claude Code with the plugin gets neither, but the
+tool is there too: the instructions of the server name it, and an assistant must not look for it in vain.
 """
 from __future__ import annotations
 
@@ -54,7 +55,7 @@ def client_has_skills() -> bool:
 
 
 def available() -> bool:
-    return bool(topics()) and not client_has_skills()
+    return bool(topics())
 
 
 def read(topic: str) -> str:
@@ -67,7 +68,7 @@ def read(topic: str) -> str:
 def note(tool: str) -> str:
     """Text to add to the answer of a successful tool call ('' for none)."""
     global _sent
-    if tool == "design_guide" or (_sent and tool not in OPENING) or not available():
+    if tool == "design_guide" or (_sent and tool not in OPENING) or not available() or client_has_skills():
         return ""
     if _sent:
         return AGAIN
