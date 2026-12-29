@@ -5,6 +5,11 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Changed
+- **AI assistants:** a finished optimization says that its best values are not in the design until `apply_optimization`
+  writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
+  S-parameters of a setup that is not solved, the answer says how to solve it.
+
 ### Fixed
 - **AI Chat, width:** long links, file names, code and tables wrap at the width of the chat. Before, one long link made the
   whole chat wider than its window, and every message had to be scrolled sideways.
