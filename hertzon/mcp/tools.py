@@ -2492,6 +2492,11 @@ def t_get_results(args):
     study = _study(ctx, args)
     if study:
         return _study_results(ctx, *study, args)
+    first, colon, rest = str(args.get("solution") or "").partition(":")
+    if colon and first.strip() in {s.name for s in d.setups}:        # "Setup1 : Sweep", as the window shows it
+        if args.get("setup") not in (None, "", first.strip()):
+            raise ToolError(f"solution '{args['solution']}' is not one of setup '{args['setup']}'")
+        args = {**args, "setup": first.strip(), "solution": rest.strip()}
     setup = args.get("setup") or (d.setups[0].name if d.setups else None)
     if setup is None:
         raise ToolError("No setup")
@@ -2549,6 +2554,14 @@ def t_get_results(args):
         f = np.asarray(data["freq"], float)
         Sm = np.asarray(data["S"])
         out_ = {"solution": sol, "ports": Sm.shape[1], "rows": sp_table(f, Sm, args, ev)}
+        low = {}
+        for p in args.get("params") or ["S11"]:
+            i, j = _parse_param(p, Sm.shape[1])
+            if i == j:
+                k = int(np.argmin(np.abs(Sm[:, i, j])))
+                low[p] = {"freq_GHz": _r(f[k] / 1e9), "dB": _r(_db(Sm[k, i, j]), 4)}
+        if low:
+            out_["minimum_over_all_frequencies"] = low
         cn = _conv_note(d, setup, st)
         if cn and cn.get("warning"):
             out_["convergence_warning"] = cn["warning"]

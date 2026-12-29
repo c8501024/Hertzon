@@ -80,9 +80,9 @@ The levels work together:
 
 > 🆕 **New in 0.5:** Hertzon's own [planar MoM solver](docs/PLANAR_MOM.md) solves small boards and antennas at the board edge as
 > they are drawn, a whole sweep in under two seconds. Conductor losses at the edges of traces are corrected in the 3D FEM, boards
-> come in as ODB++ jobs, and an AI assistant works right inside the window (**View > AI Chat**, experimental) or through the MCP
-> server with the [Claude plugin](claude-plugin/README.md). See [AI assistants (MCP)](#ai-assistants-mcp) and the
-> [changelog](CHANGELOG.md).
+> come in as ODB++ jobs, and an AI assistant works right inside the window (**View > AI Chat**, experimental), if you like with
+> an open model on your own computer and without an account, or through the MCP server with the
+> [Claude plugin](claude-plugin/README.md). See [AI assistants (MCP)](#ai-assistants-mcp) and the [changelog](CHANGELOG.md).
 
 Hertzon is by **Dominik Mair**. Its FEM solver core, EMerge, is by **Robert Fennis**; the planar MoM
 solver is Hertzon's own.
@@ -431,6 +431,14 @@ simulations: "build a 2.45 GHz patch on FR4 with a lumped port, solve it and giv
    (Ctrl+Z undoes them) and analyses run in its solve queue. Without the live link the assistant works
    on the `.hzn` files and runs the solver in the background.
 3. Start a new session of the assistant and ask for a simulation.
+
+### AI Chat in the window, also with a model on your own computer
+
+**View > AI Chat** (experimental, off until you switch it on) puts the assistant into the Hertzon window: Claude Code, Gemini
+CLI, Antigravity or Codex with your own account, or **Local AI**, an open language model that runs on your computer without an
+account and, once set up, without internet. **Set up local AI…** chooses a model that fits the memory, downloads it and tests it.
+It takes 16 GB of memory for simple tasks, better 32 GB or more, and a Mac with Apple Silicon or a graphics card for quick
+answers. Details: [docs/MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental).
 
 ### Claude plugin
 

@@ -35,6 +35,8 @@ operating system, or in Hertzon's settings on your computer when there is none.
 **AI assistants.** The AI chat is off until you switch it on, and other AI programs reach Hertzon only when you connect
 them. They receive what you write to them and what they read from your project, results included. The privacy policy of
 the provider you chose applies.
+**Local AI** runs the model on your computer: what you write stays there. Only the setup uses the internet; it downloads
+Ollama from GitHub and the model from ollama.com, which see your IP address.
 
 **Links.** Links in Hertzon open in your web browser.
 

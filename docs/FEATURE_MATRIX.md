@@ -184,6 +184,9 @@ Details in [CIRCUIT.md](CIRCUIT.md).
 * **AI assistants (MCP):** an MCP server with 68 tools for Claude Code, the Claude desktop app, Codex, VS Code and Antigravity
   (modelling, solving, results, Fields Calculator values, power budget, optimizers, tuning, circuits, board, cloud
   targets), plus a **Claude plugin** with four skills, two commands and a results pane ([MCP.md](MCP.md)).
+* **AI Chat in the window (experimental):** Claude Code, Gemini CLI, Antigravity or Codex, or **Local AI**, an open language
+  model on your own computer without an account, set up with one button
+  ([MCP.md](MCP.md#local-ai-a-model-on-your-own-computer)).
 
 * **File > Export > EMerge Python Script**: writes a stand-alone script that rebuilds the same EMerge model
   and runs the setup (or stops after meshing for custom scripting).
