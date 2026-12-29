@@ -34,6 +34,8 @@ BACKGROUND = ("#dfe3e8", "#f1f3f6")        # 3D view, bottom and top
 # the colours of the 3D view the user can change (Tools > Options > Modeler), with their defaults (#757)
 APPEARANCE = {"selection": HIGHLIGHT, "outline": SEL_EDGE, "bg_bottom": BACKGROUND[0], "bg_top": BACKGROUND[1]}
 DARK_BACKGROUND = ("#22262e", "#353b47")   # the default background of the dark theme
+LEGEND = ("#000000", "#ffffff", "#737a8c")        # colour bar: text, box, frame
+LEGEND_DARK = ("#e8ebf0", "#1c2027", "#4d5566")   # on a dark background
 PRESELECT = "#ffd27f"
 PLANE_NORMAL = {"XY": 2, "YZ": 0, "XZ": 1, "ZX": 1}     # names XZ; ZX kept for old settings
 
@@ -736,7 +738,7 @@ class ModelerView(QWidget):
         self.direction_actors: list = []                 # Thicken sheet preview arrows
         self.overlay_actors: dict[str, list] = {}
         self.overlay_bars: dict[str, list[str]] = {}     # colour bar titles per overlay
-        self.legend_box = True                           # light box behind the colour bars (Tools > Options)
+        self.legend_box = True                           # box behind the colour bars (Tools > Options)
         self.bar_positions: dict[str, tuple[float, float]] = {}  # colour bars the user has dragged, per overlay
         self._bar_drag: tuple[str, float, float] | None = None   # overlay, grab offset in view fractions
         self.overlay_focus: set[str] | None = None       # overlays drawn full, the others half transparent
@@ -779,6 +781,9 @@ class ModelerView(QWidget):
         self._style_timer = QTimer(self)
         self._style_timer.timeout.connect(self.ensure_style)
         self._style_timer.start(500)
+        self._bars_timer = QTimer(self)                  # the view changed its size: once the 3D window follows
+        self._bars_timer.setSingleShot(True)
+        self._bars_timer.timeout.connect(self._bars_to_size)
         self._hover_timer = QTimer(self)
         self._hover_timer.setSingleShot(True)
         self._hover_timer.timeout.connect(self._update_hover)
@@ -2348,21 +2353,37 @@ class ModelerView(QWidget):
         self.colors = new
         p = self.plotter
         p.set_background(new["bg_bottom"], top=new["bg_top"])
-        dark = sum(w * c for w, c in zip((0.2126, 0.7152, 0.0722), _rgb(new["bg_bottom"]))) < 0.4
+        dark = self.on_dark()
+        self._layout_bars()
         self.scale_bar.set_ink("#ffffff" if dark else "#000000")
         p.add_axes(interactive=False, line_width=2, color="#ffffff" if dark else "#3b4558",
                    xlabel="X", ylabel="Y", zlabel="Z")
         self.restyle_all()
         self.request_render()
 
+    def on_dark(self) -> bool:
+        """Whether the view has a dark background (the dark theme's, or one the user chose)."""
+        return sum(w * c for w, c in zip((0.2126, 0.7152, 0.0722), _rgb(self.colors["bg_bottom"]))) < 0.4
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._bars_timer.start(0)
+
+    def _bars_to_size(self) -> None:
+        """The boxes of the colour bars are as wide as their titles need in this view."""
+        if any(self.overlay_bars.values()):
+            self._layout_bars()
+            self.request_render()
+
     def _layout_bars(self) -> None:
         """Colour bars of several overlays side by side from the right edge; a bar the user has dragged stays
-        where it was put. Each on a light box, so that its text reads over any field or model colour (#771)."""
+        where it was put. Each on a box, so that its text reads over any field or model colour (#771): light with dark
+        text, on a dark background dark with light text."""
         try:
             have = dict(self.plotter.scalar_bars.items())
         except Exception:  # noqa: BLE001
             return
-        i = 0
+        right = 0.97
         for name in self.overlay_actors:
             for t in self.overlay_bars.get(name, []):
                 bar = have.get(t)
@@ -2370,23 +2391,43 @@ class ModelerView(QWidget):
                     continue
                 try:
                     self._style_bar(bar)
-                    bar.SetPosition(*self.bar_positions.get(name, (max(0.0, 0.86 - 0.13 * i), 0.12)))  # below the cube
+                    right -= bar.GetWidth()
+                    bar.SetPosition(*self.bar_positions.get(name, (max(0.0, right), 0.12)))  # below the cube
+                    right -= 0.02
                 except Exception:  # noqa: BLE001
                     pass
-                i += 1
 
     def _style_bar(self, bar) -> None:
         bar.SetDrawBackground(self.legend_box)
         bar.SetDrawFrame(self.legend_box)
+        ink, box, frame = LEGEND_DARK if self.on_dark() else LEGEND
+        for tp in (bar.GetLabelTextProperty(), bar.GetTitleTextProperty()):
+            tp.SetColor(*_rgb(ink))
         if self.legend_box:
             back = bar.GetBackgroundProperty()
-            back.SetColor(1.0, 1.0, 1.0)
+            back.SetColor(*_rgb(box))
             back.SetOpacity(0.85)
-            bar.GetFrameProperty().SetColor(0.45, 0.48, 0.55)
+            bar.GetFrameProperty().SetColor(*_rgb(frame))
             bar.SetTextPad(6)
-        # the box is wider than the colour strip, so that the title lies inside it
-        bar.SetWidth(0.11 if self.legend_box else 0.05)
-        bar.SetBarRatio(0.22 if self.legend_box else 0.375)
+            # VTK centres the lines of the title on the upper edge of the box: an empty line first brings them inside
+            bar.SetTitle("\n" + (bar.GetTitle() or "").strip("\n"))
+            bar.SetVerticalTitleSeparation(8)
+        # the box is wider than the colour strip, so that the title lies inside it: at least 0.11 of the view, more
+        # when the title needs it (long plot names, a narrow view); the colour strip keeps its width
+        width = 0.11 if self.legend_box else 0.05
+        if self.legend_box:
+            w = self.plotter.renderer.GetSize()[0]
+            if w > 0:
+                width = min(max(width, (self._title_width(bar) + 16) / w), 0.6)
+        bar.SetWidth(width)
+        bar.SetBarRatio(0.22 * 0.11 / width if self.legend_box else 0.375)
+
+    def _title_width(self, bar) -> int:
+        """Width of a colour bar's title in pixels, as it is drawn."""
+        m = vtk.vtkTextMapper()
+        m.SetInput((bar.GetTitle() or "").strip())
+        m.SetTextProperty(bar.GetTitleTextProperty())
+        return m.GetWidth(self.plotter.renderer)
 
     def set_legend_box(self, on: bool) -> None:
         self.legend_box = bool(on)

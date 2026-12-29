@@ -71,6 +71,10 @@ def test_stream_parser():
     ev = p.feed({"type": "user", "session_id": "s1", "message": {"content": [
         {"type": "tool_result", "tool_use_id": "t1", "content": [{"type": "text", "text": "6 passes\nmore"}]}]}})
     assert ev == [("tool_end", "t1", True, "6 passes")]
+    # indented JSON, as Hertzon's tools answer: its first line "{" is no summary, the arguments stay in the list
+    ev = p.feed({"type": "user", "session_id": "s1", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "t1", "content": json.dumps({"started": True}, indent=1)}]}})
+    assert ev == [("tool_end", "t1", True, "")]
     ev = p.feed({"type": "result", "subtype": "success", "is_error": False, "result": "ok", "session_id": "s1",
                  "total_cost_usd": 0.01})
     assert ev == [("result", True, "ok", 0.01)]

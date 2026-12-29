@@ -3,7 +3,24 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.5.1 (2026-12-29)
+
+Small corrections after 0.5.0, above all for field plots in the dark theme and for the benchmark. The solvers and their
+results are those of 0.5.0.
+
+### Changed
+- **Dark theme, field plots:** on a dark background the colour bars have a dark box with light text; before, a white box with
+  black text stood in the dark view. The box is as wide as its title needs, so long plot names no longer stick out, and
+  several colour bars stand side by side without overlapping. Figures on a white background keep the light box.
+- **AI assistants:** the efficiency over a sweep (`get_results` with `kind=efficiency`) reads the far fields once instead of
+  once per frequency: under a second instead of a minute for 201 frequencies. It lists 41 frequencies at most, or those
+  asked for with `frequencies` or `max_points`.
+
+### Fixed
+- **AI Chat:** the list of actions shows what each call was about (setup, kind of result) instead of `{`.
+- **Hertzon Bench:** the reference S-parameters of the two tests with copper are computed with the corrected conductor loss
+  of 0.5.0. Against the old ones the hairpin filter used up 0.045 of the 0.05 allowed, so that a slightly different mesh
+  could have failed the check. Models, times and scores are unchanged.
 
 ## 0.5.0 (2026-12-29)
 

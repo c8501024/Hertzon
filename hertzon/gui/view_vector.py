@@ -636,7 +636,7 @@ def _paper_bars(view, size: float) -> list:
         if view.legend_box:                                 # keeps the numbers readable over the model
             pad = 0.35 * size
             items.append(Fill(shapely.box(x - pad, y - 0.6 * size - pad / 2, x + width + pad, y + height + room),
-                              (1.0, 1.0, 1.0), 0.85))
+                              tuple(bar.GetBackgroundProperty().GetColor()), 0.85))
         n = 256
         rgb = np.zeros((n, 1, 3))
         for i in range(n):

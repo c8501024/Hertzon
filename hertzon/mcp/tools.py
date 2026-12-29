@@ -2300,17 +2300,20 @@ def _parse_param(p: str, n: int) -> tuple[int, int]:
     return i, j
 
 
-def _ff_quantities(st, des, ev, sphere: str, label: str, port: int, k: int):
+def _ff_quantities(st, des, ev, sphere: str, label: str, port: int, k: int, ff: dict | None = None):
+    """The far field and its quantities at frequency number k; ff: the far field when it is loaded already (the
+    file of a sweep holds every frequency)."""
     from ..solver.farfield_post import farfield
     from ..solver.ffquant import excited_quantities
-    ff = farfield(st, des, sphere, label, ev)
+    if ff is None:
+        ff = farfield(st, des, sphere, label, ev)
     if ff is None:
         raise ToolError(f"No far field '{sphere}' for {label}; it needs an open boundary (AutoOpen or "
                         "Radiation) and a solved setup")
     keys = sorted({int(x.split("_")[1]) for x in ff if x.startswith("E_")})
     if not keys:
         raise ToolError("The far field file holds no data")
-    kk = keys[min(k, len(keys) - 1)]
+    kk = k if k in keys else keys[min(k, len(keys) - 1)]
     try:
         q = excited_quantities(st, des, ff, label, kk, port)    # port None: the excitation of Edit Sources
     except RuntimeError as e:
@@ -2572,19 +2575,27 @@ def t_get_results(args):
         if sph is None:
             raise ToolError("No far-field sphere (set_far_field_sphere)")
         label = args.get("solution") or "LastAdaptive"
-        from ..solver.farfield_post import farfield
+        from ..solver.farfield_post import farfield, stored_frequencies
         ff = farfield(st, d, sph, label, ev)
         if ff is None:
             raise ToolError(f"No far field '{sph}' for {label}")
-        nk = len({int(x.split("_")[1]) for x in ff if x.startswith("E_")})
+        solved = stored_frequencies(ff)              # (number, Hz), sorted by frequency
+        if args.get("frequencies"):
+            fs = np.array([x for _, x in solved])
+            pick = [int(np.argmin(np.abs(fs - ev.freq(_s(v))))) for v in args["frequencies"]]
+        else:
+            m = int(args.get("max_points", 41))
+            pick = np.unique(np.linspace(0, len(solved) - 1, min(m, len(solved))).astype(int))
         sw = _sweep_solution(st, sols)
         rows = []
-        for k in range(nk):
-            _, q, fq = _ff_quantities(st, d, ev, sph, label, int(args["port"]) if args.get("port") else None, k)
+        for k in (solved[i][0] for i in pick):
+            _, q, fq = _ff_quantities(st, d, ev, sph, label, int(args["port"]) if args.get("port") else None, k, ff)
             e = _efficiency_with_q(q, fq, sw)
             e.pop("definition", None)
             rows.append({"freq_GHz": _r(fq / 1e9), **e})
         out_ = {"sphere": sph, "solution": label, "rows": rows,
+                **({"note": f"{len(rows)} of {len(solved)} far-field frequencies; frequencies or max_points choose others"}
+                   if len(rows) < len(solved) else {}),
                 "definition": "total = Prad/Pinc = mismatch (Pacc/Pinc) x radiation (Prad/Pacc); "
                               "limited_by names the factor that is >1 dB worse (reflection is a symptom: see the note and Q_Z)", "reading_guide": DIAGNOSIS_GUIDE}
         cn = _conv_note(d, setup, st)
@@ -3183,7 +3194,8 @@ TOOLS = [
     Tool("get_results", "Results of a setup. kind: summary (all solutions: -10 dB bands, port resonances and "
          "hints, mesh convergence with warnings, peak gain or RCS with the efficiency split), sparameters (table in "
          "dB/deg; params like ['S11','S21'], frequencies or max_points), impedance (R, X, Q_Z, mismatch "
-         "efficiency and resonances of one port over a sweep), efficiency (per far-field frequency: total = "
+         "efficiency and resonances of one port over a sweep), efficiency (per far-field frequency, "
+         "frequencies or max_points: total = "
          "mismatch x radiation efficiency, the limiting factor and Q_Z), convergence, ports (wave port modes: label "
          "such as 'P1 M2 (TE10-like, beta 72.3 rad/m)', beta, alpha, Zo, symmetry, image=true for mode pictures; and "
          "the stored field excitations), farfield (antenna parameters and pattern cuts; quantity GainTotal, DirTotal, "

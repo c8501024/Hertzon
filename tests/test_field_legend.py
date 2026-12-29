@@ -53,3 +53,52 @@ def test_drag_moves_bar_and_the_place_is_kept(view):
     bar = plot(view)                                     # the plot is redrawn: the bar stays where it was put
     assert bar.GetPosition() == pytest.approx(moved)
     assert view._bar_at((2, 2)) is None
+
+
+@pytest.mark.parametrize("width", [500, 1400])
+def test_title_lies_inside_the_box(view, width):
+    """A long plot name in a narrow view: the box grows with its title, so that the text never leaves the light box
+    (on the dark theme it would be black on dark there); two bars do not overlap."""
+    from hertzon.gui.fields import _bar
+    bars = []
+    for name in ("ComplexMag_Jsurf_Copper", "Gain3D"):
+        mesh = pv.Sphere()
+        mesh[name] = mesh.points[:, 2]
+        view.set_overlay(name, [(mesh, {"scalars": name, "show_scalar_bar": True,
+                                        "scalar_bar_args": _bar("ComplexMag_Jsurf" if not bars else "GainTotal", "dB")})])
+        bars.append(name)
+    view.resize(width, 600)                              # with the plots shown: the boxes follow
+    for _ in range(3):
+        QtWidgets.QApplication.instance().processEvents()
+    have = dict(view.plotter.scalar_bars.items())
+    bars = [have[view.overlay_bars[n][0]] for n in bars]
+    w = view.plotter.renderer.GetSize()[0]
+    assert abs(w - width) < 20
+    for bar in bars:
+        assert view._title_width(bar) < bar.GetWidth() * w
+        assert 0.02 * w < bar.GetWidth() * bar.GetBarRatio() * w < 0.03 * w          # the colour strip keeps its width
+    first, second = bars
+    assert second.GetPosition()[0] + second.GetWidth() < first.GetPosition()[0]
+    assert first.GetPosition()[0] + first.GetWidth() == pytest.approx(0.97)
+
+
+def test_dark_view_has_a_dark_box_with_light_text(view, tmp_path):
+    """On a dark background the box is dark and the text light, with and without the box; a figure for paper made
+    from the dark view has the light box and black text, and the view is as before afterwards."""
+    from hertzon.gui.view_export import ViewExport, _apply_choices, _undo_list
+    from hertzon.gui.viewer import DARK_BACKGROUND
+    bar = plot(view)
+    texts = (bar.GetLabelTextProperty(), bar.GetTitleTextProperty())
+    assert min(bar.GetBackgroundProperty().GetColor()) > 0.9 and all(max(t.GetColor()) < 0.1 for t in texts)
+    view.set_appearance({"bg_bottom": DARK_BACKGROUND[0], "bg_top": DARK_BACKGROUND[1]})
+    dark = lambda: (max(bar.GetBackgroundProperty().GetColor()) < 0.2                      # noqa: E731
+                    and all(min(t.GetColor()) > 0.8 for t in texts))
+    assert dark()
+    with _undo_list() as undo:
+        _apply_choices(view, ViewExport(background="white"), undo)
+        assert min(bar.GetBackgroundProperty().GetColor()) > 0.9 and all(max(t.GetColor()) < 0.1 for t in texts)
+    assert dark()
+    view.set_legend_box(False)
+    assert not bar.GetDrawBackground() and dark()
+    view.set_appearance({})
+    assert not dark()

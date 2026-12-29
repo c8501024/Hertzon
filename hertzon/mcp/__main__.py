@@ -53,7 +53,7 @@ def _version() -> str:
         from importlib.metadata import version
         return version("hertzon")
     except Exception:  # noqa: BLE001
-        return "0.5.0"
+        return "0.5.1"
 
 
 if __name__ == "__main__":
