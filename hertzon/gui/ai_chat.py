@@ -31,12 +31,15 @@ SETTING = "ai/chat_enabled"
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_DIR = ROOT / "claude-plugin"
 SETUP_URL = "https://code.claude.com/docs/en/setup"
-ACTIONS = {"sign_in": "Sign in…", "install": "Install and sign in…"}      # buttons under a note
+ACTIONS = {"sign_in": "Sign in…", "install": "Install and sign in…",
+           "local_setup": "Set up local AI…"}      # buttons under a note
 
 # status of a chat, with the colour of its dot
 STATUS = {"idle": ("#a5abb6", "ready"), "working": ("#2f6db5", "working"),
           "solving": ("#7d4cb3", "waiting for a Hertzon analysis"), "done": ("#2e9e5b", "finished"),
           "error": ("#c4473a", "stopped with an error"), "waiting": ("#d9822b", "waiting for you")}
+LOCAL_INTRO = ("Local AI runs an open language model on this computer: no account, no cost per message, and nothing "
+               "leaves the computer. Hertzon downloads what it needs (7 to 37 GB) and sets it up.")
 SOLVE_TOOLS = {"run_simulation", "get_status", "compute_tuning"}
 # "Hertzon tools only": Claude Code's built-in tools that stay; everything else (shell, file writing, web) is off
 READ_TOOLS = ["Read", "Glob", "Grep", "Skill", "Agent", "TodoWrite", "ToolSearch"]
@@ -244,8 +247,9 @@ class ClaudeRunner(QObject):
     stopped = Signal(str)            # the process ended; text = what it wrote on stderr (for errors)
 
     def __init__(self, parent=None, program: str | None = None, cwd: str | None = None,
-                 extra_env: dict | None = None):
+                 extra_env: dict | None = None, name: str = "Claude Code"):
         super().__init__(parent)
+        self.name = name
         self.program = program
         self.cwd = cwd
         self.extra_env = extra_env or {}
@@ -282,7 +286,7 @@ class ClaudeRunner(QObject):
         p.start(*command(self.program, self.args_for(self.parser.session)))
         if not p.waitForStarted(15000):
             self.proc = None
-            self.event.emit(("error", f"Claude Code could not be started ({p.errorString()})"))
+            self.event.emit(("error", f"{self.name} could not be started ({p.errorString()})"))
             return False
         return True
 
@@ -779,10 +783,11 @@ class Chat(QObject):
         st = d.get("status", "idle")
         self.status = st if st in ("idle", "done", "error") else "idle"     # no process runs after loading
         self.cost = float(d.get("cost_usd") or 0.0)
+        self.asked_setup = False           # the hint to set up Local AI was shown
         self.handover = d.get("handover") or ""      # the earlier chat of another agent, sent with the 1st message
         self.runner = None                 # ClaudeRunner or ai_agents.AcpRunner
         self.view = ChatView()
-        self.view.on_action = panel.claude_terminal
+        self.view.on_action = panel.note_action
         self._calls: dict[str, dict] = {}
         self._tools: dict | None = None
         if self.log:
@@ -885,8 +890,8 @@ class Chat(QObject):
                 self.cost = float(cost)
             self.updated = _now()
             if not ok:
-                hint = sign_in_hint(text)
-                self.note(hint or f"Claude stopped: {text}", STATUS["error"][0], "sign_in" if hint else None)
+                hint = sign_in_hint(text) if self.agent == "claude" else None
+                self.note(hint or f"{self.agent_short} stopped: {text}", STATUS["error"][0], "sign_in" if hint else None)
                 self.set_status("error")
             else:
                 self.set_status("idle" if self.panel.watching(self) else "done")
@@ -947,7 +952,7 @@ class Chat(QObject):
                 c["call"]["ok"] = False
         if err:
             hint = sign_in_hint(err) if self.agent == "claude" else None
-            self.note(hint or sign_in_hint(err) or f"{self.agent_title} ended: {_short(err, 300)}",
+            self.note(hint or (sign_in_hint(err) if self.agent != "local" else None) or f"{self.agent_title} ended: {_short(err, 300)}",
                       STATUS["error"][0], "sign_in" if hint else None)
             self.set_status("error")
             self.finished.emit(self)
@@ -957,6 +962,13 @@ class Chat(QObject):
             self.finished.emit(self)
 
     def _keep_transcript(self) -> None:
+        if self.agent == "local":
+            from ..localai.agent import session_file
+            try:
+                self.transcript = pack(session_file(self.session or "").read_bytes())
+            except (OSError, ValueError):
+                pass
+            return
         if self.agent != "claude":            # ACP agents keep their sessions themselves (session/load)
             return
         cwd = self.runner.cwd if self.runner is not None else self.panel.project_dir()
@@ -1121,12 +1133,13 @@ class ChatPanel(QWidget):
         self.access.setCurrentIndex(max(0, self.access.findData(s.value("ai/chat_access", "hertzon"))))
         self._select_model(s.value("ai/chat_model", ""))
         self.fill_agents()
+        self._show_models()
         for b in (self.agent_box, self.access, self.model):
             self._hug(b)
             b.currentIndexChanged.connect(lambda _=0, b=b: self._hug(b))
         self.access.currentIndexChanged.connect(self._combo_changed)
         self.model.currentIndexChanged.connect(self._model_changed)
-        self.agent_box.currentIndexChanged.connect(self._combo_changed)
+        self.agent_box.currentIndexChanged.connect(self._agent_changed)
         self._busy_button(False)
 
     @staticmethod
@@ -1139,9 +1152,9 @@ class ChatPanel(QWidget):
                                        default=0) + 40)
 
     def fill_agents(self) -> None:
-        """The agents installed on this computer (Claude always, so a missing Claude Code is explained)."""
+        """The agents a new chat can choose (ai_agents.offered)."""
         from . import ai_agents
-        keys = ["claude"] + [k for k in ai_agents.installed() if k != "claude"]
+        keys = ai_agents.offered()
         cur = self.agent_box.currentData() or self.win.settings.value("ai/chat_agent", "claude")
         self.agent_box.blockSignals(True)
         self.agent_box.clear()
@@ -1157,9 +1170,18 @@ class ChatPanel(QWidget):
         return [m for m in v if m and m not in dict(MODELS)]
 
     def _fill_models(self) -> None:
-        """MODELS, the names typed earlier under "Other model …", and "Other model …" itself."""
+        """MODELS, the names typed earlier under "Other model …", and "Other model …" itself; for Local AI the
+        models set up on this computer."""
         self.model.blockSignals(True)
         self.model.clear()
+        self._models_of = "local" if self.agent_key() == "local" else "claude"
+        if self._models_of == "local":
+            from ..localai import runtime
+            for tag in runtime.ready():
+                self.model.addItem(runtime.model(tag).title, tag)
+            self.model.addItem("Set up another model …" if self.model.count() else "Set up …", OTHER_MODEL)
+            self.model.blockSignals(False)
+            return
         for key, text in MODELS:
             self.model.addItem(self.default_model_text() if key == "" else text, key)
         for key in self._custom_models():
@@ -1197,7 +1219,57 @@ class ChatPanel(QWidget):
         self.model.blockSignals(False)
         self._hug(self.model)
 
+    def _model_setting(self) -> str:
+        return "ai/local_model" if self.agent_key() == "local" else "ai/chat_model"
+
+    def _show_models(self, key: str | None = None) -> None:
+        """The models of the chosen agent, with this one (else the last choice) selected."""
+        if getattr(self, "_models_of", "") != ("local" if self.agent_key() == "local" else "claude"):
+            self._fill_models()
+        key = self.win.settings.value(self._model_setting(), "") if key is None else key
+        if self.agent_key() == "local" and self.model.findData(key or "") < 0:       # removed or never set up
+            self.model.blockSignals(True)
+            self.model.setCurrentIndex(0)
+            self.model.blockSignals(False)
+            self._hug(self.model)
+        else:
+            self._select_model(key or "")
+
+    def _agent_changed(self) -> None:
+        self._show_models()
+        self._combo_changed()
+        c = self.current
+        if self.agent_key() == "local" and c is not None and not c.log and not c.asked_setup:
+            from ..localai import runtime
+            if not runtime.ready():
+                c.asked_setup = True
+                c.view.note(LOCAL_INTRO, None, "local_setup")
+
+    def local_ready(self, tag: str, text: str) -> None:
+        """Local AI was set up: a new chat with it."""
+        self.win.settings.setValue("ai/local_model", tag)
+        self._models_of = ""
+        self.fill_agents()
+        self.new_chat("local")
+        if self.agent_box.currentData() != "local":
+            self.agent_box.setCurrentIndex(self.agent_box.findData("local"))
+        self._show_models(tag)
+        self._combo_changed()
+        self.current.view.note(text, STATUS["done"][0])
+
+    def note_action(self, action: str) -> None:
+        """The button under a note."""
+        if action == "local_setup":
+            from .local_ai import open_setup
+            open_setup(self.win)
+        else:
+            self.claude_terminal(action)
+
     def _model_changed(self) -> None:
+        if self.model.currentData() == OTHER_MODEL and self.agent_key() == "local":
+            self._show_models()
+            self.note_action("local_setup")
+            return
         if self.model.currentData() == OTHER_MODEL:
             prev = self.win.settings.value("ai/chat_model", "")
             name, ok = QInputDialog.getText(self, "Other model", "Name of the Claude model (as for claude --model, "
@@ -1219,7 +1291,8 @@ class ChatPanel(QWidget):
     def _combo_changed(self) -> None:
         s = self.win.settings
         s.setValue("ai/chat_access", self.access.currentData())
-        s.setValue("ai/chat_model", self.model.currentData())
+        if self.model.currentData() != OTHER_MODEL:
+            s.setValue(self._model_setting(), self.model.currentData())
         s.setValue("ai/chat_agent", self.agent_key())
         c = self.current
         if c is not None and not c.log:          # an empty chat takes the new choice
@@ -1308,7 +1381,14 @@ class ChatPanel(QWidget):
                 self.agent_box.setCurrentIndex(i)
                 self.agent_box.blockSignals(False)
                 self._hug(self.agent_box)
-        self.model.setVisible(claude)             # the other agents use the model set in their own program
+                self._show_models(c.model if c.log else None)
+        local = c is not None and c.agent == "local"
+        if local and c.model:
+            from ..localai import runtime
+            m = runtime.model(c.model)
+            self.head_sub.setText(f"{who} · {m.title if m else c.model} · {text}")
+        self.model.setVisible(claude or local)    # the other agents use the model set in their own program
+        self.access.setVisible(not local)         # Local AI has only the Hertzon tools
         self.input.setPlaceholderText(f"Ask {who} about this project …")
 
     def set_status(self, st: str, note: str | None = None) -> None:
@@ -1430,9 +1510,12 @@ class ChatPanel(QWidget):
 
     def tree_data(self) -> list[tuple[str, str, list[tuple[str, str, str]]]]:
         """The Project Manager's AI node: (agent key, title, its chats) for every installed agent and every agent
-        that has chats in this project."""
+        that has chats in this project (Local AI not before it is set up)."""
+        from ..localai import runtime
         from .ai_agents import agent
         keys = [self.agent_box.itemData(i) for i in range(self.agent_box.count())]
+        if "local" in keys and not runtime.ready():
+            keys.remove("local")
         keys += [c.agent for c in self.chats if c.agent not in keys]
         return [(k, agent(k).title, [(c.id, c.title, c.status) for c in self.chats if c.agent == k]) for k in keys]
 
@@ -1554,7 +1637,59 @@ class ChatPanel(QWidget):
                 "appears in the window and can be undone with Ctrl+Z, analyses run in its solve queue. "
                 f"Project file: {path}; active design: {design}. Answer in the language the user writes in.")
 
+    def _make_local_runner(self, chat: Chat):
+        """Hertzon's own agent with a model on this computer, a process like the others (hertzon/localai)."""
+        from ..localai import runtime
+        from ..localai.agent import session_file
+        ready = runtime.ready()
+        if not ready:
+            chat.note(LOCAL_INTRO, None, "local_setup")
+            chat.set_status("idle")
+            return None
+        if chat.model not in ready:
+            if chat.model and chat.log:
+                chat.note(f"The model {chat.model} is not on this computer; the chat goes on with "
+                          f"{runtime.model(ready[0]).title}.")
+            chat.model = ready[0]
+        from ..mcp.clients import server_spec
+        spec = server_spec()
+        r = ClaudeRunner(chat, spec["command"], self.project_dir(), dict(spec["env"]), name="Local AI")
+        r.parser.session = chat.session
+        cfg = self._write_mcp_config(plugin=False)
+
+        def args_for(session):
+            if session:
+                f = session_file(session)
+                if not f.is_file() and chat.transcript:
+                    try:
+                        f.parent.mkdir(parents=True, exist_ok=True)
+                        f.write_bytes(unpack(chat.transcript))
+                    except (OSError, ValueError):
+                        pass
+                if not f.is_file():
+                    chat.note("The earlier conversation of this chat is not available here; it starts anew.")
+                    session = r.parser.session = None
+            return (["-m", "hertzon.localai.agent", "--mcp-config", str(cfg), "--model", chat.model,
+                     "--owner", str(os.getpid()), "--system", self._system_prompt()]
+                    + (["--resume", session] if session else []))
+        r.args_for = args_for
+        r.event.connect(chat.on_event)
+        r.stopped.connect(chat.stopped)
+        return r
+
+    def _write_mcp_config(self, plugin: bool) -> Path:
+        d = Path(os.environ.get("HERTZON_HOME") or (Path.home() / ".hertzon")) / "ai"
+        d.mkdir(parents=True, exist_ok=True)
+        cfg = d / f"mcp-{os.getpid()}{'' if plugin else '-local'}.json"
+        servers = mcp_config(os.getpid())
+        if plugin and has_plugin(PLUGIN_DIR):   # the skills come with --plugin-dir: the server need not send them
+            servers["mcpServers"]["hertzon"]["env"]["HERTZON_GUIDES"] = "plugin"
+        cfg.write_text(json.dumps(servers, indent=1), encoding="utf-8")
+        return cfg
+
     def _make_runner(self, chat: Chat):
+        if chat.agent == "local":
+            return self._make_local_runner(chat)
         if chat.agent != "claude":
             return self._make_acp_runner(chat)
         program = self.program or claude_cli()
@@ -1565,13 +1700,7 @@ class ChatPanel(QWidget):
                       "install")
             chat.set_status("error")
             return None
-        d = Path(os.environ.get("HERTZON_HOME") or (Path.home() / ".hertzon")) / "ai"
-        d.mkdir(parents=True, exist_ok=True)
-        cfg = d / f"mcp-{os.getpid()}.json"
-        servers = mcp_config(os.getpid())
-        if has_plugin(PLUGIN_DIR):       # the skills come with --plugin-dir: the MCP server need not send them too
-            servers["mcpServers"]["hertzon"]["env"]["HERTZON_GUIDES"] = "plugin"
-        cfg.write_text(json.dumps(servers, indent=1), encoding="utf-8")
+        cfg = self._write_mcp_config(plugin=True)
         cwd = self.project_dir()
         r = ClaudeRunner(chat, program, cwd)
         r.parser.session = chat.session

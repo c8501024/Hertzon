@@ -2927,6 +2927,8 @@ class MainWindow(QMainWindow):
             self._drop_autosave()
             if self._ai_chat_dock is not None:
                 self._ai_chat_dock.widget().shutdown()
+            from .local_ai import shutdown as local_ai_shutdown
+            local_ai_shutdown(self)
             self.ai_link.stop()
             ev.accept()
         else:

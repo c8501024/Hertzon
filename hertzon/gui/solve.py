@@ -146,6 +146,8 @@ class SolveManager(QObject):
         self.queueChanged.emit()
         out = job.out
         keep = None
+        if self.remote is None:
+            self._unload_local_ai()
         if self.remote is None and not job.tuning:
             self._memory_warning(job, out)
         if job.tuning:
@@ -218,6 +220,17 @@ class SolveManager(QObject):
                                      str(out)])
         else:
             p.start(solver_python(), ["-m", "hertzon.solver.run", job.project_path, job.design, job.setup, str(out)])
+
+    @staticmethod
+    def _unload_local_ai() -> None:
+        """The model of the AI Chat (Local AI) gives its memory to the solver; the next message loads it again. In a
+        thread: a model that is just answering finishes first, and the window does not wait for that."""
+        import threading
+        from ..localai import runtime
+        if runtime.home().joinpath("server.json").exists():
+            t = threading.Thread(target=runtime.unload, daemon=True)
+            t.start()
+            t.join(2.0)
 
     def _memory_warning(self, job: Job, out: Path) -> None:
         """A local analysis that will likely not fit: the last run of the setup needed more memory than is free."""
