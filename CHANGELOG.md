@@ -15,8 +15,8 @@ and its results are those of 0.5.1.
   several dielectric layers or Wave Ports and very large layouts start with *Infinite*, and Hertzon says why. Projects saved
   before keep *Infinite*. On six patch antennas of the Design Wizard from 2.45 to 24 GHz the whole analysis takes 2 to 5 s
   instead of 5 to 17 s (3D FEM: 23 s to 2 min 42 s), and S11 is closer to 3D FEM on all six. Couplers, dividers and filters
-  are 3 to 28 times faster. Large boards such as arrays take two to three times as long; choose *Infinite* there when
-  the time matters.
+  are 2 to 28 times faster. Boards of several wavelengths such as arrays can take two to three times as long; choose
+  *Infinite* there when the time matters.
 - **Planar MoM, help:** the setup dialog, the documentation and the skills of the Claude plugin describe both boards; the
   documentation compares them with 3D FEM and has a new tutorial chapter, an antenna at the board edge.
 

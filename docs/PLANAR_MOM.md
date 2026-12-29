@@ -70,10 +70,13 @@ Design Wizard, each with its own sweep:
 | Stub bandstop filter, 0.3 to 5.7 GHz | 8 s | 31 s |
 | Stepped low-pass filter, 0.1 to 5.4 GHz | 10 s | 4 min 48 s |
 | Series feed with four outputs, 2.2 to 2.7 GHz | 37 s | 2 min 3 s |
-| Corporate feed with four outputs, 8 to 12 GHz | 1 min 49 s | 53 s |
+| Corporate feed with four outputs, 0.508 mm, 2 to 2.9 GHz | 1 min 23 s | 2 min 30 s |
+| Corporate feed with four outputs, 1.6 mm FR4, 8 to 12 GHz | 1 min 49 s | 53 s |
 
-The six patches were also solved with 3D FEM, in 23 s to 2 min 42 s: S11 of the board as drawn is closer to it on all six. A large
-board has much substrate to mesh, so the infinite board is the faster one for arrays and for the corporate feed.
+The six patches were also solved with 3D FEM, in 23 s to 2 min 42 s: S11 of the board as drawn is closer to it on all six. A board
+of several wavelengths has much substrate to mesh, so the infinite board is the faster one for the array above and for the last
+feed. That feed radiates from its thick board: as drawn all S-parameters are within 0.11 of the 3D FEM, which needs 1 min 47 s,
+on the infinite board within 0.32.
 
 The 3D FEM of both filters ended at the memory limit of the computer (15 GB), at ΔS 0.03 and 0.06. A finer 3D FEM mesh
 puts the band of the hairpin filter at 2.374 to 2.676 GHz, closer to the MoM (dots below). The mesh level *Accurate* refines

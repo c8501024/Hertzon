@@ -1626,7 +1626,7 @@ Start page > 3D FEM > High frequency > **Planar MoM**, or **Simulation > Solutio
 ### 18.2 Solve and look at the results
 
 Select `Array1x4_MoM` and **Analyze**. The whole run, with 201 frequencies, currents and far field, takes 13 s on
-4 cores for 2699 unknowns.
+4 cores for about 2,700 unknowns.
 
 * *Input match*: S11 is below −10 dB from 9.81 to 10.15 GHz, with the minimum at 9.99 GHz.
 * *ComplexMag_Jsurf_Copper* under Field Overlays: the current on the metal. The patches carry the half-wave
@@ -1667,7 +1667,7 @@ materials, port and reports are the same. For your own design: **Copy Design** i
 change the Solution Type of the copy and add a setup. **Analyze** needs 12 adaptive passes, 111,530 tetrahedra and about 8.8 GB of memory.
 
 Planar MoM can also solve the array with its real board edge: set **Board** in the setup to *As drawn* and analyze again. That takes
-39 s, because the substrate around the metal gets unknowns of its own, 9,619 in total.
+39 s, because the substrate around the metal gets unknowns of its own, about 9,600 in total.
 
 ![Planar MoM and 3D FEM: S11 and gain along the array](tutorial/planar_fem.png)
 *The same array on an infinite board, as drawn, and with 3D FEM.*
