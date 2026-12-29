@@ -46,8 +46,8 @@ Every finished model is in `examples/` and opens with **File > Open Example**, w
 plots ready: **Analyze All** (F5), then double-click a report or a field plot in the project tree.
 
 > **Fastest start: let an AI assistant do it.** Open **Tools > AI Assistants (MCP)...**, press
-> *Register* next to Claude Code, Claude desktop, Codex, VS Code or Antigravity and tick **Let AI assistants work in
-> this window**. Then ask: *"Draw a half-wave dipole for 1 GHz with a lumped port, solve it and give me
+> *Register* next to Claude Code, Claude desktop, Codex, VS Code or Antigravity and restart
+> the assistant. Then ask: *"Draw a half-wave dipole for 1 GHz with a lumped port, solve it and give me
 > the input impedance and the gain."* The model appears in the open window while the assistant builds it.
 > Details in [section 5](#5-let-an-ai-assistant-build-and-run-it-mcp).
 
@@ -601,10 +601,10 @@ goal is met.
 
    Without the GUI: `python -m hertzon.mcp --install claude` (or `desktop`, `codex`, `vscode`, `antigravity`, `all`).
    `python -m hertzon.mcp --config` prints the settings for any other MCP client.
-3. Tick **Let AI assistants work in this window**. Everything the assistant does then happens in your
-   open window: you see objects appear, **Ctrl+Z** undoes them, and its analyses run in the normal
-   solve queue with the normal progress display. Without the live link the assistant works on `.hzn`
-   files and solves in the background.
+3. Optional: **Also let them work in this open window** (pressing *Register* switches it on). What the
+   assistant does to the project shown there then happens in your open window: you see objects appear, **Ctrl+Z** undoes them, and its analyses run in the normal
+   solve queue with the normal progress display. Without it the assistant opens a Hertzon window of its own. With
+   the environment variable `HERTZON_MCP_MODE=file` it works on `.hzn` files in the background, without a window.
 4. Start a new session of your assistant so it loads the Hertzon server.
 
 ![AI Assistants dialog](tutorial/mcp_dialog.png)

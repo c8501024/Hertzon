@@ -30,9 +30,10 @@ assistant does the steps itself:
 4. runs the solver and follows the adaptive passes,
 5. reads S-parameters, fields, gain or RCS, and decides what to try next.
 
-With the live link (**Tools > AI Assistants (MCP)... > Let AI assistants work in this window**) every step
+With the live link (**Tools > AI Assistants (MCP)... > Also let them work in this open window**, optional) every step
 appears in the open Hertzon window at once. You see what the AI does, you can change things yourself in
-between, and **Ctrl+Z** undoes any of its changes. The full list of tools is in the
+between, and **Ctrl+Z** undoes any of its changes. Without it the assistant opens a Hertzon window
+of its own. The full list of tools is in the
 [tutorial](TUTORIAL.md#53-what-the-assistant-can-do).
 
 ## The Claude plugin: how to use the tools

@@ -13,7 +13,7 @@ offers, how to get through many variants quickly and what its answers mean.
 
 `get_context()` shows whether Hertzon is reachable. If the tools are missing, the user opens Hertzon, chooses
 **Tools > AI Assistants (MCP)...**, presses **Register** next to their assistant and starts a new session.
-With **Let AI assistants work in this window** every change appears in the open window and Ctrl+Z undoes it.
+With **Also let them work in this open window** (Tools > AI Assistants) every change appears in the open window and Ctrl+Z undoes it.
 
 ## What Hertzon offers
 

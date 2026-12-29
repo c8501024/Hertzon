@@ -434,31 +434,36 @@ class _Card(QFrame):
         self.lay.setContentsMargins(16, 14, 16, 8)
         self.lay.setSpacing(0)
 
-    def head(self, box: QCheckBox, text: str, badge: str = "") -> None:
-        """The switch of the section with what it does below."""
+    def head(self, box: QWidget, text: str, badge: str = "") -> None:
+        """The title or a switch with what it means below; rows start where the text of the title does."""
+        self.indent = 22 if isinstance(box, QCheckBox) else 0
         row = QHBoxLayout()
         row.addWidget(_bold(box))
         if badge:
             b = QLabel(badge)
-            b.setStyleSheet(theme.css(f"background: {theme.GOLD_BG}; color: #7a5610; border-radius: 4px; "
-                                      "padding: 1px 7px;"))
+            colours = f"background: {theme.WINDOW}; color: {theme.MUTED};" if badge == "optional" else \
+                f"background: {theme.GOLD_BG}; color: #7a5610;"
+            b.setStyleSheet(theme.css(colours + " border-radius: 4px; padding: 1px 7px;"))
             row.addSpacing(4)
             row.addWidget(b)
         row.addStretch(1)
         self.lay.addLayout(row)
         note = _muted(text)
-        note.setContentsMargins(22, 4, 0, 10)
+        note.setContentsMargins(self.indent, 4, 0, 10)
         self.lay.addWidget(note)
 
-    def row(self, name: str, note: str, *right: QWidget) -> None:
+    def rule(self) -> None:
         line = QFrame()
         line.setFixedHeight(1)
         line.setStyleSheet(theme.css(f"background: {theme.LINE}; border: none;"))
         self.lay.addWidget(line)
+
+    def row(self, name: str, note: str, *right: QWidget) -> None:
+        self.rule()
         w = QWidget()
         w.setMinimumHeight(46 if note else 40)
         h = QHBoxLayout(w)
-        h.setContentsMargins(22, 5, 0, 5)
+        h.setContentsMargins(self.indent, 5, 0, 5)
         h.setSpacing(8)
         names = QVBoxLayout()
         names.setSpacing(1)
@@ -560,12 +565,9 @@ class AiAssistantsDialog(QDialog):
 
     def _apps_card(self) -> _Card:
         card = _Card()
-        self.live = QCheckBox("Let AI assistants work in this window")
-        self.live.setChecked(self.win.ai_link.running)
-        self.live.toggled.connect(self._toggle_live)
-        undo = QKeySequence(QKeySequence.Undo).toString(QKeySequence.NativeText)
-        card.head(self.live, f"For AI apps outside Hertzon. Their changes appear here at once, {undo} undoes them, and analyses "
-                             "run in the queue of this window. Switching it on registers Hertzon with the installed apps.")
+        card.head(QLabel("Use Hertzon from other AI apps"),
+                  "Register Hertzon once with your app, restart the app and ask it. That is all it needs: it opens a Hertzon "
+                  "window of its own to work in.")
         self.status, self.again, self.action = {}, {}, {}
         for c in clients.CLIENTS:
             st = self.status[c] = QLabel()
@@ -576,6 +578,15 @@ class AiAssistantsDialog(QDialog):
             act = self.action[c] = _button("Register", lambda c=c: self._do(c, not self._registered(c)))
             act.setEnabled(False)
             card.row(clients.TITLES[c], "", st, again, act)
+        card.rule()
+        card.lay.addSpacing(12)
+        self.live = QCheckBox("Also let them work in this open window")
+        self.live.setChecked(self.win.ai_link.running)
+        self.live.toggled.connect(self._toggle_live)
+        undo = QKeySequence(QKeySequence.Undo).toString(QKeySequence.NativeText)
+        card.head(self.live, f"Their changes to the project shown here appear at once, {undo} undoes them, and analyses run in the "
+                             "queue of this window. Registering an app switches this on; switching it on registers the "
+                             "installed apps.", "optional")
         return card
 
     def _manual_card(self) -> _Card:
