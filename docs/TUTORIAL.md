@@ -697,6 +697,27 @@ Account* ([REMOTE.md](REMOTE.md)). Without a cloud account everything runs on yo
 Simulation results can be wrong, whether you or an assistant set the model up. Check them as described in
 the README's *No warranty* section.
 
+### 5.5 The AI Chat in the window, also without an account (experimental)
+
+The AI Chat puts the assistant into the Hertzon window. Click **AI Chat** on the Desktop page of the ribbon (or View > AI
+Chat) and confirm the question: the chat is off until you switch it on. At the bottom of the chat you choose who answers:
+Claude Code or another agent that is installed on this computer, with your account there, or **Local AI**, an open language
+model that runs on your own computer without an account.
+
+1. Choose **Local AI** and click **Set up local AI…**.
+2. Hertzon marks the model that fits the memory of your computer. **Download and Set Up** loads it (7 to 37 GB) together with
+   the program Ollama that runs it, starts both and tests them. You can go on working meanwhile.
+3. Write what you want, one clear task at a time:
+
+   > Build a patch antenna for 2.45 GHz on 1.6 mm FR4 with the Design Wizard and the solver MoM, run it and tell me where S11
+   > is lowest.
+
+The model works with the same tools as the other assistants: the design appears in the window, and Ctrl+Z undoes it. 16 GB of
+memory are enough for simple tasks, 32 GB or more are better. Answers come quickly on a Mac with Apple Silicon; on Windows and
+Linux they do so only with a graphics card whose memory holds most of the model. Local models are much smaller than those of
+the cloud services and make more mistakes: look at what they built, and at the convergence, before you use a result. More in
+[MCP.md](MCP.md#local-ai-a-model-on-your-own-computer).
+
 ---
 
 ## 6. Gerber export of a printed circuit board

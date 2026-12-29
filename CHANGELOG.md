@@ -3,13 +3,20 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.5.3 (2026-12-29)
+
+The AI Chat can now work with an open language model that runs on your own computer: no account, no cost per message, and
+what you write stays there. The solvers and their results are those of 0.5.2.
 
 ### Added
 - **AI Chat, Local AI (experimental):** an open language model on your own computer works in the chat with the Hertzon
-  tools, without an account and without internet. **Set up local AI…** recommends a model for the memory of the computer
-  (64 GB: Qwen4 35B-A3B, 32 GB: Muse Glimmer 1.5), downloads it and the program Ollama, starts and tests them. During an
-  analysis the model gives its memory to the solver.
+  tools, after the setup also without internet. Choose **Local AI** at the bottom of the chat and click **Set up local
+  AI…**: Hertzon recommends a model for the memory of the computer (48 GB or more: Qwen4 35B-A3B, 32 GB: Muse Glimmer 1.5,
+  16 GB: Qwen3.5 9B, for simple tasks only), downloads it (7 to 37 GB) and the program Ollama, starts and tests them.
+  During an analysis the model gives its memory to the solver. It is made for Macs with Apple Silicon; on Windows and
+  Linux it needs a graphics card for quick answers. On a MacBook Pro (M5 Pro, 64 GB) the model built a patch antenna from
+  one sentence in 18 s and solved it and read the result in 66 s. These models are much smaller than those of the cloud
+  services: check what they built ([how it works](docs/MCP.md#local-ai-a-model-on-your-own-computer)).
 
 ### Changed
 - **AI assistants:** `list_structures` shows one structure (`key`) or only the names (`brief`); `get_results` reads
