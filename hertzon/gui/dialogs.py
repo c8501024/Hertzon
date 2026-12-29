@@ -1622,8 +1622,8 @@ class OptionsDialog(QDialog):
         f.addRow("Default units of new designs", self.units)
         f.addRow("Display quality", self.quality)
         f.addRow("", self.edit_new)
-        self.legend_box = QCheckBox("Light box behind the legends of field plots")
-        self.legend_box.setToolTip("Keeps the colour legend readable over dark fields and models.\n"
+        self.legend_box = QCheckBox("Box behind the legends of field plots")
+        self.legend_box.setToolTip("Keeps the colour legend readable over fields and models.\n"
                                    "Drag a legend with the mouse to move it.")
         self.legend_box.setChecked(s.value("modeler/legend_box", True, type=bool))
         f.addRow("", self.legend_box)

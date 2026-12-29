@@ -15,4 +15,4 @@ from vtkmodules.vtkInteractionStyle import vtkInteractorStyleTrackballCamera  # 
 from vtkmodules.vtkRenderingAnnotation import vtkAxesActor  # noqa: F401
 from vtkmodules.vtkRenderingCore import (VTK_SURFACE, vtkActor, vtkActor2D, vtkCellPicker, vtkDataSetMapper,  # noqa: F401
                                          vtkPointPicker, vtkPolyDataMapper2D, vtkProp3D, vtkRenderer,
-                                         vtkTextActor, vtkTexture, vtkTexturedActor2D)
+                                         vtkTextActor, vtkTextMapper, vtkTexture, vtkTexturedActor2D)

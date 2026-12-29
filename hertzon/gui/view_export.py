@@ -119,6 +119,7 @@ def _apply_choices(view, opt: ViewExport, undo) -> None:
         cube.configure(show=opt.cube)
     if opt.background == "screen":
         return
+    from .viewer import LEGEND, _rgb
     ink = (0.0, 0.0, 0.0)
     texts = [t.GetTextProperty() for t in view.scale_bar.labels]
     marker = getattr(p.renderer, "axes_widget", None)
@@ -127,6 +128,9 @@ def _apply_choices(view, opt: ViewExport, undo) -> None:
             texts += [c.GetCaptionTextProperty() for c in view_vector.captions(axes)]
     for bar in dict(p.scalar_bars.items()).values():
         texts += [bar.GetLabelTextProperty(), bar.GetTitleTextProperty()]
+        if view.on_dark():                  # its box as in a view with a light background
+            _put(undo, bar.GetBackgroundProperty(), "Color", _rgb(LEGEND[1]))
+            _put(undo, bar.GetFrameProperty(), "Color", _rgb(LEGEND[2]))
     for tp in texts:
         if min(tp.GetColor()) > 0.8:        # light lettering of a dark view
             _put(undo, tp, "Color", ink)
