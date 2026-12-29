@@ -407,6 +407,43 @@ def test_switching_on_asks_first(answer, monkeypatch):
         w.close()
 
 
+
+def test_assistants_dialog_rows(monkeypatch):
+    """Tools > AI Assistants: each app shows its state and the button that applies; Copy takes one configuration."""
+    import json
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtWidgets import QApplication, QPushButton
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui import ai_link
+    from hertzon.gui.main_window import MainWindow
+    monkeypatch.setattr(ai_link.clients, "status", lambda c: "registered" if c == "codex" else "not registered")
+    monkeypatch.setattr(ai_link.clients, "installed", lambda c: c != "antigravity")
+    w = MainWindow()
+    monkeypatch.setattr(w, "maybe_save", lambda *a, **k: True)
+    try:
+        dlg = ai_link.AiAssistantsDialog(w)
+        assert not any(b.isEnabled() for b in dlg.action.values())   # nothing to press before the state is known
+        dlg._refresh()
+        assert dlg.action["codex"].text() == "Remove" and not dlg.again["codex"].isHidden()
+        assert dlg.action["claude"].text() == "Register" and dlg.again["claude"].isHidden()
+        assert dlg.status["antigravity"].text() == "App not found" and dlg.action["antigravity"].isEnabled()
+        done = []
+        monkeypatch.setattr(dlg, "_do", lambda c, install: done.append((c, install)))
+        for b in (dlg.action["codex"], dlg.again["codex"], dlg.action["claude"]):
+            b.click()
+        assert done == [("codex", False), ("codex", True), ("claude", True)]
+        assert dlg.manual_box.isHidden()
+        dlg.manual.setChecked(True)
+        assert not dlg.manual_box.isHidden()
+        dlg.which.setCurrentText("Antigravity")
+        next(b for b in dlg.manual_box.findChildren(QPushButton) if b.text() == "Copy").click()
+        app.processEvents()
+        assert "hertzon" in json.loads(QGuiApplication.clipboard().text())["mcpServers"]
+        dlg.close()
+    finally:
+        w.close()
+
+
 FAKE_ACP = textwrap.dedent('''
     import json, sys
     def out(o):

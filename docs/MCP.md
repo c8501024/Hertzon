@@ -30,9 +30,10 @@ assistant does the steps itself:
 4. runs the solver and follows the adaptive passes,
 5. reads S-parameters, fields, gain or RCS, and decides what to try next.
 
-With the live link (**Tools > AI Assistants (MCP)... > Let AI assistants work in this window**) every step
+With the live link (**Tools > AI Assistants (MCP)... > Also let them work in this open window**, optional) every step
 appears in the open Hertzon window at once. You see what the AI does, you can change things yourself in
-between, and **Ctrl+Z** undoes any of its changes. The full list of tools is in the
+between, and **Ctrl+Z** undoes any of its changes. Without it the assistant opens a Hertzon window
+of its own. The full list of tools is in the
 [tutorial](TUTORIAL.md#53-what-the-assistant-can-do).
 
 ## The Claude plugin: how to use the tools
@@ -131,8 +132,8 @@ The chat starts in the project's folder.
 
 ### Local AI: a model on your own computer
 
-Choose **Local AI** at the bottom of the chat and click **Set up local AI…** (or Tools > AI Assistants > Set up local
-AI…). Hertzon looks at the memory of the computer, recommends a model, downloads it together with the program
+Choose **Local AI** at the bottom of the chat and click **Set up local AI…** (or Tools > AI Assistants > Local AI >
+Set Up…). Hertzon looks at the memory of the computer, recommends a model, downloads it together with the program
 [Ollama](https://ollama.com) that runs it, starts both and lets the model call a test tool. You can go on working
 meanwhile; when you stop the download of the model, the next setup goes on where it was. After that the chat works without
 internet, account or cost per message, and the conversation does not leave the computer.

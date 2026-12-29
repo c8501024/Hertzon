@@ -13,14 +13,15 @@ import secrets
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QTimer
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QFontDatabase, QGuiApplication, QKeySequence
 from PySide6.QtNetwork import QHostAddress, QTcpServer
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox, QPushButton, QGridLayout,
-                               QGroupBox, QPlainTextEdit, QDialogButtonBox, QMessageBox)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QMessageBox,
+                               QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from ..mcp import clients
 from ..mcp.live import link_dir
+from . import theme
 from .ai_animation import AiAnimation
 
 #: only read a few values of the window: answered at once, also while it computes. Without an answer to "hello" the
@@ -402,82 +403,250 @@ class AiLink(QObject):
         return out
 
 
+GREEN = "#2b8a4b"                     # found, registered
+
+
+def _muted(text: str) -> QLabel:
+    lab = QLabel(text)
+    lab.setWordWrap(True)
+    lab.setStyleSheet(theme.css(f"color: {theme.MUTED};"))
+    return lab
+
+
+def _bold(w, larger: int = 0):
+    f = w.font()
+    f.setBold(True)
+    if larger and f.pointSize() > 0:
+        f.setPointSize(f.pointSize() + larger)
+    w.setFont(f)
+    return w
+
+
+class _Card(QFrame):
+    """A section of the dialog: a surface with a thin frame, rows in it separated by lines."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("Card")
+        self.setStyleSheet(theme.css(f"QFrame#Card {{ background: palette(base); border: 1px solid {theme.LINE}; "
+                                     "border-radius: 8px; }"))
+        self.lay = QVBoxLayout(self)
+        self.lay.setContentsMargins(16, 14, 16, 8)
+        self.lay.setSpacing(0)
+
+    def head(self, box: QWidget, text: str, badge: str = "") -> None:
+        """The title or a switch with what it means below; rows start where the text of the title does."""
+        self.indent = 22 if isinstance(box, QCheckBox) else 0
+        row = QHBoxLayout()
+        row.addWidget(_bold(box))
+        if badge:
+            b = QLabel(badge)
+            colours = f"background: {theme.WINDOW}; color: {theme.MUTED};" if badge == "optional" else \
+                f"background: {theme.GOLD_BG}; color: #7a5610;"
+            b.setStyleSheet(theme.css(colours + " border-radius: 4px; padding: 1px 7px;"))
+            row.addSpacing(4)
+            row.addWidget(b)
+        row.addStretch(1)
+        self.lay.addLayout(row)
+        note = _muted(text)
+        note.setContentsMargins(self.indent, 4, 0, 10)
+        self.lay.addWidget(note)
+
+    def rule(self) -> None:
+        line = QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet(theme.css(f"background: {theme.LINE}; border: none;"))
+        self.lay.addWidget(line)
+
+    def row(self, name: str, note: str, *right: QWidget) -> None:
+        self.rule()
+        w = QWidget()
+        w.setMinimumHeight(46 if note else 40)
+        h = QHBoxLayout(w)
+        h.setContentsMargins(self.indent, 5, 0, 5)
+        h.setSpacing(8)
+        names = QVBoxLayout()
+        names.setSpacing(1)
+        names.addStretch(1)
+        names.addWidget(QLabel(name))
+        if note:
+            names.addWidget(_muted(note))
+        names.addStretch(1)
+        h.addLayout(names, 1)
+        for r in right:
+            h.addWidget(r, 0, Qt.AlignVCenter)
+        self.lay.addWidget(w)
+
+
+def _state(lab: QLabel, text: str, on: bool) -> None:
+    lab.setText(f"●  {text}" if on else text)
+    lab.setStyleSheet(theme.css(f"color: {GREEN if on else theme.MUTED};"))
+
+
+def _button(text: str, slot, tip: str = "") -> QPushButton:
+    b = QPushButton(text)
+    b.setAutoDefault(False)                       # Enter closes the dialog, it does not register anything
+    b.setToolTip(tip)
+    b.setMinimumWidth(92)
+    b.clicked.connect(lambda _=False: slot())
+    return b
+
+
 class AiAssistantsDialog(QDialog):
     def __init__(self, win):
         super().__init__(win)
         self.win = win
-        self.setWindowTitle("AI Assistants (MCP)")
-        self.resize(760, 620)
-        lay = QVBoxLayout(self)
-        intro = QLabel(
-            "Hertzon includes an MCP server. Registered with Claude Code, Codex, VS Code or Antigravity, the "
-            "assistant can build models, assign ports and boundaries, run analyses and read the results, for example "
-            "\"build a 2.45 GHz patch antenna on FR4 and give me S11 and the gain\".")
-        intro.setWordWrap(True)
-        lay.addWidget(intro)
-        self.live = QCheckBox("Let AI assistants work in this window (live link: changes appear here, Ctrl+Z undoes "
-                              "them, analyses run in this solve queue). Registers Hertzon with the installed "
-                              "assistants.")
-        self.live.setChecked(win.ai_link.running)
         self._quiet = False
-        self.live.toggled.connect(self._toggle_live)
-        lay.addWidget(self.live)
-        self.chat = QCheckBox("Show the AI chat in Hertzon (highly experimental): a chat dock (View > AI Chat) that runs your "
-                              "installed Claude Code with the Hertzon tools of this window. You sign in to Claude Code "
-                              "yourself (run claude once in a terminal); Hertzon never sees your credentials.")
-        from .ai_chat import chat_enabled
-        self.chat.setChecked(chat_enabled(win.settings))
-        self.chat.toggled.connect(self._toggle_chat)
-        lay.addWidget(self.chat)
-        from . import ai_agents
-        found = set(ai_agents.installed())
-        rows = "".join(f"<br>{'✓' if k in found else '–'} {a.hint}"
-                       + ("" if k in found or not a.setup_url else f" (<a href='{a.setup_url}'>install</a>)")
-                       for k, a in ai_agents.AGENTS.items())
-        self.agents = QLabel("Agents for the chat (chosen for each new chat, only installed ones are offered):" + rows)
-        self.agents.setTextFormat(Qt.RichText)
-        self.agents.setOpenExternalLinks(True)
-        self.agents.setContentsMargins(22, 0, 0, 0)
-        lay.addWidget(self.agents)
-        lrow = QHBoxLayout()
-        lrow.setContentsMargins(22, 0, 0, 0)
-        self.local = QPushButton("Set up local AI…")
-        self.local.setToolTip("Download an open language model for the AI Chat that runs on this computer")
-        self.local.clicked.connect(self._setup_local)
-        lrow.addWidget(self.local)
-        lrow.addStretch(1)
-        lay.addLayout(lrow)
-        box = QGroupBox("Register the Hertzon server")
-        g = QGridLayout(box)
-        self.status = {}
-        for r, c in enumerate(clients.CLIENTS):
-            g.addWidget(QLabel(clients.TITLES[c]), r, 0)
-            st = QLabel("checking ...")
-            self.status[c] = st
-            g.addWidget(st, r, 1)
-            b1 = QPushButton("Register")
-            b1.clicked.connect(lambda _=False, c=c: self._do(c, True))
-            b2 = QPushButton("Remove")
-            b2.clicked.connect(lambda _=False, c=c: self._do(c, False))
-            g.addWidget(b1, r, 2)
-            g.addWidget(b2, r, 3)
-        g.setColumnStretch(1, 1)
-        lay.addWidget(box)
-        lay.addWidget(QLabel("Manual configuration (other clients, or if registering fails):"))
-        self.text = QPlainTextEdit(clients.snippets())
-        self.text.setReadOnly(True)
-        self.text.setLineWrapMode(QPlainTextEdit.NoWrap)
-        lay.addWidget(self.text, 1)
-        row = QHBoxLayout()
-        cp = QPushButton("Copy")
-        cp.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.text.toPlainText()))
-        row.addWidget(cp)
-        row.addStretch(1)
+        self.setWindowTitle("AI Assistants (MCP)")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(20, 18, 20, 18)
+        lay.setSpacing(14)
+        top = QVBoxLayout()
+        top.setSpacing(4)
+        top.addWidget(_bold(QLabel("Work on your design with an AI assistant"), 3))
+        top.addWidget(_muted("It builds models, assigns ports and boundaries, runs analyses and reads the results. Ask for "
+                             "example: \"Build a 2.45 GHz patch antenna on FR4 and give me S11 and the gain.\""))
+        lay.addLayout(top)
+        lay.addWidget(self._chat_card())
+        lay.addWidget(self._apps_card())
+        lay.addWidget(self._manual_card())
+        lay.addStretch(1)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setWidget(page)
+        self.scroll.setMinimumWidth(page.minimumSizeHint().width() + self.scroll.verticalScrollBar().sizeHint().width())
+        outer.addWidget(self.scroll, 1)
+        line = QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet(theme.css(f"background: {theme.LINE}; border: none;"))
+        outer.addWidget(line)
         bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.setContentsMargins(20, 10, 20, 10)
+        bb.button(QDialogButtonBox.Close).setDefault(True)
         bb.rejected.connect(self.reject)
-        row.addWidget(bb)
-        lay.addLayout(row)
+        outer.addWidget(bb)
+        width = 700
+        theme.fit_screen(self, width, page.layout().totalHeightForWidth(width) + bb.sizeHint().height() + 1)
         QTimer.singleShot(50, self._refresh)
+
+    def _chat_card(self) -> _Card:
+        from . import ai_agents
+        from .ai_chat import chat_enabled
+        card = _Card()
+        self.chat = QCheckBox("Show the AI chat in Hertzon")
+        self.chat.setChecked(chat_enabled(self.win.settings))
+        self.chat.toggled.connect(self._toggle_chat)
+        card.head(self.chat, "A chat beside the model (View > AI Chat). It runs one of these agents on this computer, chosen for "
+                             "each new chat. You sign in to the agent yourself; Hertzon never sees your credentials.",
+                  "highly experimental")
+        found = set(ai_agents.installed())
+        self.agents = {}
+        for k, a in ai_agents.AGENTS.items():
+            st = self.agents[k] = QLabel()
+            local = a.kind == "local"
+            _state(st, ("Ready" if local else "Installed") if k in found else "Not set up" if local else "Not installed",
+                   k in found)
+            right = [st]
+            if local:
+                self.local = _button("Manage…" if k in found else "Set Up…", self._setup_local,
+                                     "Download an open language model for the AI Chat that runs on this computer")
+                right.append(self.local)
+            elif k not in found and a.setup_url:
+                right.append(_button("Install…", lambda u=a.setup_url: QDesktopServices.openUrl(QUrl(u)),
+                                     f"Open the installation guide: {a.setup_url}"))
+            card.row("Claude Code" if a.kind == "claude" else a.short, a.hint, *right)
+        return card
+
+    def _apps_card(self) -> _Card:
+        card = _Card()
+        card.head(QLabel("Use Hertzon from other AI apps"),
+                  "Register Hertzon once with your app, restart the app and ask it. That is all it needs: it opens a Hertzon "
+                  "window of its own to work in.")
+        self.status, self.again, self.action = {}, {}, {}
+        for c in clients.CLIENTS:
+            st = self.status[c] = QLabel()
+            _state(st, "Checking…", False)
+            again = self.again[c] = _button("Register Again", lambda c=c: self._do(c, True),
+                                            "Write the entry anew, for example after Hertzon was moved")
+            again.hide()
+            act = self.action[c] = _button("Register", lambda c=c: self._do(c, not self._registered(c)))
+            act.setEnabled(False)
+            card.row(clients.TITLES[c], "", st, again, act)
+        card.rule()
+        card.lay.addSpacing(12)
+        self.live = QCheckBox("Also let them work in this open window")
+        self.live.setChecked(self.win.ai_link.running)
+        self.live.toggled.connect(self._toggle_live)
+        undo = QKeySequence(QKeySequence.Undo).toString(QKeySequence.NativeText)
+        card.head(self.live, f"Their changes to the project shown here appear at once, {undo} undoes them, and analyses run in the "
+                             "queue of this window. Registering an app switches this on; switching it on registers the "
+                             "installed apps.", "optional")
+        return card
+
+    def _manual_card(self) -> _Card:
+        card = _Card()
+        card.lay.setContentsMargins(10, 8, 16, 8)
+        self.manual = QToolButton()
+        self.manual.setText("Manual configuration")
+        self.manual.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.manual.setArrowType(Qt.RightArrow)
+        self.manual.setCheckable(True)
+        self.manual.setAutoRaise(True)
+        self.manual.setStyleSheet("QToolButton { border: none; background: transparent; padding: 4px; }")
+        self.manual.toggled.connect(self._toggle_manual)
+        row = QHBoxLayout()
+        row.addWidget(_bold(self.manual))
+        note = _muted("for other apps, or if registering fails")
+        note.setWordWrap(False)
+        row.addWidget(note)
+        row.addStretch(1)
+        card.lay.addLayout(row)
+        self.manual_box = QWidget()
+        v = QVBoxLayout(self.manual_box)
+        v.setContentsMargins(12, 6, 0, 6)
+        v.setSpacing(8)
+        self.parts = clients.snippet_parts()
+        self.which = QComboBox()
+        self.which.addItems([p[0] for p in self.parts])
+        self.where = _muted("")
+        self.where.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.where.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        cp = _button("Copy", lambda: QGuiApplication.clipboard().setText(self.text.toPlainText()))
+        row = QHBoxLayout()
+        row.addWidget(self.which)
+        row.addWidget(self.where, 1)
+        row.addWidget(cp)
+        v.addLayout(row)
+        self.text = QPlainTextEdit()
+        self.text.setReadOnly(True)
+        self.text.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
+        self.text.setFixedHeight(self.text.fontMetrics().lineSpacing() * 13)
+        v.addWidget(self.text)
+        self.manual_box.hide()
+        card.lay.addWidget(self.manual_box)
+        self.which.currentIndexChanged.connect(self._show_part)
+        self._show_part(0)
+        return card
+
+    def _show_part(self, i: int) -> None:
+        _, where, text = self.parts[i]
+        self.where.setText(where)
+        self.text.setPlainText(text)
+
+    def _toggle_manual(self, on: bool) -> None:
+        self.manual.setArrowType(Qt.DownArrow if on else Qt.RightArrow)
+        self.manual_box.setVisible(on)
+        if on:                                    # after the layout: show what just opened
+            QTimer.singleShot(0, lambda: self.scroll.ensureWidgetVisible(self.manual_box))
+
+    def _registered(self, client: str) -> bool:
+        return self.action[client].text() == "Remove"
 
     def _toggle_chat(self, on: bool) -> None:
         from .ai_chat import warned
@@ -510,15 +679,25 @@ class AiAssistantsDialog(QDialog):
             for c in list(self.status):
                 try:
                     out[c] = clients.status(c)
+                    if out[c] == "not registered" and not clients.installed(c):
+                        out[c] = "app not found"
                 except Exception as e:  # noqa: BLE001
                     out[c] = f"unknown ({e})"
             return out
         try:
             texts = busy.run(ask)
-        except RuntimeError:                      # busy with something else: asked again when the page shows
+        except RuntimeError:                      # busy with something else: asked again
+            if self.isVisible():
+                QTimer.singleShot(1000, self._refresh)
             return
         for c, lab in self.status.items():
-            lab.setText(texts.get(c, "unknown"))
+            text = texts.get(c, "unknown")
+            on = text == "registered"
+            _state(lab, text[:1].upper() + text[1:] if len(text) < 30 else "Unknown", on)
+            lab.setToolTip(text)
+            self.again[c].setVisible(on)
+            self.action[c].setText("Remove" if on else "Register")
+            self.action[c].setEnabled(True)
 
     def _do(self, client: str, install: bool) -> None:
         from . import busy

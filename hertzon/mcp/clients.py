@@ -594,13 +594,19 @@ def _quote(a: str) -> str:
     return f'"{a}"' if (" " in a or "\\" in a) else a
 
 
-def snippets() -> str:
-    """Manual configuration for every client (and others that read the common mcpServers format)."""
+def snippet_parts() -> list[tuple[str, str, str]]:
+    """Manual configuration per client: its name, where the text goes, the text."""
     s = server_spec()
     generic = json.dumps({"mcpServers": {NAME: s}}, indent=2)
     vs = json.dumps({"servers": {NAME: vscode_entry()}}, indent=2)
-    return ("Claude Code (terminal):\n  " + " ".join(_quote(a) for a in claude_command()) + "\n\n"
-            f"Codex ({codex_config()}):\n" + codex_block() + "\n"
-            "VS Code (mcp.json):\n" + vs + "\n\n"
-            f"Claude Desktop, Antigravity ({antigravity_configs()[0]}), Cursor and other clients "
-            "(mcpServers):\n" + generic + "\n")
+    return [("Claude Code", "run in a terminal", " ".join(_quote(a) for a in claude_command())),
+            ("Codex", str(codex_config()), codex_block().rstrip("\n")),
+            ("VS Code", "mcp.json", vs),
+            ("Claude desktop app", str(desktop_config()), generic),
+            ("Antigravity", str(antigravity_configs()[0]), generic),
+            ("Cursor and others", "mcpServers", generic)]
+
+
+def snippets() -> str:
+    """Manual configuration for every client (and others that read the common mcpServers format)."""
+    return "\n\n".join(f"{name} ({where}):\n{text}" for name, where, text in snippet_parts()) + "\n"

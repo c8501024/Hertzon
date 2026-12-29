@@ -426,10 +426,10 @@ simulations: "build a 2.45 GHz patch on FR4 with a lumped port, solve it and giv
    `~/.codex/config.toml`, VS Code in its user `mcp.json`, Antigravity in `~/.gemini/config/mcp_config.json`).
    Without the GUI: `python -m hertzon.mcp --install claude` (or `desktop`, `codex`, `vscode`, `antigravity`, `all`);
    `python -m hertzon.mcp --config` prints the settings for other clients.
-2. Tick **Let AI assistants work in this window**. This also registers Hertzon with every installed
+2. Optional: **Also let them work in this open window** (pressing *Register* in the window switches it on). Switching it on also registers Hertzon with every installed
    Claude Code, Claude desktop app, Codex and Antigravity that does not list it yet. Changes then appear in the open window at once
-   (Ctrl+Z undoes them) and analyses run in its solve queue. Without the live link the assistant works
-   on the `.hzn` files and runs the solver in the background.
+   (Ctrl+Z undoes them) and analyses run in its solve queue. Without it the assistant opens a Hertzon window of its own.
+   With the environment variable `HERTZON_MCP_MODE=file` it works on the `.hzn` files in the background, without a window.
 3. Start a new session of the assistant and ask for a simulation.
 
 ### AI Chat in the window, also with a model on your own computer
