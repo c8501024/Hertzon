@@ -608,7 +608,7 @@ goal is met.
 4. Start a new session of your assistant so it loads the Hertzon server.
 
 ![AI Assistants dialog](tutorial/mcp_dialog.png)
-***Tools > AI Assistants (MCP)...**: the live link checkbox and one Register button per assistant.*
+***Tools > AI Assistants (MCP)...**: the AI chat with its agents, the live link and one Register button per assistant.*
 
 ### 5.2 Ask for a simulation
 

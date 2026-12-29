@@ -6,6 +6,9 @@ the GitHub release notes.
 ## Unreleased
 
 ### Changed
+- **AI Assistants window:** tidied up. The AI chat with its agents and the AI apps outside Hertzon are two separate sections,
+  each row shows its state and only the buttons that apply, and an app that is not on this computer is marked as such. The
+  manual configuration is folded away and shows, and copies, one app at a time.
 - **AI assistants:** a finished optimization says that its best values are not in the design until `apply_optimization`
   writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
   S-parameters of a setup that is not solved, the answer says how to solve it.

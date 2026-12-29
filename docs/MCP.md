@@ -131,8 +131,8 @@ The chat starts in the project's folder.
 
 ### Local AI: a model on your own computer
 
-Choose **Local AI** at the bottom of the chat and click **Set up local AI…** (or Tools > AI Assistants > Set up local
-AI…). Hertzon looks at the memory of the computer, recommends a model, downloads it together with the program
+Choose **Local AI** at the bottom of the chat and click **Set up local AI…** (or Tools > AI Assistants > Local AI >
+Set Up…). Hertzon looks at the memory of the computer, recommends a model, downloads it together with the program
 [Ollama](https://ollama.com) that runs it, starts both and lets the model call a test tool. You can go on working
 meanwhile; when you stop the download of the model, the next setup goes on where it was. After that the chat works without
 internet, account or cost per message, and the conversation does not leave the computer.

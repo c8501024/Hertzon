@@ -27,7 +27,7 @@ class Agent:
     kind: str = "acp"              # "claude" (stream-json), "acp" or "local" (Hertzon's own agent, hertzon/localai)
     setup_url: str = ""
     sign_in: str = ""              # how the user signs in, shown when the agent says it is not signed in
-    hint: str = ""                 # one line in Tools > AI Assistants
+    hint: str = ""                 # what it needs, below its name in Tools > AI Assistants
 
     @property
     def short(self) -> str:
@@ -38,18 +38,18 @@ class Agent:
 AGENTS: dict[str, Agent] = {a.key: a for a in (
     Agent("claude", "Claude", ("claude",), kind="claude", setup_url="https://code.claude.com/docs/en/setup",
           sign_in="run claude once in a terminal and sign in (Claude subscription or your own API key)",
-          hint="Claude Code"),
+          hint="Claude subscription or your own API key"),
     Agent("gemini", "Gemini CLI (API key)", ("gemini",), ("--acp",),
           setup_url="https://geminicli.com/docs/get-started/installation/",
           sign_in="set your Gemini API key (GEMINI_API_KEY) or run gemini once in a terminal",
-          hint="Gemini CLI (Gemini API key; for a Google account use Antigravity)"),
+          hint="Gemini API key; for a Google account use Antigravity"),
     Agent("antigravity", "Antigravity (Google account)", ("agy",), ("acp",), setup_url="https://antigravity.google/docs/cli/acp/",
           sign_in="run agy acp --login once in a terminal (Google account)",
-          hint="Antigravity CLI (Google account)"),
+          hint="Google account"),
     Agent("codex", "Codex", ("codex-acp",), setup_url="https://github.com/zed-industries/codex-acp",
           sign_in="run codex once in a terminal and sign in (ChatGPT account or OpenAI API key)",
-          hint="Codex through codex-acp"),
-    Agent("local", "Local AI", kind="local", hint="Local AI: an open model on this computer, no account"),
+          hint="ChatGPT account or OpenAI API key, through codex-acp"),
+    Agent("local", "Local AI", kind="local", hint="An open model on this computer, no account"),
 )}
 
 
