@@ -9,9 +9,9 @@ the GitHub release notes.
 - **Schematic:** the window froze and took gigabytes of memory when the schematic was zoomed far out, again at every
   progress step of a running analysis or optimization (seen during a multi-fidelity optimization on a Mac). The grid
   dots become coarser when zoomed out, and zooming out stops while the drawing is still easy to see.
-- **Trackpad:** a two-finger pinch zooms the schematic, the board layout and the 3D view. In the schematic and the
-  board layout a swipe zooms in proportion to its length instead of one wheel notch per event, and a horizontal swipe
-  no longer zooms out.
+- **Trackpad:** a two-finger swipe moves the schematic, the board layout and the 3D view, a pinch zooms them. Before, a
+  swipe in any direction zoomed, much too fast in the schematic. Cmd (Ctrl) with a swipe zooms too; a mouse wheel zooms
+  as before. On Windows a swipe still zooms: there it looks like a mouse wheel.
 
 ## 0.5.3 (2026-12-29)
 

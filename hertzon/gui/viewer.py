@@ -956,7 +956,12 @@ class ModelerView(QWidget):
         if self.draw is not None and ev.type() == QEvent.KeyPress and ev.key() in (Qt.Key_Tab, Qt.Key_Backtab):
             self.tabPressed.emit()
             return True
-        from .view_zoom import pinch_factor
+        from .view_zoom import pinch_factor, swipe
+        d = swipe(ev) if ev.type() == QEvent.Wheel else None
+        if d is not None:                 # two-finger swipe on a trackpad
+            x, y = ev.position().x(), ev.position().y()
+            self._pan_by(self._display_pos(x, y), self._display_pos(x + d.x(), y + d.y()))
+            return True
         f = pinch_factor(ev)
         if f is not None:                 # two-finger pinch on a trackpad
             self.zoom_at_cursor(f, self._display_pos(ev.position().x(), ev.position().y()))

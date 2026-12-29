@@ -24,7 +24,7 @@ from .circuit_thumb import THUMB, design_thumbnail
 from .theme import (GOLD, INK, MODEL_CIRCUIT, MODEL_CIRCUIT_BG, MODEL_ERROR, MODEL_FEM, MODEL_FEM_BG, MODEL_NONE,
                     MODEL_NONE_BG, MUTED)
 from .trees import MIME_DESIGN
-from .view_zoom import pinch_factor, wheel_factor, zoom
+from .view_zoom import pan, pinch_factor, swipe, wheel_factor, zoom
 
 MIME_PART = "application/x-hertzon-part"
 MIME_CIRCUIT = "application/x-hertzon-circuit"          # copied schematic parts on the clipboard
@@ -772,7 +772,12 @@ class SchematicView(QGraphicsView):
         return step
 
     def wheelEvent(self, e) -> None:
-        self.zoom(wheel_factor(e))
+        d = swipe(e)
+        if d is None:
+            self.zoom(wheel_factor(e))
+        else:
+            pan(self, d.x(), d.y())
+        e.accept()
 
     def zoom(self, f: float) -> None:
         zoom(self, f, self.MAX_SCALE)
@@ -848,9 +853,7 @@ class SchematicView(QGraphicsView):
 
     def pan_by(self, dx: float, dy: float) -> None:
         """Move the drawing with the mouse: dx, dy in screen pixels."""
-        h, v = self.horizontalScrollBar(), self.verticalScrollBar()
-        h.setValue(h.value() - int(round(dx)))
-        v.setValue(v.value() - int(round(dy)))
+        pan(self, dx, dy)
 
     def keyReleaseEvent(self, e) -> None:
         if e.key() == Qt.Key_Space and not e.isAutoRepeat():

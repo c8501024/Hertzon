@@ -225,3 +225,48 @@ def test_a_trackpad_pinch_zooms_schematic_board_and_3d_view():
         assert len(seen) == 1 and seen[0][0] == 1.2 and len(seen[0][1]) == 2
     finally:
         w.close()
+
+
+def _swipe(dx, dy, phase=None, mod=None):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    p = QPointF(200, 150)
+    return QWheelEvent(p, p, QPoint(dx, dy), QPoint(2 * dx, 2 * dy), Qt.NoButton, mod or Qt.NoModifier,
+                       Qt.ScrollUpdate if phase is None else phase, False)
+
+
+def test_a_trackpad_swipe_moves_the_drawing_and_a_mouse_wheel_zooms():
+    import types
+    import numpy as np
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QGraphicsScene
+    from hertzon.gui.board_editor import BoardView
+    from hertzon.gui.main_window import MainWindow
+    app = QApplication.instance() or QApplication([])
+    scene = QGraphicsScene(-3000, -3000, 6000, 6000)
+    board = BoardView(types.SimpleNamespace(scene=scene))
+    w = MainWindow()
+    try:
+        for view in (w.circuit.view, board):
+            view.resize(400, 300)
+            view.show()
+            app.processEvents()
+            h, v, s = view.horizontalScrollBar(), view.verticalScrollBar(), view.transform().m11()
+            h0, v0 = h.value(), v.value()
+            QApplication.sendEvent(view.viewport(), _swipe(30, -20))
+            QApplication.sendEvent(view.viewport(), _swipe(5, 0, Qt.ScrollMomentum))
+            assert (h.value() - h0, v.value() - v0) == (-35, 20)      # the drawing follows the fingers
+            assert view.transform().m11() == s
+            QApplication.sendEvent(view.viewport(), _swipe(0, 60, mod=Qt.ControlModifier))
+            assert view.transform().m11() > s                         # Cmd + swipe
+            s = view.transform().m11()
+            QApplication.sendEvent(view.viewport(), _swipe(0, 60, Qt.NoScrollPhase))
+            assert abs(view.transform().m11() - 1.15 * s) < 1e-9      # a mouse wheel
+        moves = []
+        w.view._pan_by = lambda last, pos: moves.append((pos[0] - last[0], pos[1] - last[1]))
+        w.view.zoom_at_cursor = lambda *a: moves.append("zoom")
+        QApplication.sendEvent(w.view.plotter.interactor, _swipe(30, -20))
+        r = w.view.plotter.interactor.devicePixelRatioF()
+        assert np.allclose(moves, [(30 * r, 20 * r)])                 # VTK counts from the bottom
+    finally:
+        w.close()

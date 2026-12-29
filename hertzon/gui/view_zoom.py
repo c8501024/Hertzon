@@ -1,8 +1,10 @@
-"""Zoom of the drawings with the mouse wheel, the trackpad and the zoom buttons: schematic and board layout (graphics
-views); the 3D view uses pinch_factor."""
+"""Zoom and pan with the mouse wheel, the trackpad and the zoom buttons, the same in the schematic, the board layout
+(graphics views) and the 3D view: a mouse wheel zooms; on a trackpad a two-finger swipe moves the drawing and a pinch
+zooms."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QInputDevice
 
 NOTCH = 1.15                    # zoom of one notch of a mouse wheel (120 units of angleDelta)
 FARTHEST = 0.25                 # zoomed out as far as possible: the drawing still fills this part of the window ...
@@ -10,9 +12,29 @@ LO_MAX = 0.5                    # ... but a small or empty drawing can always go
 
 
 def wheel_factor(e) -> float:
-    """Zoom of a wheel event in proportion to its vertical movement: a trackpad sends many small events for one swipe,
-    each of which used to zoom like a whole notch. A horizontal swipe does not zoom."""
+    """Zoom of a wheel event in proportion to its vertical movement: one that comes in many small events must not zoom
+    by a whole notch for each of them. Horizontal movement does not zoom."""
     return NOTCH ** (e.angleDelta().y() / 120)
+
+
+def swipe(e) -> QPointF | None:
+    """Movement (logical pixels) of a two-finger swipe on a trackpad, None for a mouse wheel and for a swipe with Ctrl
+    (Cmd on a Mac), which zoom. Trackpad events have a scroll phase or come from a touchpad device; where the system
+    tells neither (Windows), a trackpad is a mouse wheel."""
+    if e.modifiers() & Qt.ControlModifier:
+        return None
+    if e.phase() == Qt.NoScrollPhase and e.device().type() != QInputDevice.DeviceType.TouchPad:
+        return None
+    if not e.pixelDelta().isNull():
+        return QPointF(e.pixelDelta())
+    return QPointF(e.angleDelta()) / 8 * 3          # 15 degrees (120 units): 45 pixels
+
+
+def pan(view, dx: float, dy: float) -> None:
+    """Move the drawing of a QGraphicsView by dx, dy screen pixels."""
+    h, v = view.horizontalScrollBar(), view.verticalScrollBar()
+    h.setValue(h.value() - int(round(dx)))
+    v.setValue(v.value() - int(round(dy)))
 
 
 def pinch_factor(e) -> float | None:
