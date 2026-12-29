@@ -6,9 +6,8 @@ the GitHub release notes.
 ## 0.5.2 (2026-12-29)
 
 The experimental solution type *Planar MoM* now solves the board as it is drawn unless you choose otherwise, also with several
-layers. It reads layouts
-of the Design Wizard that it refused before, and a wrong S21 between ports of different impedances is corrected. The 3D FEM
-and its results are those of 0.5.1.
+layers. On an infinite board it is 3 to 10 times faster than before. It reads layouts of the Design Wizard that it refused
+before, and a wrong S21 between ports of different impedances is corrected. The 3D FEM and its results are those of 0.5.1.
 
 ### Added
 - **Planar MoM, boards of several layers as drawn:** *Board: As drawn* reads any number of dielectric layers with metal on every
@@ -26,8 +25,14 @@ and its results are those of 0.5.1.
   Wave Ports or layers of different outlines and very large layouts start with *Infinite*, and Hertzon says why. Projects saved
   before keep *Infinite*. On six patch antennas of the Design Wizard from 2.45 to 24 GHz the whole analysis takes 2 to 5 s
   instead of 5 to 17 s (3D FEM: 23 s to 2 min 42 s), and S11 is closer to 3D FEM on all six. Couplers, dividers and filters
-  are 2 to 28 times faster. Boards of several wavelengths such as arrays can take two to three times as long; choose
-  *Infinite* there when the time matters.
+  are 2 to 28 times faster. Boards of several wavelengths take longer as drawn (the 1×4 array of the examples 39 s, on an
+  infinite board 4 s); choose *Infinite* for arrays and large feed networks when the time matters.
+- **Planar MoM, infinite boards 3 to 10 times faster:** a sweep now needs one factorised matrix, where before it solved the full
+  problem at many frequencies. The whole analysis takes 4 s instead of 13 to 15 s for the edge-coupled filter, the hairpin
+  filter, a patch antenna and the 1×4 array, 29 s instead of 4 min 48 s for a low-pass filter from 0.1 to 5.4 GHz, and 21 s
+  instead of 2 min 30 s for a feed network with four outputs. It needs a fifth to a half of the memory. S agrees with a
+  separate solution at each frequency to 0.0001 (before 0.0014). A slider of the tuning window answers after 3 s instead of
+  8 s for the array (hertzon-mom 0.3.1).
 - **Planar MoM, help:** the setup dialog, the documentation and the skills of the Claude plugin describe both boards; the
   documentation compares them with 3D FEM and has a new tutorial chapter, an antenna at the board edge.
 

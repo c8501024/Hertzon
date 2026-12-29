@@ -10,7 +10,7 @@ The setup option **Board** decides how the edge of the board is treated:
 | Board | Substrate and ground | Good for | Whole analysis, examples below |
 |---|---|---|---|
 | **As drawn** (default) | end where they are drawn, with a ground of any shape or none | boards with one or more layers: antennas, also at the board edge, slotted grounds, vias, filters | 1.4 to 8 s, four copper layers 27 s, the 1×4 array 39 s |
-| **Infinite** | have no edge | large arrays and feed networks, Wave Ports, E and H fields in the layers | 13 to 14 s |
+| **Infinite** | have no edge | large arrays and feed networks, Wave Ports, E and H fields in the layers | 4 s, the 1×4 array too |
 
 A new setup starts with *As drawn* wherever the design can be solved that way. For Wave Ports, for layers with different outlines and
 for layouts of more than about 12,000 unknowns, such as arrays of 16 patches, it starts with *Infinite*, and the setup dialog
@@ -69,30 +69,30 @@ layers together, so a board of four full layers takes much longer than one of tw
 
 | Layout | Planar MoM, as drawn | Planar MoM, infinite board | 3D FEM | Result: as drawn / infinite / 3D FEM |
 |---|---|---|---|---|
-| Edge-coupled filter, 0.508 mm | 8 s | 14 s | 7 min 15 s | 3 dB band 4.787 to 5.140 / 4.772 to 5.107 / 4.783 to 5.145 GHz |
-| Hairpin filter, 0.508 mm | 2 s | 14 s | 6 min 32 s | 3 dB band 2.351 to 2.632 / 2.362 to 2.616 / 2.393 to 2.700 GHz |
-| Patch antenna, 0.25 mm FR4 | 5 s | 13 s | 1 min 51 s | resonance 2.548 / 2.547 / 2.546 GHz |
-| Patch antenna, 0.1 mm FR4 | 4 s | needs more than 13 GB | 2 min 36 s | resonance 2.434 / – / 2.425 GHz |
-| 1×4 patch array with feed network (example `PlanarPatchArray_10G`) | 39 s | 13 s | 4 min 16 s | resonance 9.98 / 9.99 / 9.98 GHz, gain 13.2 / 13.5 / 13.2 dBi |
+| Edge-coupled filter, 0.508 mm | 8 s | 4 s | 7 min 15 s | 3 dB band 4.787 to 5.140 / 4.772 to 5.107 / 4.783 to 5.145 GHz |
+| Hairpin filter, 0.508 mm | 2 s | 4 s | 6 min 32 s | 3 dB band 2.351 to 2.632 / 2.362 to 2.616 / 2.393 to 2.700 GHz |
+| Patch antenna, 0.25 mm FR4 | 5 s | 4 s | 1 min 51 s | resonance 2.548 / 2.547 / 2.546 GHz |
+| Patch antenna, 0.1 mm FR4 | 4 s | more than 3 min | 2 min 36 s | resonance 2.434 / – / 2.425 GHz |
+| 1×4 patch array with feed network (example `PlanarPatchArray_10G`) | 39 s | 4 s | 4 min 16 s | resonance 9.98 / 9.99 / 9.98 GHz, gain 13.2 / 13.5 / 13.2 dBi |
 
-On one dielectric layer *As drawn* is the closer model and, except for large boards, also the faster one. The insertion loss of the
-edge-coupled filter is 1.8 / 1.9 / 1.8 dB, that of the hairpin filter 1.3 / 1.4 / 1.1 dB, in the same order. More layouts of the
-Design Wizard, each with its own sweep:
+On one dielectric layer *As drawn* is the closer model. On small boards both take about the same time, on boards of several
+wavelengths the infinite board is much faster. The insertion loss of the edge-coupled filter is 1.8 / 1.9 / 1.8 dB, that of the
+hairpin filter 1.3 / 1.4 / 1.1 dB, in the same order. More layouts of the Design Wizard, each with its own sweep:
 
 | Layout | Planar MoM, as drawn | Planar MoM, infinite board |
 |---|---|---|
-| Six patch antennas, 2.45 to 24 GHz | 2 to 5 s | 5 to 17 s |
-| Branch-line and coupled-line coupler, tee divider, quarter-wave transformer | 3 to 4 s | 10 to 25 s |
-| Stub bandstop filter, 0.3 to 5.7 GHz | 8 s | 31 s |
-| Stepped low-pass filter, 0.1 to 5.4 GHz | 10 s | 4 min 48 s |
-| Series feed with four outputs, 2.2 to 2.7 GHz | 37 s | 2 min 3 s |
-| Corporate feed with four outputs, 0.508 mm, 2 to 2.9 GHz | 1 min 23 s | 2 min 30 s |
-| Corporate feed with four outputs, 1.6 mm FR4, 8 to 12 GHz | 1 min 49 s | 53 s |
+| Six patch antennas, 2.45 to 24 GHz | 2 to 5 s | 2 to 5 s |
+| Branch-line and coupled-line coupler, tee divider, quarter-wave transformer | 3 to 4 s | 2 to 4 s |
+| Stub bandstop filter, 0.3 to 5.7 GHz | 8 s | 10 s |
+| Stepped low-pass filter, 0.1 to 5.4 GHz | 10 s | 29 s |
+| Series feed with four outputs, 2.2 to 2.7 GHz | 37 s | 13 s |
+| Corporate feed with four outputs, 0.508 mm, 2 to 2.9 GHz | 1 min 23 s | 21 s |
+| Corporate feed with four outputs, 1.6 mm FR4, 8 to 12 GHz | 1 min 49 s | 8 s |
 
 The six patches were also solved with 3D FEM, in 23 s to 2 min 42 s: S11 of the board as drawn is closer to it on all six. A board
-of several wavelengths has much substrate to mesh, so the infinite board is the faster one for the array above and for the last
-feed. That feed radiates from its thick board: as drawn all S-parameters are within 0.11 of the 3D FEM, which needs 1 min 47 s,
-on the infinite board within 0.32.
+of several wavelengths has much substrate to mesh, so the infinite board is the faster one for the array above and for the
+feeds. The last feed radiates from its thick board: as drawn all S-parameters are within 0.11 of the 3D FEM, which needs
+1 min 47 s, on the infinite board within 0.32.
 
 The 3D FEM of both filters ended at the memory limit of the computer (15 GB), at ΔS 0.03 and 0.06. A finer 3D FEM mesh
 puts the band of the hairpin filter at 2.374 to 2.676 GHz, closer to the MoM (dots below). The mesh level *Accurate* refines
@@ -192,7 +192,8 @@ With **Board: Infinite** the layers and the ground plane go on without an edge.
 
 - Metal on one or more layers of a grounded dielectric stack, with vias, conductor and dielectric loss
 - Edge ports with the reference plane at the board edge, S-parameters renormalised to 50 Ω
-- A whole frequency sweep from a few full solutions (reduced-basis method)
+- A whole frequency sweep from one factorised matrix and a small basis of solutions, on very large boards from a few of them;
+  S agrees with a direct solution at each frequency to about 1e-4
 - Large boards such as patch arrays: from 16,000 unknowns, or when the full matrix does not fit into the memory, the
   coupling of distant parts is compressed and solved iteratively with characteristic basis functions (CBFM). An
   array of 32 patches (39,819 unknowns) takes 38 s and 3 GB per frequency on four cores; its full matrix alone
@@ -204,10 +205,10 @@ With **Board: Infinite** the layers and the ground plane go on without an edge.
 The substrate and the ground end at the board outline, or are laterally infinite with *Board: Infinite*.
 Enclosures and dielectric bodies are outside the model. For those, the 3D FEM solver remains the right tool.
 
-## Example of the Python package: a patch antenna in 25 seconds
+## Example of the Python package: a patch antenna in 11 seconds
 
 An inset-fed patch for 2.45 GHz on 1.6 mm FR4. The patch size comes from the transmission-line model, and
-the solver then sweeps the inset depth. Each of the six designs is a full-wave sweep and takes 2–3 s. The
+the solver then sweeps the inset depth. Each of the six designs is a full-wave sweep and takes just over a second. The
 best inset (9 mm) reaches −20 dB at 2.450 GHz, with 6.4 dBi directivity, 2.3 dBi gain and 40 % radiation
 efficiency (the FR4 loss dominates).
 
