@@ -141,10 +141,16 @@ internet, account or cost per message, and the conversation does not leave the c
 | Memory | Model | Download |
 |---|---|---|
 | 48 GB or more | Qwen4 35B-A3B | 37 GB |
+| 64 GB or more, as a further choice | Mistral 5 Nano 95B-A7B, compressed to 3 bits | 41 GB |
 | 32 GB | Muse Glimmer 1.5 30B | 19 GB |
 | 16 to 24 GB | Qwen3.5 9B (simple tasks only) | 7 GB |
 
-It is meant for Macs with Apple Silicon. On Windows and Linux (Intel/AMD, 64 bit) it works too, but without a graphics
+Mistral 5 Nano is larger than Qwen4 but strongly compressed, and it fills most of 64 GB of memory. The two have not been
+compared in Hertzon yet, so Qwen4 stays the recommendation. It comes from Hugging Face, because the versions in Ollama's
+library start at 53 GB. Its licence is a modified MIT licence: companies with more than $1 billion of revenue need an
+agreement with Mistral.
+
+Local AI is meant for Macs with Apple Silicon. On Windows and Linux (Intel/AMD, 64 bit) it works too, but without a graphics
 card whose memory holds most of the model the answers take very long. On Linux the setup needs the program `zstd`
 (`sudo apt install zstd`).
 
