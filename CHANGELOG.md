@@ -3,6 +3,14 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- **Planar MoM, ground planes up to the board edge:** as drawn, resonances of the space between two planes that both end at the
+  board edge came out 1 to 3 % too low, now about 1 % at most, with the usual 0.2 mm between copper and edge 0.5 % instead of
+  1.2 %. Such boards take longer: an inverted-F antenna on four copper layers 34 s instead of 27 s and 4.0 GB of memory instead
+  of 2.8 GB. Other boards are solved as before (hertzon-mom 0.3.2).
+
 ## 0.5.3 (2026-12-29)
 
 The AI Chat can now work with an open language model that runs on your own computer: no account, no cost per message, and
@@ -21,12 +29,6 @@ what you write stays there. The solvers and their results are those of 0.5.2.
 ### Changed
 - **AI assistants:** `list_structures` shows one structure (`key`) or only the names (`brief`); `get_results` reads
   "Setup1 : Sweep" as the window writes it and gives the exact minimum of the reflection next to the table.
-
-### Fixed
-- **Planar MoM, ground planes up to the board edge:** as drawn, resonances of the space between two planes that both end at the
-  board edge came out 1 to 3 % too low, now about 1 % at most, with the usual 0.2 mm between copper and edge 0.5 % instead of
-  1.2 %. Such boards take longer: an inverted-F antenna on four copper layers 34 s instead of 27 s and 4.0 GB of memory instead
-  of 2.8 GB. Other boards are solved as before (hertzon-mom 0.3.2).
 
 ## 0.5.2 (2026-12-29)
 
