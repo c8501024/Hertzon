@@ -26,12 +26,13 @@ minutes. What it leaves out: the metal has no thickness, there are no probe feed
 setup option `Board` decides about the board edge:
 
 - `"As drawn"` (default): the board ends at its outline and the ground is as large as drawn, with any shape or none: printed
-  IFAs and monopoles beside a ground, antennas at the board edge, small boards. One dielectric layer, metal on its two
-  faces, lumped ports (from the ground up to the line, or across a gap in the metal of one face). Resonance and
+  IFAs and monopoles beside a ground, antennas at the board edge, small boards, patches fed through a
+  slot. One or more dielectric layers with the same outline, metal on any of their faces, vias between them, lumped ports
+  (from a ground to a line above or below it, or across a gap in the metal of one face). Resonance and
   efficiency agree with FEM (about 0.5 % and 2 points on the boards tested). `SaveFarFields` in a sweep gives gain and
   efficiency over frequency.
 - `"Infinite"`: substrate and ground have no edge, the far field is that of the currents over the infinite ground. For
-  boards of several dielectric layers and Wave Ports, and the faster way for arrays (a 1×4 array at 10 GHz: 13 s, as
+  Wave Ports, and the faster way for arrays (a 1×4 array at 10 GHz: 13 s, as
   drawn 39 s). Set it with `set_setup(props={"Board": "Infinite"})`.
 
 A new setup gets the one that suits the design (`set_setup` answers which and why), setups of older projects are

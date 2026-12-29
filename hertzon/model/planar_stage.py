@@ -2,8 +2,7 @@
 design solved with the 2.5D method of moments, SolutionType "Planar MoM") or MoM then FEM (multi-fidelity: a
 planar copy of the design is optimized first, its optimum is the start design of the 3D optimization).
 
-Both see the board as it is drawn: these structures have one dielectric layer, so their planar setups have the option
-Board "As drawn" (the default of schema.PLANAR_SETUP). With "MoM then FEM" the 3D design's optimizations name the
+Both see the board as it is drawn: the planar setups of these structures have the option Board "As drawn" (the default of schema.PLANAR_SETUP). With "MoM then FEM" the 3D design's optimizations name the
 planar copy in PlanarStage (hertzon.solver.optimize runs the same goals and variables on it first, then continues on
 the 3D design from its optimum)."""
 from __future__ import annotations

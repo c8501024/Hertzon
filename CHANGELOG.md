@@ -5,14 +5,25 @@ the GitHub release notes.
 
 ## 0.5.2 (2026-12-29)
 
-The experimental solution type *Planar MoM* now solves the board as it is drawn unless you choose otherwise. It reads layouts
+The experimental solution type *Planar MoM* now solves the board as it is drawn unless you choose otherwise, also with several
+layers. It reads layouts
 of the Design Wizard that it refused before, and a wrong S21 between ports of different impedances is corrected. The 3D FEM
 and its results are those of 0.5.1.
+
+### Added
+- **Planar MoM, boards of several layers as drawn:** *Board: As drawn* reads any number of dielectric layers with metal on every
+  face of a layer: inner ground planes, also with slots, vias from any layer to any other, and Lumped Ports to a ground above
+  or below the line. So antennas on four-layer boards, patches fed through a slot and lines that change the layer can be
+  solved with the real board edge; before, only *Infinite* had several layers, with a solid ground under all of the board.
+  The whole analysis of an inverted-F antenna on four copper layers takes 27 s (3D FEM: 2 min 18 s), that of a patch over a
+  slot 4 s (40 s). S11 is within 0.09 of a fine 3D FEM mesh, the best match lies at 2.395 (2.405) and 4.585 (4.585) GHz. The
+  layers must have the same outline. Where two planes both end exactly at the board edge, resonances between them come out
+  1 to 3 % too low (hertzon-mom 0.3.0).
 
 ### Changed
 - **Planar MoM, board as drawn by default:** a new setup starts with *Board: As drawn* wherever the design can be solved that
   way, also in the Design Wizard, for a 3D FEM design that becomes planar, and through the AI assistants. Designs with
-  several dielectric layers or Wave Ports and very large layouts start with *Infinite*, and Hertzon says why. Projects saved
+  Wave Ports or layers of different outlines and very large layouts start with *Infinite*, and Hertzon says why. Projects saved
   before keep *Infinite*. On six patch antennas of the Design Wizard from 2.45 to 24 GHz the whole analysis takes 2 to 5 s
   instead of 5 to 17 s (3D FEM: 23 s to 2 min 42 s), and S11 is closer to 3D FEM on all six. Couplers, dividers and filters
   are 2 to 28 times faster. Boards of several wavelengths such as arrays can take two to three times as long; choose
@@ -31,6 +42,10 @@ and its results are those of 0.5.1.
 - **Planar MoM, very thin boards:** as drawn, the resonance of a patch antenna on 0.1 mm FR4 came out 1.6 % too low, on
   0.05 mm the result was of no use. Boards thinner than 1/330 of the wavelength (0.2 mm at 2.4 GHz) now have one mesh for
   both faces. It gives the resonance of a much finer mesh within 0.2 %, in the same time (hertzon-mom 0.2.2).
+- **Planar MoM, slots and lines on the underside:** as drawn, the mesh was too coarse at slots in a ground, above all where a line
+  crosses them: S11 of a line over a slot was up to 0.15 away from 3D FEM, now 0.08, with 30 % more unknowns. A line on the
+  underside of the board with the ground on top was taken for a ground. It has a third of the unknowns now and gives the
+  same result as the board turned over (hertzon-mom 0.3.0).
 - **Planar MoM:** a solution frequency without a unit is in GHz, as in the sweeps and in 3D FEM.
 - **Dark theme:** empty check boxes, also in tables and lists, have an outline that can be seen, and the empty Properties
   panel has the colour of the other panels.

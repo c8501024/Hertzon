@@ -911,8 +911,8 @@ PLANAR_SETUP: list[Prop] = [
            "sweeps"),
     P("Board", "choice", "As drawn", label="Board", choices=("As drawn", "Infinite"),
       help="As drawn: the board ends at its outline and the ground is as large as it is drawn, with any shape or none. "
-           "One dielectric layer with metal on its two faces, Lumped Ports. Infinite: the layers and the ground plane go "
-           "on without an edge; for boards of several layers, large arrays, Wave Ports and the E and H fields"),
+           "One or more dielectric layers with the same outline, Lumped Ports. Infinite: the layers and the ground plane go "
+           "on without an edge; for large arrays, Wave Ports and the E and H fields"),
     P("MeshLevel", "choice", "Fast", label="Mesh", choices=("Fast", "Accurate"),
       help="Fast: cells of about a third of the narrowest line. Accurate: finer cells along narrow gaps between "
            "lines (coupled lines, filters), about twice the unknowns"),

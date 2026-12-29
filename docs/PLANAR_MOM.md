@@ -9,10 +9,10 @@ The setup option **Board** decides how the edge of the board is treated:
 
 | Board | Substrate and ground | Good for | Whole analysis, examples below |
 |---|---|---|---|
-| **As drawn** (default) | end where they are drawn, with a ground of any shape or none | boards with one dielectric layer: antennas, also at the board edge, slotted grounds, filters | 1.4 to 8 s, the 1×4 array 39 s |
-| **Infinite** | have no edge | boards of several layers, large arrays and feed networks, Wave Ports, E and H fields in the layers | 13 to 14 s |
+| **As drawn** (default) | end where they are drawn, with a ground of any shape or none | boards with one or more layers: antennas, also at the board edge, slotted grounds, vias, filters | 1.4 to 8 s, four copper layers 27 s, the 1×4 array 39 s |
+| **Infinite** | have no edge | large arrays and feed networks, Wave Ports, E and H fields in the layers | 13 to 14 s |
 
-A new setup starts with *As drawn* wherever the design can be solved that way. For several dielectric layers, for Wave Ports and
+A new setup starts with *As drawn* wherever the design can be solved that way. For Wave Ports, for layers with different outlines and
 for layouts of more than about 12,000 unknowns, such as arrays of 16 patches, it starts with *Infinite*, and the setup dialog
 says why. Setups of projects saved before version 0.5.2 keep *Infinite* until you change them.
 
@@ -27,7 +27,7 @@ It is the middle level of Hertzon's multi-fidelity design:
 (board as drawn) 4.787 to 5.140 GHz, 3D FEM (6 passes) 4.783 to 5.145 GHz.*
 
 **Status:** experimental, in Hertzon since 0.4.22 as the solution type *Planar MoM*, with boards as drawn since 0.5.0 and as the
-default since 0.5.2. It also runs as a Python package and from the command line.
+default since 0.5.2, which also reads several layers. It also runs as a Python package and from the command line.
 
 ## Compared with 3D FEM
 
@@ -49,6 +49,21 @@ is within 0.06 over the whole band. The far field lies within 2 % of its peak fr
 below the board and along it. The solver itself needs only 0.3 to 0.6 s of the MoM times, the rest is the start of the
 program and the fields. On an Apple M5 Pro the first patch takes 1.4 s with the MoM, 0.15 s of it in the solver, and 12 s with the
 FEM.
+
+### Boards of several layers, as drawn
+
+A patch fed through a slot: a line on the underside of 0.508 mm, a ground with a slot above it, the patch 1.6 mm above the ground,
+board 50 × 50 mm. And an inverted-F antenna on a board of four copper layers, 30 × 45 mm and 1.5 mm thick, with the ground on all
+four layers joined by vias.
+
+| Antenna | Planar MoM | 3D FEM (ΔS 0.09 and 0.03) | Best match in GHz: MoM / FEM / fine FEM | Radiation efficiency in %: MoM / fine FEM |
+|---|---|---|---|---|
+| Patch over a slot, 4.2 to 5.6 GHz | 4 s | 40 s | 4.585 / 4.501 / 4.585 | 90 / 90 |
+| Inverted-F antenna, four copper layers, 2 to 3 GHz | 27 s | 2 min 18 s | 2.395 / 2.405 / 2.405 | 88 / 89 |
+
+S11 is within 0.09 of the fine FEM (58,000 and 94,000 tetrahedra) over the whole band. A via that takes a line from the top through
+two grounds to the underside agrees within 0.06 from 3 to 3.75 GHz. The number of unknowns grows with the area of all copper
+layers together, so a board of four full layers takes much longer than one of two.
 
 ### Filters, feed networks and arrays
 
@@ -142,20 +157,24 @@ Start with the example `examples/PlanarInvertedF_2G4.hzn`, an inverted-F antenna
 gain and efficiency over 201 frequencies, and the same model for 3D FEM
 ([tutorial](TUTORIAL.md#19-an-antenna-at-the-board-edge-with-planar-mom)).
 
-- **Board**: one dielectric layer of any outline, holes included, with metal on its two faces. The dielectric needs
-  vertical sides.
-- **Ground**: the metal on the bottom face as it is drawn, or none. The space around the board is open on all sides, with or
+- **Board**: one or more dielectric layers stacked without gaps, with the same outline of any shape, holes included, and metal
+  on any of their faces. The dielectric needs vertical sides. The filling beside inner copper that the PCB stackup draws is
+  read as a layer, too.
+- **Ground**: the metal as it is drawn, on any face, also with slots, or none. The space around the board is open on all sides, with or
   without Auto Open, so a ground on the bottom must be drawn.
-- **Vias**: conductor cylinders from the bottom to the top face.
-- **Ports**: Lumped Ports with a real impedance, either a vertical sheet from the ground up to the line, or a flat sheet
-  across a gap in the metal of one face, as inverted-F antennas on one face need it. No feed line is added outside the port.
-- **Results**: S-parameters, surface currents of both faces, and the far field in all directions, also below the board.
+- **Vias**: conductor cylinders from one face of a layer to another. A via connects all metal it touches on its way; draw a
+  hole around it where it shall pass through a plane.
+- **Ports**: Lumped Ports with a real impedance, either a vertical sheet from a ground to a line above or below it, or a flat
+  sheet across a gap in the metal of one face, as inverted-F antennas on one face need it. No feed line is added outside the port.
+- **Results**: S-parameters, surface currents of all faces, and the far field in all directions, also below the board.
   With *Save far fields (all frequencies)* in a sweep, gain and efficiency over frequency. The log says where the
   power goes: radiated, lost in the metal, lost in the substrate, reflected. E and H fields in the volume are not
   available.
 - **Accuracy**: compared with fine 3D FEM meshes, resonances within 0.5 % and the radiation efficiency within 2 points
   on the [boards tested](#small-boards-as-drawn). The conductor loss of microstrip lines is within about 10 % of the exact value.
   Below 10 MHz the S-parameters are off by up to 1 %.
+  Where two ground planes both end exactly at the edge of the board, the resonances of the space between them come out 1 to 3 %
+  too low; with the planes 3 mm inside the edge they agree with the 3D FEM.
 
 ### Infinite boards
 
@@ -179,7 +198,7 @@ With **Board: Infinite** the layers and the ground plane go on without an edge.
   array of 32 patches (39,819 unknowns) takes 38 s and 3 GB per frequency on four cores; its full matrix alone
   would need 25 GB. The method follows [OpenCBFM](https://github.com/RobMaaskant/CAESAR-OpenCBFM) by Rob Maaskant
 - Radiation pattern, directivity, gain and radiation efficiency over the infinite ground plane
-- Boards of finite size: one layer with metal on both faces, ground of any shape, vias, lumped ports
+- Boards of finite size: one or more layers with metal on any face, ground of any shape, vias, lumped ports
 - Optional GPU acceleration (CUDA) for large layouts
 
 The substrate and the ground end at the board outline, or are laterally infinite with *Board: Infinite*.
