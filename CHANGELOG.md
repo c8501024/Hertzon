@@ -5,6 +5,12 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Fixed
+- **Design Wizard and AI assistants, solver *MoM* and *MoM then FEM*:** also offered for the inverted-F antenna, the circular
+  and the circularly polarized patch and both UWB monopoles. They were refused with "the planar solver does not compute this
+  structure", although the planar solver computes them since it solves boards as they are drawn. Where the choice does not
+  apply, the message now says why.
+
 ### Changed
 - **AI assistants:** a finished optimization says that its best values are not in the design until `apply_optimization`
   writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
