@@ -147,8 +147,8 @@ the question after drawing) and plot on it: the plot is cut from the solver mesh
 sheet's outline and follows the sheet when you move or resize it, without solving again. Right-click a
 field plot > **Animate** runs the phase from 0 to 360°. **Export GIF...** in the animation bar saves the
 animation as a looping GIF exactly as the view shows it: same size, colours, scale and speed. The legend of a
-field plot sits on a light box and can be dragged with the mouse to another place; screenshots and exports
-show it where you put it (the box can be switched off in Tools > Options > Modeler).
+field plot sits on a box, light or, on a dark background, dark, and can be dragged with the mouse to another place;
+screenshots and exports show it where you put it (the box can be switched off in Tools > Options > Modeler).
 
 **Overlapping objects.** Hertzon checks overlapping solids exactly. An object completely inside
 another (substrate in an air box, a via in the substrate) is the usual case and needs nothing: the inner

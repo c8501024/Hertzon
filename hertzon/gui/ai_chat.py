@@ -217,8 +217,10 @@ class StreamParser:
             for b in content if isinstance(content, list) else []:
                 if isinstance(b, dict) and b.get("type") == "tool_result":
                     txt = _result_text(b.get("content"))
-                    out.append(("tool_end", b.get("tool_use_id", ""), not b.get("is_error"),
-                                _short(txt.splitlines()[0] if txt.strip() else "", 60)))
+                    first = txt.strip().splitlines()[0].strip() if txt.strip() else ""
+                    if first in ("{", "[", "[{"):            # indented JSON: its first line says nothing, the
+                        first = ""                           # arguments of the call stay beside its name
+                    out.append(("tool_end", b.get("tool_use_id", ""), not b.get("is_error"), _short(first, 60)))
         elif t == "result":
             ok = not msg.get("is_error") and msg.get("subtype", "success") == "success"
             text = msg.get("result") or ""

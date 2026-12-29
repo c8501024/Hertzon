@@ -133,14 +133,21 @@ def test_line_on_a_board_as_drawn():
     assert np.ptp(a) == pytest.approx(np.ptp(b), rel=0.03)
 
 
-def test_antenna_at_the_board_edge(tmp_path):
+def test_antenna_at_the_board_edge(tmp_path, monkeypatch):
     """S11, efficiency and pattern of the inverted-F antenna. References: adaptive 3D FEM of the same design (S11 of the
     finest mesh; at 2.45 GHz 89 % radiation efficiency, directivity 2.2 dBi to both sides of the board)."""
+    from hertzon.mcp import tools
+    from hertzon.model.design import InfiniteSphere
     from hertzon.solver import farfield_post
     from hertzon.solver.planar import PlanarRun
-    from hertzon.solver.results import ResultStore
+    from hertzon.solver.results import ResultStore, results_dir
     p, d = _inverted_f()
     d.setups[0].sweeps[0].props["SaveFarFields"] = "True"
+    d.spheres.append(InfiniteSphere("Sphere", schema.defaults(schema.INFINITE_SPHERE)))
+    p.save(str(tmp_path / "ifa.hzn"))
+    project = str(tmp_path / "ifa.hzn")
+    tmp_path = results_dir(project, d.name, "Setup1")
+    tmp_path.mkdir(parents=True)
     PlanarRun(p, d, d.setups[0], tmp_path).run()
     assert json.loads((tmp_path / "status.json").read_text())["state"] == "done"
     r = np.load(tmp_path / "sparams_Sweep.npz")
@@ -164,6 +171,18 @@ def test_antenna_at_the_board_edge(tmp_path):
     acc = 1 - np.abs(r["S"][:, 0, 0]) ** 2
     eff = [ff[f"Prad_{k}_1"][0] / acc[k] for k in range(6)]
     assert 0.85 < min(eff) and max(eff) < 0.92
+    # the efficiency table of an AI assistant: some or all frequencies, the far fields of the sweep read once
+    ask = {"project": project, "setup": "Setup1", "kind": "efficiency", "solution": "Sweep"}
+    tools.t_get_results(ask)                                              # the sphere is computed and stored
+    loads, load = [], ResultStore._load
+    monkeypatch.setattr(ResultStore, "_load", lambda self, name: loads.append(name) or load(self, name))
+    table = tools.t_get_results(ask)
+    assert loads.count("farfield_Sphere_Sweep.npz") == 1 and "note" not in table
+    assert [q["freq_GHz"] for q in table["rows"]] == pytest.approx([2.2, 2.3, 2.4, 2.5, 2.6, 2.7])
+    assert [q["radiation_efficiency"] for q in table["rows"]] == pytest.approx(eff, abs=2e-3)
+    assert [q["freq_GHz"] for q in tools.t_get_results(ask | {"frequencies": ["2.41GHz"]})["rows"]] == [2.4]
+    table = tools.t_get_results(ask | {"max_points": 2})
+    assert [q["freq_GHz"] for q in table["rows"]] == [2.2, 2.7] and "2 of 6" in table["note"]
     # without the option the far fields of the sweep go away
     d.setups[0].sweeps[0].props["SaveFarFields"] = "False"
     PlanarRun(p, d, d.setups[0], tmp_path).run()
