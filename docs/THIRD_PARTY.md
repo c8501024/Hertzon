@@ -75,6 +75,9 @@ of them is linked into Hertzon or shipped with it. See [CIRCUIT.md](CIRCUIT.md#n
   must pass on its source code as well; the GitHub repository is that source.
 * kicad-prism-geometry is under Apache-2.0 and the FreeType License among others, which go with the GPL v3 but not
   with v2. Hertzon together with it is therefore passed on under the GPL v3, which "or later" allows.
+* Local AI: [Ollama](https://github.com/ollama/ollama) (MIT, with the licences of its parts in its package) and the
+  models Qwen4, Muse Glimmer 1.5 and Qwen3.5 (Apache 2.0) are not part of Hertzon. They are downloaded from their
+  publishers only when the user clicks Set up local AI, and run as their own process.
 * SPARTA (AGPL-3.0) is not a dependency of Hertzon, and Hertzon works without it. Its release wheel is
   downloaded from GitHub only when the user asks for it: the installers offer it as an option (the Windows
   setup as an unchecked component, `install.sh` on Linux with "no" and on macOS with "yes" preselected, as it

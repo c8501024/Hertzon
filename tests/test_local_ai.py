@@ -288,6 +288,7 @@ def test_chat_offers_setup_then_runs_the_agent(tmp_path, monkeypatch):
     b = next(b for b in panel.findChildren(QToolButton) if b.text() == ai_chat.ACTIONS["local_setup"])
     b.click()
     assert opened and panel.current.agent == "local"
+    assert panel.current.model == "" and panel.head_sub.text() == "Local AI · ready"
 
     monkeypatch.setattr(runtime, "ready", lambda: ["qwen3.5:9b"])
     panel.local_ready("qwen3.5:9b", "ready")

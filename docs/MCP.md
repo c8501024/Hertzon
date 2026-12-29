@@ -125,7 +125,34 @@ your credentials and pays for nothing. Without Claude Code installed, the chat t
   short version (your messages, the actions used and the last answer). Sessions themselves cannot move between
   agents.
 
+- **Local AI.** An open language model on your own computer, without an account: see the next section.
+
 The chat starts in the project's folder.
+
+### Local AI: a model on your own computer
+
+Choose **Local AI** at the bottom of the chat and click **Set up local AI…** (or Tools > AI Assistants > Set up local
+AI…). Hertzon looks at the memory of the computer, recommends a model, downloads it together with the program
+[Ollama](https://ollama.com) that runs it, starts both and lets the model call a test tool. You can go on working
+meanwhile; a stopped download goes on where it was. After that the chat works without internet, account or cost per
+message, and the conversation does not leave the computer.
+
+| Memory | Model | Download |
+|---|---|---|
+| 48 GB or more | Qwen4 35B-A3B | 37 GB |
+| 32 GB | Muse Glimmer 1.5 30B | 19 GB |
+| 16 to 24 GB | Qwen3.5 9B (simple tasks only) | 7 GB |
+
+It is meant for Macs with Apple Silicon. On Windows and Linux (Intel/AMD, 64 bit) it works too, but without a graphics
+card whose memory holds most of the model the answers take very long.
+
+- **Only the Hertzon tools.** The model works through the MCP server of this window. It has no shell, no files and no web.
+- **Memory.** The model needs most of its download size in memory. When an analysis starts on this computer, Hertzon
+  unloads it so that the solver has the memory, waits for the end of the analysis and loads it again.
+- **What to expect.** These models are much smaller than the ones of the cloud services and make more mistakes. They
+  suit clear, single tasks (build a wizard design, change a parameter, run and read a result). Check what they built.
+- **Where it is.** Everything lies in `~/.hertzon/ai/local`, separate from an Ollama you installed yourself.
+  **Remove…** in the setup window deletes it. Ollama listens only on this computer, its cloud functions are off.
 
 ## Large projects and computing resources: keep an eye on them
 

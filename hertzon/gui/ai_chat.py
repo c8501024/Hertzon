@@ -776,7 +776,7 @@ class Chat(QObject):
         self.created = d.get("created") or _now()
         self.updated = d.get("updated") or self.created
         self.access = d.get("access") or panel.access.currentData()
-        self.model = d.get("model") if "model" in d else panel.model.currentData()
+        self.model = d.get("model") if "model" in d else panel.chosen_model()
         self.session = d.get("session") or None
         self.transcript = d.get("transcript") or ""
         self.log: list[dict] = list(d.get("log") or [])
@@ -1219,6 +1219,10 @@ class ChatPanel(QWidget):
         self.model.blockSignals(False)
         self._hug(self.model)
 
+    def chosen_model(self) -> str:
+        m = self.model.currentData()
+        return "" if m in (None, OTHER_MODEL) else m
+
     def _model_setting(self) -> str:
         return "ai/local_model" if self.agent_key() == "local" else "ai/chat_model"
 
@@ -1296,7 +1300,7 @@ class ChatPanel(QWidget):
         s.setValue("ai/chat_agent", self.agent_key())
         c = self.current
         if c is not None and not c.log:          # an empty chat takes the new choice
-            c.access, c.model, c.agent = self.access.currentData(), self.model.currentData(), self.agent_key()
+            c.access, c.model, c.agent = self.access.currentData(), self.chosen_model(), self.agent_key()
             self._show_head()
 
     def _busy_button(self, busy: bool) -> None:
@@ -1387,7 +1391,7 @@ class ChatPanel(QWidget):
             from ..localai import runtime
             m = runtime.model(c.model)
             self.head_sub.setText(f"{who} · {m.title if m else c.model} · {text}")
-        self.model.setVisible(claude or local)    # the other agents use the model set in their own program
+        self.model.setVisible(claude or (local and bool(self.model.itemData(0) != OTHER_MODEL)))    # the other agents use the model set in their own program
         self.access.setVisible(not local)         # Local AI has only the Hertzon tools
         self.input.setPlaceholderText(f"Ask {who} about this project …")
 

@@ -5,6 +5,12 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **AI Chat, Local AI (experimental):** an open language model on your own computer works in the chat with the Hertzon
+  tools, without an account and without internet. **Set up local AI…** recommends a model for the memory of the computer
+  (64 GB: Qwen4 35B-A3B, 32 GB: Muse Glimmer 1.5), downloads it and the program Ollama, starts and tests them. During an
+  analysis the model gives its memory to the solver.
+
 ### Fixed
 - **AI assistants:** the instructions of the MCP server name the Design Wizard and the design guides first. Claude Code
   shows a model only the first 4096 characters, and the wizard came after them, so small models built a patch antenna by
