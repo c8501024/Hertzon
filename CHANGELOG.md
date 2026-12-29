@@ -5,6 +5,11 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Local AI, Mistral 5 Nano:** a further model to choose for computers with 64 GB of memory or more, next to Qwen4: 95
+  billion parameters, compressed to 3 bits (41 GB). Qwen4 stays the recommendation until both are compared in Hertzon.
+  The setup window shows all of its text again.
+
 ### Changed
 - **AI assistants:** a finished optimization says that its best values are not in the design until `apply_optimization`
   writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
