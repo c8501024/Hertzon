@@ -200,15 +200,15 @@ def _zstd() -> str:
     return zstd
 
 
-def _rename(folder: Path, to: Path) -> None:
+def _rename(folder: Path, to: Path, seconds: float = 60 if os.name == "nt" else 0) -> None:
     """On Windows a virus scanner may still read the files that were just written: try for a minute."""
-    end = time.monotonic() + 60
+    end = time.monotonic() + seconds
     while True:
         try:
             os.replace(folder, to)
             return
         except PermissionError:
-            if os.name != "nt" or time.monotonic() > end:
+            if time.monotonic() >= end:
                 raise
             time.sleep(0.5)
 
