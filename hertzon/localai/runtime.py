@@ -157,6 +157,8 @@ def install_program(progress: Progress, cancelled: Callable[[], bool]) -> None:
     if key not in OLLAMA_FILES:
         raise LocalAiError("Local AI runs on Macs with Apple Silicon and on 64-bit Windows and Linux (Intel/AMD).")
     name, sha, size = OLLAMA_FILES[key]
+    if name.endswith(".zst"):
+        _zstd()                                      # missing: say so before the download, not after it
     home().mkdir(parents=True, exist_ok=True)
     part = home() / (name + ".part")
     try:
@@ -177,10 +179,10 @@ def install_program(progress: Progress, cancelled: Callable[[], bool]) -> None:
         progress("Unpacking Ollama", 0, 0)
         tmp = home() / "unpack"
         shutil.rmtree(tmp, ignore_errors=True)
-        tmp.mkdir()
-        _unpack(part, name, tmp)
+        tmp.mkdir(exist_ok=True)
+        _unpack(part, name, tmp, cancelled)
         shutil.rmtree(program_dir(), ignore_errors=True)
-        os.replace(tmp, program_dir())
+        _rename(tmp, program_dir())
         if program() is None:
             raise LocalAiError("The Ollama package does not have the expected content.")
         for old in home().glob("ollama-*"):          # earlier versions
@@ -190,23 +192,52 @@ def install_program(progress: Progress, cancelled: Callable[[], bool]) -> None:
         part.unlink(missing_ok=True)
 
 
-def _unpack(archive: Path, name: str, to: Path) -> None:
+def _zstd() -> str:
+    zstd = shutil.which("zstd")
+    if not zstd:
+        raise LocalAiError("Unpacking Ollama needs the program zstd. Install it (e.g. sudo apt install zstd) "
+                           "and try again.")
+    return zstd
+
+
+def _rename(folder: Path, to: Path) -> None:
+    """On Windows a virus scanner may still read the files that were just written: try for a minute."""
+    end = time.monotonic() + 60
+    while True:
+        try:
+            os.replace(folder, to)
+            return
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() > end:
+                raise
+            time.sleep(0.5)
+
+
+def _unpack(archive: Path, name: str, to: Path, cancelled: Callable[[], bool] = lambda: False) -> None:
+    def untar(t: tarfile.TarFile) -> None:
+        for member in t:
+            if cancelled():
+                raise Cancelled
+            t.extract(member, to, filter="data")
+
     if name.endswith(".zip"):
         with zipfile.ZipFile(archive) as z:
-            z.extractall(to)
+            for member in z.infolist():
+                if cancelled():
+                    raise Cancelled
+                z.extract(member, to)
     elif name.endswith(".tgz"):
         with tarfile.open(archive, "r:gz") as t:
-            t.extractall(to, filter="data")
+            untar(t)
     else:                                            # .tar.zst: Python before 3.14 cannot read it
-        zstd = shutil.which("zstd")
-        if not zstd:
-            raise LocalAiError("Unpacking Ollama needs the program zstd. Install it (e.g. sudo apt install zstd) "
-                               "and try again.")
-        p = subprocess.Popen([zstd, "-dc", str(archive)], stdout=subprocess.PIPE)
-        with tarfile.open(fileobj=p.stdout, mode="r|") as t:
-            t.extractall(to, filter="data")
-        p.stdout.close()
-        if p.wait() != 0:
+        p = subprocess.Popen([_zstd(), "-dc", str(archive)], stdout=subprocess.PIPE)
+        try:
+            with tarfile.open(fileobj=p.stdout, mode="r|") as t:
+                untar(t)
+        finally:
+            p.stdout.close()                         # a stop ends zstd as well
+            code = p.wait()
+        if code != 0:
             raise LocalAiError("Ollama could not be unpacked.")
 
 
