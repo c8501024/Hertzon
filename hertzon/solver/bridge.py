@@ -289,7 +289,8 @@ class Bridge:
         _patch_emerge()
         info(f"Solver start: patches applied in {time.time() - t:.1f} s")
         # fingerprints before anything (auto open etc.) touches the design in memory
-        self.keys = {"model_key": model_key(self.project, self.design, self.setup), "setup_key": setup_key(self.setup)}
+        self.keys = {"model_key": model_key(self.project, self.design, self.setup),
+                     "setup_key": setup_key(self.setup, self.design)}
         try:
             (self.out / "ABORT").unlink(missing_ok=True)     # left over from an aborted earlier run
         except OSError:

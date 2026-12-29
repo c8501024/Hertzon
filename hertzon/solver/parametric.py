@@ -272,7 +272,7 @@ def _variation_keys(project, design, setup: str, save_fields: bool) -> dict:
         s.props["SaveFields"] = "False"
         for sw in s.sweeps:
             sw.props["SaveFields"] = "False"
-    return {"model_key": mk, "setup_key": setup_key(s)}
+    return {"model_key": mk, "setup_key": setup_key(s, design)}
 
 
 def matching_variation(project, design, setup: str) -> Path | None:
@@ -381,7 +381,7 @@ def adopt_evaluation(project, design, setup: str, folder: Path) -> Path:
     s = design.setup(setup)
     # the evaluation solved the same model (equal model keys); its setup copy had the fields of the sweeps
     # off and only the goal sweep on, both of which keep a solution valid (setup_key)
-    status.update(model_key=model_key(project, design, s), setup_key=setup_key(s), adopted_from=str(folder))
+    status.update(model_key=model_key(project, design, s), setup_key=setup_key(s, design), adopted_from=str(folder))
     nominal.mkdir(parents=True, exist_ok=True)
     for f in nominal.iterdir():
         if f.is_dir():
@@ -424,7 +424,7 @@ def solution_dir(project, design, setup: str) -> Path:
     try:
         from .keys import model_key, setup_key
         s = design.setup(setup)
-        if _is_current(nominal, {"model_key": model_key(project, design, s), "setup_key": setup_key(s)}):
+        if _is_current(nominal, {"model_key": model_key(project, design, s), "setup_key": setup_key(s, design)}):
             return nominal
     except KeyError:
         pass
@@ -450,7 +450,7 @@ def _setup_keys(project, design: str, setup: str) -> dict:
     from .keys import model_key, setup_key
     d = project.design(design)
     s = d.setup(setup)
-    return {"model_key": model_key(project, d, s), "setup_key": setup_key(s)}
+    return {"model_key": model_key(project, d, s), "setup_key": setup_key(s, d)}
 
 
 def _is_current(folder: Path, keys: dict) -> bool:

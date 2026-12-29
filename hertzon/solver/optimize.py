@@ -832,7 +832,7 @@ class Optimizer:
         d = p.design(self.des.name)
         try:
             same = status.get("model_key") == model_key(p, d, d.setup(self.setup)) and \
-                status.get("setup_key") == setup_key(self.des.setup(self.setup))
+                status.get("setup_key") == setup_key(self.des.setup(self.setup), self.des)
         except Exception:  # noqa: BLE001
             return None
         store = ResultStore(nominal)

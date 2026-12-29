@@ -3,7 +3,38 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.5.2 (2026-12-29)
+
+The experimental solution type *Planar MoM* now solves the board as it is drawn unless you choose otherwise, also with several
+layers. On an infinite board it is 3 to 10 times faster than before. It reads layouts of the Design Wizard that it refused
+before, and a wrong S21 between ports of different impedances is corrected. The 3D FEM and its results are those of 0.5.1.
+
+### Added
+- **Planar MoM, boards of several layers as drawn:** *Board: As drawn* reads any number of dielectric layers with metal on every
+  face of a layer: inner ground planes, also with slots, vias from any layer to any other, and Lumped Ports to a ground above
+  or below the line. So antennas on four-layer boards, patches fed through a slot and lines that change the layer can be
+  solved with the real board edge; before, only *Infinite* had several layers, with a solid ground under all of the board.
+  The whole analysis of an inverted-F antenna on four copper layers takes 27 s (3D FEM: 2 min 18 s), that of a patch over a
+  slot 4 s (40 s). S11 is within 0.09 of a fine 3D FEM mesh, the best match lies at 2.395 (2.405) and 4.585 (4.585) GHz. The
+  layers must have the same outline. Where two planes both end exactly at the board edge, resonances between them come out
+  1 to 3 % too low (hertzon-mom 0.3.0).
+
+### Changed
+- **Planar MoM, board as drawn by default:** a new setup starts with *Board: As drawn* wherever the design can be solved that
+  way, also in the Design Wizard, for a 3D FEM design that becomes planar, and through the AI assistants. Designs with
+  Wave Ports or layers of different outlines and very large layouts start with *Infinite*, and Hertzon says why. Projects saved
+  before keep *Infinite*. On six patch antennas of the Design Wizard from 2.45 to 24 GHz the whole analysis takes 2 to 5 s
+  instead of 5 to 17 s (3D FEM: 23 s to 2 min 42 s), and S11 is closer to 3D FEM on all six. Couplers, dividers and filters
+  are 2 to 28 times faster. Boards of several wavelengths take longer as drawn (the 1×4 array of the examples 39 s, on an
+  infinite board 4 s); choose *Infinite* for arrays and large feed networks when the time matters.
+- **Planar MoM, infinite boards 3 to 10 times faster:** a sweep now needs one factorised matrix, where before it solved the full
+  problem at many frequencies. The whole analysis takes 4 s instead of 13 to 15 s for the edge-coupled filter, the hairpin
+  filter, a patch antenna and the 1×4 array, 29 s instead of 4 min 48 s for a low-pass filter from 0.1 to 5.4 GHz, and 21 s
+  instead of 2 min 30 s for a feed network with four outputs. It needs a fifth to a half of the memory. S agrees with a
+  separate solution at each frequency to 0.0001 (before 0.0014). A slider of the tuning window answers after 3 s instead of
+  8 s for the array (hertzon-mom 0.3.1).
+- **Planar MoM, help:** the setup dialog, the documentation and the skills of the Claude plugin describe both boards; the
+  documentation compares them with 3D FEM and has a new tutorial chapter, an antenna at the board edge.
 
 ### Added
 - **AI Chat, Local AI (experimental):** an open language model on your own computer works in the chat with the Hertzon
@@ -12,6 +43,24 @@ the GitHub release notes.
   analysis the model gives its memory to the solver.
 
 ### Fixed
+- **Planar MoM, ports with different impedances:** on an infinite board (the only kind before 0.5.0) S21 was wrong by the
+  square root of the ratio of the impedances: 0.49 instead of 0.99 for a transformer from 50 to 12.5 Ω. Please analyze such
+  designs again. Boards as drawn and designs whose ports all have the same impedance were right. The correction is in
+  hertzon-mom 0.2.1.
+- **Planar MoM, metal not found:** metal with edges exactly halfway between two steps of the 10-nm reading grid was lost. On
+  some substrates the couplers, dividers and feed networks of the Design Wizard stopped with "No metal", or a piece of
+  copper was missing without a message. Turned sheets that touch are one conductor again.
+- **Planar MoM, very thin boards:** as drawn, the resonance of a patch antenna on 0.1 mm FR4 came out 1.6 % too low, on
+  0.05 mm the result was of no use. Boards thinner than 1/330 of the wavelength (0.2 mm at 2.4 GHz) now have one mesh for
+  both faces. It gives the resonance of a much finer mesh within 0.2 %, in the same time (hertzon-mom 0.2.2).
+- **Planar MoM, slots and lines on the underside:** as drawn, the mesh was too coarse at slots in a ground, above all where a line
+  crosses them: S11 of a line over a slot was up to 0.15 away from 3D FEM, now 0.08, with 30 % more unknowns. A line on the
+  underside of the board with the ground on top was taken for a ground. It has a third of the unknowns now and gives the
+  same result as the board turned over (hertzon-mom 0.3.0).
+- **Planar MoM:** a solution frequency without a unit is in GHz, as in the sweeps and in 3D FEM.
+- **Dark theme:** empty check boxes, also in tables and lists, have an outline that can be seen, and the empty Properties
+  panel has the colour of the other panels.
+- **First start:** the note about compiling the solver kernels no longer stands on top of "Ready" in the status bar.
 - **AI assistants:** the instructions of the MCP server name the Design Wizard and the design guides first. Claude Code
   shows a model only the first 4096 characters, and the wizard came after them, so small models built a patch antenna by
   hand. The tool `design_guide` is now also there for Claude Code with the Hertzon plugin.

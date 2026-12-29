@@ -10,9 +10,9 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 import shiboken6
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QBrush
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QProgressBar,
-                               QPushButton, QTabWidget, QDialog, QTableWidget, QTableWidgetItem, QComboBox,
+from PySide6.QtGui import QColor, QBrush, QPalette
+from PySide6.QtWidgets import (QFrame, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+                               QProgressBar, QPushButton, QTabWidget, QDialog, QTableWidget, QTableWidgetItem, QComboBox,
                                QDialogButtonBox, QFormLayout, QAbstractItemView)
 
 from . import theme
@@ -32,6 +32,27 @@ def _conductor(doc, ob) -> bool:
     except KeyError:
         return False
 
+class _PropertyTabs(QTabWidget):
+    """Tabs that give way to an empty panel while there are none: Qt fills the place of the missing page in the
+    colour of a button, which stands out between the other panels on the dark theme."""
+
+    def __init__(self, empty: QWidget, parent=None):
+        super().__init__(parent)
+        self.empty = empty
+        self.setVisible(False)
+
+    def tabInserted(self, index: int) -> None:
+        super().tabInserted(index)
+        self.empty.setVisible(False)
+        self.setVisible(True)
+
+    def tabRemoved(self, index: int) -> None:
+        super().tabRemoved(index)
+        if not self.count():
+            self.setVisible(False)
+            self.empty.setVisible(True)
+
+
 class PropertiesPanel(QWidget):
     """Shows the properties of whatever is selected (object, command, boundary, setup...)."""
 
@@ -43,13 +64,18 @@ class PropertiesPanel(QWidget):
     def __init__(self, doc, parent=None):
         super().__init__(parent)
         self.doc = doc
-        self.tabs = QTabWidget(self)
+        empty = QFrame(self)
+        empty.setFrameShape(QFrame.StyledPanel)
+        empty.setBackgroundRole(QPalette.Base)
+        empty.setAutoFillBackground(True)
+        self.tabs = _PropertyTabs(empty, self)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.title = QLabel()
         self.title.setStyleSheet(theme.css("font-weight:bold; padding:2px;"))
         lay.addWidget(self.title)
-        lay.addWidget(self.tabs)
+        lay.addWidget(self.tabs, 1)
+        lay.addWidget(empty, 1)
         self.target = None
         self._plots_shown = None          # the plot settings Properties shows, to notice a change elsewhere
         self._snap_done = False

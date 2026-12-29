@@ -319,14 +319,13 @@ def _solver_result(d: Design, solver: str) -> dict:
                 "planar_limits": f"Planar MoM: {LIMITS}",
                 "next": f"run_simulation(design='{d.name}', optimization='{opt}') tunes the design with planar solves "
                         "(seconds each; the trust region samples its model with a few solves per round); then "
-                        "apply_optimization. Verify in 3D (set_design SolutionType Modal) before building: the "
-                        "finite board shifts the resonance a little"}
+                        "apply_optimization. Verify in 3D (set_design SolutionType Modal) before building"}
     planar = d.optimetrics[0].props.get("PlanarStage", "") if d.optimetrics else ""
     return {"solver": solver, "planar_design": planar,
             "planar_limits": f"Planar MoM (first stage): {LIMITS}",
             "next": f"run_simulation(design='{d.name}', optimization='{opt}') optimizes the planar copy {planar} "
                     "first (planar solves, seconds each), then continues on the 3D design from its optimum (FEM "
-                    "solves with the derivative tuning model correct the finite board); then apply_optimization. "
+                    "solves with the derivative tuning model); then apply_optimization. "
                     f"run_simulation(design='{planar}', optimization='{opt}') runs the planar stage alone"}
 
 
@@ -1681,9 +1680,9 @@ TOOLS = [
                              "description": "for structures with 'solvers' in list_structures (patch, the "
                                             "side-fed patch element of array): FEM (default, the 3D design); MoM "
                                             "(Planar MoM: solved and optimized with the method of moments, "
-                                            "seconds per solve; substrate and ground laterally infinite, no board "
-                                            "edge); MoM then FEM (multi-fidelity: a planar copy is optimized "
-                                            "first, the 3D design is fine-tuned from its optimum)"},
+                                            "seconds per solve, the board as drawn); MoM then FEM "
+                                            "(multi-fidelity: a planar copy is optimized first, the 3D design is "
+                                            "fine-tuned from its optimum)"},
                   "name": {"type": "string"}}, ["key"]), t_create_structure),
     Tool("apply_optimization", "Set the design variables to the best evaluation of an optimization (or the "
          "evaluation given) and take its stored solution over as the solution of the setup (no new solve), as "

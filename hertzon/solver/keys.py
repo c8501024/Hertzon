@@ -77,6 +77,8 @@ def model_key(project, design, setup) -> str:
     if used <= {"Global"}:
         d.pop("coord_systems", None)
     sp = _legacy_values({k: v for k, v in setup.props.items() if k not in CONVERGENCE_KEYS})
+    if not is_planar(design):
+        sp.pop("Board", None)                  # left from the time the design was planar
     mats = [asdict(m) for m in getattr(project, "materials", [])]
     key = {"d": d, "setup": sp, "eigen": setup.eigen, "mats": mats, "pvars": getattr(project, "variables", {})}
     f_open = open_region_frequency(project, design, setup)
@@ -107,16 +109,18 @@ def open_region_frequency(project, design, setup) -> float | None:
         return None
 
 
-def setup_key(setup) -> str:
-    """Hash of the setup and its sweeps (a change marks the solution outdated)."""
+def setup_key(setup, design=None) -> str:
+    """Hash of the setup and its sweeps (a change marks the solution outdated). design: that of the setup."""
     import hashlib
     from dataclasses import asdict
+
+    from ..model.schema import is_planar
     d = asdict(setup)
     d.pop("name", None)
     d["props"] = _legacy_values(d.get("props", {}))
     d.get("props", {}).pop("SaveFields", None)
-    if d["props"].get("Board") == "Infinite":
-        d["props"].pop("Board")                # the state of planar setups saved before the option existed
+    if d["props"].get("Board") == "Infinite" or design is not None and not is_planar(design):
+        d["props"].pop("Board", None)          # Infinite is the state of setups saved before the option existed
     for sw in d.get("sweeps", []):
         if "Enabled" in sw.get("props", {}):
             sw["props"]["Enabled"] = "True"    # enabling / disabling a sweep keeps the solution valid

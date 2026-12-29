@@ -73,7 +73,7 @@ def planar_design() -> Design:
     assign(d.excitations, schema.EXCITATIONS, "Lumped Port", "1", "PortSheet", PortNumber="1", Impedance="50ohm",
            IntegrationLine=f"0,{y0},0;0,{y0},h")
     st = Setup("Setup1", props=schema.defaults(schema.PLANAR_SETUP))
-    st.props["Frequency"] = "10GHz"
+    st.props.update(Frequency="10GHz", Board="Infinite")          # three times faster for this array than as drawn
     sw = Sweep("Sweep")
     sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start="9GHz", Stop="11GHz", Count="201")
     st.sweeps.append(sw)

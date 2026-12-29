@@ -391,7 +391,7 @@ def solution_state(doc, setup: str) -> str:
         try:
             s = doc.design.setup(setup)
             if st["model_key"] != model_key(doc.project, doc.design, s) or \
-                    st.get("setup_key", "") != setup_key(s):
+                    st.get("setup_key", "") != setup_key(s, doc.design):
                 return "outdated"
         except Exception:  # noqa: BLE001
             pass

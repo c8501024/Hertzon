@@ -6,8 +6,8 @@ Design). gmsh, which reads the board, must not run in the window's thread, so ea
 
     python -m hertzon.solver.planar_tune PROJECT DESIGN SETUP SWEEP VALUES.json OUT.npz
 
-`python -m hertzon.solver.planar_tune --check examples/Microstrip.hzn` solves a through line and a board as drawn
-once (the install check of the build on every platform).
+`python -m hertzon.solver.planar_tune --check examples/Microstrip.hzn` solves a through line with its sweep and a board as
+drawn once (the install check of the build on every platform).
 
 VALUES.json maps variable names to values ("w": "2.1mm"); OUT.npz holds freq, S and z0 of the sweep (or of the
 solution frequency for "LastAdaptive"). PlanarTuning offers what the reports use of a tuning model."""
@@ -54,20 +54,26 @@ def solve_at(project, design, setup_name: str, sweep: str, values: dict, log=Non
 
 
 def check(path: str) -> int:
-    """Install check of the method of moments (CI on every platform): the first design of a through-line
-    example read as a planar design and solved at its solution frequency; |S21| must be close to 1. Then the
-    board as drawn in the example BOARD_EXAMPLE of the same folder, see check_board."""
+    """Install check of the method of moments (CI on every platform): the first design of a through-line example read
+    as a planar design and solved over its sweep and, on the same mesh, at the highest frequency alone. |S21| must be
+    close to 1 and both solutions equal. Then the board as drawn in the example BOARD_EXAMPLE of the same folder, see
+    check_board."""
     from ..model.design import Project
+    from .planar import extract, planar_frequencies, solve_model
     project = Project.load(Path(path))
     design = project.designs[0]
     design.settings["SolutionType"] = "Planar MoM"
-    t = time.time()
-    r = solve_at(project, design, design.setups[0].name, ADAPTIVE, {}, log=lambda s: print(s, flush=True))
-    s21 = abs(r["S"][0, 1, 0])
-    print(f"Planar check: |S21| = {s21:.3f} at {r['freq'][0] / 1e9:.4g} GHz, {r['unknowns']} unknowns, "
-          f"{time.time() - t:.1f} s")
+    ev, t = design.evaluator(project), time.time()
+    f0, sweeps = planar_frequencies(design.setups[0], ev)
+    name, freq = sweeps[0]
+    out = solve_model(extract(project, design, ev, f0), f0, [(name, freq), ("Alone", freq[-1:])],
+                      log=lambda s: print(s, flush=True))
+    alone = out["Alone"][1][0]
+    s21, off = abs(alone[1, 0]), float(np.abs(out[name][1][-1] - alone).max())
+    print(f"Planar check: |S21| = {s21:.3f} at {freq[-1] / 1e9:.4g} GHz, the sweep of {len(freq)} frequencies within "
+          f"{off:.1e}, {out['unknowns']} unknowns, {time.time() - t:.1f} s")
     board = Path(path).with_name(BOARD_EXAMPLE)
-    return 0 if s21 > 0.8 and (not board.exists() or check_board(board)) else 1
+    return 0 if s21 > 0.8 and off < 1e-3 and (not board.exists() or check_board(board)) else 1
 
 
 def check_board(path: Path) -> bool:
