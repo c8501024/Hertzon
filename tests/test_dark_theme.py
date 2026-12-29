@@ -58,6 +58,67 @@ def test_apply_follows_the_choice(restore_theme, monkeypatch, mode, system_dark,
     assert (app.palette().color(QPalette.Text).lightness() > 128) is dark
 
 
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_empty_properties_panel_looks_like_the_other_panels(restore_theme, mode):
+    """With nothing selected the panel has the colour of a list; Qt's empty tab widget has that of a button."""
+    from PySide6.QtGui import QPalette
+    from hertzon.gui.doc import Document
+    from hertzon.gui.panels import PropertiesPanel
+    theme.apply(restore_theme, mode)
+    doc = Document()
+    d = doc.design
+    d.add_object("CreateBox", "Box1", Position="0,0,0", XSize="1mm", YSize="1mm", ZSize="1mm", material="vacuum")
+    panel = PropertiesPanel(doc)
+    panel.resize(300, 300)
+    panel.show()
+
+    def middle():
+        restore_theme.processEvents()
+        return panel.grab().toImage().pixelColor(150, 200).name()
+    base = restore_theme.palette().color(QPalette.Base).name()
+    assert not panel.tabs.isVisible() and middle() == base
+    panel.show_object("Box1")
+    restore_theme.processEvents()
+    assert panel.tabs.isVisible() and panel.tabs.count() and not panel.tabs.empty.isVisible()
+    panel.clear()
+    assert not panel.tabs.isVisible() and middle() == base
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_empty_check_boxes_can_be_seen(restore_theme, mode):
+    """In dialogs, as table cells and as items of a table: the outline differs from the list behind it. The empty end
+    of the header stays as it was."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QPalette
+    app = restore_theme
+    theme.apply(app, mode)
+    table = QtWidgets.QTableWidget(2, 2)
+    item = QtWidgets.QTableWidgetItem("")
+    item.setCheckState(Qt.Unchecked)
+    table.setItem(0, 0, item)
+    table.setCellWidget(0, 1, QtWidgets.QCheckBox())
+    single = QtWidgets.QCheckBox()
+    table.resize(420, 200)
+    base = app.palette().color(QPalette.Base).lightness()
+    for w in (table, single):
+        w.show()
+    app.processEvents()
+
+    def contrast(widget, x, y, width, height):
+        image = widget.grab().toImage()
+        return max(abs(image.pixelColor(i, j).lightness() - base) for i in range(x, x + width) for j in range(y, y + height))
+    view = table.viewport()
+    for column in (0, 1):
+        r = table.visualRect(table.model().index(0, column))
+        assert contrast(view, r.x() + 2, r.y() + 2, 24, r.height() - 6) > 40
+    assert contrast(single, 0, 0, single.width(), single.height()) > 40
+    header = table.horizontalHeader().viewport().grab().toImage()
+    end = header.pixelColor(header.width() - 5, header.height() // 2).lightness()
+    assert abs(end - app.palette().color(QPalette.Window).lightness()) < 12
+    for w in (table, single):
+        w.close()
+
+
 def test_options_store_the_theme(tmp_path, monkeypatch):
     from PySide6.QtCore import QSettings
     from hertzon.gui import dialogs

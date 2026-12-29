@@ -86,6 +86,7 @@ class MainWindow(QMainWindow):
     def __init__(self, project: Project | None = None):
         super().__init__()
         theme.style_plots()          # before the first figure is made
+        self._shown = False
         self.settings = QSettings("Hertzon", "Hertzon")
         from ..remote import keystore
         try:        # secrets of older versions: from the settings (registry) into the key store of the OS
@@ -193,7 +194,6 @@ class MainWindow(QMainWindow):
         if self._moved_secrets:
             self.msgs.add("info", f"{len(self._moved_secrets)} secret(s) of Tools > Options (API tokens, keys) moved "
                                   f"from the settings into {keystore.where()}")
-        self._first_start_note()
         self._start_update_check()
         from .ai_link import AiLink
         self.ai_link = AiLink(self)
@@ -2906,6 +2906,12 @@ class MainWindow(QMainWindow):
         rec = [p for p in self.settings.value("recent", [], type=list) if p != path]
         self.settings.setValue("recent", [path] + rec[:9])
         self._fill_recent()
+
+    def showEvent(self, ev) -> None:
+        super().showEvent(ev)
+        if not self._shown:                   # the status bar only hides its text for a message once it is visible
+            self._shown = True
+            self._first_start_note()
 
     def closeEvent(self, ev) -> None:
         if self.doc.busy:                     # the model is being built (gui.busy): close when it is done

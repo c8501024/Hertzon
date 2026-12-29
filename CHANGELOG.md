@@ -3,6 +3,18 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Changed
+- **Planar MoM:** the help of the setup option *Board* and the skills of the Claude plugin say when *As drawn* is the better
+  choice: small boards, antennas at the board edge and filters on one dielectric layer. The documentation compares both
+  with 3D FEM and has a new tutorial chapter, an antenna at the board edge.
+
+### Fixed
+- **Dark theme:** empty check boxes, also in tables and lists, have an outline that can be seen, and the empty Properties
+  panel has the colour of the other panels.
+- **First start:** the note about compiling the solver kernels no longer stands on top of "Ready" in the status bar.
+
 ## 0.5.1 (2026-12-29)
 
 Small corrections after 0.5.0, above all for field plots in the dark theme and for the benchmark. The solvers and their

@@ -27,7 +27,7 @@ setup option `Board` decides about the board edge:
 
 - `"Infinite"` (default): substrate and ground are laterally infinite, the far field is that of the currents over the
   infinite ground. The finite board of the FEM model shifts the resonance by about a percent and changes gain and
-  back radiation.
+  back radiation. The faster way for arrays (a 1×4 array at 10 GHz: 13 s, as drawn 39 s).
 - `"As drawn"`: the board ends at its outline and the ground is as large as drawn, with any shape or none: printed IFAs
   and monopoles beside a ground, antennas at the board edge, small boards. One dielectric layer, metal on its two
   faces, lumped ports (from the ground up to the line, or across a gap in the metal of one face). Resonance and

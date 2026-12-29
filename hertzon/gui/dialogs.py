@@ -410,7 +410,7 @@ def edit_setup(parent, doc, s: Setup) -> bool:
                                     "and solves the solution frequency and the sweeps on that mesh. There are no "
                                     "adaptive passes; 'Accurate' refines the mesh along narrow gaps. Board 'As drawn' "
                                     "ends the board at its outline and takes the ground as it is drawn, for small "
-                                    "boards and antennas at the board edge.")
+                                    "boards, antennas at the board edge and filters on one layer.")
         if dlg.exec() != QDialog.Accepted:
             return False
         s.name = dlg.name or s.name

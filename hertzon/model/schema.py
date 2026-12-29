@@ -910,10 +910,10 @@ PLANAR_SETUP: list[Prop] = [
       help="The single solution (LastAdaptive). The mesh is sized for the highest frequency of the setup and its "
            "sweeps"),
     P("Board", "choice", "Infinite", label="Board", choices=("Infinite", "As drawn"),
-      help="Infinite: the layers and the ground plane go on without an edge; for filters, feed networks, multilayer "
-           "boards and large arrays. As drawn: the board ends at its outline and the ground is as large as it is drawn, "
-           "with any shape or none; for small boards and antennas at the board edge. One dielectric layer with metal on "
-           "its two faces, Lumped Ports (experimental)"),
+      help="Infinite: the layers and the ground plane go on without an edge; for multilayer boards, large arrays and "
+           "feed networks. As drawn: the board ends at its outline and the ground is as large as it is drawn, with any "
+           "shape or none; for small boards, antennas at the board edge and filters on one layer. One dielectric layer "
+           "with metal on its two faces, Lumped Ports (experimental)"),
     P("MeshLevel", "choice", "Fast", label="Mesh", choices=("Fast", "Accurate"),
       help="Fast: cells of about a third of the narrowest line. Accurate: finer cells along narrow gaps between "
            "lines (coupled lines, filters), about twice the unknowns"),
