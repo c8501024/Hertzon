@@ -401,7 +401,8 @@ def edit_assignment(parent, doc, family: str, a: Assignment, tab: str = "", back
     return True
 
 
-def edit_setup(parent, doc, s: Setup) -> bool:
+def edit_setup(parent, doc, s: Setup, note: str = "") -> bool:
+    """note: why a new planar setup does not start with the board as drawn."""
     des = doc.design
     if schema.is_planar(des):
         dlg = NamedPropsDialog("Planar Solution Setup", s.name, schema.PLANAR_SETUP, s.props, doc.evaluator(),
@@ -409,8 +410,9 @@ def edit_setup(parent, doc, s: Setup) -> bool:
                                info="The planar solver (2.5D method of moments) meshes the metal of the layers once "
                                     "and solves the solution frequency and the sweeps on that mesh. There are no "
                                     "adaptive passes; 'Accurate' refines the mesh along narrow gaps. Board 'As drawn' "
-                                    "ends the board at its outline and takes the ground as it is drawn, for small "
-                                    "boards and antennas at the board edge.")
+                                    "ends the board at its outline and takes the ground as it is drawn; 'Infinite' "
+                                    "goes on without an edge."
+                                    + (f"\n\nThis design starts with 'Infinite': {note}." if note else ""))
         if dlg.exec() != QDialog.Accepted:
             return False
         s.name = dlg.name or s.name

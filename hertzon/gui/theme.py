@@ -214,6 +214,12 @@ QHeaderView::section {{ background: {WINDOW}; color: {MUTED}; border: none; bord
     border-bottom: 1px solid {LINE}; padding: 3px 6px; }}
 """
 
+# only on the dark theme: what would follow the light "Window" colour of lists and tables (apply)
+STYLE_DARK = """
+QTableView { gridline-color: #363b45; }
+QAbstractScrollArea::corner { background: #262a31; }
+"""
+
 # palette roles: (light, dark)
 _PALETTE = {
     "Window": (WINDOW, "#262a31"), "Base": ("#ffffff", "#1c1f25"), "AlternateBase": ("#f7f8fa", "#22262d"),
@@ -267,7 +273,13 @@ def apply(app, mode: str = DEFAULT) -> None:
         for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
             pal.setColor(QPalette.Disabled, role, QColor("#6d7482" if dark else "#bebebe"))
     app.setPalette(pal)
-    app.setStyleSheet(css(STYLE))
+    # Fusion outlines check boxes, lists and tables in a darker "Window" colour: on dark lists nobody saw the boxes
+    for name, window in (("QCheckBox", "#a3abbc"), ("QRadioButton", "#a3abbc"), ("QGroupBox", "#5f6778"),
+                         ("QAbstractItemView", "#7f8798"), ("QHeaderView", "#262a31")) if dark else ():
+        own = QPalette(pal)
+        own.setColor(QPalette.Window, QColor(window))
+        app.setPalette(own, name)
+    app.setStyleSheet(css(STYLE) + (STYLE_DARK if dark else ""))
     if "matplotlib" in sys.modules:       # otherwise the main window styles the plots
         style_plots()
 

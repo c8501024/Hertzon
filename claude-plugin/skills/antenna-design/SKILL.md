@@ -19,31 +19,34 @@ from a wizard design and change it.
 
 ## FEM or Planar MoM
 
-A printed antenna on a solid ground plane (the inset-fed patch, the side-fed patch element of an array, any
+A printed antenna (the inset-fed patch, the side-fed patch element of an array, printed IFAs and monopoles, any
 board whose metal lies on the layer interfaces with ports on line ends) can also be solved with the planar
 solver, SolutionType "Planar MoM" (2.5D method of moments): a solve with a sweep takes seconds instead of
 minutes. What it leaves out: the metal has no thickness, there are no probe feeds from below and no housing. The
 setup option `Board` decides about the board edge:
 
-- `"Infinite"` (default): substrate and ground are laterally infinite, the far field is that of the currents over the
-  infinite ground. The finite board of the FEM model shifts the resonance by about a percent and changes gain and
-  back radiation.
-- `"As drawn"`: the board ends at its outline and the ground is as large as drawn, with any shape or none: printed IFAs
-  and monopoles beside a ground, antennas at the board edge, small boards. One dielectric layer, metal on its two
-  faces, lumped ports (from the ground up to the line, or across a gap in the metal of one face). Resonance and
+- `"As drawn"` (default): the board ends at its outline and the ground is as large as drawn, with any shape or none: printed
+  IFAs and monopoles beside a ground, antennas at the board edge, small boards, patches fed through a
+  slot. One or more dielectric layers with the same outline, metal on any of their faces, vias between them, lumped ports
+  (from a ground to a line above or below it, or across a gap in the metal of one face). Resonance and
   efficiency agree with FEM (about 0.5 % and 2 points on the boards tested). `SaveFarFields` in a sweep gives gain and
-  efficiency over frequency. Set it with `set_setup(props={"Board": "As drawn"})`.
+  efficiency over frequency.
+- `"Infinite"`: substrate and ground have no edge, the far field is that of the currents over the infinite ground. For
+  Wave Ports, and the faster way for boards of several wavelengths, such as arrays and large feed networks (a 1×4 array
+  at 10 GHz: 4 s, as drawn 39 s). Set it with `set_setup(props={"Board": "Infinite"})`.
+
+A new setup gets the one that suits the design (`set_setup` answers which and why), setups of older projects are
+`"Infinite"`.
 
 Ask the user which way they want, or take what they already said, for a structure where `list_structures()`
 shows `solvers`:
 
 - `solver="FEM"` (default): the 3D design with its finite board, as before.
 - `solver="MoM"`: the design is a Planar MoM design; its optimization (trust region with a model sampled from a
-  few planar solves per round) runs in well under a minute. Good for exploring and for boards that are large
-  compared with the antenna.
+  few planar solves per round) runs in well under a minute. Good for exploring.
 - `solver="MoM then FEM"`: a planar copy (`<name>_MoM`) is optimized first, then the same optimization goes on
-  in FEM from that optimum (property PlanarStage), so the 3D solves only correct the finite board. Best when the
-  final numbers must include the board.
+  in FEM from that optimum (property PlanarStage), so FEM has little left to correct. Best when the final numbers
+  must come from FEM.
 
 Say in the answer which solver the numbers come from. A design of your own can be switched with
 `set_design(settings={"SolutionType": "Planar MoM"})`; the solve stops with a message naming what the planar

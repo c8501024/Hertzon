@@ -958,6 +958,28 @@ def test_first_start_note(monkeypatch):
     assert "compiles the solver kernels" in status[0]
 
 
+def test_first_start_note_covers_the_status_text(monkeypatch):
+    """Set before the window was visible, the note stood on top of "Ready" in the status bar."""
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    from hertzon.gui.main_window import MainWindow
+    from hertzon.solver import bridge
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    monkeypatch.setattr(bridge, "_first_run", lambda: True)
+    win = MainWindow()
+    try:
+        win.show()
+        app.processEvents()
+        bar = win.statusBar()
+        assert "First start detected" in bar.currentMessage() and not win.hint.isVisible()
+        bar.clearMessage()
+        assert win.hint.isVisible()
+        win.hide()
+        win.show()
+        assert not bar.currentMessage()                                   # once per start
+    finally:
+        win.close()
+
+
 def test_kernel_tag_ignores_hertzon_version(monkeypatch):
     """An update that keeps EMerge, numba and Hertzon's kernels does not compile again: the Hertzon version is
     not in the tag, the source EMerge was installed from is (a new commit can keep the version number)."""

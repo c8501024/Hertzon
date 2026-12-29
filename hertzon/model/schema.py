@@ -613,7 +613,7 @@ SWEEP: list[Prop] = [
     P("Parallel", "bool", "False", label="Solve frequencies in parallel"),
 ]
 
-# the planar solver has one kind of sweep (a few full solves and a reduced basis between them) and computes fields at the
+# the planar solver has one kind of sweep (one factorised matrix and a reduced basis for a band) and computes fields at the
 # solution frequency only, and so far fields unless the board is as drawn
 _PLANAR_SWEEP_UNUSED = ("SweepType", "SaveFields", "SaveFarFields", "ErrorTolerance", "MaxSolutions", "Parallel")
 _PLANAR_FAR_FIELDS = P("SaveFarFields", "bool", "False", label="Save far fields (all frequencies)",
@@ -909,17 +909,17 @@ PLANAR_SETUP: list[Prop] = [
     P("Frequency", "freq", "5GHz", label="Solution frequency",
       help="The single solution (LastAdaptive). The mesh is sized for the highest frequency of the setup and its "
            "sweeps"),
-    P("Board", "choice", "Infinite", label="Board", choices=("Infinite", "As drawn"),
-      help="Infinite: the layers and the ground plane go on without an edge; for filters, feed networks, multilayer "
-           "boards and large arrays. As drawn: the board ends at its outline and the ground is as large as it is drawn, "
-           "with any shape or none; for small boards and antennas at the board edge. One dielectric layer with metal on "
-           "its two faces, Lumped Ports (experimental)"),
+    P("Board", "choice", "As drawn", label="Board", choices=("As drawn", "Infinite"),
+      help="As drawn: the board ends at its outline and the ground is as large as it is drawn, with any shape or none. "
+           "One or more dielectric layers with the same outline, Lumped Ports. Infinite: the layers and the ground plane go "
+           "on without an edge; for large arrays, Wave Ports and the E and H fields"),
     P("MeshLevel", "choice", "Fast", label="Mesh", choices=("Fast", "Accurate"),
       help="Fast: cells of about a third of the narrowest line. Accurate: finer cells along narrow gaps between "
            "lines (coupled lines, filters), about twice the unknowns"),
     P("SaveFields", "bool", "False", label="E and H fields",
       help="Also compute E and H in and above the board at the solution frequency for Plot Fields (Mag_E, "
-           "Vector_H ...). Takes extra time and memory for every port; the surface current is always saved"),
+           "Vector_H ...), with Board 'Infinite' only. Takes extra time and memory for every port; the surface current is "
+           "always saved"),
     P("Threads", "int", "0", label="Solver cores (0 = Tools > Options)", tab="Advanced"),
 ]
 

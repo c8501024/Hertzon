@@ -493,6 +493,8 @@ def design_from_dict(d: dict) -> Design:
             # older files: "Second Order" had 20 functions = today's "First Order"; complete spaces -> "Second Order"
             saved["BasisOrder"] = {"Second Order": "First Order", "First Order Complete": "Second Order",
                                    "Second Order Complete": "Second Order"}.get(saved["BasisOrder"], saved["BasisOrder"])
+        if schema.is_planar(des):
+            saved.setdefault("Board", "Infinite")            # older files: every board was infinite
         st.props.update(schema.upgrade_values(saved))
         st.props["_BasisNames"] = "v2"
         for sw in s.get("sweeps", []):

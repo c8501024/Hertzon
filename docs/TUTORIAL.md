@@ -1600,9 +1600,9 @@ tuned with sliders, and a check against 3D FEM. The finished project is `example
 
 Planar MoM (experimental) solves only for the currents on the metal; the layers of the board are in the Green's
 functions. It needs no air box, no radiation boundary and no adaptive passes. The setup option *Board* decides about the
-edge of the board: *Infinite*, the default used here, is fast for arrays and multilayer boards; *As drawn* takes the
-real edge and ground ([18.4](#184-check-with-3d-fem) compares both, [section 19](#19-an-antenna-at-the-board-edge-with-planar-mom)
-is about small boards). [PLANAR_MOM.md](PLANAR_MOM.md) lists what the solver can and cannot model.
+edge of the board: *As drawn*, the default for a board of one layer, takes the real edge and ground; *Infinite*, used here, has
+no edge and is faster for arrays ([18.4](#184-check-with-3d-fem) compares both,
+[section 19](#19-an-antenna-at-the-board-edge-with-planar-mom) is about small boards). [PLANAR_MOM.md](PLANAR_MOM.md) lists what the solver can and cannot model.
 
 ### 18.1 The board
 
@@ -1618,15 +1618,15 @@ Start page > 3D FEM > High frequency > **Planar MoM**, or **Simulation > Solutio
    the lines and patches to one sheet `Copper`, with *Finite Conductivity* (copper, 35 µm).
 4. **The port**: a vertical rectangle from the ground to the input line at the board edge, with a **Lumped Port** and
    an integration line from the ground up.
-5. **Setup1** at 10 GHz with the mesh *Fast*, an interpolating **Sweep** from 9 to 11 GHz with 201 points, and an
-   **Infinite Sphere** for the far field.
+5. **Setup1** at 10 GHz with **Board** set to *Infinite* and the mesh *Fast*, an interpolating **Sweep** from 9 to 11 GHz with 201
+   points, and an **Infinite Sphere** for the far field.
 
 **Simulation > Validate** says how the model is read: the layers, the ground plane, and what is not used.
 
 ### 18.2 Solve and look at the results
 
-Select `Array1x4_MoM` and **Analyze**. The whole run, with 201 frequencies, currents and far field, takes 13 s on
-4 cores for 2699 unknowns.
+Select `Array1x4_MoM` and **Analyze**. The whole run, with 201 frequencies, currents and far field, takes 4 s on
+4 cores for about 2,700 unknowns.
 
 * *Input match*: S11 is below −10 dB from 9.81 to 10.15 GHz, with the minimum at 9.99 GHz.
 * *ComplexMag_Jsurf_Copper* under Field Overlays: the current on the metal. The patches carry the half-wave
@@ -1651,7 +1651,7 @@ Fields also offers Mag_E, Vector_H and the others on cut planes.
 
 1. Open *Input match*, then **Results > Tuning**. Setup `Setup1`, Sweep `Sweep`.
 2. Check `Lp` and `inset`, **Start Tuning**.
-3. Type `9.4` next to `Lp` or drag its slider. When the slider rests, Hertzon solves the design again (8 s here) and
+3. Type `9.4` next to `Lp` or drag its slider. When the slider rests, Hertzon solves the design again (3 s here) and
    draws the new S11 over the solved one: a 0.34 mm shorter patch resonates about 0.28 GHz higher.
 
 ![Tuning the patch length: solved (dashed) and with Lp = 9.4 mm (solid)](tutorial/planar_tuning.png)
@@ -1666,16 +1666,16 @@ pattern does not follow the sliders in a planar design: analyze again for it.
 materials, port and reports are the same. For your own design: **Copy Design** in the Project menu, then
 change the Solution Type of the copy and add a setup. **Analyze** needs 12 adaptive passes, 111,530 tetrahedra and about 8.8 GB of memory.
 
-Planar MoM can also solve the board with its real edge: set **Board** in the setup to *As drawn* and analyze again. That takes
-39 s, because the substrate around the metal gets unknowns of its own, 9,619 in total.
+Planar MoM can also solve the array with its real board edge: set **Board** in the setup to *As drawn* and analyze again. That takes
+39 s, because the substrate around the metal gets unknowns of its own, about 9,600 in total.
 
 ![Planar MoM and 3D FEM: S11 and gain along the array](tutorial/planar_fem.png)
 *The same array on an infinite board, as drawn, and with 3D FEM.*
 
 | | Planar MoM, infinite board | Planar MoM, as drawn | 3D FEM |
 |---|---|---|---|
-| Time on 4 cores | 13 s | 39 s | 4 min 16 s |
-| S11 minimum | −41 dB at 9.99 GHz | −22 dB at 9.98 GHz | −17 dB at 9.98 GHz |
+| Time on 4 cores | 4 s | 39 s | 4 min 16 s |
+| S11 minimum | −42 dB at 9.99 GHz | −22 dB at 9.98 GHz | −17 dB at 9.98 GHz |
 | S11 below −10 dB | 9.81 to 10.15 GHz | 9.78 to 10.16 GHz | 9.76 to 10.16 GHz |
 | Peak gain | 13.5 dBi | 13.2 dBi | 13.2 dBi |
 | Radiation efficiency | 95 % | 94 % | 95 % |
@@ -1685,8 +1685,8 @@ Resonance, band and gain agree. As drawn, the MoM also follows the outer side lo
 the pattern ends at the horizon. The depth of the S11 minimum differs most: near a perfect match, a difference of 0.13 in S11 is
 the step from −41 to −17 dB. With the real board edge, 8 mm from the patches and directly at the port, the MoM gets closer (−22 dB).
 
-For an array the infinite board is the fast way to its dimensions. *As drawn* is the closer model, and on small boards with one
-dielectric layer, such as single antennas and filters, also the faster one ([comparison](PLANAR_MOM.md#compared-with-3d-fem)). Confirm
+For an array the infinite board is the fast way to its dimensions. *As drawn* is the closer model, and on small boards,
+such as single antennas and filters, about as fast ([comparison](PLANAR_MOM.md#compared-with-3d-fem)). Confirm
 the final design once with 3D FEM, above all when a housing or other bodies are near.
 
 ---
@@ -1700,8 +1700,8 @@ it really is, and a check against 3D FEM. The finished project is `examples/Plan
 
 The antenna is an inverted F beside its ground, 1 mm from the edge of a board of 30 × 45 mm. On an infinite board, as in
 section 18, this antenna does not exist: the ground must end where the antenna begins, and the substrate must end behind it. The
-setup option **Board: As drawn** solves exactly the board that is drawn. The substrate ends at its outline, and the ground is the
-metal you draw, in any shape.
+setup option **Board: As drawn**, the default, solves exactly the board that is drawn. The substrate ends at its outline, and the
+ground is the metal you draw, in any shape.
 
 ### 19.1 The board
 
@@ -1712,7 +1712,7 @@ Start page > 3D FEM > High frequency > **Planar MoM**. The model is drawn as for
    joined with **Unite**, with *Finite Conductivity* (copper, 35 µm). The bottom face stays empty.
 3. **The port**: a flat rectangle across the gap of 0.5 mm between ground and feed strip, with a **Lumped Port** and an
    integration line from the ground to the strip.
-4. **Setup1** at 2.45 GHz with **Board** set to *As drawn*, a **Sweep** from 2 to 3 GHz with 201 points and **Save far fields (all
+4. **Setup1** at 2.45 GHz with **Board** *As drawn*, a **Sweep** from 2 to 3 GHz with 201 points and **Save far fields (all
    frequencies)**, and an **Infinite Sphere** for the far field.
 
 **Simulation > Validate** says how the board is read, here also that there is no metal on the bottom and so no ground plane.
@@ -1760,8 +1760,9 @@ passes and 22 s.
 | Radiation efficiency at 2.45 GHz | 89.3 % | 90.1 % |
 
 Here both solvers see the same board, so the pattern agrees in every direction, down to the null in the plane of the board, and
-the MoM is good enough for the last step, too. What it leaves out: a housing, a battery or a plastic part next to the antenna, and
-boards of several dielectric layers with *As drawn*. For those the 3D FEM stays the right tool.
+the MoM is good enough for the last step, too. What it leaves out: a housing, a battery or a plastic part next to the antenna.
+For those the 3D FEM stays the right tool. Boards of several layers, with a ground on the inner layers and vias, are read
+in the same way.
 
 ---
 
