@@ -51,7 +51,7 @@ Rules
   run_simulation, get_results.
 - run_simulation answers when the analysis is finished: do not poll get_status.
 - When a tool reports an error, read it and correct the call; do not repeat it unchanged.
-- The chat shows no tables: use short lists.
+- The chat shows Markdown; keep tables to four columns.
 - Resonance, minimum and bandwidth come from get_results kind=summary, which looks at every frequency.
 - What no tool has computed is an estimate: say so.
 - Write only in the language of the user.
@@ -218,6 +218,19 @@ def smaller(name: str, args: dict) -> tuple[dict, str]:
     return args, note
 
 
+def issue_link(text: str) -> tuple[str, str]:
+    """The answer of report_issue without its link of thousands of characters, and the link: the agent shows it
+    itself, a model would write it again letter by letter, slowly and with mistakes."""
+    try:
+        d, end = json.JSONDecoder().raw_decode(text)          # a short guide may follow the first answer
+        url = d.pop("url")
+    except (ValueError, KeyError, AttributeError):
+        return text, ""
+    d["next"] = ("Nothing was sent. The chat already shows the user a link that opens the prepared issue on GitHub; it "
+                 "is posted when the user presses Submit there. Do not write a link yourself.")
+    return json.dumps(d, ensure_ascii=False) + text[end:], url
+
+
 def arguments(raw) -> dict:
     """The arguments of a tool call; some models write them as text, or an inner object as text."""
     if isinstance(raw, str):
@@ -343,10 +356,16 @@ class Agent:
             pictures: list[str] = []
             for tid, c in zip(ids, calls):
                 text, images, ok = self.do(c["function"])
+                link = ""
+                if ok and self._target(c["function"])[0] == "report_issue":
+                    text, link = issue_link(text)
                 self.messages.append({"role": "tool", "tool_name": c["function"]["name"], "content": clip(text)})
                 pictures += images
                 self.emit({"type": "user", "message": {"content": [
                     {"type": "tool_result", "tool_use_id": tid, "content": text[:2000], "is_error": not ok}]}})
+                if link:
+                    self.emit({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [
+                        {"type": "text", "text": f"[Open the prepared issue on GitHub]({link})"}]}})
                 key = "" if ok else json.dumps(c["function"], sort_keys=True)
                 times = times + 1 if key and key == failed else 1
                 failed = key

@@ -11,6 +11,14 @@ the GitHub release notes.
   S-parameters of a setup that is not solved, the answer says how to solve it.
 
 ### Fixed
+- **Design Wizard and AI assistants, solver *MoM* and *MoM then FEM*:** also offered for the inverted-F antenna, the circular
+  and the circularly polarized patch and both UWB monopoles. They were refused with "the planar solver does not compute this
+  structure", although the planar solver computes them since it solves boards as they are drawn. Where the choice does not
+  apply, the message now says why.
+- **AI Chat, width:** long links, file names, code and tables wrap at the width of the chat. Before, one long link made the
+  whole chat wider than its window, and every message had to be scrolled sideways.
+- **AI Chat, links:** every web address can be clicked, also a long one and one written as code; long addresses are shown
+  short. With Local AI a prepared GitHub issue appears as a link of its own.
 - **Light theme:** fields, buttons, tabs, table rows and menu entries that cannot be used at the moment are grey
   and no longer look like the others; a locked field has the colour of the window around it.
 - **Both themes:** the locked **Next** and **Create** buttons of the Design Wizard and the start page and the names of
