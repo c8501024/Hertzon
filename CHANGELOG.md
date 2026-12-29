@@ -5,19 +5,26 @@ the GitHub release notes.
 
 ## 0.5.2 (2026-12-29)
 
-The experimental solution type *Planar MoM* now solves the board as it is drawn unless you choose otherwise, and it reads
-layouts of the Design Wizard that it refused before. The 3D FEM and its results are those of 0.5.1.
+The experimental solution type *Planar MoM* now solves the board as it is drawn unless you choose otherwise. It reads layouts
+of the Design Wizard that it refused before, and a wrong S21 between ports of different impedances is corrected. The 3D FEM
+and its results are those of 0.5.1.
 
 ### Changed
 - **Planar MoM, board as drawn by default:** a new setup starts with *Board: As drawn* wherever the design can be solved that
   way, also in the Design Wizard, for a 3D FEM design that becomes planar, and through the AI assistants. Designs with
   several dielectric layers or Wave Ports and very large layouts start with *Infinite*, and Hertzon says why. Projects saved
   before keep *Infinite*. On six patch antennas of the Design Wizard from 2.45 to 24 GHz the whole analysis takes 2 to 5 s
-  instead of 5 to 17 s (3D FEM: 23 s to 2 min 42 s), and S11 is closer to 3D FEM on all six.
+  instead of 5 to 17 s (3D FEM: 23 s to 2 min 42 s), and S11 is closer to 3D FEM on all six. Couplers, dividers and filters
+  are 3 to 28 times faster. Large boards such as arrays take two to three times as long; choose *Infinite* there when
+  the time matters.
 - **Planar MoM, help:** the setup dialog, the documentation and the skills of the Claude plugin describe both boards; the
   documentation compares them with 3D FEM and has a new tutorial chapter, an antenna at the board edge.
 
 ### Fixed
+- **Planar MoM, ports with different impedances:** on an infinite board (the only kind before 0.5.0) S21 was wrong by the
+  square root of the ratio of the impedances: 0.49 instead of 0.99 for a transformer from 50 to 12.5 Ω. Please analyze such
+  designs again. Boards as drawn and designs whose ports all have the same impedance were right. The correction is in
+  hertzon-mom 0.2.1.
 - **Planar MoM, metal not found:** metal with edges exactly halfway between two steps of the 10-nm reading grid was lost. On
   some substrates the couplers, dividers and feed networks of the Design Wizard stopped with "No metal", or a piece of
   copper was missing without a message. Turned sheets that touch are one conductor again.

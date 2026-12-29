@@ -844,7 +844,7 @@ def solve_model(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
 
     def refer(S, zc):
         if all(z is None for z in zref):
-            return S
+            return renorm(S, zc, None)
         z0 = np.array([zc[k].real if z is None else z for k, z in enumerate(zref)], float)
         return renorm(S, zc, z0)
 

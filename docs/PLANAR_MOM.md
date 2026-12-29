@@ -59,9 +59,21 @@ FEM.
 | Patch antenna, 0.25 mm FR4 | 5 s | 13 s | 1 min 51 s | resonance 2.548 / 2.547 / 2.546 GHz |
 | 1×4 patch array with feed network (example `PlanarPatchArray_10G`) | 39 s | 13 s | 4 min 16 s | resonance 9.98 / 9.99 / 9.98 GHz, gain 13.2 / 13.5 / 13.2 dBi |
 
-On one dielectric layer *As drawn* is the closer model and, up to a few thousand unknowns, also the faster one. A larger board has
-more substrate to mesh, so the infinite board is faster for arrays. The insertion loss of the edge-coupled filter is 1.8 / 1.9 / 1.8 dB, that
-of the hairpin filter 1.3 / 1.4 / 1.1 dB, in the same order.
+On one dielectric layer *As drawn* is the closer model and, except for large boards, also the faster one. The insertion loss of the
+edge-coupled filter is 1.8 / 1.9 / 1.8 dB, that of the hairpin filter 1.3 / 1.4 / 1.1 dB, in the same order. More layouts of the
+Design Wizard, each with its own sweep:
+
+| Layout | Planar MoM, as drawn | Planar MoM, infinite board |
+|---|---|---|
+| Six patch antennas, 2.45 to 24 GHz | 2 to 5 s | 5 to 17 s |
+| Branch-line and coupled-line coupler, tee divider, quarter-wave transformer | 3 to 4 s | 10 to 25 s |
+| Stub bandstop filter, 0.3 to 5.7 GHz | 8 s | 31 s |
+| Stepped low-pass filter, 0.1 to 5.4 GHz | 10 s | 4 min 48 s |
+| Series feed with four outputs, 2.2 to 2.7 GHz | 37 s | 2 min 3 s |
+| Corporate feed with four outputs, 8 to 12 GHz | 1 min 49 s | 53 s |
+
+The six patches were also solved with 3D FEM, in 23 s to 2 min 42 s: S11 of the board as drawn is closer to it on all six. A large
+board has much substrate to mesh, so the infinite board is the faster one for arrays and for the corporate feed.
 
 The 3D FEM of both filters ended at the memory limit of the computer (15 GB), at ΔS 0.03 and 0.06. A finer 3D FEM mesh
 puts the band of the hairpin filter at 2.374 to 2.676 GHz, closer to the MoM (dots below). The mesh level *Accurate* refines

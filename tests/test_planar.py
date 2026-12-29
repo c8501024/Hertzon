@@ -177,6 +177,20 @@ def test_matched_line(tmp_path):
     assert (tmp_path / "Sweep.s2p").exists()
 
 
+def test_ports_with_different_impedances(tmp_path):
+    """A lossless line from a port of 50 ohm to one of 12.5 ohm: S21 is a ratio of powers (it was half as large)."""
+    from hertzon.solver.planar import PlanarRun
+    p, d = _microstrip(length="10mm")
+    d.excitations[1].props["Impedance"] = "12.5ohm"
+    d.setups[0].sweeps.clear()
+    PlanarRun(p, d, d.setups[0], tmp_path).run()
+    r = np.load(tmp_path / "sparams_LastAdaptive.npz")
+    S = r["S"][0]
+    assert list(r["z0"]) == [50.0, 12.5]
+    assert S[0, 1] == pytest.approx(S[1, 0], abs=5e-3)
+    assert (abs(S) ** 2).sum(0) == pytest.approx([1.0, 1.0], abs=1e-2)
+
+
 def test_hairpin_example_reads():
     """The hairpin example switched to Planar MoM reads as one copper layer with two side ports."""
     from hertzon.solver.planar import extract
