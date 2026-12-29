@@ -392,6 +392,16 @@ def test_antenna_at_the_board_edge(tmp_path, monkeypatch):
     assert not (tmp_path / "huygens_Sweep.npz").exists() and (tmp_path / "huygens_LastAdaptive.npz").exists()
 
 
+def test_warns_where_the_frequency_is_too_low():
+    """The solver works in single precision, which is too coarse for the lowest frequencies: a warning, not only a line."""
+    from hertzon.solver.planar import solve_model
+    p, d = _inverted_f()
+    said, warned = [], []
+    solve_model(_read(p, d), 2.4e9, [("Sweep", np.array([3e6, 2.4e9]))], log=said.append, warn=warned.append)
+    assert len(warned) == 1 and "0.003 to 0.003 GHz" in warned[0] and "too low" in warned[0]
+    assert not any("too low" in x for x in said)
+
+
 def test_example_inverted_f():
     """examples/PlanarInvertedF_2G4.hzn: matched at 2.45 GHz, and the efficiency report has its far fields."""
     from hertzon.solver.planar_tune import solve_at

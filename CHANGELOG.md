@@ -9,12 +9,23 @@ the GitHub release notes.
 - **AI assistants:** a finished optimization says that its best values are not in the design until `apply_optimization`
   writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
   S-parameters of a setup that is not solved, the answer says how to solve it.
+- **Planar MoM, board as drawn:** faster, and with less memory (hertzon-mom 0.3.3). An inverted-F antenna on four copper layers
+  takes 4 s and 1.0 GB instead of 21 s and 2.9 GB, the 1×4 patch array 15 s instead of 45 s, a feed network with four outputs on
+  thick FR4 18 s instead of 105 s, filters and couplers about half the time. A small antenna on one layer takes one second as
+  before.
+- **Planar MoM, boards with many vias:** a row of vias along the edge of a ground no longer fills the memory. With 34 instead of 8
+  vias the antenna on four layers takes about 20 s and 4 GB, with 65 vias three quarters of a minute and 10 GB. Both stopped for
+  lack of memory on a computer with 16 GB.
 
 ### Fixed
 - **Planar MoM, ground planes up to the board edge:** as drawn, resonances of the space between two planes that both end at the
-  board edge came out 1 to 3 % too low, now about 1 % at most, with the usual 0.2 mm between copper and edge 0.5 % instead of
-  1.2 %. Such boards take longer: an inverted-F antenna on four copper layers 34 s instead of 27 s and 4.0 GB of memory instead
-  of 2.8 GB. Other boards are solved as before (hertzon-mom 0.3.2).
+  board edge came out 1 to 3 % too low, now less than 1 %, with the usual 0.2 mm between copper and edge 0.2 % instead of 0.4 to
+  1.2 %.
+- **Planar MoM, antennas beside their ground:** as drawn, the resonance of an inverted-F antenna is closer to a fine 3D FEM: on one
+  layer 2.444 instead of 2.439 GHz (FEM 2.450), on four layers 2.398 instead of 2.394 GHz (FEM 2.405).
+- **Planar MoM, low frequencies:** where the frequency is too low for the precision of the solver, a warning says how large the
+  error of the S-parameters may be, with a board of 30 to 45 mm below about 100 MHz. Before, they were wrong there without a
+  word, S11 of the antenna on four layers for example by 0.1 at 30 MHz and by 1 at 70 MHz.
 - **Design Wizard and AI assistants, solver *MoM* and *MoM then FEM*:** also offered for the inverted-F antenna, the circular
   and the circularly polarized patch and both UWB monopoles. They were refused with "the planar solver does not compute this
   structure", although the planar solver computes them since it solves boards as they are drawn. Where the choice does not

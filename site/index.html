@@ -58,7 +58,7 @@ can be a <a href="#ai">co-design</a> of engineer and AI.</p>
 <a class="btn ghost tour-open" href="#tour">&#9654; Watch the tour</a>
 </div>
 <small>Free under the GPL · by Dominik Mair · FEM solver core: EMerge by Robert Fennis · planar MoM solver: Hertzon's own</small>
-<p class="news"><strong>New in 0.5:</strong> the <a href="#mom">planar MoM solver</a> takes small boards as they are drawn, an antenna with its whole sweep in 1.4 s. Also new: corrected conductor loss in the 3D FEM, the import of ODB++ jobs and an AI chat inside the window, if you like with an open model on your own computer. <a href="docs/changelog.html">What changed</a></p>
+<p class="news"><strong>New in 0.5:</strong> the <a href="#mom">planar MoM solver</a> takes small boards as they are drawn, an antenna with its whole sweep in one second. Also new: corrected conductor loss in the 3D FEM, the import of ODB++ jobs and an AI chat inside the window, if you like with an open model on your own computer. <a href="docs/changelog.html">What changed</a></p>
 </div>
 <a class="tour-thumb tour-open" href="#tour" aria-label="Play the tour of Hertzon">
 <img src="tour/poster.jpg" alt="Hertzon tour: fields, patterns and S-parameters" width="1280" height="720" loading="lazy">
@@ -96,7 +96,7 @@ same design variables. The same 5 GHz edge-coupled filter, solved on each level 
 <div class="lv"><img src="screenshots/mf_circuit.png" alt="The filter as a circuit schematic" width="1000" height="546" loading="lazy">
 <div><b>1. Circuit <span>0.3 s</span></b><p>Analytic line and junction models. Try hundreds of designs and optimize freely.</p></div></div>
 <div class="lv"><img src="screenshots/mf_mom.png" alt="Surface current on the filter from the planar MoM solver" width="1000" height="546" loading="lazy">
-<div><b>2. Planar MoM <span>8 s</span></b><p>Hertzon's own solver: full-wave, with all coupling between the traces and, <a href="#mom">new in 0.5</a>, the real edge of the board.</p></div></div>
+<div><b>2. Planar MoM <span>4 s</span></b><p>Hertzon's own solver: full-wave, with all coupling between the traces and, <a href="#mom">new in 0.5</a>, the real edge of the board.</p></div></div>
 <div class="lv"><img src="screenshots/mf_fem.png" alt="Adaptive finite-element mesh of the filter" width="1000" height="546" loading="lazy">
 <div><b>3. 3D FEM <span>7 min 15 s</span></b><p>The whole structure with adaptive meshing: board edges, connectors, housings, any 3D shape.</p></div></div>
 </div>
@@ -164,13 +164,13 @@ the centre of the band 0.5 % and its upper edge 1.1 % too high. 3D FEM: 6 adapti
 <p class="sub">Next to 3D FEM, Hertzon has a second full-wave solver, developed for Hertzon from the ground up: a 2.5D method of moments
 (MoM) for layered boards. It solves only for the currents on the metal, so it needs no air box and no volume mesh.</p>
 <p class="sub"><strong>New in 0.5: the board as it is drawn.</strong> The substrate ends at its edge, and the ground is as large as you draw it, in any
-shape. So small antennas come out right, too, with gain and efficiency over the whole band. A patch on a board of 40 × 40 mm takes 1.6 s
-instead of 46 s with 3D FEM, an inverted-F antenna 1 mm from the board edge 1.4 s instead of 22 s.</p>
+shape. So small antennas come out right, too, with gain and efficiency over the whole band. A patch on a board of 40 × 40 mm takes 1.3 s
+instead of 46 s with 3D FEM, an inverted-F antenna 1 mm from the board edge 1 s instead of 22 s, one on four copper layers 4 s instead of 2 min 18 s.</p>
 <img class="mom-cmp" src="screenshots/planar_board.png" alt="Planar MoM and 3D FEM: S11 of a patch and an inverted-F antenna on small boards" loading="lazy">
 <div class="split" style="margin-top:40px">
 <ul>
-<li><strong>Accurate:</strong> on the small antenna boards tested, the resonance is within 0.5 % and the radiation efficiency within 2 points of a fine 3D FEM mesh; the band edges of filters are within 0.1 % (edge-coupled) and 1.7 % (hairpin)</li>
-<li><strong>Fast:</strong> a whole analysis with its frequency sweep takes under two seconds for a small antenna board and 2 to 8 s for a filter, about 15 to 180 times faster than 3D FEM on the same computer</li>
+<li><strong>Accurate:</strong> on the small antenna boards tested, the resonance is within 0.3 % and the radiation efficiency within 2 points of a fine 3D FEM mesh; the band edges of filters are within 0.1 % (edge-coupled) and 1.7 % (hairpin)</li>
+<li><strong>Fast:</strong> a whole analysis with its frequency sweep takes about one second for a small antenna board and 1 to 4 s for a filter, 20 to 280 times faster than 3D FEM on the same computer</li>
 <li><strong>Two ways to see the board:</strong> with its real edge, also with several layers, or without one for large arrays</li>
 <li><strong>Complete:</strong> S-parameters, surface currents, gain, pattern and efficiency, optional E and H fields</li>
 <li><strong>Interactive:</strong> tuning with sliders and all optimizers; every step is a new full solution</li>
@@ -179,7 +179,7 @@ instead of 46 s with 3D FEM, an inverted-F antenna 1 mm from the board edge 1.4 
 </ul>
 <img src="docs/tutorial/planar_ifa.png" alt="Current and gain of an inverted-F antenna on a small board, solved with Planar MoM" loading="lazy">
 </div>
-<p class="sub" style="margin-top:36px">A 1×4 patch array with its feed network at 10 GHz takes 4 s on an infinite board, 39 s as drawn and 4 min 16 s with 3D FEM:</p>
+<p class="sub" style="margin-top:36px">A 1×4 patch array with its feed network at 10 GHz takes 4 s on an infinite board, 15 s as drawn and 4 min 16 s with 3D FEM:</p>
 <img class="mom-cmp" src="docs/tutorial/planar_fem.png" alt="Planar MoM and 3D FEM: S11 and gain of the patch array" loading="lazy">
 <p class="glance-not"><strong>Good to know:</strong> the solver is still experimental. Housings and other bodies need 3D FEM. All times are for the whole analysis on four cores of a cloud computer.
 <a href="docs/tutorial-19.html">Tutorial: antenna at the board edge</a> · <a href="docs/tutorial-18.html">Tutorial: patch array</a> · <a href="docs/planar-mom.html">What it can and cannot model</a></p>
@@ -304,7 +304,7 @@ The <a href="docs/circuit.html">user guide</a> and the <a href="docs/feature-mat
 <a href="docs/tutorial-10.html"><img src="docs/tutorial/tuning_panel.png" alt="" loading="lazy"><div><b>Tune a patch antenna</b><span>Sliders with live S11 and gain</span></div></a>
 <a href="docs/tutorial-11.html"><img src="docs/tutorial/circuit_schematic.png" alt="" loading="lazy"><div><b>Stub filter as a circuit</b><span>Schematic, 3D layout, tuned and copied back</span></div></a>
 <a href="docs/tutorial-18.html"><img src="docs/tutorial/planar_current.png" alt="" loading="lazy"><div><b>Patch array with Planar MoM</b><span>Hertzon's own solver, checked with 3D FEM</span></div></a>
-<a href="docs/tutorial-19.html"><img src="docs/tutorial/planar_ifa.png" alt="" loading="lazy"><div><b>Antenna at the board edge</b><span>A small board as drawn, in two seconds</span></div></a>
+<a href="docs/tutorial-19.html"><img src="docs/tutorial/planar_ifa.png" alt="" loading="lazy"><div><b>Antenna at the board edge</b><span>A small board as drawn, in one second</span></div></a>
 <a href="docs/tutorial-12.html"><img src="docs/tutorial/pcb_import.png" alt="" loading="lazy"><div><b>Board from Gerber files</b><span>Copper layers, drills and the stackup</span></div></a>
 <a href="docs/tutorial-13.html"><img src="docs/tutorial/lna_board.png" alt="" loading="lazy"><div><b>A 2.4 GHz LNA</b><span>Schematic, bias, stability, footprints, board</span></div></a>
 <a href="docs/tutorial-15.html"><img src="docs/tutorial/vna_board.png" alt="" loading="lazy"><div><b>Subdesigns on one board</b><span>Connect, Match Phase, the whole system</span></div></a>
