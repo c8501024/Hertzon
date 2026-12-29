@@ -3,7 +3,10 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.5.1 (2026-12-29)
+
+Small corrections after 0.5.0, above all for field plots in the dark theme and for the benchmark. The solvers and their
+results are those of 0.5.0.
 
 ### Changed
 - **Dark theme, field plots:** on a dark background the colour bars have a dark box with light text; before, a white box with
