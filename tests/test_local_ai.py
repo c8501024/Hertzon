@@ -343,3 +343,17 @@ def test_switching_agents_keeps_their_models(tmp_path, monkeypatch):
     assert panel.current.model == "muse-glimmer-1.5:30b"
     panel.agent_box.setCurrentIndex(panel.agent_box.findData("claude"))
     assert panel.current.model == "opus" and win.settings["ai/chat_model"] == "opus"
+
+
+def test_setup_dialog_closes():
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui.local_ai import LocalAiDialog
+    d = LocalAiDialog(None)
+    for leave in (d.close_btn.click, d.close, lambda: QTest.keyClick(d, Qt.Key_Escape)):
+        d.show()
+        app.processEvents()
+        leave()
+        assert not d.isVisible()

@@ -185,9 +185,6 @@ class LocalAiDialog(QDialog):
         self.status.setText("Removed.")
         self._idle()
 
-    def reject(self) -> None:          # Esc: hide as well, the download goes on
-        self.close()
-
 
 def open_setup(win) -> LocalAiDialog:
     d = getattr(win, "_local_ai", None)
