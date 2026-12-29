@@ -282,6 +282,17 @@ def test_large_answers_fit_a_local_model(bot):
     assert agent.smaller("get_results", {"max_points": 20}) == ({"max_points": 20}, "")
 
 
+def test_issue_link_goes_to_the_chat_not_through_the_model(bot):
+    bot.ollama.answers = [call("use_tool", name="report_issue", arguments={"title": "No IFA", "problem": "x " * 900}),
+                          [{"content": "Done"}]]
+    bot.turn("Melde das")
+    texts = [b["text"] for e in bot.out.events if e["type"] == "assistant" for b in e["message"]["content"]
+             if b["type"] == "text"]
+    assert texts[0].startswith("[Open the prepared issue on GitHub](https://github.com/c8501024/Hertzon/issues/new?title=")
+    answer = next(m["content"] for m in bot.messages if m["role"] == "tool")
+    assert "issues/new" not in answer and "already shows" in answer and "No IFA" in answer
+
+
 def test_every_tool_is_offered_in_full_or_by_name(bot):
     full = {t["function"]["name"] for t in bot.tools}
     assert set(agent.CORE) <= set(bot.mcp.tools)
@@ -354,7 +365,8 @@ def test_compact_keeps_the_task_and_pairs():
 
 # ---- in the window ----------------------------------------------------------------------------------------------
 def test_chat_offers_setup_then_runs_the_agent(tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QApplication, QLabel, QToolButton
+    from PySide6.QtWidgets import QApplication, QToolButton
+    from hertzon.gui.chat_text import ChatText
     app = QApplication.instance() or QApplication([])
     from hertzon.gui import ai_agents, ai_chat, local_ai
     from test_ai_chat import _Win
@@ -384,7 +396,7 @@ def test_chat_offers_setup_then_runs_the_agent(tmp_path, monkeypatch):
         app.processEvents()
         time.sleep(0.02)
     assert panel.status == "error"
-    assert any("Local AI is not set up yet" in w.text() for w in panel.findChildren(QLabel))
+    assert any("Local AI is not set up yet" in w.text() for w in panel.findChildren(ChatText))
     assert panel.current.transcript                        # kept with the project
     panel.shutdown()
 
