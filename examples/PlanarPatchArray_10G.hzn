@@ -678,6 +678,7 @@
      "props": {
       "Enabled": "True",
       "Frequency": "10GHz",
+      "Board": "Infinite",
       "MeshLevel": "Fast",
       "SaveFields": "False",
       "Threads": "0"

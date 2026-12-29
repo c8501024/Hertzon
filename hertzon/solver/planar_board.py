@@ -18,11 +18,12 @@ import time
 
 import numpy as np
 
-from .planar import Extractor, PlanarError, PlanarModel, _bbox, _plan_segment, _plan_spread, _polys, face_polygon, \
-    is_horizontal
+from .planar import Extractor, PlanarError, PlanarModel, SeveralLayers, _bbox, _plan_segment, _plan_spread, _polys, \
+    face_polygon, is_horizontal
 
 THICKNESS = 35e-6             # m: metal without a thickness (as in edge_loss)
 F_MIN = 1e6                   # Hz: single precision ends below
+MOST = 12000                  # unknowns up to which a new setup starts as drawn: 6 GB of memory, a minute on four cores
 
 
 class BoardExtractor(Extractor):
@@ -56,9 +57,9 @@ class BoardExtractor(Extractor):
         lo, hi = slabs[0][:2]
         for s in slabs[1:]:
             if abs(s[0] - lo) > self.tol or abs(s[1] - hi) > self.tol:
-                raise PlanarError(f"'{s[4]}' and '{slabs[0][4]}' lie at different heights. A board as drawn has one "
-                                  "dielectric layer; for more layers set 'Board' to 'Infinite' in the solution setup or "
-                                  "use a 3D FEM solution type")
+                raise SeveralLayers(f"'{s[4]}' and '{slabs[0][4]}' lie at different heights. A board as drawn has one "
+                                    "dielectric layer; for more layers set 'Board' to 'Infinite' in the solution setup or "
+                                    "use a 3D FEM solution type")
             if abs(s[2] - slabs[0][2]) > 1e-9 or abs(s[3] - slabs[0][3]) > 1e-9:
                 raise PlanarError(f"'{s[4]}' and '{slabs[0][4]}' are different dielectrics side by side: a board as drawn "
                                   "has one material")
@@ -218,6 +219,18 @@ def board_geometry(model: PlanarModel) -> dict:
             "vias": [{k: v[k] for k in ("x", "y", "r", "n")} for v in model.vias], "ports": ports}
 
 
+def too_large(model: PlanarModel, f: float) -> bool:
+    """A board as drawn has more than MOST unknowns at the frequency f, with the mesh Fast. They grow with the frequency:
+    lower ones first, so a frequency far too high takes no long mesh."""
+    from hertzon_mom import BoardModel
+    for g in (f / 16, f / 4, f):
+        o = BoardModel(model.geometry(), model.layers[0]["er"], fmax=g).layout
+        ring = o.ring(0.95 * g, g)
+        if sum(p.n for p in (o.top, o.bottom, ring) if p) + ring.nt > MOST:
+            return True
+    return False
+
+
 def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "Fast", log=None, with_fields: bool = False,
                 far_fields: tuple = ()) -> dict:
     """solve_model of a board as drawn. All frequencies are solved together, so the sweeps share their matrices. 'fields'
@@ -236,8 +249,11 @@ def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
         m = BoardModel(model.geometry(), layer["er"], layer["tand"], sigma=model.sigma, fmax=float(f[-1]),
                        mesh_level=mesh_level.lower(), thickness=model.thickness or THICKNESS)
         out["times"]["mesh"] = time.time() - t
-        log(f"Planar mesh: {sum(len(p.t) for p in (m.layout.top, m.layout.bottom) if p)} triangles on the metal "
-            f"({mesh_level.lower()} mesh)")
+        faces = [p for p in (m.layout.top, m.layout.bottom) if p]
+        log(f"Planar mesh: {sum(len(p.t) for p in faces)} triangles on the metal ({mesh_level.lower()} mesh)")
+        if (n := sum(p.n for p in faces)) > MOST:
+            log(f"{n} unknowns on the metal alone: a board of this size with a ground under all of it is solved faster with "
+                "the setup option Board 'Infinite'")
         t = time.time()
         r = m.sweep(f, z0=z0, power=with_fields, log=log)
     except MemoryError as e:

@@ -795,9 +795,20 @@ def t_set_design(args):
     bad = {k: ev.check(v) for k, v in {**p.variables, **d.variables}.items() if ev.check(v)}
     if "notes" in args:
         d.notes = args["notes"]
+    boards = _add_boards(ctx) if args.get("settings") else {}
     commit(ctx, "design settings")
     return {"design": d.name, "units": d.units, "settings": d.settings, "variables": d.variables,
-            "project_variables": p.variables, **({"variable_errors": bad} if bad else {})}
+            "project_variables": p.variables, **({"board": boards} if boards else {}),
+            **({"variable_errors": bad} if bad else {})}
+
+
+def _add_boards(ctx) -> dict:
+    """The option Board for the setups of a planar design that have none, and what it means: {setup: text}."""
+    if not schema.is_planar(ctx.des):
+        return {}
+    from ..solver.planar import add_boards
+    return {s: f"Infinite: {why}" if why else "As drawn: the board and its ground end where they are drawn"
+            for s, why in add_boards(ctx.proj, ctx.des).items()}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -1262,11 +1273,15 @@ def t_set_setup(args):
         d.setups.append(s)
     plist = schema.setup_props(d, s)
     s.props = _props_in("Setup", plist + [schema.P("_BasisNames", "text")], args.get("props"), s.props)
+    boards = {}
+    if created and schema.is_planar(d) and "Board" not in (args.get("props") or {}):
+        del s.props["Board"]                   # the one that suits the design instead of the plain default
+        boards = _add_boards(ctx)
     notes = {}
     for sw in args.get("sweeps") or []:
         w, notes[sw.get("name") or "Sweep"] = _set_sweep(s, sw.get("name") or "Sweep", sw.get("props"))
     commit(ctx, f"setup {name}")
-    return {"setup": name, "created": created, "props": s.props,
+    return {"setup": name, "created": created, "props": s.props, **({"board": boards[name]} if boards else {}),
             "sweeps": [_sweep_report(ctx, w, notes.get(w.name, "")) for w in s.sweeps]}
 
 
@@ -3091,7 +3106,9 @@ TOOLS = [
          "MaximumRefinement, BasisOrder ...) and its sweeps. ConvergePortZo ('True'/'False', default 'True') converges "
          "the Zo of TEM wave ports on a refined 2D port mesh (S normalized to the port mode is unchanged; 'False' saves "
          "a few seconds on the first run of a port, e.g. in quick screening loops), PortZoTolerance sets its accuracy "
-         "in % (default 0.3, 0.05 to 5).",
+         "in % (default 0.3, 0.05 to 5). Planar MoM design: Board 'As drawn' (one dielectric layer, the board and its "
+         "ground end where they are drawn) or 'Infinite' (no edge; for several layers, Wave Ports, large arrays); a new "
+         "setup gets the one that suits the design.",
          _schema({"name": {"type": "string"}, "props": OBJ, "eigen": {"type": "boolean"},
                   "sweeps": {"type": "array", "items": {"type": "object", "properties": {
                       "name": {"type": "string"}, "props": OBJ}}}}), t_set_setup),

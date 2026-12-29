@@ -4581,6 +4581,13 @@ class MainWindow(QMainWindow):
         if dlg.exec() == QDialog.Accepted:
             self.doc.checkpoint()
             self.des.settings.update(dlg.result())
+            if schema.is_planar(self.des):
+                from ..solver.planar import add_boards
+                from . import busy
+                with busy.blocking():
+                    infinite = {s: why for s, why in add_boards(self.doc.project, self.des).items() if why}
+                for s, why in infinite.items():
+                    self.msgs.add("info", f"{s}: Board is 'Infinite', {why}")
             self.doc.commit("settings", geometry=False)
             self._check_port_backing()
 
@@ -4796,22 +4803,44 @@ class MainWindow(QMainWindow):
     def add_setup(self, eigen: bool = False) -> None:
         static = schema.is_static(self.des)
         eigen = eigen and not static and not schema.is_planar(self.des)
-        s = Setup(self.des.unique_name("Setup1"), eigen=eigen)
+        s, note = Setup(self.des.unique_name("Setup1"), eigen=eigen), ""
         if static:
             s.props = schema.defaults(schema.static_setup(self.des))
             s.props["Solver"] = self.settings.value("hpc/default_solver", "Auto")
         elif schema.is_planar(self.des):
             s.props = schema.defaults(schema.PLANAR_SETUP)
+            s.props["Board"], note = self._new_board()
         elif eigen:
             s.props = schema.defaults(schema.EIGEN_SETUP)
         else:
             s.props["Solver"] = self.settings.value("hpc/default_solver", "Auto")
-        if edit_setup(self, self.doc, s):
+        if edit_setup(self, self.doc, s, note):
+            if schema.is_planar(self.des) and s.props["Board"] == "As drawn":
+                self._check_board(s)
             self.doc.checkpoint()
             self.des.setups.append(s)
             if eigen:
                 self.des.settings["SolutionType"] = "Eigenmode"
             self.doc.commit("analysis", geometry=False)
+
+    def _new_board(self, frequency: float | None = None) -> tuple[str, str]:
+        """The option Board that suits a new planar setup and, for 'Infinite', why (planar.new_board)."""
+        from ..solver.planar import new_board
+        from . import busy
+        with busy.blocking():
+            return new_board(self.doc.project, self.des, frequency)
+
+    def _check_board(self, s: Setup) -> None:
+        """Asks for the infinite board where a new setup cannot be solved as drawn, e.g. a large array at the
+        frequency just entered."""
+        try:
+            board, why = self._new_board(self.doc.evaluator().freq(s.props["Frequency"]))
+        except Exception:  # noqa: BLE001 - the frequency is checked with the setup
+            return
+        if board == "Infinite" and QMessageBox.question(
+                self, "Planar Solution Setup", f"'As drawn' does not suit this board: {why}.\n\nSet Board to 'Infinite'?") \
+                == QMessageBox.Yes:
+            s.props["Board"] = board
 
     def add_sweep(self, setup_name: str | None = None) -> None:
         if not self.des.setups:

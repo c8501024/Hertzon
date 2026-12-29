@@ -3,14 +3,25 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.5.2 (2026-12-29)
+
+The experimental solution type *Planar MoM* now solves the board as it is drawn unless you choose otherwise, and it reads
+layouts of the Design Wizard that it refused before. The 3D FEM and its results are those of 0.5.1.
 
 ### Changed
-- **Planar MoM:** the help of the setup option *Board* and the skills of the Claude plugin say when *As drawn* is the better
-  choice: small boards, antennas at the board edge and filters on one dielectric layer. The documentation compares both
-  with 3D FEM and has a new tutorial chapter, an antenna at the board edge.
+- **Planar MoM, board as drawn by default:** a new setup starts with *Board: As drawn* wherever the design can be solved that
+  way, also in the Design Wizard, for a 3D FEM design that becomes planar, and through the AI assistants. Designs with
+  several dielectric layers or Wave Ports and very large layouts start with *Infinite*, and Hertzon says why. Projects saved
+  before keep *Infinite*. On six patch antennas of the Design Wizard from 2.45 to 24 GHz the whole analysis takes 2 to 5 s
+  instead of 5 to 17 s (3D FEM: 23 s to 2 min 42 s), and S11 is closer to 3D FEM on all six.
+- **Planar MoM, help:** the setup dialog, the documentation and the skills of the Claude plugin describe both boards; the
+  documentation compares them with 3D FEM and has a new tutorial chapter, an antenna at the board edge.
 
 ### Fixed
+- **Planar MoM, metal not found:** metal with edges exactly halfway between two steps of the 10-nm reading grid was lost. On
+  some substrates the couplers, dividers and feed networks of the Design Wizard stopped with "No metal", or a piece of
+  copper was missing without a message. Turned sheets that touch are one conductor again.
+- **Planar MoM:** a solution frequency without a unit is in GHz, as in the sweeps and in 3D FEM.
 - **Dark theme:** empty check boxes, also in tables and lists, have an outline that can be seen, and the empty Properties
   panel has the colour of the other panels.
 - **First start:** the note about compiling the solver kernels no longer stands on top of "Ready" in the status bar.

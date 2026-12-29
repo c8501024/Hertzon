@@ -43,7 +43,7 @@ def _microstrip(w="1.1mm", h="0.508mm", er="3.66", length="30mm"):
     d.boundaries.append(Assignment("Cu", "Perfect E", {}, objects=["Trace"]))
     d.excitations += [_port("1", 1, "P1", "0,0,0;0,0,h"), _port("2", 2, "P2", "0,L,0;0,L,h")]
     st = Setup("Setup1", props=schema.defaults(schema.PLANAR_SETUP))
-    st.props["Frequency"] = "3GHz"
+    st.props.update(Frequency="3GHz", Board="Infinite")
     sw = Sweep("Sweep")
     sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start="1GHz", Stop="5GHz", Count="21")
     st.sweeps.append(sw)
@@ -75,6 +75,36 @@ def test_extract_microstrip():
     assert a["width"] == pytest.approx(1.1e-3) and a["zref"] == 50.0
     geo = m.geometry()
     assert geo["layers"][0]["interface"] == 1 and geo["ports"][1]["dir"] == pytest.approx([0.0, 1.0])
+
+
+@pytest.mark.parametrize("angle", ["0deg", "30deg", "17deg"])
+def test_metal_with_edges_between_two_grid_steps(angle):
+    """Half the width is 1.964775 mm, between two steps of the 10-nm grid the outlines are read on: the ends of the
+    curves were rounded to different sides, the outline stayed open and the face was lost. Turned sheets that touch,
+    their edges a step apart on the grid, stayed separate pieces."""
+    from hertzon.model.design import Command
+    from hertzon.solver.planar import Extractor, _polys, extract
+    p, d = _microstrip(w="3.92955mm")
+    for name in ("Substrate", "Ground"):
+        d.obj(name).history[0].props.update(Position="-40mm,-40mm,0", XSize="80mm", YSize="80mm")
+    d.boundaries[1].objects = ["Trace", "Stub", "End"]
+    d.add_object("CreateRectangle", "Stub", Position="0.5*w,L/3,h", Axis="Z", XSize="5mm", YSize="1mm")
+    d.add_object("CreateRectangle", "End", Position="-w/6,L,h", Axis="Z", XSize="w/3", YSize="4mm")
+    for name in d.boundaries[1].objects:
+        d.obj(name).history.append(Command.new("Rotate", Axis="Z", Angle=angle))
+    d.excitations.clear()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Extractor, "ports", lambda self, m: [])
+        m = extract(p, d, d.evaluator(p), 3e9)
+    assert len(_polys(m.metal[1])) == 1
+    assert m.metal[1].area == pytest.approx((3.92955 * 30 + 5 + 4 * 3.92955 / 3) * 1e-6, rel=1e-5)
+
+
+def test_frequencies_without_a_unit_are_ghz():
+    from hertzon.solver.planar import planar_frequencies
+    p, d = _microstrip()
+    d.setups[0].props["Frequency"] = "2.45"            # as in the sweeps and in 3D FEM
+    assert planar_frequencies(d.setups[0], d.evaluator(p))[0] == pytest.approx(2.45e9)
 
 
 def test_unsupported_parts_stop_the_solve():
@@ -184,7 +214,7 @@ def _stripline():
     d.boundaries.append(Assignment("Cu", "Perfect E", {}, objects=["Line", "Open", "Short", "Pad"]))
     d.excitations += [_port("1", 1, "P1", "0,0,0;0,0,h"), _port("2", 2, "P2", "L,0,0;L,0,h")]
     st = Setup("Setup1", props=schema.defaults(schema.PLANAR_SETUP))
-    st.props["Frequency"] = "4.8GHz"
+    st.props.update(Frequency="4.8GHz", Board="Infinite")
     sw = Sweep("Sweep")
     sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start="4.5GHz", Stop="5.1GHz", Count="61")
     st.sweeps.append(sw)

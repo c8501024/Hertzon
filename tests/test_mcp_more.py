@@ -499,7 +499,7 @@ def test_structure_solver_choice(server, tmp_path):
     the first stage of the optimization; structures the planar solver cannot read refuse it."""
     call(server, "create_project", path=str(tmp_path / "s.hzn"))
     m = call(server, "create_structure", key="patch", spec={"f0": 2.45}, solver="MoM")
-    assert m["solver"] == "MoM" and m["optimization"] == "PatchOpt" and "laterally infinite" in m["planar_limits"]
+    assert m["solver"] == "MoM" and m["optimization"] == "PatchOpt" and "'As drawn'" in m["planar_limits"]
     s = call(server, "get_project", design=m["design_3d"])
     assert s["settings"]["SolutionType"] == "Planar MoM"
     f = call(server, "create_structure", key="patch", spec={"f0": 2.45}, solver="mom then fem", name="P2")
@@ -513,3 +513,22 @@ def test_structure_solver_choice(server, tmp_path):
     assert "choose one of" in error(server, "create_structure", key="patch", spec={"f0": 2.45}, solver="SPICE")
     rows = {r["key"]: r for r in call(server, "list_structures")["structures"]}
     assert rows["patch"]["solvers"] == ["FEM", "MoM", "MoM then FEM"] and "solvers" not in rows["ifa"]
+
+
+def test_board_of_planar_setups(server, tmp_path):
+    """A new planar setup gets the board as drawn where the design has one layer, else the infinite one, and the answer
+    says why; a design that becomes planar gets the option too."""
+    call(server, "create_project", path=str(tmp_path / "b.hzn"))
+    d = call(server, "create_structure", key="patch", spec={"f0": 2.45}, solver="MoM")["design_3d"]
+    p = json.loads((tmp_path / "b.hzn").read_text())
+    assert [x["setups"][0]["props"]["Board"] for x in p["designs"] if x["name"] == d] == ["As drawn"]
+    r = call(server, "set_setup", design=d, name="S2", props={"Frequency": "2.45GHz"})
+    assert r["props"]["Board"] == "As drawn" and r["board"].startswith("As drawn")
+    r = call(server, "set_setup", design=d, name="S2", props={"Frequency": "2.5GHz", "Board": "Infinite"})
+    assert r["props"]["Board"] == "Infinite" and "board" not in r
+    r = call(server, "set_setup", design=d, name="S3", props={"Frequency": "30GHz"})
+    assert r["props"]["Board"] == "Infinite" and "unknowns" in r["board"]
+    f = call(server, "create_structure", key="patch", spec={"f0": 2.45}, name="F")["design_3d"]
+    r = call(server, "set_design", design=f, settings={"SolutionType": "Planar MoM"})
+    assert all(t.startswith("As drawn") for t in r["board"].values()) and r["board"]
+    assert "board" not in call(server, "set_design", design=f, settings={"AutoOpen": "Off"})
