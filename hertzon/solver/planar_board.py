@@ -23,7 +23,7 @@ from .planar import SNAP, Extractor, PlanarError, PlanarModel, _bbox, _plan_segm
     face_polygon, is_horizontal
 
 THICKNESS = 35e-6             # m: metal without a thickness (as in edge_loss)
-F_MIN = 1e6                   # Hz: single precision ends below
+F_MIN = 1e3                   # Hz: checked down to here
 MOST = 12000                  # unknowns up to which a new setup starts as drawn: 4 GB of memory, half a minute on four cores
 
 
@@ -297,7 +297,7 @@ def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
     grids = [np.array([f0])] + [np.asarray(fr, float) for _, fr in sweeps]
     f, at = np.unique(np.concatenate(grids), return_inverse=True)
     if f[0] < F_MIN:
-        raise PlanarError(f"A board as drawn needs frequencies above {F_MIN / 1e6:g} MHz")
+        raise PlanarError(f"A board as drawn needs frequencies from {F_MIN / 1e3:g} kHz on")
     z0 = np.array([p["zref"] for p in model.ports], float)
     out = {"times": {}, "fields": {}}
     try:

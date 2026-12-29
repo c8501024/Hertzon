@@ -176,9 +176,12 @@ gain and efficiency over 201 frequencies, and the same model for 3D FEM
   on the [boards tested](#small-boards-as-drawn). The conductor loss of microstrip lines is within about 10 % of the exact value.
   Where two ground planes both end at the edge of the board, the resonances of the space between them come out up to 0.8 %
   too low, with the planes 0.2 mm inside the edge 0.2 %.
-- **Low frequencies**: the solver works in single precision, which is too coarse far below the first resonance. On boards of 30 to
-  45 mm the S-parameters are within 0.005 from 100 MHz on, within 0.05 at 50 MHz, and may be off by 0.1 and more below 30 MHz.
-  A warning says so with an estimate of the error.
+- **Low frequencies**: from 1 kHz on. A ring of copper, 1 mm wide with a diameter of 20 mm, has 49.2 nH and 31.5 mΩ at 1 kHz
+  (48.8 nH and 31.0 mΩ by formula), a printed coil with four turns on 40 × 40 mm 1.157 µH at 13.56 MHz (1.143 µH). The resistance
+  of a line over a ground is within about 10 % of a calculation with the current resolved over the cross-section, from 1 kHz to
+  30 MHz. For a trace far from all other metal it is up to 18 % too low between 10 and 30 MHz.
+- **Error of the solution**: every sweep estimates it. A warning says where S may be off by more than 0.005, apart from the error
+  of the mesh.
 
 ### Infinite boards
 
