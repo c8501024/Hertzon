@@ -57,6 +57,7 @@ FEM.
 | Edge-coupled filter, 0.508 mm | 8 s | 14 s | 7 min 15 s | 3 dB band 4.787 to 5.140 / 4.772 to 5.107 / 4.783 to 5.145 GHz |
 | Hairpin filter, 0.508 mm | 2 s | 14 s | 6 min 32 s | 3 dB band 2.351 to 2.632 / 2.362 to 2.616 / 2.393 to 2.700 GHz |
 | Patch antenna, 0.25 mm FR4 | 5 s | 13 s | 1 min 51 s | resonance 2.548 / 2.547 / 2.546 GHz |
+| Patch antenna, 0.1 mm FR4 | 4 s | needs more than 13 GB | 2 min 36 s | resonance 2.434 / – / 2.425 GHz |
 | 1×4 patch array with feed network (example `PlanarPatchArray_10G`) | 39 s | 13 s | 4 min 16 s | resonance 9.98 / 9.99 / 9.98 GHz, gain 13.2 / 13.5 / 13.2 dBi |
 
 On one dielectric layer *As drawn* is the closer model and, except for large boards, also the faster one. The insertion loss of the

@@ -28,6 +28,9 @@ and its results are those of 0.5.1.
 - **Planar MoM, metal not found:** metal with edges exactly halfway between two steps of the 10-nm reading grid was lost. On
   some substrates the couplers, dividers and feed networks of the Design Wizard stopped with "No metal", or a piece of
   copper was missing without a message. Turned sheets that touch are one conductor again.
+- **Planar MoM, very thin boards:** as drawn, the resonance of a patch antenna on 0.1 mm FR4 came out 1.6 % too low, on
+  0.05 mm the result was of no use. Boards thinner than 1/330 of the wavelength (0.2 mm at 2.4 GHz) now have one mesh for
+  both faces. It gives the resonance of a much finer mesh within 0.2 %, in the same time (hertzon-mom 0.2.2).
 - **Planar MoM:** a solution frequency without a unit is in GHz, as in the sweeps and in 3D FEM.
 - **Dark theme:** empty check boxes, also in tables and lists, have an outline that can be seen, and the empty Properties
   panel has the colour of the other panels.
