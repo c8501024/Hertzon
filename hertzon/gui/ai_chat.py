@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLa
                                QWidget)
 
 from . import theme
+from .chat_text import ChatText
 
 SETTING = "ai/chat_enabled"
 ROOT = Path(__file__).resolve().parents[2]
@@ -221,7 +222,7 @@ class StreamParser:
                 if isinstance(b, dict) and b.get("type") == "tool_result":
                     txt = _result_text(b.get("content"))
                     first = txt.strip().splitlines()[0].strip() if txt.strip() else ""
-                    if first in ("{", "[", "[{"):            # indented JSON: its first line says nothing, the
+                    if first.startswith(("{", "[")):         # JSON: its first line says nothing, the
                         first = ""                           # arguments of the call stay beside its name
                     out.append(("tool_end", b.get("tool_use_id", ""), not b.get("is_error"), _short(first, 60)))
         elif t == "result":
@@ -497,17 +498,6 @@ def dot_icon(color: str, d: int = 10) -> QIcon:
     return QIcon(pm)
 
 
-def _label(text: str = "", css: str = "", fmt=Qt.PlainText) -> QLabel:
-    lab = QLabel(text)
-    lab.setWordWrap(True)
-    lab.setTextFormat(fmt)
-    lab.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse)
-    lab.setOpenExternalLinks(True)
-    lab.setStyleSheet(theme.css(css))
-    lab.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
-    return lab
-
-
 class _Input(QPlainTextEdit):
     submit = Signal()
 
@@ -550,7 +540,12 @@ class _ToolGroup(QFrame):
         self.head.setText(f"{'▾' if self.head.isChecked() else '▸'} {n} action{'s' if n != 1 else ''}")
 
     def add(self, tid: str, label: str, summary: str, sub: bool, ok=None) -> None:
-        row = _label("", "font-size:12px", Qt.RichText)
+        row = QLabel()
+        row.setWordWrap(True)
+        row.setTextFormat(Qt.RichText)
+        row.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        row.setStyleSheet("font-size:12px")
+        row.setMinimumWidth(40)
         self.layout().addWidget(row)
         self.rows[tid] = [row, label, summary, sub, ok]
         self.order.append(tid)
@@ -573,7 +568,9 @@ class _ToolGroup(QFrame):
                 True: theme.css(f"<span style='color:{STATUS['done'][0]}'>✓</span>"),
                 False: theme.css(f"<span style='color:{STATUS['error'][0]}'>✗</span>"),
                 "stopped": theme.css(f"<span style='color:{STATUS['idle'][0]}'>–</span>")}[ok]
-        esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
+        # a break (zero width) every 12 characters: a label is never narrower than its longest word
+        esc = lambda s: re.sub(r"(\S{12})(?=\S)", "\\1\u200b", s).replace(  # noqa: E731
+            "&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         row.setText(theme.css(f"{'&nbsp;&nbsp;&nbsp;↳ ' if sub else ''}{mark}&nbsp; <span style='font-family:monospace;"
                     f"color:{theme.INK}'>{esc(label)}</span>&nbsp;&nbsp;<span style='color:{theme.MUTED}'>"
                     f"{esc(summary)}</span>"))
@@ -589,6 +586,8 @@ class ChatView(QScrollArea):
         super().__init__()
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)      # everything in it wraps
+        self._bubbles: list[ChatText] = []
         body = QWidget()
         body.setObjectName("body")
         body.setStyleSheet(theme.css("QWidget#body{background:white}"))
@@ -598,7 +597,7 @@ class ChatView(QScrollArea):
         self.msgs.addStretch(1)                  # the newest message sits at the bottom, as in a chat
         self.setWidget(body)
         self.verticalScrollBar().rangeChanged.connect(lambda _a, b: self.verticalScrollBar().setValue(b))
-        self._text_label: QLabel | None = None
+        self._text_label: ChatText | None = None
         self._text = ""
         self.on_action = None                     # the button of a note (sign in, install) calls this
         self._group: _ToolGroup | None = None
@@ -620,17 +619,25 @@ class ChatView(QScrollArea):
     def user(self, text: str) -> None:
         self.close_text()
         self._group = None
-        lab = _label(text, f"background:{theme.GOLD_BG};color:{theme.INK};border-radius:10px;padding:8px 11px;"
-                           "font-size:13px")
-        lab.setMaximumWidth(340)
-        longest = max((lab.fontMetrics().horizontalAdvance(t) for t in text.splitlines() or [""]), default=0)
-        lab.setMinimumWidth(min(340, longest + 30))      # short messages one line, long ones wrap at 340
+        lab = ChatText(text, f"background:{theme.GOLD_BG};color:{theme.INK};border-radius:10px;font-size:13px", margin=9)
+        lab.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self._bubbles.append(lab)
+        self._fit_bubble(lab)
         self._add(lab, align=Qt.AlignRight)
+
+    def _fit_bubble(self, lab: ChatText) -> None:
+        """Short messages in one line, long ones wrap at 85 % of the chat."""
+        lab.setFixedWidth(max(40, min(lab.natural_width(), int(0.85 * (self.viewport().width() - 28)))))
+
+    def resizeEvent(self, e) -> None:  # noqa: N802
+        super().resizeEvent(e)
+        for lab in self._bubbles:
+            self._fit_bubble(lab)
 
     def note(self, text: str, color: str | None = None, action: str | None = None) -> None:
         self.close_text()
         self._group = None
-        lab = _label(text, f"color:{color or theme.MUTED};font-size:12px")
+        lab = ChatText(text, f"color:{color or theme.MUTED};font-size:12px")
         if not action or action not in ACTIONS or self.on_action is None:
             self._add(lab)
             return
@@ -662,7 +669,7 @@ class ChatView(QScrollArea):
     def _open_text(self) -> None:
         if self._text_label is None:
             self._group = None
-            self._text_label = _label("", f"color:{theme.INK};font-size:13px", Qt.MarkdownText)
+            self._text_label = ChatText("", f"color:{theme.INK};font-size:13px", markdown=True)
             self._add(self._text_label)
 
     def text_delta(self, t: str) -> None:
@@ -707,8 +714,10 @@ class ChatView(QScrollArea):
                            "QLabel{background:transparent}"))
         v = QVBoxLayout(card)
         v.setContentsMargins(10, 8, 10, 8)
-        v.addWidget(_label(f"The agent wants to use: {title}", f"color:{theme.INK};font-size:12px;font-weight:600"))
-        row = QHBoxLayout()
+        v.addWidget(ChatText(f"The agent wants to use: {title}", f"color:{theme.INK};font-size:12px;font-weight:600",
+                             shorten=False))          # what the user allows is shown in full
+        names = [str(o.get("name") or o.get("optionId") or "?") for o in options]
+        row = QHBoxLayout() if sum(map(len, names)) < 32 else QVBoxLayout()       # long choices one below the other
         buttons = []
 
         def pick(oid, name):
@@ -719,7 +728,10 @@ class ChatView(QScrollArea):
             answer(oid, name)
         for o in options or [{"optionId": None, "name": "Cancel", "kind": "reject_once"}]:
             b = QToolButton()
-            b.setText(o.get("name") or o.get("optionId") or "?")
+            name = str(o.get("name") or o.get("optionId") or "?")
+            b.setText(_short(name, 36))
+            b.setToolTip(name)
+            b.setMinimumWidth(40)                    # narrower than its text if the chat is
             allow = str(o.get("kind", "")).startswith("allow")
             b.setStyleSheet(theme.css(f"QToolButton{{border:1px solid {theme.LINE};border-radius:4px;padding:3px 10px;"
                             f"background:{theme.NAVY if allow else 'white'};color:{'white' if allow else theme.INK}}}"
@@ -729,7 +741,7 @@ class ChatView(QScrollArea):
             row.addWidget(b)
         row.addStretch(1)
         v.addLayout(row)
-        done = _label("", f"color:{theme.MUTED};font-size:12px")
+        done = ChatText("", f"color:{theme.MUTED};font-size:12px")
         done.hide()
         v.addWidget(done)
         self._add(card)
@@ -1043,8 +1055,8 @@ class ChatPanel(QWidget):
         h.addWidget(self.dot)
         tv = QVBoxLayout()
         tv.setSpacing(0)
-        self.head_title = _label("New chat", f"color:{theme.INK};font-size:13px;font-weight:600")
-        self.head_sub = _label("Claude · ready", f"color:{theme.MUTED}")
+        self.head_title = ChatText("New chat", f"color:{theme.INK};font-size:13px;font-weight:600")
+        self.head_sub = ChatText("Claude · ready", f"color:{theme.MUTED}")
         tv.addWidget(self.head_title)
         tv.addWidget(self.head_sub)
         h.addLayout(tv, 1)

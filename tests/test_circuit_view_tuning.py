@@ -129,3 +129,144 @@ def test_the_schematic_pans_with_the_middle_mouse_and_space_drag():
         assert not view._space
     finally:
         w.close()
+
+
+def test_a_schematic_zoomed_far_out_draws_few_grid_dots():
+    """Zoomed far out, every repaint made millions of grid dots: the window froze during an optimization."""
+    app = QApplication.instance() or QApplication([])
+    from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from hertzon.gui.main_window import MainWindow
+    w = MainWindow()
+
+    class Painter:
+        dots = 0
+
+        def __getattr__(self, name):
+            return lambda *a: None
+
+        def drawPoints(self, pts):  # noqa: N802 - Qt name
+            self.dots = len(pts)
+
+    try:
+        view = w.circuit.view
+        view.resize(1000, 600)
+        app.processEvents()
+
+        def wheel(dx, dy, n=1):
+            for _ in range(n):
+                view.wheelEvent(QWheelEvent(QPointF(200, 200), QPointF(200, 200), QPoint(), QPoint(dx, dy),
+                                            Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False))
+
+        def scale():
+            return view.transform().m11()
+
+        def dots():
+            p, s = Painter(), scale()
+            view.drawBackground(p, QRectF(-500 / s, -300 / s, 1000 / s, 600 / s))
+            return p.dots
+        s0 = scale()
+        assert view.grid_step() == 20 and dots() > 100          # the usual zoom: the grid as before
+        wheel(0, -120)
+        assert abs(scale() - s0 / 1.15) < 1e-9                  # one notch of a mouse wheel
+        wheel(0, 3, 40)
+        assert abs(scale() - s0) < 1e-9                         # a trackpad: 40 small events are one notch
+        wheel(-30, 0, 10)
+        assert abs(scale() - s0) < 1e-9                         # a horizontal swipe does not zoom
+        wheel(0, -120, 200)
+        assert abs(scale() - 0.5) < 1e-9                        # an empty schematic
+        w.circuit.scene.addRect(0, 0, 4000, 1000)
+        wheel(0, -120, 200)
+        fit = min(view.viewport().width() / 4000, view.viewport().height() / 1000)
+        assert abs(scale() / (0.25 * fit) - 1) < 0.01           # a large one: down to a quarter of the window
+        assert 100 < dots() < 10000
+        view.scale(1e-4, 1e-4)                                  # below the limit (Fit All of a huge drawing)
+        assert dots() < 10000
+        s1 = scale()
+        w.circuit.zoom(0.8)
+        assert scale() == s1                                    # not further out ...
+        w.circuit.zoom(1.25)
+        assert scale() > s1                                     # ... but back in
+        wheel(0, 120, 400)
+        assert abs(scale() - view.MAX_SCALE) < 1e-6
+    finally:
+        w.close()
+
+
+def _pinch(value, pos=(200, 150)):
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QNativeGestureEvent, QPointingDevice
+    p = QPointF(*pos)
+    return QNativeGestureEvent(Qt.ZoomNativeGesture, QPointingDevice.primaryPointingDevice(), 2, p, p, p, value,
+                               QPointF())
+
+
+def test_a_trackpad_pinch_zooms_schematic_board_and_3d_view():
+    QApplication.instance() or QApplication([])
+    import types
+    from PySide6.QtWidgets import QGraphicsScene
+    from hertzon.gui.board_editor import BoardView
+    from hertzon.gui.main_window import MainWindow
+    from hertzon.gui.view_zoom import pinch_factor
+    assert pinch_factor(_pinch(0.1)) == 1.1
+    scene = QGraphicsScene()
+    board = BoardView(types.SimpleNamespace(scene=scene))
+    w = MainWindow()
+    try:
+        for view in (w.circuit.view, board):
+            s = view.transform().m11()
+            QApplication.sendEvent(view.viewport(), _pinch(0.1))
+            assert abs(view.transform().m11() - 1.1 * s) < 1e-9
+            QApplication.sendEvent(view.viewport(), _pinch(-0.1))
+            assert view.transform().m11() < 1.1 * s
+        seen = []
+        w.view.zoom_at_cursor = lambda f, pos=None: seen.append((f, pos))
+        QApplication.sendEvent(w.view.plotter.interactor, _pinch(0.2))
+        assert len(seen) == 1 and seen[0][0] == 1.2 and len(seen[0][1]) == 2
+    finally:
+        w.close()
+
+
+def _swipe(dx, dy, phase=None, mod=None):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    p = QPointF(200, 150)
+    return QWheelEvent(p, p, QPoint(dx, dy), QPoint(2 * dx, 2 * dy), Qt.NoButton, mod or Qt.NoModifier,
+                       Qt.ScrollUpdate if phase is None else phase, False)
+
+
+def test_a_trackpad_swipe_moves_the_drawing_and_a_mouse_wheel_zooms():
+    import types
+    import numpy as np
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QGraphicsScene
+    from hertzon.gui.board_editor import BoardView
+    from hertzon.gui.main_window import MainWindow
+    app = QApplication.instance() or QApplication([])
+    scene = QGraphicsScene(-3000, -3000, 6000, 6000)
+    board = BoardView(types.SimpleNamespace(scene=scene))
+    w = MainWindow()
+    try:
+        for view in (w.circuit.view, board):
+            view.resize(400, 300)
+            view.show()
+            app.processEvents()
+            h, v, s = view.horizontalScrollBar(), view.verticalScrollBar(), view.transform().m11()
+            h0, v0 = h.value(), v.value()
+            QApplication.sendEvent(view.viewport(), _swipe(30, -20))
+            QApplication.sendEvent(view.viewport(), _swipe(5, 0, Qt.ScrollMomentum))
+            assert (h.value() - h0, v.value() - v0) == (-35, 20)      # the drawing follows the fingers
+            assert view.transform().m11() == s
+            QApplication.sendEvent(view.viewport(), _swipe(0, 60, mod=Qt.ControlModifier))
+            assert view.transform().m11() > s                         # Cmd + swipe
+            s = view.transform().m11()
+            QApplication.sendEvent(view.viewport(), _swipe(0, 60, Qt.NoScrollPhase))
+            assert abs(view.transform().m11() - 1.15 * s) < 1e-9      # a mouse wheel
+        moves = []
+        w.view._pan_by = lambda last, pos: moves.append((pos[0] - last[0], pos[1] - last[1]))
+        w.view.zoom_at_cursor = lambda *a: moves.append("zoom")
+        QApplication.sendEvent(w.view.plotter.interactor, _swipe(30, -20))
+        r = w.view.plotter.interactor.devicePixelRatioF()
+        assert np.allclose(moves, [(30 * r, 20 * r)])                 # VTK counts from the bottom
+    finally:
+        w.close()

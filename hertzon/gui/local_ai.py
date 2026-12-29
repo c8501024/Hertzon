@@ -67,7 +67,6 @@ class LocalAiDialog(QDialog):
                                     ("recommended for this computer", m is best), ("set up", m.tag in have)) if on]
             b = QRadioButton(f"{m.title}  ·  {_gb(m.download)} GB" + (f"  ({', '.join(tags)})" if tags else ""))
             b.setEnabled(runtime.fits(m, ram))
-            b.setStyleSheet(theme.css(f"QRadioButton:disabled {{ color:{theme.MUTED} }}"))
             b.setChecked(m is best)
             self.group.addButton(b, i)
             v.addWidget(b)
@@ -117,6 +116,11 @@ class LocalAiDialog(QDialog):
         row.addWidget(self.close_btn)
         v.addLayout(row)
         self._idle()
+        self.resize(560, self.layout().totalHeightForWidth(560))      # Qt alone takes 2/3 of the screen at most
+
+    def showEvent(self, e) -> None:  # noqa: N802
+        super().showEvent(e)
+        self._say(self.status.text())            # the fonts are final now: room for every line
 
     def _idle(self) -> None:
         run = self.worker is not None

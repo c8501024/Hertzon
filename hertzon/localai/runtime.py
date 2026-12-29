@@ -2,12 +2,14 @@
 
 Everything lies in ~/.hertzon/ai/local (program, models, log), apart from an Ollama the user may have installed:
 "Remove" deletes that folder and nothing else is left. The program comes from Ollama's release page on GitHub in one
-fixed version whose SHA-256 is checked, the model from Ollama's library (Ollama checks its parts itself). The server
+fixed version whose SHA-256 is checked, the model from Ollama's library (Ollama checks its parts itself) or, where the library
+has no version that fits, as one file of a fixed revision on Hugging Face, whose SHA-256 is checked too. The server
 listens on 127.0.0.1 on a free port, with Ollama's cloud functions off. No Qt here: the agent process uses it too.
 """
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import platform
@@ -40,6 +42,16 @@ OLLAMA_FILES = {
 
 
 @dataclass(frozen=True)
+class Gguf:
+    """A model file outside Ollama's library, and how Ollama's own version of the model reads and writes messages."""
+    url: str
+    sha: str
+    size: int                # bytes
+    form: str                # Ollama's built-in renderer and parser of the messages (thinking, tool calls)
+    parameters: dict
+
+
+@dataclass(frozen=True)
 class Model:
     tag: str                 # name in Ollama's library
     title: str
@@ -50,12 +62,22 @@ class Model:
     note: str
     think: str | None = None      # thinking effort (a name the model knows), None = the model's default
     vision: bool = True
+    gguf: Gguf | None = None      # None = from Ollama's library
+    choice: bool = False          # only a further choice, never the recommendation
 
 
 # best first: recommend() takes the first one that fits
 MODELS = (
     Model("qwen4:35b-a3b", "Qwen4 35B-A3B", 37e9, 48, 65536, "Apache 2.0",
           "Fast, reads long inputs quickly. For computers with 48 GB of memory or more.", "low"),
+    # Ollama's library has it from 53 GB up: too large for 64 GB of memory
+    Model("mistral-5-nano:95b-a7b-iq3_xxs", "Mistral 5 Nano 95B-A7B (3 bit)", 41.4e9, 64, 65536,
+          "modified MIT (not for companies with over $1 billion revenue)",
+          "Larger than Qwen4 but strongly compressed, not yet compared in Hertzon. Fills most of 64 GB of memory.", "low", vision=False, choice=True, gguf=Gguf(
+              "https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF/resolve/"
+              "230bd63684ec5070de38c6feecec8ce2767de429/NemoChonk-Nano-95B-A7B-Preview-UD-IQ3_XXS.gguf",
+              "188ff74867fc4e4658269c961164232537bb8a7bc1666b6d91a780c1a5861e29", 41_400_149_536, "nemochonk",
+              {"temperature": 1, "top_p": 1, "min_p": 0.005})),
     Model("muse-glimmer-1.5:30b", "Muse Glimmer 1.5 30B", 19e9, 32, 32768, "Apache 2.0",
           "Strong at working in steps with tools, but slower. For 32 GB of memory or more.", "low"),
     Model("qwen3.5:9b", "Qwen3.5 9B", 6.6e9, 16, 32768, "Apache 2.0",
@@ -90,7 +112,7 @@ def fits(m: Model, ram: float) -> bool:
 
 
 def recommend(ram: float) -> Model | None:
-    return next((m for m in MODELS if fits(m, ram)), None)
+    return next((m for m in MODELS if fits(m, ram) and not m.choice), None)
 
 
 def system() -> tuple[str, str]:
@@ -387,6 +409,88 @@ def adopt(tag: str) -> float:
     return size
 
 
+def _partial(g: Gguf) -> Path:
+    return home() / "download" / f"{g.sha}.part"           # not under models: a server that starts tidies up there
+
+
+def fetch(g: Gguf, progress: Progress, cancelled: Callable[[], bool], pause: float = 3) -> Path:
+    """Download a model file; it goes on where a stopped or broken download was. The checked file."""
+    part = _partial(g)
+    part.parent.mkdir(parents=True, exist_ok=True)
+    h, done = hashlib.sha256(), 0
+
+    def step(text: str) -> None:
+        if cancelled():
+            raise Cancelled
+        progress(text, done, g.size)
+
+    with open(part, "a+b") as f:
+        f.seek(0)
+        while chunk := f.read(1 << 22):
+            h.update(chunk)
+            done += len(chunk)
+            step("Checking what is already downloaded")
+        failed = 0
+        while done < g.size:
+            before = done
+            try:
+                req = urllib.request.Request(g.url, headers={"Range": f"bytes={done}-", "User-Agent": "Hertzon"})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    if done and r.status != 206:           # the whole file again
+                        f.truncate(0)
+                        h, done, before = hashlib.sha256(), 0, 0
+                    while chunk := r.read(1 << 20):
+                        f.write(chunk)
+                        h.update(chunk)
+                        done += len(chunk)
+                        step("Downloading the model")
+                error = "the connection ended early"
+            except (OSError, http.client.HTTPException) as e:
+                error = str(e) or type(e).__name__
+                if isinstance(e, urllib.error.HTTPError) and e.code in (401, 403, 404, 410):
+                    failed = 99                            # trying again does not help
+            if done >= g.size:
+                break
+            failed = failed + 1 if done == before else 0
+            if failed > 5:
+                raise LocalAiError(f"The model could not be downloaded: {error}. Try again: the download goes on where "
+                                   "it stopped.")
+            for _ in range(int(10 * pause)):
+                step("Downloading the model")
+                time.sleep(0.1)
+    if done != g.size or h.hexdigest() != g.sha:
+        part.unlink(missing_ok=True)
+        raise LocalAiError("The downloaded model is damaged (wrong checksum). Please try again.")
+    return part
+
+
+def load_file(url: str, tag: str, g: Gguf, progress: Progress, cancelled: Callable[[], bool]) -> None:
+    """Give Ollama a model file, with the message format of its own version of the model."""
+    blob = home() / "models" / "blobs" / f"sha256-{g.sha}"
+    try:
+        with request(url, "/api/tags") as r:
+            if tag in [m.get("model") for m in json.load(r).get("models") or []] and blob.is_file():
+                return
+    except (OSError, ValueError):
+        pass
+    if not (blob.is_file() and blob.stat().st_size == g.size):
+        part = fetch(g, progress, cancelled)
+        blob.parent.mkdir(parents=True, exist_ok=True)
+        _rename(part, blob)
+    progress("Preparing the model", 0, 0)
+    try:
+        with request(url, "/api/create", {"model": tag, "files": {"model.gguf": f"sha256:{g.sha}"}, "renderer": g.form,
+                                          "parser": g.form, "parameters": g.parameters, "stream": False},
+                     timeout=900) as r:
+            d = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise LocalAiError(f"Ollama cannot use the model: {error_text(e)}") from None
+    except (OSError, ValueError) as e:
+        raise LocalAiError(f"Ollama cannot use the model: {e}") from None
+    if d.get("status") != "success":
+        raise LocalAiError(f"Ollama cannot use the model: {d.get('error') or d.get('status')}")
+
+
 def pull(url: str, tag: str, progress: Progress, cancelled: Callable[[], bool]) -> None:
     """Download a model. A stopped download goes on where it was the next time."""
     size = model(tag).download if model(tag) else 0
@@ -422,9 +526,10 @@ def check(url: str, tag: str) -> float:
     """Load the model and let it call a tool, the one thing it must be able to do here. Tokens per second."""
     m = model(tag)
     options = {"num_ctx": m.context if m else 32768}
+    think = {"think": m.think} if m and m.gguf and m.think else {}
 
     def ask(body: dict) -> dict:
-        body = {"model": tag, "stream": False, "keep_alive": "10m", **body}
+        body = {"model": tag, "stream": False, "keep_alive": "10m", **think, **body}
         try:
             with request(url, "/api/chat", body, timeout=900) as r:
                 return json.load(r)
@@ -467,6 +572,8 @@ def setup(tag: str, progress: Progress, cancelled: Callable[[], bool] = lambda: 
     home().mkdir(parents=True, exist_ok=True)
     if tag not in ready():
         have = sum(f.stat().st_size for f in (home() / "models").rglob("*-partial") if f.is_file()) + adopt(tag)
+        if m.gguf and _partial(m.gguf).is_file():
+            have += _partial(m.gguf).stat().st_size
         free, need = shutil.disk_usage(home()).free + have, space_needed(m)
         if free < need:
             raise LocalAiError(f"Not enough disk space: {need / GB:.0f} GB are needed, {free / GB:.0f} GB are free.")
@@ -477,7 +584,10 @@ def setup(tag: str, progress: Progress, cancelled: Callable[[], bool] = lambda: 
     url = start(owner)
     if tag not in ready():
         adopt(tag)                       # again: a server that starts deletes files no model uses yet
-    pull(url, tag, progress, cancelled)
+    if m.gguf:
+        load_file(url, tag, m.gguf, progress, cancelled)
+    else:
+        pull(url, tag, progress, cancelled)
     progress("Loading and testing the model", 0, 0)
     speed = check(url, tag)
     if cancelled():

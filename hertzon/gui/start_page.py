@@ -345,9 +345,7 @@ class StartPageDialog(QDialog):
         bar.addWidget(cancel)
         self.create_btn = QPushButton("Insert" if insert else "Create")
         self.create_btn.setDefault(True)
-        self.create_btn.setStyleSheet(theme.css(f"QPushButton {{ background: {GOLD}; color: #ffffff; font-weight: 600; "
-                                      "border: 1px solid #b2822a; border-radius: 4px; padding: 5px 16px; }"
-                                      "QPushButton:disabled { background: #d9dce2; border-color: #d9dce2; }"))
+        self.create_btn.setStyleSheet(theme.primary_button())
         self.create_btn.clicked.connect(self._create)
         bar.addWidget(self.create_btn)
         ml.addLayout(bar)

@@ -392,6 +392,28 @@ def test_antenna_at_the_board_edge(tmp_path, monkeypatch):
     assert not (tmp_path / "huygens_Sweep.npz").exists() and (tmp_path / "huygens_LastAdaptive.npz").exists()
 
 
+def test_low_frequencies(monkeypatch):
+    """Far below its resonance the inverted-F antenna is a loop of copper through the port. The higher the frequency, the closer the
+    current flows along the loop and in the skin of the metal: the inductance falls a little, and the resistance grows."""
+    import hertzon_mom.boardmodel
+    from hertzon.solver.planar import PlanarError, solve_model
+    p, d = _inverted_f()
+    model, warned = _read(p, d), []
+    f = np.array([1e3, 1e5, 1e6, 10e6, 30e6, 100e6])
+    s = solve_model(model, 2.4e9, [("Sweep", f)], warn=warned.append)["Sweep"][1][:, 0, 0]
+    z = 50 * (1 + s) / (1 - s)
+    inductance = z.imag / (2 * np.pi * f)
+    assert inductance == pytest.approx(np.full(6, 5.6e-9), rel=0.08) and (np.diff(inductance) < 0).all()
+    assert (np.diff(z.real) > 0).all() and z.real[1] == pytest.approx(z.real[0], rel=0.05)
+    assert not warned
+    with pytest.raises(PlanarError, match="1 kHz"):
+        solve_model(model, 2.4e9, [("Sweep", np.array([10.0, 2.4e9]))])
+    # an estimated error of S is a warning, not only a line
+    monkeypatch.setattr(hertzon_mom.boardmodel, "UNSURE", 1e-9)
+    solve_model(model, 2.4e9, [], warn=warned.append)
+    assert len(warned) == 1 and "S may be off by" in warned[0]
+
+
 def test_example_inverted_f():
     """examples/PlanarInvertedF_2G4.hzn: matched at 2.45 GHz, and the efficiency report has its far fields."""
     from hertzon.solver.planar_tune import solve_at

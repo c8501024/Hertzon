@@ -30,9 +30,10 @@ assistant does the steps itself:
 4. runs the solver and follows the adaptive passes,
 5. reads S-parameters, fields, gain or RCS, and decides what to try next.
 
-With the live link (**Tools > AI Assistants (MCP)... > Let AI assistants work in this window**) every step
+With the live link (**Tools > AI Assistants (MCP)... > Also let them work in this open window**, optional) every step
 appears in the open Hertzon window at once. You see what the AI does, you can change things yourself in
-between, and **Ctrl+Z** undoes any of its changes. The full list of tools is in the
+between, and **Ctrl+Z** undoes any of its changes. Without it the assistant opens a Hertzon window
+of its own. The full list of tools is in the
 [tutorial](TUTORIAL.md#53-what-the-assistant-can-do).
 
 ## The Claude plugin: how to use the tools
@@ -131,8 +132,8 @@ The chat starts in the project's folder.
 
 ### Local AI: a model on your own computer
 
-Choose **Local AI** at the bottom of the chat and click **Set up local AI…** (or Tools > AI Assistants > Set up local
-AI…). Hertzon looks at the memory of the computer, recommends a model, downloads it together with the program
+Choose **Local AI** at the bottom of the chat and click **Set up local AI…** (or Tools > AI Assistants > Local AI >
+Set Up…). Hertzon looks at the memory of the computer, recommends a model, downloads it together with the program
 [Ollama](https://ollama.com) that runs it, starts both and lets the model call a test tool. You can go on working
 meanwhile; when you stop the download of the model, the next setup goes on where it was. After that the chat works without
 internet, account or cost per message, and the conversation does not leave the computer.
@@ -140,10 +141,16 @@ internet, account or cost per message, and the conversation does not leave the c
 | Memory | Model | Download |
 |---|---|---|
 | 48 GB or more | Qwen4 35B-A3B | 37 GB |
+| 64 GB or more, as a further choice | Mistral 5 Nano 95B-A7B, compressed to 3 bits | 41 GB |
 | 32 GB | Muse Glimmer 1.5 30B | 19 GB |
 | 16 to 24 GB | Qwen3.5 9B (simple tasks only) | 7 GB |
 
-It is meant for Macs with Apple Silicon. On Windows and Linux (Intel/AMD, 64 bit) it works too, but without a graphics
+Mistral 5 Nano is larger than Qwen4 but strongly compressed, and it fills most of 64 GB of memory. The two have not been
+compared in Hertzon yet, so Qwen4 stays the recommendation. It comes from Hugging Face, because the versions in Ollama's
+library start at 53 GB. Its licence is a modified MIT licence: companies with more than $1 billion of revenue need an
+agreement with Mistral.
+
+Local AI is meant for Macs with Apple Silicon. On Windows and Linux (Intel/AMD, 64 bit) it works too, but without a graphics
 card whose memory holds most of the model the answers take very long. On Linux the setup needs the program `zstd`
 (`sudo apt install zstd`).
 

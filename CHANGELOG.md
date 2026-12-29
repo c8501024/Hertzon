@@ -3,6 +3,67 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## 0.5.4 (2026-12-30)
+
+The planar MoM solves boards as drawn up to six times faster and with less memory, and its S-parameters are right from 1 kHz on,
+for printed coils as well. The window for AI assistants is tidied up, and the schematic no longer freezes when it is zoomed far
+out. The 3D FEM and its results are those of 0.5.3.
+
+### Added
+- **Local AI, Mistral 5 Nano:** a further model to choose for computers with 64 GB of memory or more, next to Qwen4: 95
+  billion parameters, compressed to 3 bits (41 GB). Qwen4 stays the recommendation until both are compared in Hertzon.
+  The setup window shows all of its text again.
+
+### Changed
+- **AI Assistants window:** tidied up. The AI chat with its agents and the AI apps outside Hertzon are two separate sections,
+  each row shows its state and only the buttons that apply, and an app that is not on this computer is marked as such. The
+  manual configuration is folded away and shows, and copies, one app at a time. *Let AI assistants work in this window* is now
+  *Also let them work in this open window*, marked as optional: registering an app is enough, it then opens a window of its own.
+- **AI assistants:** a finished optimization says that its best values are not in the design until `apply_optimization`
+  writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
+  S-parameters of a setup that is not solved, the answer says how to solve it.
+- **Planar MoM, board as drawn:** faster, and with less memory (hertzon-mom 0.3.4). An inverted-F antenna on four copper layers
+  takes 4 s and 1.0 GB instead of 21 s and 2.9 GB, the 1×4 patch array 15 s instead of 45 s, a feed network with four outputs on
+  thick FR4 18 s instead of 105 s, filters and couplers about half the time. A small antenna on one layer takes one second as
+  before.
+- **Planar MoM, boards with many vias:** a row of vias along the edge of a ground no longer fills the memory. With 34 instead of 8
+  vias the antenna on four layers takes about 20 s and 4 GB, with 65 vias three quarters of a minute and 10 GB. Both stopped for
+  lack of memory on a computer with 16 GB.
+
+### Fixed
+- **Planar MoM, ground planes up to the board edge:** as drawn, resonances of the space between two planes that both end at the
+  board edge came out 1 to 3 % too low, now less than 1 %, with the usual 0.2 mm between copper and edge 0.2 % instead of 0.4 to
+  1.2 %.
+- **Planar MoM, antennas beside their ground:** as drawn, the resonance of an inverted-F antenna is closer to a fine 3D FEM: on one
+  layer 2.444 instead of 2.439 GHz (FEM 2.450), on four layers 2.398 instead of 2.394 GHz (FEM 2.405).
+- **Planar MoM, low frequencies:** as drawn, the S-parameters are right from 1 kHz on. Before, they were wrong below about 100 MHz
+  on boards of 30 to 45 mm without a word: in a sweep from 10 to 100 MHz, S11 of an antenna on four layers was off by up to 1 and
+  larger than 1. Frequencies below 1 MHz were refused. Printed coils can be computed now, too, such as NFC antennas at 13.56 MHz:
+  one with four turns has 1.157 µH, 1.143 µH by formula.
+- **Planar MoM, thin boards:** as drawn, the copper loss is right at all frequencies. On boards of 0.1 mm and thinner it came out
+  up to 30 times too high below the resonance, and the loss in the substrate negative. At the resonance both were right.
+- **Planar MoM, accuracy:** every sweep estimates the error of its solution, and a warning says where S may be off by more than
+  0.005.
+- **Design Wizard and AI assistants, solver *MoM* and *MoM then FEM*:** also offered for the inverted-F antenna, the circular
+  and the circularly polarized patch and both UWB monopoles. They were refused with "the planar solver does not compute this
+  structure", although the planar solver computes them since it solves boards as they are drawn. Where the choice does not
+  apply, the message now says why.
+- **Schematic:** the window froze and took gigabytes of memory when the schematic was zoomed far out, again at every
+  progress step of a running analysis or optimization (seen during a multi-fidelity optimization on a Mac). The grid
+  dots become coarser when zoomed out, and zooming out stops while the drawing is still easy to see.
+- **Trackpad:** a two-finger swipe moves the schematic, the board layout and the 3D view, a pinch zooms them. Before, a
+  swipe in any direction zoomed, much too fast in the schematic. Cmd (Ctrl) with a swipe zooms too; a mouse wheel zooms
+  as before. On Windows a swipe still zooms: there it looks like a mouse wheel.
+- **AI Chat, width:** long links, file names, code and tables wrap at the width of the chat. Before, one long link made the
+  whole chat wider than its window, and every message had to be scrolled sideways.
+- **AI Chat, links:** every web address can be clicked, also a long one and one written as code; long addresses are shown
+  short. With Local AI a prepared GitHub issue appears as a link of its own.
+- **Light theme:** fields, buttons, tabs, table rows and menu entries that cannot be used at the moment are grey
+  and no longer look like the others; a locked field has the colour of the window around it.
+- **Both themes:** the locked **Next** and **Create** buttons of the Design Wizard and the start page and the names of
+  locked ribbon buttons are grey too. The lines between the groups of the ribbon are as faint on the dark theme as on the
+  light one.
+
 ## 0.5.3 (2026-12-29)
 
 The AI Chat can now work with an open language model that runs on your own computer: no account, no cost per message, and

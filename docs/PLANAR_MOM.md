@@ -9,7 +9,7 @@ The setup option **Board** decides how the edge of the board is treated:
 
 | Board | Substrate and ground | Good for | Whole analysis, examples below |
 |---|---|---|---|
-| **As drawn** (default) | end where they are drawn, with a ground of any shape or none | boards with one or more layers: antennas, also at the board edge, slotted grounds, vias, filters | 1.4 to 8 s, four copper layers 27 s, the 1×4 array 39 s |
+| **As drawn** (default) | end where they are drawn, with a ground of any shape or none | boards with one or more layers: antennas, also at the board edge, slotted grounds, vias, filters | 1 to 4 s, also with four copper layers, the 1×4 array 15 s |
 | **Infinite** | have no edge | large arrays and feed networks, Wave Ports, E and H fields in the layers | 4 s, the 1×4 array too |
 
 A new setup starts with *As drawn* wherever the design can be solved that way. For Wave Ports, for layers with different outlines and
@@ -39,14 +39,14 @@ adaptive meshing.
 
 | Antenna on 1.6 mm FR4 | Planar MoM | 3D FEM (ΔS 0.02) | Resonance in GHz: MoM / FEM / fine FEM | Radiation efficiency at 2.45 GHz in %: MoM / FEM / fine FEM |
 |---|---|---|---|---|
-| Patch, board 40 × 40 mm | 1.6 s | 46 s | 2.439 / 2.432 / 2.435 | 54.0 / 52.4 / 52.4 |
-| Patch, board 60 × 60 mm | 1.6 s | 45 s | 2.473 / 2.466 / 2.469 | 47.1 / 46.8 / 47.0 |
-| Patch, substrate 40 × 40 mm on a ground of 60 × 60 mm | 2.0 s | 54 s | 2.475 / 2.467 / 2.470 | 48.4 / 47.8 / 48.2 |
-| Inverted-F antenna 1 mm from the edge (example `PlanarInvertedF_2G4`) | 1.4 s | 22 s | 2.439 / 2.454 / 2.450 | 89.3 / 90.3 / 90.3 |
+| Patch, board 40 × 40 mm | 1.3 s | 46 s | 2.439 / 2.432 / 2.435 | 54.1 / 52.4 / 52.4 |
+| Patch, board 60 × 60 mm | 1.2 s | 45 s | 2.473 / 2.466 / 2.469 | 47.1 / 46.8 / 47.0 |
+| Patch, substrate 40 × 40 mm on a ground of 60 × 60 mm | 1.4 s | 54 s | 2.475 / 2.467 / 2.470 | 48.4 / 47.8 / 48.2 |
+| Inverted-F antenna 1 mm from the edge (example `PlanarInvertedF_2G4`) | 1.0 s | 22 s | 2.444 / 2.454 / 2.450 | 89.2 / 90.3 / 90.3 |
 
 *Fine FEM* is a mesh refined far beyond the usual convergence, 87,000 to 126,000 tetrahedra. Against it, |S11| of the MoM
 is within 0.06 over the whole band. The far field lies within 2 % of its peak from that of the 3D FEM in every direction, also
-below the board and along it. The solver itself needs only 0.3 to 0.6 s of the MoM times, the rest is the start of the
+below the board and along it. The solver itself needs only 0.2 to 0.5 s of the MoM times, the rest is the start of the
 program and the fields. On an Apple M5 Pro the first patch takes 1.4 s with the MoM, 0.15 s of it in the solver, and 12 s with the
 FEM.
 
@@ -58,40 +58,41 @@ four layers joined by vias.
 
 | Antenna | Planar MoM | 3D FEM (ΔS 0.09 and 0.03) | Best match in GHz: MoM / FEM / fine FEM | Radiation efficiency in %: MoM / fine FEM |
 |---|---|---|---|---|
-| Patch over a slot, 4.2 to 5.6 GHz | 4 s | 40 s | 4.585 / 4.501 / 4.585 | 90 / 90 |
-| Inverted-F antenna, four copper layers, 2 to 3 GHz | 27 s | 2 min 18 s | 2.395 / 2.405 / 2.405 | 88 / 89 |
+| Patch over a slot, 4.2 to 5.6 GHz | 2 s | 40 s | 4.585 / 4.501 / 4.585 | 90 / 90 |
+| Inverted-F antenna, four copper layers, 2 to 3 GHz | 4 s | 2 min 18 s | 2.398 / 2.405 / 2.405 | 88 / 89 |
 
-S11 is within 0.09 of the fine FEM (58,000 and 94,000 tetrahedra) over the whole band. A via that takes a line from the top through
-two grounds to the underside agrees within 0.06 from 3 to 3.75 GHz. The number of unknowns grows with the area of all copper
-layers together, so a board of four full layers takes much longer than one of two.
+S11 is within 0.09 of the fine FEM (58,000 and 124,000 tetrahedra) over the whole band. A via that takes a line from the top through
+two grounds to the underside agrees within 0.05 from 3 to 3.75 GHz. The number of unknowns grows with the area of all copper
+layers together and with the number of vias, the memory with the square of the unknowns. The antenna on four layers has 5,200 unknowns
+with its 8 vias. With 65 vias along the edges of the ground it has 17,700 and takes 10 GB and three quarters of a minute.
 
 ### Filters, feed networks and arrays
 
 | Layout | Planar MoM, as drawn | Planar MoM, infinite board | 3D FEM | Result: as drawn / infinite / 3D FEM |
 |---|---|---|---|---|
-| Edge-coupled filter, 0.508 mm | 8 s | 4 s | 7 min 15 s | 3 dB band 4.787 to 5.140 / 4.772 to 5.107 / 4.783 to 5.145 GHz |
-| Hairpin filter, 0.508 mm | 2 s | 4 s | 6 min 32 s | 3 dB band 2.351 to 2.632 / 2.362 to 2.616 / 2.393 to 2.700 GHz |
-| Patch antenna, 0.25 mm FR4 | 5 s | 4 s | 1 min 51 s | resonance 2.548 / 2.547 / 2.546 GHz |
-| Patch antenna, 0.1 mm FR4 | 4 s | more than 3 min | 2 min 36 s | resonance 2.434 / – / 2.425 GHz |
-| 1×4 patch array with feed network (example `PlanarPatchArray_10G`) | 39 s | 4 s | 4 min 16 s | resonance 9.98 / 9.99 / 9.98 GHz, gain 13.2 / 13.5 / 13.2 dBi |
+| Edge-coupled filter, 0.508 mm | 4 s | 4 s | 7 min 15 s | 3 dB band 4.787 to 5.140 / 4.772 to 5.107 / 4.783 to 5.145 GHz |
+| Hairpin filter, 0.508 mm | 1.4 s | 4 s | 6 min 32 s | 3 dB band 2.351 to 2.632 / 2.362 to 2.616 / 2.393 to 2.700 GHz |
+| Patch antenna, 0.25 mm FR4 | 3 s | 4 s | 1 min 51 s | resonance 2.548 / 2.547 / 2.546 GHz |
+| Patch antenna, 0.1 mm FR4 | 2 s | 10 min 28 s | 2 min 36 s | resonance 2.434 / 2.443 / 2.425 GHz |
+| 1×4 patch array with feed network (example `PlanarPatchArray_10G`) | 15 s | 4 s | 4 min 16 s | resonance 9.98 / 9.99 / 9.98 GHz, gain 13.2 / 13.5 / 13.2 dBi |
 
-On one dielectric layer *As drawn* is the closer model. On small boards both take about the same time, on boards of several
-wavelengths the infinite board is much faster. The insertion loss of the edge-coupled filter is 1.8 / 1.9 / 1.8 dB, that of the
+On one dielectric layer *As drawn* is the closer model. On small boards it is as fast as the infinite board or faster, on boards of
+several wavelengths it takes longer. The insertion loss of the edge-coupled filter is 1.8 / 1.9 / 1.8 dB, that of the
 hairpin filter 1.3 / 1.4 / 1.1 dB, in the same order. More layouts of the Design Wizard, each with its own sweep:
 
 | Layout | Planar MoM, as drawn | Planar MoM, infinite board |
 |---|---|---|
-| Six patch antennas, 2.45 to 24 GHz | 2 to 5 s | 2 to 5 s |
-| Branch-line and coupled-line coupler, tee divider, quarter-wave transformer | 3 to 4 s | 2 to 4 s |
-| Stub bandstop filter, 0.3 to 5.7 GHz | 8 s | 10 s |
-| Stepped low-pass filter, 0.1 to 5.4 GHz | 10 s | 29 s |
-| Series feed with four outputs, 2.2 to 2.7 GHz | 37 s | 13 s |
-| Corporate feed with four outputs, 0.508 mm, 2 to 2.9 GHz | 1 min 23 s | 21 s |
-| Corporate feed with four outputs, 1.6 mm FR4, 8 to 12 GHz | 1 min 49 s | 8 s |
+| Six patch antennas, 2.45 to 24 GHz | 1 s | 2 to 5 s |
+| Branch-line and coupled-line coupler, tee divider, quarter-wave transformer | 1 to 2 s | 2 to 4 s |
+| Stub bandstop filter, 0.3 to 5.7 GHz | 4 s | 10 s |
+| Stepped low-pass filter, 0.1 to 5.4 GHz | 6 s | 29 s |
+| Series feed with four outputs, 2.2 to 2.7 GHz | 6 s | 13 s |
+| Corporate feed with four outputs, 0.508 mm, 2 to 2.9 GHz | 21 s | 21 s |
+| Corporate feed with four outputs, 1.6 mm FR4, 8 to 12 GHz | 18 s | 8 s |
 
 The six patches were also solved with 3D FEM, in 23 s to 2 min 42 s: S11 of the board as drawn is closer to it on all six. A board
 of several wavelengths has much substrate to mesh, so the infinite board is the faster one for the array above and for the
-feeds. The last feed radiates from its thick board: as drawn all S-parameters are within 0.11 of the 3D FEM, which needs
+last feed. This feed radiates from its thick board: as drawn all S-parameters are within 0.11 of the 3D FEM, which needs
 1 min 47 s, on the infinite board within 0.32.
 
 The 3D FEM of both filters ended at the memory limit of the computer (15 GB), at ΔS 0.03 and 0.06. A finer 3D FEM mesh
@@ -142,8 +143,9 @@ Touchstone files as for the 3D designs.
   on a mesh here; each round samples its model with a few planar solves around the design (two per variable,
   in parallel, plus one per pair for up to three variables), so the wizard patch is matched in about half a
   minute.
-- **MoM then FEM**: the Design Wizard offers the solver *FEM*, *MoM* or *MoM then FEM* for the inset-fed patch
-  and the side-fed patch element of an array (MCP `create_structure(solver=...)`). *MoM then FEM* adds a
+- **MoM then FEM**: the Design Wizard offers the solver *FEM*, *MoM* or *MoM then FEM* for the printed
+  antennas (rectangular, circular and circularly polarized patch, inverted-F antenna, UWB monopoles) and the side-fed patch
+  element of an array (MCP `create_structure(solver=...)`). *MoM then FEM* adds a
   planar copy of the 3D design (`<name>_MoM`); its optimization (property *Planar MoM design (first stage)*)
   optimizes the goals on the copy first and then continues in 3D from that optimum, so the 3D optimization has
   little left to do.
@@ -170,11 +172,16 @@ gain and efficiency over 201 frequencies, and the same model for 3D FEM
   With *Save far fields (all frequencies)* in a sweep, gain and efficiency over frequency. The log says where the
   power goes: radiated, lost in the metal, lost in the substrate, reflected. E and H fields in the volume are not
   available.
-- **Accuracy**: compared with fine 3D FEM meshes, resonances within 0.5 % and the radiation efficiency within 2 points
+- **Accuracy**: compared with fine 3D FEM meshes, resonances within about 0.3 % and the radiation efficiency within 2 points
   on the [boards tested](#small-boards-as-drawn). The conductor loss of microstrip lines is within about 10 % of the exact value.
-  Below 10 MHz the S-parameters are off by up to 1 %.
-  Where two ground planes both end exactly at the edge of the board, the resonances of the space between them come out 1 to 3 %
-  too low; with the planes 3 mm inside the edge they agree with the 3D FEM.
+  Where two ground planes both end at the edge of the board, the resonances of the space between them come out up to 0.8 %
+  too low, with the planes 0.2 mm inside the edge 0.2 %.
+- **Low frequencies**: from 1 kHz on. A ring of copper, 1 mm wide with a diameter of 20 mm, has 49.2 nH and 31.5 mΩ at 1 kHz
+  (48.8 nH and 31.0 mΩ by formula), a printed coil with four turns on 40 × 40 mm 1.157 µH at 13.56 MHz (1.143 µH). The resistance
+  of a line over a ground is within about 10 % of a calculation with the current resolved over the cross-section, from 1 kHz to
+  30 MHz. For a trace far from all other metal it is up to 18 % too low between 10 and 30 MHz.
+- **Error of the solution**: every sweep estimates it. A warning says where S may be off by more than 0.005, apart from the error
+  of the mesh.
 
 ### Infinite boards
 

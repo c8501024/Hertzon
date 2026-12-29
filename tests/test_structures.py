@@ -641,6 +641,36 @@ def test_main_window_inserts_the_wizard_designs(monkeypatch):
     w.close()
 
 
+def test_the_wizard_optimizes_an_ifa_with_mom_then_fem(monkeypatch):
+    """The solver choice is on for the inverted-F antenna and adds its planar copy as the first stage; for a wire antenna it
+    is off and the tooltip says why."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QDialog
+    QApplication.instance() or QApplication([])
+    from hertzon.gui import design_wizard as DW
+    from hertzon.gui.main_window import MainWindow
+    seen = {}
+
+    def fake_exec(self):
+        for key in ("dipole", "branchline", "ifa"):
+            self.select(ST.structure(key))
+            self._next()
+            seen[key] = (self.solver.isEnabled(), self.solver.toolTip())
+        self.solver.setCurrentText("MoM then FEM")
+        self._create(False)
+        return QDialog.Accepted
+    monkeypatch.setattr(DW.DesignWizard, "exec", fake_exec)
+    w = MainWindow()
+    w.design_wizard()
+    p = w.doc.project
+    assert p.design("IFA_2.45GHz").optimetrics[0].props["PlanarStage"] == "IFA_2.45GHz_MoM"
+    assert p.design("IFA_2.45GHz_MoM").settings["SolutionType"] == "Planar MoM"
+    assert [seen[k][0] for k in ("dipole", "branchline", "ifa")] == [False, False, True]
+    assert "wire antenna" in seen["dipole"][1] and "optimized on its circuit" in seen["branchline"][1]
+    w.doc.dirty = False
+    w.close()
+
+
 def test_the_wizard_reaches_every_designer_and_the_ribbon_has_no_separate_ones():
     """The patch, hairpin filter and hairpin diplexer designers are only reached through the Design Wizard."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

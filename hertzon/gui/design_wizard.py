@@ -274,9 +274,7 @@ def _section(text: str) -> QLabel:
 
 def _primary(text: str) -> QPushButton:
     b = QPushButton(text)
-    b.setStyleSheet(theme.css(f"QPushButton {{ background: {GOLD}; color: #ffffff; font-weight: 600; "
-                    "border: 1px solid #b2822a; border-radius: 4px; padding: 5px 16px; }"
-                    "QPushButton:disabled { background: #d9dce2; border-color: #d9dce2; }"))
+    b.setStyleSheet(theme.primary_button())
     return b
 
 
@@ -712,12 +710,12 @@ class DesignWizard(QDialog):
         elif not self.mf.isEnabled():
             self.mf.setChecked(getattr(self, "_mf_choice", True))
         self.mf.setEnabled(s.kind != "3d")
-        from ..model.planar_stage import PLANAR_STRUCTURES
+        from ..model.planar_stage import PLANAR_STRUCTURES, why_fem_only
         if s.key not in PLANAR_STRUCTURES:
             self.solver.setCurrentIndex(0)
         self.solver.setEnabled(s.key in PLANAR_STRUCTURES)
         self.solver.setToolTip(("Optimized design: " + PLANAR_STRUCTURES[s.key] + ". " if s.key in PLANAR_STRUCTURES
-                                else "The planar solver does not compute this structure: FEM only. ")
+                                else "FEM only: " + why_fem_only(s.key) + ". ")
                                + self._solver_tip)
         self.setWindowTitle(f"Design Wizard: {s.title}")
         self.refresh()
