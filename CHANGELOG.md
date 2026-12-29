@@ -10,6 +10,13 @@ the GitHub release notes.
   writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
   S-parameters of a setup that is not solved, the answer says how to solve it.
 
+### Fixed
+- **Light theme:** fields, buttons, tabs, table rows and menu entries that cannot be used at the moment are grey
+  and no longer look like the others; a locked field has the colour of the window around it.
+- **Both themes:** the locked **Next** and **Create** buttons of the Design Wizard and the start page and the names of
+  locked ribbon buttons are grey too. The lines between the groups of the ribbon are as faint on the dark theme as on the
+  light one.
+
 ## 0.5.3 (2026-12-29)
 
 The AI Chat can now work with an open language model that runs on your own computer: no account, no cost per message, and
