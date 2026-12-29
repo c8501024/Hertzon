@@ -1,5 +1,6 @@
 """Local AI: choice of the model, setup, and the agent with a stand-in for the model server and Hertzon's real MCP
 server. No download, no model."""
+import dataclasses
 import http.server
 import io
 import json
@@ -8,6 +9,7 @@ import sys
 import tarfile
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -28,7 +30,7 @@ class Ollama:
 
     def __init__(self):
         outer = self
-        self.answers, self.requests, self.unloaded = [], [], []
+        self.answers, self.requests, self.unloaded, self.created = [], [], [], []
         self.slow = threading.Event()
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -50,6 +52,9 @@ class Ollama:
                 if self.path == "/api/generate":
                     outer.unloaded.append(body)
                     self._send([{}])
+                elif self.path == "/api/create":
+                    outer.created.append(body)
+                    self._send([{"status": "success"}])
                 elif self.path == "/api/pull":
                     self._send(outer.answers.pop(0))
                 else:
@@ -87,6 +92,8 @@ def test_recommended_model():
     assert runtime.recommend(32).tag == runtime.recommend(31.3).tag == "muse-glimmer-1.5:30b"
     assert runtime.recommend(16).tag == "qwen3.5:9b"
     assert runtime.recommend(8) is None
+    nano = next(m for m in runtime.MODELS if m.gguf)                # offered from 64 GB up, not recommended yet
+    assert runtime.fits(nano, 64) and not runtime.fits(nano, 48)
 
 
 def _package(monkeypatch, sha=None):
@@ -187,6 +194,79 @@ def test_model_without_tool_call_is_refused(monkeypatch, ollama):
     monkeypatch.setattr(runtime.json, "load", lambda r: json.loads(r.readline()))
     with pytest.raises(runtime.LocalAiError, match="did not use the tool"):
         runtime.check(ollama.url, "qwen3.5:9b")
+
+
+@pytest.fixture
+def files(monkeypatch):
+    """A web server with one file that breaks off after `cut` bytes, as long as there are cuts."""
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):  # noqa: N802
+            start = int(self.headers["Range"].split("=")[1].rstrip("-"))
+            f.starts.append(start)
+            if f.status != 206:
+                self.send_response(f.status)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(206)
+            self.send_header("Content-Length", str(len(f.data) - start))
+            self.end_headers()
+            self.wfile.write(f.data[start:f.cuts.pop(0) if f.cuts else None])
+    f = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    f.data, f.cuts, f.starts, f.status = os.urandom(3_000_000), [], [], 206
+    import hashlib
+    f.gguf = runtime.Gguf(f"http://127.0.0.1:{f.server_port}/m.gguf", hashlib.sha256(f.data).hexdigest(), len(f.data),
+                          "form", {"min_p": 0.005})
+    threading.Thread(target=f.serve_forever, daemon=True).start()
+    yield f
+    f.shutdown()
+
+
+def test_model_file_goes_on_after_a_break_and_a_stop(files):
+    files.cuts = [1_200_000, 2_000_000]
+    part = runtime.fetch(files.gguf, lambda *a: None, lambda: False, pause=0)
+    assert part.read_bytes() == files.data and files.starts == [0, 1_200_000, 2_000_000]
+    part.unlink()
+    files.starts.clear()
+    seen = []
+    with pytest.raises(runtime.Cancelled):
+        runtime.fetch(files.gguf, lambda *a: seen.append(a), lambda: len(seen) >= 1, pause=0)
+    kept = runtime._partial(files.gguf).stat().st_size
+    assert 0 < kept < len(files.data)
+    assert runtime.fetch(files.gguf, lambda *a: None, lambda: False).read_bytes() == files.data
+    assert files.starts == [0, kept]
+
+
+def test_model_file_that_is_damaged_or_gone(files):
+    files.gguf = dataclasses.replace(files.gguf, sha="0" * 64)
+    with pytest.raises(runtime.LocalAiError, match="checksum"):
+        runtime.fetch(files.gguf, lambda *a: None, lambda: False, pause=0)
+    assert not runtime._partial(files.gguf).exists()
+    files.starts.clear()
+    files.status = 404
+    with pytest.raises(runtime.LocalAiError, match="could not be downloaded"):
+        runtime.fetch(files.gguf, lambda *a: None, lambda: False, pause=0)
+    assert files.starts == [0]                                       # no use to try again
+
+
+def test_setup_of_a_model_file(monkeypatch, ollama, files):
+    _package(monkeypatch)
+    m = dataclasses.replace(next(m for m in runtime.MODELS if m.gguf), gguf=files.gguf)
+    monkeypatch.setattr(runtime, "MODELS", (m,))
+    get = runtime.urllib.request.urlopen                             # the package of Ollama, else the real thing
+    monkeypatch.setattr(runtime.urllib.request, "urlopen", lambda r, **k: get(r, **k) if isinstance(r, str)
+                        else urllib.request.build_opener().open(r, **k))
+    ollama.answers = [call("set_frequency", GHz=2.45), [{"content": "A patch antenna"}]]
+    monkeypatch.setattr(runtime.json, "load", lambda r: json.loads(r.readline()))
+    runtime.setup(m.tag, lambda *a: None)
+    assert runtime.ready() == [m.tag]
+    assert (runtime.home() / "models" / "blobs" / f"sha256-{files.gguf.sha}").read_bytes() == files.data
+    assert ollama.created == [{"model": m.tag, "files": {"model.gguf": f"sha256:{files.gguf.sha}"}, "renderer": "form",
+                               "parser": "form", "parameters": {"min_p": 0.005}, "stream": False}]
+    assert ollama.requests[0]["think"] == "low" and not runtime._partial(files.gguf).exists()
 
 
 def test_no_disk_space(monkeypatch):
@@ -438,8 +518,12 @@ def test_setup_dialog_says_what_a_model_needs(monkeypatch):
     from hertzon.gui.local_ai import LocalAiDialog
     monkeypatch.setattr(runtime, "total_ram", lambda: 15.7)
     d = LocalAiDialog(None)
-    big, middle, small = (d.group.button(i) for i in range(3))
+    d.show()
+    app.processEvents()
+    assert d.height() >= d.layout().totalHeightForWidth(d.width())      # no line is cut off
+    big, large, middle, small = (d.group.button(i) for i in range(4))
     assert "needs 48 GB of memory" in big.text() and not big.isEnabled()
+    assert "needs 64 GB of memory" in large.text() and not large.isEnabled()
     assert "needs 32 GB of memory" in middle.text() and not middle.isEnabled()
     assert "recommended" in small.text() and "needs" not in small.text() and small.isEnabled() and small.isChecked()
     d.show()

@@ -72,9 +72,8 @@ MODELS = (
           "Fast, reads long inputs quickly. For computers with 48 GB of memory or more.", "low"),
     # Ollama's library has it from 53 GB up: too large for 64 GB of memory
     Model("mistral-5-nano:95b-a7b-iq3_xxs", "Mistral 5 Nano 95B-A7B (3 bit)", 41.4e9, 64, 32768,
-          "Mistral 5 Ecosystem (modified MIT; companies above $1 billion revenue need an agreement with Mistral)",
-          "New: a larger model, compressed to 3 bits. Not yet compared with Qwen4 in Hertzon. It fills most of 64 GB of "
-          "memory: close other large programs.", "low", vision=False, choice=True, gguf=Gguf(
+          "modified MIT (not for companies with over $1 billion revenue)",
+          "Larger than Qwen4 but strongly compressed, not yet compared in Hertzon. Fills most of 64 GB of memory.", "low", vision=False, choice=True, gguf=Gguf(
               "https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF/resolve/"
               "230bd63684ec5070de38c6feecec8ce2767de429/NemoChonk-Nano-95B-A7B-Preview-UD-IQ3_XXS.gguf",
               "188ff74867fc4e4658269c961164232537bb8a7bc1666b6d91a780c1a5861e29", 41_400_149_536, "nemochonk",
