@@ -25,6 +25,11 @@ the GitHub release notes.
   whole chat wider than its window, and every message had to be scrolled sideways.
 - **AI Chat, links:** every web address can be clicked, also a long one and one written as code; long addresses are shown
   short. With Local AI a prepared GitHub issue appears as a link of its own.
+- **Light theme:** fields, buttons, tabs, table rows and menu entries that cannot be used at the moment are grey
+  and no longer look like the others; a locked field has the colour of the window around it.
+- **Both themes:** the locked **Next** and **Create** buttons of the Design Wizard and the start page and the names of
+  locked ribbon buttons are grey too. The lines between the groups of the ribbon are as faint on the dark theme as on the
+  light one.
 
 ## 0.5.3 (2026-12-29)
 

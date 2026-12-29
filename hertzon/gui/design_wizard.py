@@ -274,9 +274,7 @@ def _section(text: str) -> QLabel:
 
 def _primary(text: str) -> QPushButton:
     b = QPushButton(text)
-    b.setStyleSheet(theme.css(f"QPushButton {{ background: {GOLD}; color: #ffffff; font-weight: 600; "
-                    "border: 1px solid #b2822a; border-radius: 4px; padding: 5px 16px; }"
-                    "QPushButton:disabled { background: #d9dce2; border-color: #d9dce2; }"))
+    b.setStyleSheet(theme.primary_button())
     return b
 
 
