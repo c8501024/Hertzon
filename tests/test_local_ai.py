@@ -128,7 +128,9 @@ def test_setup_downloads_checks_and_remembers(monkeypatch, ollama):
     seen = []
     # the stand-in answers in the streaming form; the check wants one object
     monkeypatch.setattr(runtime.json, "load", lambda r: json.loads(r.readline()))
+    ollama.answers.append([{"content": "A patch antenna"}])          # the speed is measured apart from the tool call
     runtime.setup("qwen3.5:9b", lambda *a: seen.append(a))
+    assert "tools" not in ollama.requests[-1] and len(ollama.requests) == 2
     assert runtime.ready() == ["qwen3.5:9b"]
     assert any(s[0] == "Downloading the model" and s[1] == 40 for s in seen)
 
@@ -219,6 +221,18 @@ def test_agent_calls_hertzon_tools(bot):
     assert last[:len(first)] == first                      # the beginning stays: the server need not read it again
     again = agent.Agent(bot.mcp, "qwen3.5:9b", "", bot.session, 0, Out())
     assert again.messages == bot.messages
+
+
+def test_large_answers_fit_a_local_model(bot):
+    text, _, ok = bot.do({"name": "list_structures", "arguments": {}})
+    assert ok and len(text) < 5000 and "butler: Butler matrix" in text         # all of them, to the last one
+    text, _, ok = bot.do({"name": "list_structures", "arguments": {"key": "hairpin"}})
+    assert ok and len(agent.clip(text)) == len(text) and '"fields"' in text
+    args, note = agent.smaller("get_results", {"kind": "sparameters", "frequencies": [f"{i}MHz" for i in range(301)]})
+    assert len(args["frequencies"]) == agent.MAX_POINTS and "301" in note
+    assert (args["frequencies"][0], args["frequencies"][-1]) == ("0MHz", "300MHz")
+    assert agent.smaller("get_results", {"max_points": 301})[0]["max_points"] == agent.MAX_POINTS
+    assert agent.smaller("get_results", {"max_points": 20}) == ({"max_points": 20}, "")
 
 
 def test_every_tool_is_offered_in_full_or_by_name(bot):

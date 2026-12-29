@@ -152,6 +152,10 @@ def test_circuit_build_solve_layout_and_back(server, tmp_path):
     sp = call(server, "get_results", kind="sparameters", params=["S21", "S11"], frequencies=["2GHz"])
     row = sp["rows"][0]
     assert row["S21_dB"] > -0.5 and row["S11_dB"] < -20
+    assert sp["minimum_over_all_frequencies"]["S11"]["dB"] <= row["S11_dB"]
+    named = call(server, "get_results", kind="sparameters", solution=f"Setup1 : {sp['solution']}", max_points=3)
+    assert named["solution"] == sp["solution"] and len(named["rows"]) == 3
+    assert "is not one of setup" in error(server, "get_results", kind="sparameters", setup="Other", solution="Setup1 : X")
     img = raw(server, "render_image")
     assert img["content"][-1]["type"] == "image"
     # 3D layout and back
@@ -513,6 +517,8 @@ def test_structure_solver_choice(server, tmp_path):
     assert "choose one of" in error(server, "create_structure", key="patch", spec={"f0": 2.45}, solver="SPICE")
     rows = {r["key"]: r for r in call(server, "list_structures")["structures"]}
     assert rows["patch"]["solvers"] == ["FEM", "MoM", "MoM then FEM"] and "solvers" not in rows["ifa"]
+    assert [r["key"] for r in call(server, "list_structures", key="hairpin")["structures"]] == ["hairpin"]
+    assert "No structure" in error(server, "list_structures", key="nothing")
 
 
 def test_board_of_planar_setups(server, tmp_path):

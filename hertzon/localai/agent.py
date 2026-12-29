@@ -34,6 +34,7 @@ CORE = ("get_context", "create_project", "open_project", "get_project", "save_pr
 WAITING = ("running", "queued")
 PICTURE = "[The picture of the last tool call]"
 MAX_STEPS = 80                    # tool rounds for one message
+MAX_POINTS = 61                   # rows of a result table the model gets
 MAX_ANSWER = 16000                # characters of one tool answer the model gets
 SAME_ERROR = 3                    # the same failing call that often in a row: stop
 
@@ -41,7 +42,8 @@ SYSTEM = """{system}
 
 Rules
 - Use the tools for everything you state about the project; never invent results or numbers.
-- Standard structures (patch, dipole, IFA, filters, couplers, dividers ...): list_structures, then create_structure.
+- Standard structures (patch, dipole, IFA, filters, couplers, dividers ...): list_structures (names),
+  list_structures(key) for the fields of one, then create_structure.
   Model by hand only what is missing there.
 - Values are strings with units: "10mm", "2.45GHz", "w/2+1mm". Vectors are "x,y,z". get_schema lists the kinds and
   properties. Pass only what you want to change.
@@ -50,6 +52,9 @@ Rules
 - run_simulation answers when the analysis is finished: do not poll get_status.
 - When a tool reports an error, read it and correct the call; do not repeat it unchanged.
 - The chat shows no tables: use short lists.
+- Resonance, minimum and bandwidth come from get_results kind=summary, which looks at every frequency.
+- What no tool has computed is an estimate: say so.
+- Write only in the language of the user.
 - Say so when an analysis did not converge. When the task is done, answer briefly with the numbers that matter.
 
 More tools, by name only: {more}
@@ -127,7 +132,7 @@ class Mcp:
         except ValueError as e:
             return f"Error: {e}", [], False
         parts = r.get("content") or []
-        text = "\n".join(p.get("text", "") for p in parts if p.get("type") == "text")
+        text = "\n".join(dense(p.get("text", "")) for p in parts if p.get("type") == "text")
         return text, [p["data"] for p in parts if p.get("type") == "image"], not r.get("isError")
 
     def close(self) -> None:
@@ -184,6 +189,33 @@ def clip(text: str, limit: int = MAX_ANSWER) -> str:
     if len(text) <= limit:
         return text
     return text[:limit] + f"\n[... {len(text) - limit} more characters left out; ask for less, e.g. one kind or name]"
+
+
+def dense(text: str) -> str:
+    """JSON without its indentation: a quarter less to read."""
+    try:
+        return json.dumps(json.loads(text), ensure_ascii=False)
+    except ValueError:
+        return text
+
+
+def smaller(name: str, args: dict) -> tuple[dict, str]:
+    """The call with an answer that fits a local model, and what the model must know about it."""
+    if name == "list_structures" and not args.get("key"):
+        return {"brief": True}, ""
+    if name != "get_results":
+        return args, ""
+    args, note = dict(args), ""
+    f = args.get("frequencies")
+    if isinstance(f, list) and len(f) > MAX_POINTS:
+        step = (len(f) - 1) / (MAX_POINTS - 1)
+        args["frequencies"] = [f[round(i * step)] for i in range(MAX_POINTS)]
+        note = f"\n[{MAX_POINTS} of the {len(f)} frequencies, evenly chosen]"
+    n = args.get("max_points")
+    if isinstance(n, (int, float)) and n > MAX_POINTS:
+        args["max_points"] = MAX_POINTS
+        note = f"\n[at most {MAX_POINTS} rows, evenly chosen; give frequencies for a closer look]"
+    return args, note
 
 
 def arguments(raw) -> dict:
@@ -346,7 +378,9 @@ class Agent:
                               ensure_ascii=False), [], True
         if name not in self.mcp.tools:
             return f"Error: no tool {name!r}. Further tools: {', '.join(self.more)}", [], False
+        args, note = smaller(name, args)
         text, images, ok = self.mcp.tool(name, args)
+        text += note if ok else ""
         if ok and name == "run_simulation":
             text = self._wait(text, args)
         return text, images, ok

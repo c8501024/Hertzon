@@ -390,20 +390,27 @@ CHECK_TOOL = {"type": "function", "function": {
 def check(url: str, tag: str) -> float:
     """Load the model and let it call a tool, the one thing it must be able to do here. Tokens per second."""
     m = model(tag)
-    body = {"model": tag, "stream": False, "tools": [CHECK_TOOL], "keep_alive": "10m",
-            "options": {"num_ctx": m.context if m else 32768},
-            "messages": [{"role": "user", "content": "Set the solution frequency to 2.45 GHz with the tool."}]}
-    try:
-        with request(url, "/api/chat", body, timeout=900) as r:
-            d = json.load(r)
-    except urllib.error.HTTPError as e:
-        raise LocalAiError(f"The model does not run on this computer: {error_text(e)}") from None
-    except (OSError, ValueError) as e:
-        raise LocalAiError(f"The model does not run on this computer: {e}") from None
+    options = {"num_ctx": m.context if m else 32768}
+
+    def ask(body: dict) -> dict:
+        body = {"model": tag, "stream": False, "keep_alive": "10m", **body}
+        try:
+            with request(url, "/api/chat", body, timeout=900) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            raise LocalAiError(f"The model does not run on this computer: {error_text(e)}") from None
+        except (OSError, ValueError) as e:
+            raise LocalAiError(f"The model does not run on this computer: {e}") from None
+
+    d = ask({"tools": [CHECK_TOOL], "options": options,
+             "messages": [{"role": "user", "content": "Set the solution frequency to 2.45 GHz with the tool."}]})
     calls = (d.get("message") or {}).get("tool_calls") or []
     if not any((c.get("function") or {}).get("name") == "set_frequency" for c in calls):
         raise LocalAiError("The model answered, but did not use the tool it was given. Please try the setup again.")
-    return float(d.get("eval_count") or 0) / max(1e-9, float(d.get("eval_duration") or 0) / 1e9)
+    # the speed from a longer answer of the warm model: the few words after loading are far too slow
+    e = ask({"options": {**options, "num_predict": 120},
+             "messages": [{"role": "user", "content": "Explain in ten sentences how a patch antenna works."}]})
+    return float(e.get("eval_count") or 0) / max(1e-9, float(e.get("eval_duration") or 0) / 1e9)
 
 
 def error_text(e: urllib.error.HTTPError) -> str:

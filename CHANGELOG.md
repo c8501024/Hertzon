@@ -3,6 +3,18 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Added
+- **AI Chat, Local AI (experimental):** an open language model on your own computer works in the chat with the Hertzon
+  tools, without an account and without internet. **Set up local AI…** recommends a model for the memory of the computer
+  (64 GB: Qwen4 35B-A3B, 32 GB: Muse Glimmer 1.5), downloads it and the program Ollama, starts and tests them. During an
+  analysis the model gives its memory to the solver.
+
+### Changed
+- **AI assistants:** `list_structures` shows one structure (`key`) or only the names (`brief`); `get_results` reads
+  "Setup1 : Sweep" as the window writes it and gives the exact minimum of the reflection next to the table.
+
 ## 0.5.2 (2026-12-29)
 
 The experimental solution type *Planar MoM* now solves the board as it is drawn unless you choose otherwise, also with several
@@ -35,12 +47,6 @@ before, and a wrong S21 between ports of different impedances is corrected. The 
   8 s for the array (hertzon-mom 0.3.1).
 - **Planar MoM, help:** the setup dialog, the documentation and the skills of the Claude plugin describe both boards; the
   documentation compares them with 3D FEM and has a new tutorial chapter, an antenna at the board edge.
-
-### Added
-- **AI Chat, Local AI (experimental):** an open language model on your own computer works in the chat with the Hertzon
-  tools, without an account and without internet. **Set up local AI…** recommends a model for the memory of the computer
-  (64 GB: Qwen4 35B-A3B, 32 GB: Muse Glimmer 1.5), downloads it and the program Ollama, starts and tests them. During an
-  analysis the model gives its memory to the solver.
 
 ### Fixed
 - **Planar MoM, ports with different impedances:** on an infinite board (the only kind before 0.5.0) S21 was wrong by the
