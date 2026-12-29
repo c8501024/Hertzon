@@ -3,7 +3,11 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.5.4 (2026-12-30)
+
+The planar MoM solves boards as drawn up to six times faster and with less memory, and its S-parameters are right from 1 kHz on,
+for printed coils as well. The window for AI assistants is tidied up, and the schematic no longer freezes when it is zoomed far
+out. The 3D FEM and its results are those of 0.5.3.
 
 ### Added
 - **Local AI, Mistral 5 Nano:** a further model to choose for computers with 64 GB of memory or more, next to Qwen4: 95

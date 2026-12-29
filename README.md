@@ -79,9 +79,9 @@ The levels work together:
 > your knowledge becomes available to everyone, and contributors are co-authors when the skills are published.
 
 > 🆕 **New in 0.5:** Hertzon's own [planar MoM solver](docs/PLANAR_MOM.md) solves small boards and antennas at the board edge as
-> they are drawn, a whole sweep in under two seconds. Conductor losses at the edges of traces are corrected in the 3D FEM, boards
-> come in as ODB++ jobs, and an AI assistant works right inside the window (**View > AI Chat**, experimental), if you like with
-> an open model on your own computer and without an account, or through the MCP server with the
+> they are drawn, a whole sweep in about a second, with four copper layers in four. Conductor losses at the edges of traces are
+> corrected in the 3D FEM, boards come in as ODB++ jobs, and an AI assistant works right inside the window (**View > AI Chat**,
+> experimental), if you like with an open model on your own computer and without an account, or through the MCP server with the
 > [Claude plugin](claude-plugin/README.md). See [AI assistants (MCP)](#ai-assistants-mcp) and the [changelog](CHANGELOG.md).
 
 Hertzon is by **Dominik Mair**. Its FEM solver core, EMerge, is by **Robert Fennis**; the planar MoM
