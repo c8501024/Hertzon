@@ -49,6 +49,7 @@ Rules
   run_simulation, get_results.
 - run_simulation answers when the analysis is finished: do not poll get_status.
 - When a tool reports an error, read it and correct the call; do not repeat it unchanged.
+- The chat shows no tables: use short lists.
 - Say so when an analysis did not converge. When the task is done, answer briefly with the numbers that matter.
 
 More tools, by name only: {more}

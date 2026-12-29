@@ -164,7 +164,7 @@ def _args_summary(inp) -> str:
     if not isinstance(inp, dict):
         return ""
     parts = []
-    for k in ("description", "name", "setup", "design", "structure", "kind", "path", "file_path", "pattern",
+    for k in ("description", "name", "key", "setup", "design", "structure", "kind", "path", "file_path", "pattern",
               "skill", "variable"):
         if k in inp and isinstance(inp[k], (str, int, float)):
             parts.append(str(inp[k]))
@@ -1489,7 +1489,7 @@ class ChatPanel(QWidget):
 
     def _chat_finished(self, chat: Chat) -> None:
         if chat.status == "done":
-            self.win.msgs.add("info", f"AI Chat: Claude finished \"{chat.title}\"")
+            self.win.msgs.add("info", f"AI Chat: {chat.agent_title} finished \"{chat.title}\"")
         self.save()
 
     # ---- chats ----------------------------------------------------------------------------------------------
