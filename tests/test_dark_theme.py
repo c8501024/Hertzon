@@ -58,6 +58,82 @@ def test_apply_follows_the_choice(restore_theme, monkeypatch, mode, system_dark,
     assert (app.palette().color(QPalette.Text).lightness() > 128) is dark
 
 
+def _drawn(widget) -> set[str]:
+    """The colours of a widget as it is drawn."""
+    import numpy as np
+    from PySide6.QtGui import QImage
+    image = widget.grab().toImage().convertToFormat(QImage.Format_RGB32)
+    return {f"#{c & 0xffffff:06x}" for c in np.unique(np.frombuffer(image.constBits(), np.uint32)).tolist()}
+
+
+@pytest.mark.parametrize("mode, system_dark", [("light", False), ("light", True), ("dark", False), ("system", True)])
+def test_what_is_locked_looks_locked(restore_theme, monkeypatch, mode, system_dark):
+    """Fields, buttons, tabs, rows and menu entries that cannot be used now are grey on both themes; the light one drew
+    them like all others."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QPalette
+    from hertzon.gui.ribbon import Ribbon
+    app = restore_theme
+    monkeypatch.setattr(theme, "system_is_dark", lambda _app: system_dark)
+    theme.apply(app, mode)
+    around = app.palette().color(QPalette.Window).name()
+    grey, text = theme.locked(), {app.palette().color(QPalette.Active, QPalette.Text).name(), theme.ink(theme.INK)}
+
+    field, combo, spin, main = (QtWidgets.QLineEdit("HH"), QtWidgets.QComboBox(), QtWidgets.QSpinBox(),
+                                QtWidgets.QPushButton("HH"))
+    combo.addItem("HH")
+    spin.setValue(11)
+    main.setStyleSheet(theme.primary_button())
+    tabs, table, row = QtWidgets.QTabBar(), QtWidgets.QTableWidget(1, 1), QtWidgets.QTableWidgetItem("HH")
+    tabs.addTab("HH")
+    tabs.addTab("HH")
+    table.setItem(0, 0, row)
+    menu, ribbon = QtWidgets.QMenu(), Ribbon()
+    entry = menu.addAction("HH")
+    group = ribbon.page("Model").group("Material")
+    plain = [field, combo, spin, QtWidgets.QCheckBox("HH"), QtWidgets.QRadioButton("HH"), QtWidgets.QPushButton("HH")]
+    window = QtWidgets.QWidget()
+    column = QtWidgets.QVBoxLayout(window)
+    for w in (*plain, main, tabs, table, ribbon):
+        column.addWidget(w)
+    plain += [group.large("HH", "materials"), group.small("HH", None)]
+    everything = [*plain, main, tabs, table, menu]
+    font = app.font()
+    font.setPixelSize(40)               # strokes wide enough to show the plain colour of the text
+    font.setBold(True)
+    for w in everything:
+        w.setFont(font)
+    window.show()
+    app.processEvents()
+
+    free = {w: _drawn(w) for w in everything}
+    for w in (*plain, main):
+        w.setEnabled(False)
+    tabs.setTabEnabled(1, False)
+    row.setFlags(Qt.NoItemFlags)
+    entry.setEnabled(False)
+    locked = {w: _drawn(w) for w in everything}
+    for w in everything:
+        assert grey in locked[w] and grey not in free[w], w
+    for w in plain:
+        assert text & free[w] and not text & locked[w], w
+    assert around in locked[field]      # a locked field has the colour of the window around it
+    assert theme.GOLD in free[main] and not {theme.GOLD, "#ffffff"} & locked[main]
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_separators_of_the_ribbon_are_faint(restore_theme, mode):
+    from hertzon.gui.ribbon import Ribbon
+    theme.apply(restore_theme, mode)
+    ribbon = Ribbon()
+    page = ribbon.page("Draw")
+    page.group("File")
+    separator = page.group("Edit").separator
+    separator.resize(3, 60)
+    shades = sorted(_light(c) for c in _drawn(separator))
+    assert 0 < shades[-1] - shades[0] < 0.25
+
+
 @pytest.mark.parametrize("mode", ["light", "dark"])
 def test_empty_properties_panel_looks_like_the_other_panels(restore_theme, mode):
     """With nothing selected the panel has the colour of a list; Qt's empty tab widget has that of a button."""
