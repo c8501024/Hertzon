@@ -3,6 +3,16 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- **Schematic:** the window froze and took gigabytes of memory when the schematic was zoomed far out, again at every
+  progress step of a running analysis or optimization (seen during a multi-fidelity optimization on a Mac). The grid
+  dots become coarser when zoomed out, and zooming out stops while the drawing is still easy to see.
+- **Trackpad:** a two-finger pinch zooms the schematic, the board layout and the 3D view. In the schematic and the
+  board layout a swipe zooms in proportion to its length instead of one wheel notch per event, and a horizontal swipe
+  no longer zooms out.
+
 ## 0.5.3 (2026-12-29)
 
 The AI Chat can now work with an open language model that runs on your own computer: no account, no cost per message, and

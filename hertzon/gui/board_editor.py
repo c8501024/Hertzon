@@ -51,6 +51,7 @@ from ..model import board as BD
 from ..model import board_edit as BE
 from ..model import routing as RT
 from .theme import MUTED
+from .view_zoom import pinch_factor, wheel_factor, zoom
 
 S = 100.0                         # scene units per mm (y down on the screen: scene y = -S * board y)
 GRID_MM = 0.05
@@ -353,8 +354,14 @@ class BoardView(QGraphicsView):
         self.setBackgroundBrush(BOARD_BG)
 
     def wheelEvent(self, e) -> None:
-        f = 1.15 if e.angleDelta().y() > 0 else 1 / 1.15
-        self.scale(f, f)
+        zoom(self, wheel_factor(e), 100.0)
+
+    def viewportEvent(self, e) -> bool:
+        f = pinch_factor(e)
+        if f is None:
+            return super().viewportEvent(e)
+        zoom(self, f, 100.0)
+        return True
 
     def mousePressEvent(self, e) -> None:
         self._press = None
