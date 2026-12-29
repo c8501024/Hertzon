@@ -282,8 +282,7 @@ def too_large(model: PlanarModel, f: float) -> bool:
     from hertzon_mom import BoardModel
     for g in (f / 16, f / 4, f):
         o = BoardModel(model.geometry(), fmax=g).layout
-        ring = o.ring(0.95 * g, g)
-        if sum(p.n for p in (*o.sheets.values(), ring)) + ring.nt > MOST:
+        if o.unknowns(o.ring(0.95 * g, g)) > MOST:
             return True
     return False
 

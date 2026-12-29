@@ -9,7 +9,7 @@ The setup option **Board** decides how the edge of the board is treated:
 
 | Board | Substrate and ground | Good for | Whole analysis, examples below |
 |---|---|---|---|
-| **As drawn** (default) | end where they are drawn, with a ground of any shape or none | boards with one or more layers: antennas, also at the board edge, slotted grounds, vias, filters | 1.4 to 8 s, four copper layers 27 s, the 1×4 array 39 s |
+| **As drawn** (default) | end where they are drawn, with a ground of any shape or none | boards with one or more layers: antennas, also at the board edge, slotted grounds, vias, filters | 1.4 to 8 s, four copper layers 34 s, the 1×4 array 39 s |
 | **Infinite** | have no edge | large arrays and feed networks, Wave Ports, E and H fields in the layers | 4 s, the 1×4 array too |
 
 A new setup starts with *As drawn* wherever the design can be solved that way. For Wave Ports, for layers with different outlines and
@@ -59,7 +59,7 @@ four layers joined by vias.
 | Antenna | Planar MoM | 3D FEM (ΔS 0.09 and 0.03) | Best match in GHz: MoM / FEM / fine FEM | Radiation efficiency in %: MoM / fine FEM |
 |---|---|---|---|---|
 | Patch over a slot, 4.2 to 5.6 GHz | 4 s | 40 s | 4.585 / 4.501 / 4.585 | 90 / 90 |
-| Inverted-F antenna, four copper layers, 2 to 3 GHz | 27 s | 2 min 18 s | 2.395 / 2.405 / 2.405 | 88 / 89 |
+| Inverted-F antenna, four copper layers, 2 to 3 GHz | 34 s | 2 min 18 s | 2.395 / 2.405 / 2.405 | 88 / 89 |
 
 S11 is within 0.09 of the fine FEM (58,000 and 94,000 tetrahedra) over the whole band. A via that takes a line from the top through
 two grounds to the underside agrees within 0.06 from 3 to 3.75 GHz. The number of unknowns grows with the area of all copper
@@ -173,8 +173,8 @@ gain and efficiency over 201 frequencies, and the same model for 3D FEM
 - **Accuracy**: compared with fine 3D FEM meshes, resonances within 0.5 % and the radiation efficiency within 2 points
   on the [boards tested](#small-boards-as-drawn). The conductor loss of microstrip lines is within about 10 % of the exact value.
   Below 10 MHz the S-parameters are off by up to 1 %.
-  Where two ground planes both end exactly at the edge of the board, the resonances of the space between them come out 1 to 3 %
-  too low; with the planes 3 mm inside the edge they agree with the 3D FEM.
+  Where two ground planes both end at the edge of the board, the resonances of the space between them come out up to about 1 %
+  too low, with the planes 0.2 mm inside the edge up to 0.5 %, 3 mm inside up to 0.2 %.
 
 ### Infinite boards
 
