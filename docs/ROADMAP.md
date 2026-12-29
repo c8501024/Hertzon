@@ -245,8 +245,8 @@ Runs alongside the other steps once the second solver is in.
 - [ ] **7.4 MCP for every solver (S–M).** Extend the existing tools (`set_setup`, `run_simulation`,
   `get_results`) with the solver choice and the new result types.
 
-Already in, outside these steps: Hertzon's own 2.5D method of moments for layered boards (solution type *Planar MoM*,
-experimental, [PLANAR_MOM.md](PLANAR_MOM.md)).
+Already in, outside these steps: Hertzon's own 2.5D method of moments for layered boards, since 0.5 also for small boards
+with their real edge (solution type *Planar MoM*, experimental, [PLANAR_MOM.md](PLANAR_MOM.md)).
 
 Not planned for now: asymptotic methods (SBR), 3D integral equations (MoM for arbitrary bodies), board analysis for
 SI/PI and fluid dynamics. They can be added later as backends through 7.3.

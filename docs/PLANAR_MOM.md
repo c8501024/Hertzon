@@ -2,16 +2,69 @@
 
 Hertzon has its own second full-wave solver for planar layouts: a 2.5D method-of-moments (MoM) solver,
 developed for Hertzon in its own repository, [hertzon-mom](https://github.com/c8501024/hertzon-mom). It fills the gap
-between circuit simulation (analytic models, milliseconds) and 3D FEM (whole structures, minutes). Planar
-filters, couplers, feed networks and patch antennas are computed with full electromagnetic coupling in
-seconds. It is the middle level of Hertzon's multi-fidelity design:
+between circuit simulation (analytic models, milliseconds) and 3D FEM (whole structures, minutes). Filters, couplers,
+feed networks and printed antennas are computed with full electromagnetic coupling in seconds.
+
+The setup option **Board** decides how the edge of the board is treated:
+
+| Board | Substrate and ground | Good for | Whole analysis, examples below |
+|---|---|---|---|
+| **Infinite** (default) | have no edge | multilayer boards, large arrays and feed networks, E and H fields in the layers | 13 to 14 s |
+| **As drawn** (new in 0.5) | end where they are drawn, with a ground of any shape or none | boards with one dielectric layer: small antennas, antennas at the board edge, slotted grounds, filters | 1.4 to 8 s, the 1×4 array 39 s |
+
+![Patch and inverted-F antenna on small boards, Planar MoM and 3D FEM](screenshots/planar_board.png)
+*Two antennas on small boards, solved as drawn, with 3D FEM for comparison. The infinite board puts the resonance of the
+patch 40 MHz too high and cannot represent the inverted-F antenna at the edge at all.*
+
+It is the middle level of Hertzon's multi-fidelity design:
 
 ![The same filter as a circuit, with Planar MoM and with 3D FEM](screenshots/multi_fidelity.png)
 *A 5 GHz edge-coupled filter on all three levels, four CPU cores. 3 dB band: circuit 4.780 to 5.201 GHz, Planar MoM
-(mesh Fast) 4.773 to 5.108 GHz, 3D FEM (6 passes) 4.781 to 5.141 GHz.*
+(board as drawn) 4.787 to 5.140 GHz, 3D FEM (6 passes) 4.783 to 5.145 GHz.*
 
-**Status:** experimental, in Hertzon since 0.4.22 as the solution type *Planar MoM* (see below); it also runs as a
-Python package and from the command line.
+**Status:** experimental, in Hertzon since 0.4.22 as the solution type *Planar MoM*, with boards as drawn since 0.5.0. It
+also runs as a Python package and from the command line.
+
+## Compared with 3D FEM
+
+All times are for the whole analysis with its frequency sweep, from the start of the solver to the saved results, on four cores of a
+cloud computer. Both solvers have the same model, frequencies and interpolating sweep. The time of the 3D FEM includes the
+adaptive meshing.
+
+### Small boards, as drawn
+
+| Antenna on 1.6 mm FR4 | Planar MoM | 3D FEM (ΔS 0.02) | Resonance in GHz: MoM / FEM / fine FEM | Radiation efficiency at 2.45 GHz in %: MoM / FEM / fine FEM |
+|---|---|---|---|---|
+| Patch, board 40 × 40 mm | 1.6 s | 46 s | 2.439 / 2.432 / 2.435 | 54.0 / 52.4 / 52.4 |
+| Patch, board 60 × 60 mm | 1.6 s | 45 s | 2.473 / 2.466 / 2.469 | 47.1 / 46.8 / 47.0 |
+| Patch, substrate 40 × 40 mm on a ground of 60 × 60 mm | 2.0 s | 54 s | 2.475 / 2.467 / 2.470 | 48.4 / 47.8 / 48.2 |
+| Inverted-F antenna 1 mm from the edge (example `PlanarInvertedF_2G4`) | 1.4 s | 22 s | 2.439 / 2.454 / 2.450 | 89.3 / 90.3 / 90.3 |
+
+*Fine FEM* is a mesh refined far beyond the usual convergence, 87,000 to 126,000 tetrahedra. Against it, |S11| of the MoM
+is within 0.06 over the whole band. The far field lies within 2 % of its peak from that of the 3D FEM in every direction, also
+below the board and along it. The solver itself needs only 0.3 to 0.6 s of the MoM times, the rest is the start of the
+program and the fields. On an Apple M5 Pro the first patch takes 1.4 s with the MoM, 0.15 s of it in the solver, and 12 s with the
+FEM.
+
+### Filters, feed networks and arrays
+
+| Layout | Planar MoM, as drawn | Planar MoM, infinite board | 3D FEM | Result: as drawn / infinite / 3D FEM |
+|---|---|---|---|---|
+| Edge-coupled filter, 0.508 mm | 8 s | 14 s | 7 min 15 s | 3 dB band 4.787 to 5.140 / 4.772 to 5.107 / 4.783 to 5.145 GHz |
+| Hairpin filter, 0.508 mm | 2 s | 14 s | 6 min 32 s | 3 dB band 2.351 to 2.632 / 2.362 to 2.616 / 2.393 to 2.700 GHz |
+| Patch antenna, 0.25 mm FR4 | 5 s | 13 s | 1 min 51 s | resonance 2.548 / 2.547 / 2.546 GHz |
+| 1×4 patch array with feed network (example `PlanarPatchArray_10G`) | 39 s | 13 s | 4 min 16 s | resonance 9.98 / 9.99 / 9.98 GHz, gain 13.2 / 13.5 / 13.2 dBi |
+
+On one dielectric layer *As drawn* is the closer model and, up to a few thousand unknowns, also the faster one. A larger board has
+more substrate to mesh, so the infinite board is faster for arrays. The insertion loss of the edge-coupled filter is 1.8 / 1.9 / 1.8 dB, that
+of the hairpin filter 1.3 / 1.4 / 1.1 dB, in the same order.
+
+The 3D FEM of both filters ended at the memory limit of the computer (15 GB), at ΔS 0.03 and 0.06. A finer 3D FEM mesh
+puts the band of the hairpin filter at 2.374 to 2.676 GHz, closer to the MoM (dots below). The mesh level *Accurate* refines
+along narrow slots between conductors. It moves the band edges of the two filters as drawn by 0.1 to 0.2 % and takes two
+to three times as long.
+
+![Hairpin filter: Planar MoM and 3D FEM](screenshots/mom_hairpin.png)
 
 ## In Hertzon: the Planar MoM solution type
 
@@ -64,26 +117,11 @@ Touchstone files as for the 3D designs.
 ### Boards as drawn
 
 With the setup option **Board: As drawn** the board ends at its outline and the ground is as large as it is drawn, with
-any shape or none at all. That is the model for small boards, for antennas at the board edge such as inverted-F antennas,
-and for ground planes with slots. The default *Infinite* stays the right choice for filters, feed networks, multilayer
-boards and large arrays.
+any shape or none at all. The default *Infinite* is for multilayer boards, large arrays and for E and H fields in the layers.
 
-![Patch and inverted-F antenna on small boards](screenshots/planar_board.png)
-*Left: patch on a board of 40 × 40 mm; the infinite board puts its resonance 40 MHz too high. Right: inverted-F antenna 1 mm
-from the edge of the board, which the infinite board cannot represent.*
-
-| Antenna on 1.6 mm FR4 | Planar MoM, 201 frequencies | 3D FEM (ΔS 0.02) | Resonance, MoM / FEM (finest mesh) | Radiation efficiency at 2.45 GHz, MoM / FEM |
-|---|---|---|---|---|
-| Patch, board 40 × 40 mm | 0.5 s | 44 s | 2.440 / 2.436 GHz | 53.9 / 54.1 % |
-| Patch, board 60 × 60 mm | 0.5 s | 69 s | 2.475 / 2.470 GHz | 47.1 / 48.4 % |
-| Patch, substrate 40 × 40 mm on a ground of 60 × 60 mm | 0.6 s | 92 s | 2.475 / 2.470 GHz | 48.3 / 49.7 % |
-| Inverted-F antenna, 1 mm from the edge | 0.3 s | 38 s | 2.380 / 2.390 GHz | 89.0 / 89.4 % |
-
-These are times on four cores of a cloud computer; starting the solver takes another second. The far field of all four
-antennas lies within 2 % of its peak from that of the FEM in every direction.
-
-**Start with the example:** `examples/PlanarInvertedF_2G4.hzn`, an inverted-F antenna 1 mm from the edge of a 30 × 45 mm
-board with its gain and efficiency over 201 frequencies, and the same model for 3D FEM.
+Start with the example `examples/PlanarInvertedF_2G4.hzn`, an inverted-F antenna 1 mm from the edge of a 30 × 45 mm board with its
+gain and efficiency over 201 frequencies, and the same model for 3D FEM
+([tutorial](TUTORIAL.md#19-an-antenna-at-the-board-edge-with-planar-mom)).
 
 - **Board**: one dielectric layer of any outline, holes included, with metal on its two faces. The dielectric needs
   vertical sides.
@@ -96,14 +134,9 @@ board with its gain and efficiency over 201 frequencies, and the same model for 
   With *Save far fields (all frequencies)* in a sweep, gain and efficiency over frequency. The log says where the
   power goes: radiated, lost in the metal, lost in the substrate, reflected. E and H fields in the volume are not
   available.
-- **Accuracy**: compared with 3D FEM, resonances within 0.5 % and the radiation efficiency within about 2 points on the
-  boards tested. The conductor loss of microstrip lines is within about 10 % of the exact value. Below 10 MHz the S-parameters
-  are off by up to 1 %.
-
-**Example with an infinite board:** `examples/PlanarPatchArray_10G.hzn`, a 1×4 patch array with its feed network, solved in
-about 11 s, and the same model for 3D FEM ([tutorial](TUTORIAL.md#18-a-patch-array-with-planar-mom)).
-
-![Planar MoM and 3D FEM on the example](tutorial/planar_fem.png)
+- **Accuracy**: compared with fine 3D FEM meshes, resonances within 0.5 % and the radiation efficiency within 2 points
+  on the [boards tested](#small-boards-as-drawn). The conductor loss of microstrip lines is within about 10 % of the exact value.
+  Below 10 MHz the S-parameters are off by up to 1 %.
 
 ## What it computes
 
@@ -120,21 +153,6 @@ about 11 s, and the same model for 3D FEM ([tutorial](TUTORIAL.md#18-a-patch-arr
 
 The substrate and the ground plane are laterally infinite, or end at the board outline with *Board: As drawn*.
 Enclosures and dielectric bodies are outside the model. For those, the 3D FEM solver remains the right tool.
-
-## Compared with 3D FEM
-
-Full sweep with 201 frequency points. The FEM reference is Hertzon's adaptive 3D FEM; times are on four CPU
-cores.
-
-| Layout | MoM time | FEM time | Agreement |
-|---|---|---|---|
-| Patch antenna, 0.25 mm FR4 | 7 s | 95 s | same resonance (2.548 GHz) |
-| Edge-coupled filter, 0.508 mm | 6–25 s | 421 s | 3-dB band within 0.6 % |
-| Hairpin filter, 0.508 mm | 6–37 s | 458 s | lower edge 0.4 %, upper edge 1.6 % |
-
-The longer MoM times are for the `accurate` mesh level, which refines along narrow slots between conductors.
-
-![Hairpin filter: MoM and 3D FEM](screenshots/mom_hairpin.png)
 
 ## Example of the Python package: a patch antenna in 25 seconds
 
