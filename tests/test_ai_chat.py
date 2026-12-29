@@ -16,6 +16,13 @@ from hertzon.gui import ai_chat  # noqa: E402
 from hertzon.mcp import live  # noqa: E402
 
 
+def shown(view) -> list[str]:
+    """The texts of a chat: messages and the rows of its actions."""
+    from PySide6.QtWidgets import QLabel
+    from hertzon.gui.chat_text import ChatText
+    return [w.text().replace("\u200b", "") for k in (ChatText, QLabel) for w in view.findChildren(k)]
+
+
 def test_chat_is_off_by_default(tmp_path):
     from PySide6.QtCore import QSettings
     s = QSettings(str(tmp_path / "s.ini"), QSettings.IniFormat)
@@ -152,7 +159,7 @@ class _Win:
 
 
 def test_chat_panel_with_stand_in(tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QApplication, QLabel
+    from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
     fake = tmp_path / "fake_claude.py"
@@ -176,7 +183,7 @@ def test_chat_panel_with_stand_in(tmp_path, monkeypatch):
             break
         panel.runner.proc.waitForReadyRead(25)
     assert panel.status in ("idle", "done"), panel.status
-    texts = [w.text() for w in panel.findChildren(QLabel)]
+    texts = shown(panel)
     assert "Hallo Hertzon" in texts
     assert any(t == "Echo: Hallo Hertzon" for t in texts)
     assert any("get_context" in t and "1 window" in t for t in texts)
@@ -196,7 +203,7 @@ def test_chat_panel_with_stand_in(tmp_path, monkeypatch):
         if panel.status not in ("working", "solving"):
             break
         panel.runner.proc.waitForReadyRead(25)
-    assert any(w.text() == "Echo: noch einmal" for w in panel.findChildren(QLabel))
+    assert any(t == "Echo: noch einmal" for t in shown(panel))
     # the chat is in Project.hzai next to the project, with the session to go on with
     data = json.loads((tmp_path / "p.hzai").read_text(encoding="utf-8"))
     assert data["format"] == ai_chat.FILE_FORMAT
@@ -223,7 +230,7 @@ def _wait(app, panel):
 
 
 def test_chats_are_saved_with_the_project_and_go_on(tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QApplication, QLabel
+    from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
@@ -270,7 +277,7 @@ def test_chats_are_saved_with_the_project_and_go_on(tmp_path, monkeypatch):
     p2 = ai_chat.ChatPanel(win2, program=sys.executable)
     assert [c[1] for c in p2.chat_list()] == ["Patch tunen", "zweiter Chat"]
     p2.open_chat(p2.chat_list()[0][0])
-    texts = [w.text() for w in p2.current.view.findChildren(QLabel)]
+    texts = shown(p2.current.view)
     assert "erster Chat" in texts and "Echo: erster Chat" in texts
     seen_args.clear()
     p2.input.setPlainText("weiter")
@@ -278,7 +285,7 @@ def test_chats_are_saved_with_the_project_and_go_on(tmp_path, monkeypatch):
     _wait(app, p2)
     assert seen_args and seen_args[0][3] == "sess-1"           # --resume of the saved session
     assert ai_chat.transcript_path(str(moved.parent), "sess-1").read_bytes() == b'{"type":"user"}\n'
-    assert any(w.text() == "Echo: weiter" for w in p2.current.view.findChildren(QLabel))
+    assert any(t == "Echo: weiter" for t in shown(p2.current.view))
     p2.delete_chat(p2.chat_list()[1][0], ask=False)
     p2.shutdown()
     assert [c["title"] for c in ai_chat.load_chats(moved.with_suffix(".hzai"))] == ["Patch tunen"]
@@ -309,7 +316,7 @@ def test_chat_file_rejects_unsafe_ids(tmp_path):
 
 
 def test_missing_claude_is_explained(tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QApplication, QLabel
+    from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     monkeypatch.setattr(ai_chat, "claude_cli", lambda: None)
     panel = ai_chat.ChatPanel(_Win(None))
@@ -317,7 +324,7 @@ def test_missing_claude_is_explained(tmp_path, monkeypatch):
     panel.send()
     app.processEvents()
     assert panel.status == "error"
-    assert any("Claude Code was not found" in w.text() for w in panel.findChildren(QLabel))
+    assert any("Claude Code was not found" in t for t in shown(panel))
     # the note carries a button that opens a terminal to install Claude Code and sign in
     from PySide6.QtWidgets import QToolButton
     from hertzon.mcp import clients
@@ -455,7 +462,7 @@ FAKE_ACP = textwrap.dedent('''
 def test_acp_agent_chat(tmp_path, monkeypatch):
     """A chat with an ACP agent (stand-in for Gemini CLI): MCP server passed, answers and tool calls shown,
     Hertzon tools allowed and a shell command refused in "Hertzon tools only", session loaded again later."""
-    from PySide6.QtWidgets import QApplication, QLabel
+    from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     from hertzon.gui import ai_agents
     monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
@@ -474,7 +481,7 @@ def test_acp_agent_chat(tmp_path, monkeypatch):
     panel.send()
     _wait(app, panel)
     assert panel.status in ("idle", "done"), panel.status
-    texts = [w.text() for w in panel.current.view.findChildren(QLabel)]
+    texts = shown(panel.current.view)
     assert "Gemini: Hallo Gemini" in texts
     assert any("get_context" in t and "1 window" in t for t in texts)
     assert any("Refused rm -rf /" in t for t in texts)
@@ -496,7 +503,7 @@ def test_acp_agent_chat(tmp_path, monkeypatch):
     _wait(app, panel)
     sent = [json.loads(x) for x in wire.read_text(encoding="utf-8").splitlines()]
     assert any(m.get("method") == "session/load" and m["params"]["sessionId"] == "g-1" for m in sent)
-    texts = [w.text() for w in panel.current.view.findChildren(QLabel)]
+    texts = shown(panel.current.view)
     assert "Gemini: weiter" in texts and not any("OLD REPLAY" in t for t in texts)
     # continue with Claude: the earlier chat goes with the first message
     cid = panel.current.id
@@ -634,7 +641,7 @@ def test_default_model_names_the_real_model(tmp_path, monkeypatch):
 def test_sign_in_is_confirmed_in_the_chat(tmp_path, monkeypatch):
     """After Sign in, Hertzon asks claude auth status until it reports the sign-in and says so in green."""
     from PySide6.QtCore import QEventLoop, QTimer
-    from PySide6.QtWidgets import QApplication, QLabel
+    from PySide6.QtWidgets import QApplication
     from hertzon.mcp import clients
     app = QApplication.instance() or QApplication([])
     flag = tmp_path / "signed_in"
@@ -660,7 +667,7 @@ def test_sign_in_is_confirmed_in_the_chat(tmp_path, monkeypatch):
         QTimer.singleShot(ms, loop.quit)
         loop.exec()
     wait(400)
-    texts = lambda: [w.text() for w in panel.findChildren(QLabel)]      # noqa: E731
+    texts = lambda: shown(panel)      # noqa: E731
     assert not any("Signed in" in t for t in texts())
     flag.write_text("x")
     for _ in range(40):
@@ -669,3 +676,57 @@ def test_sign_in_is_confirmed_in_the_chat(tmp_path, monkeypatch):
             break
     assert any("Signed in to Claude Code (a@b.c" in t for t in texts())
     assert not panel._auth_timer.isActive()
+
+
+LONG = "https://github.com/c8501024/Hertzon/issues/new?title=" + "%5BMissing%20tool%5D%20(a)" * 80
+
+
+def test_long_words_never_widen_the_chat():
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui import ai_chat
+    view = ai_chat.ChatView()
+    view.resize(320, 600)
+    view.show()
+    view.user(f"See {LONG}")
+    view.text(f"Link: {LONG}\n\n`{LONG}`\n\n| a | b |\n|---|---|\n| {'x' * 90} | {'y' * 90} |\n\n"
+              f"```\n{'z' * 200}\n```")
+    view.tool_start("t", "a_tool_with_a_long_name_" * 3, "/a/path/" + "w" * 60, None)
+    view.note("Error " + "v" * 200)
+    view.permission("Bash: " + "u" * 200, [{"optionId": str(i), "name": "n" * 60} for i in range(3)], lambda *a: None)
+    for width in (320, 700, 280):
+        view.resize(width, 600)
+        for _ in range(5):
+            app.processEvents()
+        assert view.widget().width() == view.viewport().width()
+        for w in view.findChildren(ai_chat.ChatText):
+            if w.isVisible():
+                x = w.mapTo(view.viewport(), w.rect().topLeft()).x()
+                assert x >= 0 and x + w.width() <= view.viewport().width()
+                assert w.document().size().height() <= w.viewport().height() + 1        # nothing cut off
+                assert w.document().size().width() <= w.viewport().width() + 1
+
+
+def test_every_address_is_a_link(monkeypatch):
+    from PySide6.QtCore import QUrl
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from hertzon.gui import chat_text
+    w = chat_text.ChatText(f"**Link:** {LONG}\n\n`{LONG}` (see https://hertzon.org/a_(b)). [here]({LONG})", markdown=True)
+    found = []
+    b = w.document().begin()
+    while b.isValid():
+        it = b.begin()
+        while not it.atEnd():
+            f = it.fragment()
+            if f.charFormat().isAnchor():
+                found.append((f.charFormat().anchorHref(), f.text()))
+            it += 1
+        b = b.next()
+    assert [u for u, _ in found] == [LONG, LONG, "https://hertzon.org/a_(b)", LONG]
+    assert max(len(t) for _, t in found) <= chat_text.LONG_URL          # long ones are shown short
+    opened = []
+    monkeypatch.setattr(chat_text.QDesktopServices, "openUrl", lambda u: opened.append(u.scheme()))
+    for u in (LONG, "file:///etc/passwd", "javascript:1"):
+        w.anchorClicked.emit(QUrl(u))
+    assert opened == ["https"]

@@ -3,6 +3,14 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- **AI Chat, width:** long links, file names, code and tables wrap at the width of the chat. Before, one long link made the
+  whole chat wider than its window, and every message had to be scrolled sideways.
+- **AI Chat, links:** every web address can be clicked, also a long one and one written as code; long addresses are shown
+  short. With Local AI a prepared GitHub issue appears as a link of its own.
+
 ## 0.5.3 (2026-12-29)
 
 The AI Chat can now work with an open language model that runs on your own computer: no account, no cost per message, and
