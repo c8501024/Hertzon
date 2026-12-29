@@ -719,7 +719,7 @@ def new_board(project, design, frequency: float | None = None) -> tuple[str, str
     try:
         model = extract(project, design, ev, f, finite=True)
     except SeveralLayers:
-        return "Infinite", "the board has several dielectric layers, as drawn it can have one"
+        return "Infinite", "the board has several dielectric layers, 'As drawn' is for one"
     except PlanarError as e:
         try:
             extract(project, design, ev, f)

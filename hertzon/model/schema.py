@@ -918,7 +918,8 @@ PLANAR_SETUP: list[Prop] = [
            "lines (coupled lines, filters), about twice the unknowns"),
     P("SaveFields", "bool", "False", label="E and H fields",
       help="Also compute E and H in and above the board at the solution frequency for Plot Fields (Mag_E, "
-           "Vector_H ...). Takes extra time and memory for every port; the surface current is always saved"),
+           "Vector_H ...), with Board 'Infinite' only. Takes extra time and memory for every port; the surface current is "
+           "always saved"),
     P("Threads", "int", "0", label="Solver cores (0 = Tools > Options)", tab="Advanced"),
 ]
 
