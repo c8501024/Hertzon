@@ -16,6 +16,12 @@ the GitHub release notes.
   writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
   S-parameters of a setup that is not solved, the answer says how to solve it.
 
+### Fixed
+- **AI Chat, width:** long links, file names, code and tables wrap at the width of the chat. Before, one long link made the
+  whole chat wider than its window, and every message had to be scrolled sideways.
+- **AI Chat, links:** every web address can be clicked, also a long one and one written as code; long addresses are shown
+  short. With Local AI a prepared GitHub issue appears as a link of its own.
+
 ## 0.5.3 (2026-12-29)
 
 The AI Chat can now work with an open language model that runs on your own computer: no account, no cost per message, and
