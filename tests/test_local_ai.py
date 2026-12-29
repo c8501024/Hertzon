@@ -19,6 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
+    monkeypatch.setenv("OLLAMA_MODELS", str(tmp_path / "no-ollama"))
     monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
 
 
@@ -143,6 +144,23 @@ def test_no_disk_space(monkeypatch):
     monkeypatch.setattr(runtime.shutil, "disk_usage", lambda p: type("U", (), {"free": 1e9})())
     with pytest.raises(runtime.LocalAiError, match="disk space"):
         runtime.setup("qwen4:35b-a3b", lambda *a: None)
+
+
+def test_model_of_an_installed_ollama_is_reused(tmp_path, monkeypatch):
+    src = tmp_path / "models"
+    monkeypatch.setenv("OLLAMA_MODELS", str(src))
+    assert runtime.adopt("qwen4:35b-a3b") == 0
+    blob = "a" * 64
+    m = src / "manifests" / "registry.ollama.ai" / "library" / "qwen4" / "latest"
+    m.parent.mkdir(parents=True)
+    m.write_text(json.dumps({"config": {"digest": "sha256:../x"}, "layers": [{"digest": "sha256:" + blob}]}))
+    (src / "blobs").mkdir()
+    (src / "blobs" / ("sha256-" + blob)).write_bytes(b"12345")
+    assert runtime.adopt("qwen4:35b-a3b") == runtime.adopt("qwen4:35b-a3b") == 5
+    mine = runtime.home() / "models" / "blobs" / ("sha256-" + blob)
+    assert mine.samefile(src / "blobs" / ("sha256-" + blob))
+    mine.unlink()
+    assert (src / "blobs" / ("sha256-" + blob)).read_bytes() == b"12345"
 
 
 def test_unload_before_an_analysis(monkeypatch, ollama):

@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import socket
 import subprocess
@@ -325,6 +326,36 @@ def unload() -> bool:
 
 
 # ---- the model --------------------------------------------------------------------------------------------------
+def adopt(tag: str) -> float:
+    """Take over the files of the same model from an Ollama the user installed, as hard links: no second download, no
+    more disk space, and either copy can be deleted without the other. Returns the bytes found; pull() checks them
+    against the library and loads what is missing."""
+    src = Path(os.environ.get("OLLAMA_MODELS") or (Path.home() / ".ollama" / "models"))
+    name, _, version = tag.partition(":")
+    to = home() / "models" / "blobs"
+    size = 0.0
+    seen = set()
+    for v in (version, "latest"):
+        try:
+            d = json.loads((src / "manifests" / "registry.ollama.ai" / "library" / name / v).read_text("utf-8"))
+            digests = [x["digest"] for x in [d["config"], *d["layers"]]]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        for digest in digests:
+            blob = str(digest).replace(":", "-")
+            if blob in seen or not re.fullmatch(r"sha256-[0-9a-f]{64}", blob):
+                continue
+            seen.add(blob)
+            try:
+                to.mkdir(parents=True, exist_ok=True)
+                if not (to / blob).exists():
+                    os.link(src / "blobs" / blob, to / blob)      # fails on another disk: then it is downloaded
+                size += (to / blob).stat().st_size
+            except OSError:
+                continue
+    return size
+
+
 def pull(url: str, tag: str, progress: Progress, cancelled: Callable[[], bool]) -> None:
     """Download a model. A stopped download goes on where it was the next time."""
     size = model(tag).download if model(tag) else 0
@@ -397,7 +428,7 @@ def setup(tag: str, progress: Progress, cancelled: Callable[[], bool] = lambda: 
         raise LocalAiError(f"Unknown model {tag}")
     home().mkdir(parents=True, exist_ok=True)
     if tag not in ready():
-        have = sum(f.stat().st_size for f in (home() / "models").rglob("*-partial") if f.is_file())
+        have = sum(f.stat().st_size for f in (home() / "models").rglob("*-partial") if f.is_file()) + adopt(tag)
         free, need = shutil.disk_usage(home()).free + have, space_needed(m)
         if free < need:
             raise LocalAiError(f"Not enough disk space: {need / GB:.0f} GB are needed, {free / GB:.0f} GB are free.")
@@ -406,6 +437,8 @@ def setup(tag: str, progress: Progress, cancelled: Callable[[], bool] = lambda: 
         raise Cancelled
     progress("Starting the model server", 0, 0)
     url = start(owner)
+    if tag not in ready():
+        adopt(tag)                       # again: a server that starts deletes files no model uses yet
     pull(url, tag, progress, cancelled)
     progress("Loading and testing the model", 0, 0)
     speed = check(url, tag)

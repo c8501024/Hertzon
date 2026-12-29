@@ -151,7 +151,8 @@ card whose memory holds most of the model the answers take very long.
   unloads it so that the solver has the memory, waits for the end of the analysis and loads it again.
 - **What to expect.** These models are much smaller than the ones of the cloud services and make more mistakes. They
   suit clear, single tasks (build a wizard design, change a parameter, run and read a result). Check what they built.
-- **Where it is.** Everything lies in `~/.hertzon/ai/local`, separate from an Ollama you installed yourself.
+- **Where it is.** Everything lies in `~/.hertzon/ai/local`, separate from an Ollama you installed yourself. If that one
+  has the model already, its files are shared (hard links) instead of downloaded again.
   **Remove…** in the setup window deletes it. Ollama listens only on this computer, its cloud functions are off.
 
 ## Large projects and computing resources: keep an eye on them
