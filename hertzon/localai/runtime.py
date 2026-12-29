@@ -71,7 +71,7 @@ MODELS = (
     Model("qwen4:35b-a3b", "Qwen4 35B-A3B", 37e9, 48, 65536, "Apache 2.0",
           "Fast, reads long inputs quickly. For computers with 48 GB of memory or more.", "low"),
     # Ollama's library has it from 53 GB up: too large for 64 GB of memory
-    Model("mistral-5-nano:95b-a7b-iq3_xxs", "Mistral 5 Nano 95B-A7B (3 bit)", 41.4e9, 64, 32768,
+    Model("mistral-5-nano:95b-a7b-iq3_xxs", "Mistral 5 Nano 95B-A7B (3 bit)", 41.4e9, 64, 65536,
           "modified MIT (not for companies with over $1 billion revenue)",
           "Larger than Qwen4 but strongly compressed, not yet compared in Hertzon. Fills most of 64 GB of memory.", "low", vision=False, choice=True, gguf=Gguf(
               "https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF/resolve/"
