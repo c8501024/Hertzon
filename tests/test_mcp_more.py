@@ -114,8 +114,18 @@ def test_apply_optimization_and_tuning_state(server, tmp_path):
         {"eval": 0, "variables": {"Lp": "12mm", "inset": "3mm"}, "cost": 4.0},
         {"eval": 1, "variables": {"Lp": "12.2mm", "inset": "3.1mm"}, "cost": 0.5},
         {"eval": 2, "variables": {"Lp": "12.4mm", "inset": "3.2mm"}, "cost": None}]}))
+    (folder / "best.json").write_text(json.dumps({"eval": 1, "variables": {"Lp": "12.2mm", "inset": "3.1mm"}, "cost": 0.5}))
+    (folder / "status.json").write_text(json.dumps({"state": "done"}))
+    # a finished optimization says that its best values are not in the design until they are applied
+    for tool in ("get_status", "get_results"):
+        r = call(server, tool, optimization="PatchOpt")
+        assert "not in the design" in r["next"] and "apply_optimization(optimization='PatchOpt')" in r["next"]
+    r = error(server, "get_results", kind="sparameters")
+    assert "Setup1 is not solved: run_simulation(setup='Setup1')" in r
     r = call(server, "apply_optimization", optimization="PatchOpt")
     assert r["evaluation"] == 1 and r["applied"] == {"Lp": "12.2mm", "inset": "3.1mm"}
+    for tool in ("get_status", "get_results"):
+        assert "next" not in call(server, tool, optimization="PatchOpt")
     v = call(server, "get_project")["variables"]
     assert v["Lp"] == "12.2mm" and v["inset"] == "3.1mm"
     assert call(server, "apply_optimization", optimization="PatchOpt", evaluation=0)["applied"]["Lp"] == "12mm"

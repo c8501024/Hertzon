@@ -5,6 +5,11 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Changed
+- **AI assistants:** a finished optimization says that its best values are not in the design until `apply_optimization`
+  writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
+  S-parameters of a setup that is not solved, the answer says how to solve it.
+
 ### Fixed
 - **Schematic:** the window froze and took gigabytes of memory when the schematic was zoomed far out, again at every
   progress step of a running analysis or optimization (seen during a multi-fidelity optimization on a Mac). The grid
