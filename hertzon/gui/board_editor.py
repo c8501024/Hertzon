@@ -18,10 +18,11 @@ Create 3D Layout (Simulation ribbon) builds the 3D design from this board; the r
 schematic and the board (Editor group)."""
 from __future__ import annotations
 
+import copy
 import math
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -35,6 +36,7 @@ from PySide6.QtWidgets import (
     QGraphicsScene,
     QGraphicsView,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLayout,
     QMenu,
@@ -54,6 +56,7 @@ S = 100.0                         # scene units per mm (y down on the screen: sc
 GRID_MM = 0.05
 SNAP_MM = 0.3                     # a pin within this distance of a pin of its net snaps onto it
 LIFTED_Z = -1e-6                  # a part picked from below: above the other parts, still below tracks and routes
+GRIP_PX = 5                       # half the size of the grip at the end of a selected line
 CLICK_PX = 3                      # a press and release this close together is a click, not a drag
 COPPER = QColor("#c9952f")
 COPPER_SEL = QColor("#e8b54a")
@@ -61,6 +64,13 @@ RLC = QColor("#c4473a")
 RATS = QColor("#2f6db5")
 BAD = QColor("#d0021b")
 BOARD_BG = QColor("#1f3b28")
+
+
+# the Align menu: the underlined letter picks the entry while the menu is open (A, then L: left edges)
+ALIGN_TEXT = {"Left": "&Left", "Center": "&Center", "Right": "&Right", "Left" + BE.KEEP: "L&eft" + BE.KEEP,
+              "Right" + BE.KEEP: "Ri&ght" + BE.KEEP, "Top": "&Top", "Middle": "&Middle", "Bottom": "&Bottom",
+              "Top" + BE.KEEP: "To&p" + BE.KEEP, "Bottom" + BE.KEEP: "B&ottom" + BE.KEEP, "Distribute Horizontally": "Distribute &Horizontally",
+              "Distribute Vertically": "Distribute &Vertically"}
 
 
 class FlowLayout(QLayout):
@@ -138,14 +148,15 @@ def snap_mm(v: float) -> float:
 class PartItem(QGraphicsItem):
     """A part on the board, drawn in its own coordinates; the item's position and rotation are the placement."""
 
-    def __init__(self, editor: BoardEditor, bp: BD.BoardPart):
+    def __init__(self, editor: BoardEditor, bp: BD.BoardPart, mirror: bool = False):
         super().__init__()
         self.editor, self.bp = editor, bp
+        self.mirror = mirror              # drawn as its mirror image (y to -y), before the item's rotation
         self.setFlags(QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemIsMovable |
                       QGraphicsItem.ItemSendsGeometryChanges)
         self.bad = False
         self.locked = False
-        x0, y0, x1, y1 = bp.outline()
+        x0, y0, x1, y1 = self._outline()
         m = 0.3
         self._rect = QRectF(x0 * S - m * S, -y1 * S - m * S, (x1 - x0 + 2 * m) * S, (y1 - y0 + 2 * m) * S)
         if bp.type in ("PORT", "VDC", "IDC"):
@@ -158,6 +169,10 @@ class PartItem(QGraphicsItem):
         area = self._rect.width() * self._rect.height() / (S * S)
         self.base_z = -area / (1.0 + area)
         self.setZValue(self.base_z)
+
+    def _outline(self) -> tuple[float, float, float, float]:
+        x0, y0, x1, y1 = self.bp.outline()
+        return (x0, -y1, x1, -y0) if self.mirror else (x0, y0, x1, y1)
 
     def set_locked(self, on: bool) -> None:
         """A locked part stays where it is: it cannot be dragged, turned or moved by Auto Place."""
@@ -179,6 +194,9 @@ class PartItem(QGraphicsItem):
 
     def paint(self, p: QPainter, _opt, _w=None) -> None:
         sel = self.isSelected()
+        p.save()
+        if self.mirror:
+            p.scale(1, -1)
         for cu in self.bp.copper:
             p.setPen(QPen(BAD if self.bad else QColor("#3a2a10"), 0))
             p.setBrush(QBrush(COPPER_SEL if sel else COPPER))
@@ -212,6 +230,7 @@ class PartItem(QGraphicsItem):
             p.setPen(QPen(QColor("#d8d8d8"), 0, Qt.DashLine))
             p.setBrush(Qt.NoBrush)
             p.drawPolygon(QPolygonF([QPointF(x * S, -y * S) for x, y in self.bp.body]))
+        p.restore()
         if self.bp.type in ("PORT", "VDC", "IDC"):
             p.setPen(QPen(QColor("#7fb2ff"), 0))
             p.setBrush(QBrush(QColor("#2f6db5")))
@@ -220,10 +239,17 @@ class PartItem(QGraphicsItem):
             p.setPen(QPen(QColor("white"), 0, Qt.DotLine))
             p.setBrush(Qt.NoBrush)
             p.drawRect(self._rect)
+            if not self.locked and self.editor.grip_part() is self:
+                t = p.worldTransform()
+                a = 2 * GRIP_PX / max(1e-9, math.hypot(t.m11(), t.m12()))
+                p.setPen(QPen(QColor("#202020"), 0))
+                p.setBrush(QBrush(QColor("white")))
+                for _, x, y in BE.line_ends(self.bp):
+                    p.drawRect(QRectF(x * S - a / 2, -y * S - a / 2, a, a))
         if self.locked:
             self._paint_lock(p)
         # the name, upright whatever the rotation
-        x0, y0, x1, y1 = self.bp.outline()
+        x0, y0, x1, y1 = self._outline()
         if self.bp.type in ("PORT", "VDC", "IDC"):
             cx, cy = 0.0, -0.55              # under the port marker
         else:
@@ -262,7 +288,7 @@ class PartItem(QGraphicsItem):
             self.setZValue(self.base_z)
         if change == QGraphicsItem.ItemPositionChange and not self.editor.loading:
             x, y = to_board(value)
-            x, y = self.editor.snap_part(self, snap_mm(x), snap_mm(y))
+            x, y = self.editor.snap_group(self, x, y) or self.editor.snap_part(self, snap_mm(x), snap_mm(y))
             return to_scene(x, y)
         if change == QGraphicsItem.ItemPositionHasChanged and not self.editor.loading:
             self.editor.moved()
@@ -270,7 +296,8 @@ class PartItem(QGraphicsItem):
 
     def placement(self) -> BD.Placement:
         x, y = to_board(self.pos())
-        return BD.Placement(round(x, 6), round(y, 6), (-self.rotation()) % 360, self.locked)
+        return BD.Placement(round(x, 6), round(y, 6), (-self.rotation()) % 360, self.locked,
+                            self.mirror)
 
 
 class TrackItem(QGraphicsPathItem):
@@ -337,13 +364,23 @@ class BoardView(QGraphicsView):
             under = self.editor.parts_at(self.mapToScene(e.position().toPoint()))
             if len(under) > 1 and under[0].isSelected() and len(self.scene().selectedItems()) == 1:
                 self._press = (e.position().toPoint(), under)
+        if e.button() == Qt.LeftButton and self.editor.grip_press(self.mapToScene(e.position().toPoint())):
+            return
         super().mousePressEvent(e)
+        if e.button() == Qt.LeftButton:
+            self.editor.drag_start()
 
     def mouseMoveEvent(self, e) -> None:
         p = self.mapToScene(e.position().toPoint())
         self.editor.track_move(p)
         self.editor.show_cursor(p)
+        if self.editor.grip_move(p):
+            return
         super().mouseMoveEvent(e)
+        if not e.buttons() and not self.editor.track_mode:
+            grip = self.editor.grip_at(p)
+            self.viewport().setCursor(Qt.ArrowCursor if grip is None else
+                                      Qt.SizeHorCursor if grip[0].placement().wdir((1, 0))[0] else Qt.SizeVerCursor)
 
     def contextMenuEvent(self, e) -> None:
         if self.editor.track_mode:          # the right click ends the track
@@ -356,8 +393,9 @@ class BoardView(QGraphicsView):
         self.editor.context_menu(e.globalPos(), p, under[0] if under else None)
 
     def mouseReleaseEvent(self, e) -> None:
-        super().mouseReleaseEvent(e)
-        self.editor.release()
+        if not self.editor.grip_release():      # a click on a grip without a move still picks the part below
+            super().mouseReleaseEvent(e)
+            self.editor.release()
         press, self._press = getattr(self, "_press", None), None
         if press and (e.position().toPoint() - press[0]).manhattanLength() <= CLICK_PX:
             self.editor.pick_below(press[1])     # a second click at the same place: the part below
@@ -379,10 +417,17 @@ class BoardView(QGraphicsView):
             self.editor.rotate_selected()
         elif e.key() == Qt.Key_L:
             self.editor.toggle_lock()
+        elif e.key() == Qt.Key_A and e.modifiers() == Qt.NoModifier:
+            self.editor.align_popup()
+        elif e.key() in (Qt.Key_X, Qt.Key_Y) and e.modifiers() == Qt.NoModifier:
+            self.editor.flip_selected("X" if e.key() == Qt.Key_X else "Y")
+        elif e.key() == Qt.Key_M and e.modifiers() == Qt.NoModifier:
+            self.editor.ask_move()
         elif e.key() in (Qt.Key_Delete, Qt.Key_Backspace):
             self.editor.delete_selected()
         elif e.key() == Qt.Key_Escape:
             self.editor.track_cancel()
+            self.editor.grip_cancel()
         else:
             super().keyPressEvent(e)
 
@@ -409,6 +454,9 @@ class BoardEditor(QWidget):
         self.track_mode = False
         self._dirty = False
         self._storing = False
+        self._group: dict = {}            # the parts of a drag of several parts: item -> where it started (mm)
+        self._group_pins: tuple | None = None
+        self._grip: dict | None = None    # the line end being dragged
         self.notes: list[str] = []
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -470,21 +518,26 @@ class BoardEditor(QWidget):
 
         group("Edit")
         btn("Rotate (R)", "Turn the selected parts by 90 degrees", self.rotate_selected)
+        self.flip_btn = add(QPushButton("Flip"))
+        self.flip_btn.setToolTip("The mirror image of the selected parts, in place: a bend then turns the other way")
+        fm = QMenu(self.flip_btn)
+        fm.addAction("Left to Right (X)", lambda: self.flip_selected("X"))
+        fm.addAction("Top to Bottom (Y)", lambda: self.flip_selected("Y"))
+        self.flip_btn.setMenu(fm)
+        self.move_btn = btn("Move (M)", "Move the selected parts by a distance in X and Y", self.ask_move)
         self.lock_btn = btn("Lock (L)", "Lock the selected parts where they are: they cannot be dragged or turned, "
                             "and Auto Place keeps them. Again to unlock", self.toggle_lock)
         self.props_btn = btn("Properties", "Edit the values of the selected part as in the schematic (also a "
                              "double-click on the part); the Properties panel shows them too", self.edit_selected)
 
         group("Arrange")
-        self.align_btn = add(QPushButton("Align"))
+        self.align_btn = add(QPushButton("Align (A)"))
         self.align_btn.setToolTip("Line the selected parts up on an edge or centre, or space them evenly. Locked "
                                   "parts stay where they are and are the reference the others align to")
-        am = QMenu(self.align_btn)
-        for i, mode in enumerate(BE.ALIGN_MODES):
-            if i in (3, 6):
-                am.addSeparator()
-            am.addAction(mode, lambda m=mode: self.align_selected(m))
-        self.align_btn.setMenu(am)
+        self.align_menu = QMenu(self.align_btn)
+        self._fill_align(self.align_menu, keys=True)
+        self.align_menu.aboutToShow.connect(self._align_enabled)
+        self.align_btn.setMenu(self.align_menu)
         self.extend_btn = btn("Extend Line", "Make the selected microstrip line longer until its open end reaches "
                               "the pin of its net straight ahead (the line's L in the schematic changes). Right-click "
                               "a line to insert a bend", self.extend_selected)
@@ -556,6 +609,7 @@ class BoardEditor(QWidget):
         self.loading = True
         self.scene.clear()
         self.items.clear()
+        self._group, self._group_pins, self._grip = {}, None, None
         self._rats = []
         self._track_preview = None
         self.parts, self.nodes, notes = BD.board_parts(self.doc.project, self.des)
@@ -566,8 +620,8 @@ class BoardEditor(QWidget):
             self.board, more = BD.complete(self.doc.project, self.des, saved)
         self.notes = list(dict.fromkeys(notes + more))
         for name, bp in self.parts.items():
-            it = PartItem(self, bp)
             pl = self.board.placements.get(name, BD.Placement())
+            it = PartItem(self, bp, pl.mirror)
             it.setPos(to_scene(pl.x, pl.y))
             it.setRotation(-pl.rot)
             it.set_locked(pl.locked)
@@ -633,14 +687,14 @@ class BoardEditor(QWidget):
     def snap_part(self, item: PartItem, x: float, y: float) -> tuple[float, float]:
         """A pin of the moved part within SNAP_MM of a pin of the same net on another part snaps onto it."""
         bp = item.bp
-        rot = (-item.rotation()) % 360
+        pl = item.placement()
         ns = self.nodes.get(bp.name, [])
         best = None
         others = BD.anchors(self.parts, self._collect_except(bp.name), self.nodes)
         for k, pin in list(enumerate(bp.pins)) + list(bp.extra):
             if k >= len(ns) or ns[k] == 0:
                 continue
-            px, py = BD.rot_pt((pin.x, pin.y), rot)
+            px, py = pl.turn((pin.x, pin.y))
             for name, ox, oy in others.get(ns[k], []):
                 dx, dy = ox - (x + px), oy - (y + py)
                 dd = math.hypot(dx, dy)
@@ -649,6 +703,117 @@ class BoardEditor(QWidget):
         if best:
             return x + best[1], y + best[2]
         return x, y
+
+    def drag_start(self) -> None:
+        """The mouse was pressed: several selected parts will move as one group."""
+        sel = [it for it in self.selected_parts() if not it.locked]
+        self._group = {it: to_board(it.pos()) for it in sel} if len(sel) > 1 else {}
+        self._group_pins = None
+
+    def snap_group(self, item: PartItem, x: float, y: float) -> tuple[float, float] | None:
+        """The place of a part that is dragged with others: all of them move by the same distance (on the grid, or so
+        that a pin of the group meets a pin of its net outside it), so their places to each other stay. None when no
+        group is dragged."""
+        if item not in self._group:
+            return None
+        if self._group_pins is None:
+            mine, names = [], {it.bp.name for it in self._group}
+            for it, (px, py) in self._group.items():
+                ns, pl = self.nodes.get(it.bp.name, []), it.placement()
+                for k, pin in list(enumerate(it.bp.pins)) + list(it.bp.extra):
+                    if k < len(ns) and ns[k] != 0:
+                        q = pl.turn((pin.x, pin.y))
+                        mine.append((ns[k], px + q[0], py + q[1]))
+            others = BD.anchors(self.parts, self._collect(), self.nodes)
+            self._group_pins = [(ox - px, oy - py) for net, px, py in mine for name, ox, oy in others.get(net, [])
+                                if name not in names]
+        x0, y0 = self._group[item]
+        dx, dy = snap_mm(x - x0), snap_mm(y - y0)
+        near = min(self._group_pins, key=lambda q: math.hypot(q[0] - dx, q[1] - dy), default=None)
+        if near is not None and math.hypot(near[0] - dx, near[1] - dy) < SNAP_MM:
+            dx, dy = near
+        return x0 + dx, y0 + dy
+
+    # ---- the grips at the ends of a selected line -----------------------------------------------------------
+    def grip_part(self) -> PartItem | None:
+        """The line that shows grips: the only selected part, not locked."""
+        sel = self.selected_parts()
+        return sel[0] if len(sel) == 1 and not sel[0].locked and BE.line_ends(sel[0].bp) else None
+
+    def grip_at(self, p: QPointF) -> tuple[PartItem, int] | None:
+        """The line and its end whose grip is at the scene point p."""
+        it = self.grip_part()
+        if it is None or self.track_mode:
+            return None
+        r = (GRIP_PX + 2) / max(1e-9, self.view.transform().m11())
+        pl = it.placement()
+        for end, x, y in BE.line_ends(it.bp):
+            q = to_scene(*pl.world((x, y)))
+            if max(abs(q.x() - p.x()), abs(q.y() - p.y())) <= r:
+                return it, end
+        return None
+
+    def grip_press(self, p: QPointF) -> bool:
+        hit = self.grip_at(p)
+        if hit is None:
+            return False
+        it, end = hit
+        pl, ln = it.placement(), BE.line_ends(it.bp)[-1][1]
+        name = it.bp.name
+        # pins of the same net at this end, straight ahead of the line: the end snaps to them
+        ns = self.nodes.get(name, [])
+        stops = []
+        if end < len(it.bp.pins) and end < len(ns):
+            u = pl.turn((1.0, 0.0))
+            for other, ox, oy in BD.anchors(self.parts, self._collect_except(name), self.nodes).get(ns[end], []):
+                along = (ox - pl.x) * u[0] + (oy - pl.y) * u[1]
+                if abs((oy - pl.y) * u[0] - (ox - pl.x) * u[1]) <= BE.ALIGN_TOL:
+                    stops.append(along if end == 1 else ln - along)
+        self._grip = {"it": it, "end": end, "pl": pl, "len": ln, "new": ln, "stops": stops, "preview": None, "from": p}
+        return True
+
+    def grip_move(self, p: QPointF) -> bool:
+        g = self._grip
+        if g is None:
+            return False
+        if g["preview"] is None and (p - g["from"]).manhattanLength() * self.view.transform().m11() <= CLICK_PX:
+            return True                   # still a click
+        pl, ln = g["pl"], g["len"]
+        u, (x, y) = pl.turn((1.0, 0.0)), to_board(p)
+        along = (x - pl.x) * u[0] + (y - pl.y) * u[1]
+        new = max(snap_mm(along if g["end"] == 1 else ln - along), BE.MIN_LENGTH)
+        near = min(g["stops"], key=lambda v: abs(v - new), default=None)
+        if near is not None and abs(near - new) < SNAP_MM and near >= BE.MIN_LENGTH:
+            new = near
+        g["new"] = new
+        w = BD.bbox(g["it"].bp.copper[0].pts)[3]
+        a, b = (0.0, new) if g["end"] == 1 else (ln - new, ln)
+        path = QPainterPath()
+        path.addPolygon(QPolygonF([to_scene(*pl.world(q)) for q in ((a, -w), (b, -w), (b, w), (a, w))]))
+        path.closeSubpath()
+        if g["preview"] is None:
+            g["preview"] = QGraphicsPathItem()
+            g["preview"].setZValue(20)
+            g["preview"].setPen(QPen(QColor("white"), 0))
+            self.scene.addItem(g["preview"])
+        g["preview"].setPath(path)
+        self.status.setText(f"{g['it'].bp.name}: L = {new:.4g} mm ({new - ln:+.4g} mm)")
+        return True
+
+    def grip_cancel(self) -> None:
+        g, self._grip = self._grip, None
+        if g is not None and g["preview"] is not None:
+            self.scene.removeItem(g["preview"])
+
+    def grip_release(self) -> bool:
+        g = self._grip
+        if g is None:
+            return False
+        self.grip_cancel()
+        if abs(g["new"] - g["len"]) > 1e-9:
+            self._schematic_edit("Length", lambda b: BE.resize_line(self.doc.project, self.des, b, g["it"].bp.name,
+                                                                    g["end"], g["new"]))
+        return True
 
     def _collect_except(self, name: str) -> BD.Board:
         return BD.Board({n: it.placement() for n, it in self.items.items() if n != name}, list(self.board.tracks),
@@ -673,6 +838,79 @@ class BoardEditor(QWidget):
             self.status.setText("Properties: select one part")
             return
         self.editRequested.emit(sel[0].bp.name)
+
+    def _arrange(self, what: str, fn) -> None:
+        """Change the placement of the selected parts (one undo step); fn(board, names) returns the parts that moved
+        and notes."""
+        names = [it.bp.name for it in self.selected_parts()]
+        b = self._collect()
+        b.routes = copy.deepcopy(b.routes)
+        try:
+            moved, notes = fn(b, names)
+        except BE.EditError as e:
+            self.status.setText(f"{what}: {e}")
+            return
+        self._apply(b, [], what)
+        self._reselect(names)
+        self.status.setText(f"{what}: " + " · ".join([f"{len(moved)} part(s) moved", *notes]))
+
+    def flip_selected(self, axis: str) -> None:
+        self._arrange("Flip", lambda b, names: BE.flip(self.parts, b, names, axis))
+
+    def move_selected(self, dx: float, dy: float) -> None:
+        self._arrange("Move", lambda b, names: (BE.move_by(self.parts, b, names, dx, dy), []))
+
+    def ask_move(self) -> None:
+        """Move the selected parts by a typed distance."""
+        if not self.selected_parts():
+            self.status.setText("Move: select the parts first")
+            return
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Move by X, Y")
+        form = QFormLayout(dlg)
+        boxes = []
+        for axis in ("X", "Y"):
+            sb = QDoubleSpinBox()
+            sb.setRange(-10000.0, 10000.0)
+            sb.setDecimals(3)
+            sb.setSingleStep(GRID_MM)
+            sb.setSuffix(" mm")
+            form.addRow(axis, sb)
+            boxes.append(sb)
+        boxes[0].selectAll()
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        form.addRow(bb)
+        if dlg.exec() == QDialog.Accepted and any(sb.value() for sb in boxes):
+            self.move_selected(boxes[0].value(), boxes[1].value())
+
+    def _fill_align(self, menu: QMenu, keys: bool = False) -> QMenu:
+        """The alignments as entries of a menu; keys: with the letter that picks each while the menu is open."""
+        for i, mode in enumerate(BE.ALIGN_MODES):
+            if i in (5, 10):
+                menu.addSeparator()
+            a = menu.addAction(ALIGN_TEXT[mode] if keys else mode, lambda md=mode: self.align_selected(md))
+            a.setData(mode)
+        return menu
+
+    def _align_enabled(self, menu: QMenu | None = None) -> None:
+        """Entries that need more parts than are selected are greyed out."""
+        n = len(self.selected_parts())
+        for a in (menu or self.align_menu).actions():
+            if a.data():
+                a.setEnabled(n >= (3 if a.data().startswith("Distribute") else 2))
+
+    def align_popup(self) -> None:
+        """The Align menu at the mouse pointer (key A)."""
+        if len(self.selected_parts()) < 2:
+            self.status.setText("Align: select two or more parts (Distribute: three)")
+            return
+        view = self.view.viewport()
+        at = QCursor.pos()
+        if not view.rect().contains(view.mapFromGlobal(at)):
+            at = view.mapToGlobal(view.rect().center())
+        self.align_menu.popup(at)
 
     def align_selected(self, mode: str) -> None:
         b = self._collect()
@@ -720,9 +958,24 @@ class BoardEditor(QWidget):
         self._schematic_edit("Extend Line",
                              lambda b: BE.extend_line(self.doc.project, self.des, b, name)[1])
 
-    def insert_bend(self, name: str, at: float, turn: str, kind: str) -> None:
+    def insert_bend(self, name: str, at: float, turn: str, kind: str, radius: float | None = None) -> None:
         self._schematic_edit("Insert Bend",
-                             lambda b: BE.insert_bend(self.doc.project, self.des, b, name, at, turn, kind))
+                             lambda b: BE.insert_bend(self.doc.project, self.des, b, name, at, turn, kind, radius))
+
+    def ask_round_bend(self, name: str, at: float, turn: str) -> None:
+        """A rounded bend: asks for its radius first."""
+        pins = self.parts[name].pins
+        w, ln = pins[0].w, pins[1].x
+        rmax = BE.round_limit(w, ln, at)
+        if rmax > w / 2:
+            radius, ok = QInputDialog.getDouble(
+                self, "Rounded Bend", f"Radius of the centre line (mm), at most {rmax:.4g} mm here:",
+                BE.round_radius(w, ln, at), 0.0, 1e4, 3)
+            if not ok:
+                return
+        else:
+            radius = None                   # no room: insert_bend says what is missing
+        self.insert_bend(name, at, turn, "Round", radius)
 
     def moved(self) -> None:
         self._dirty = True
@@ -730,6 +983,7 @@ class BoardEditor(QWidget):
         self._sync_selection()
 
     def release(self) -> None:
+        self._group, self._group_pins = {}, None
         if self._dirty:
             self._dirty = False
             self.store()
@@ -786,6 +1040,8 @@ class BoardEditor(QWidget):
         self.lock_btn.setEnabled(bool(sel))
         self.props_btn.setEnabled(one is not None and not one.bp.name.startswith("~"))
         self.align_btn.setEnabled(len(sel) >= 2)
+        for w in (self.flip_btn, self.move_btn):
+            w.setEnabled(any(not it.locked for it in sel))
         self.extend_btn.setEnabled(one is not None and one.bp.type == "MLIN" and not one.locked)
         if not self.loading:
             self.componentsSelected.emit([it.bp.name for it in sel])
@@ -822,6 +1078,9 @@ class BoardEditor(QWidget):
             x, y = to_board(at)
             s = round(((x - pin0[0]) * d[0] + (y - pin0[1]) * d[1]) / GRID_MM) * GRID_MM
             ins = m.addMenu(f"Insert Bend at {s:.4g} mm")
+            for turn in ("Left", "Right"):
+                ins.addAction(f"Rounded bend, turning {turn.lower()}...",
+                              lambda t=turn, n=part.bp.name, s=s: self.ask_round_bend(n, s, t))
             for kind in ("Miter", "Corner"):
                 for turn in ("Left", "Right"):
                     ins.addAction(f"{'Mitered bend' if kind == 'Miter' else 'Corner'}, turning {turn.lower()}",
@@ -831,14 +1090,13 @@ class BoardEditor(QWidget):
         if len(sel) == 1 and not sel[0].bp.name.startswith("~"):
             m.addAction("Properties...", self.edit_selected)
         if len(sel) >= 2:
-            am = m.addMenu("Align")
-            for i, mode in enumerate(BE.ALIGN_MODES):
-                if i in (3, 6):
-                    am.addSeparator()
-                am.addAction(mode, lambda md=mode: self.align_selected(md)).setEnabled(
-                    len(sel) >= (3 if mode.startswith("Distribute") else 2))
+            self._align_enabled(self._fill_align(m.addMenu("Align (A)")))
         if sel:
-            m.addAction("Rotate (R)", self.rotate_selected).setEnabled(not all(it.locked for it in sel))
+            free = not all(it.locked for it in sel)
+            m.addAction("Rotate (R)", self.rotate_selected).setEnabled(free)
+            m.addAction("Flip Left to Right (X)", lambda: self.flip_selected("X")).setEnabled(free)
+            m.addAction("Flip Top to Bottom (Y)", lambda: self.flip_selected("Y")).setEnabled(free)
+            m.addAction("Move by X, Y... (M)", self.ask_move).setEnabled(free)
             m.addAction("Unlock (L)" if all(it.locked for it in sel) else "Lock (L)", self.toggle_lock)
             m.addSeparator()
         if any(isinstance(it, (TrackItem, RouteItem)) for it in self.scene.selectedItems()):

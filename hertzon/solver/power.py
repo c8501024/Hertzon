@@ -36,6 +36,10 @@ LOSSY_BCS = ("SurfaceImpedance", "ThinConductor", "LumpedElement")
 TWO_SIDED_BCS = ("ThinConductor",)
 
 
+def _is_a(bc, names) -> bool:
+    return any(c.__name__ in names for c in type(bc).__mro__)
+
+
 class LossModel:
     """Quadrature points of the lossy parts of a mesh, found once per mesh and used for every frequency and
     port: the tetrahedra with conductivity or a lossy permittivity / permeability, and the faces of finite
@@ -58,7 +62,7 @@ class LossModel:
             self.vol = {"ids": ids, "pts": pts, "w": np.tile(vol / 4, 4), "map": np.tile(ids, 4)}
         self.surf = []
         for bc in getattr(getattr(m.mw, "bc", None), "boundary_conditions", []) or []:
-            if type(bc).__name__ not in LOSSY_BCS:
+            if not _is_a(bc, LOSSY_BCS):
                 continue
             try:
                 tri_ids = np.asarray(m.mesh.get_triangles(list(bc.tags)), np.int64)
@@ -73,7 +77,7 @@ class LossModel:
             pts = np.einsum("qk,ikf->iqf", _TRI, T).reshape(3, -1)       # point q of face f at q*F+f
             w = np.outer(_TRI_W, area).ravel()
             nrm = np.repeat(n[:, None, :], len(_TRI), axis=1).reshape(3, -1)
-            if type(bc).__name__ in TWO_SIDED_BCS:
+            if _is_a(bc, TWO_SIDED_BCS):
                 # a thin conductor has its own field on each side (EMerge splits the DoFs of the sheet) and the
                 # same surface impedance on both: its loss is the sum of the two sides. A point on the sheet
                 # interpolated in whichever tetrahedron contains it saw one side only, about half the loss.
@@ -200,16 +204,17 @@ def loss_matrix(model: LossModel, fld, excitations: list, excite) -> np.ndarray:
     for i, s in enumerate(model.surf):
         bc = s["bc"]
         try:
-            zs = 1j * k0 * Z0 / complex(bc.get_gamma(k0))            # sheet / surface impedance (ohm)
+            # sheet / surface impedance (ohm): one value, or one per triangle (edge_loss)
+            zs = 1j * k0 * Z0 / np.asarray(bc.get_gamma(k0), complex)
         except Exception:  # noqa: BLE001
             continue
-        if not np.isfinite(zs) or zs == 0:
+        if not np.all(np.isfinite(zs)) or np.any(zs == 0):
             continue
-        y = 1 / zs
-        g = float(np.real(y))                                      # J_s = E_t / Z_s, p = 1/2 Re(1/Z_s) |E_t|^2
+        g = np.real(1 / zs)                                        # J_s = E_t / Z_s, p = 1/2 Re(1/Z_s) |E_t|^2
+        gw = s["w"] * (np.tile(g, len(_TRI)) if g.ndim else g)     # point q of face f at q*F+f
         for a in range(n):
             for b in range(n):
-                L[a, b] += 0.5 * g * np.sum(s["w"] * np.einsum("in,in->n", np.conj(surf_e[i][a]), surf_e[i][b]))
+                L[a, b] += 0.5 * np.sum(gw * np.einsum("in,in->n", np.conj(surf_e[i][a]), surf_e[i][b]))
     return 0.5 * (L + L.conj().T)
 
 

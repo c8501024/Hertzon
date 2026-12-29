@@ -1,0 +1,830 @@
+{
+ "name": "PlanarInvertedF_2G4",
+ "designs": [
+  {
+   "name": "IFA_MoM",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Planar MoM",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "h": "1.6mm",
+    "W": "30mm",
+    "Lg": "40mm",
+    "edge": "1mm",
+    "arm": "20.5mm",
+    "Ha": "4mm",
+    "sf": "2.8mm",
+    "wt": "0.8mm",
+    "gap": "0.5mm"
+   },
+   "objects": [
+    {
+     "name": "Substrate",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "0mm,0mm,0mm",
+        "XSize": "W",
+        "YSize": "Lg+Ha+edge",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "FR4_epoxy",
+     "solve_inside": true,
+     "model": true,
+     "color": "#5fb3a6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Copper",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0mm,0mm,h",
+        "Axis": "Z",
+        "XSize": "W",
+        "YSize": "Lg",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "Short,Arm,Feed",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Short",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "W-edge-arm,Lg,h",
+        "Axis": "Z",
+        "XSize": "wt",
+        "YSize": "Ha",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Arm",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "W-edge-arm,Lg+Ha-wt,h",
+        "Axis": "Z",
+        "XSize": "arm",
+        "YSize": "wt",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Feed",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "W-edge-arm+sf,Lg+gap,h",
+        "Axis": "Z",
+        "XSize": "wt",
+        "YSize": "Ha-gap",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortSheet",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "W-edge-arm+sf,Lg,h",
+        "Axis": "Z",
+        "XSize": "wt",
+        "YSize": "gap",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "Copper_Traces",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "True",
+      "Material": "copper",
+      "Conductivity": "58000000",
+      "Permeability": "1",
+      "Roughness": "0um",
+      "UseThickness": "True",
+      "Thickness": "35um",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "Copper"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "1",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "1",
+      "Impedance": "50ohm",
+      "IntegrationLine": "W-edge-arm+sf+wt/2,Lg,h;W-edge-arm+sf+wt/2,Lg+gap,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "PortSheet"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "Frequency": "2.45GHz",
+      "Board": "As drawn",
+      "MeshLevel": "Fast",
+      "SaveFields": "False",
+      "Threads": "0"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Interpolating",
+        "Distribution": "Linear Count",
+        "Start": "2GHz",
+        "Stop": "3GHz",
+        "Step": "0.1GHz",
+        "Count": "201",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "True",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [
+    {
+     "name": "Infinite Sphere1",
+     "props": {
+      "CoordinateSystem": "Global",
+      "PhiStart": "0deg",
+      "PhiStop": "360deg",
+      "PhiStep": "5deg",
+      "ThetaStart": "0deg",
+      "ThetaStop": "180deg",
+      "ThetaStep": "5deg"
+     }
+    }
+   ],
+   "reports": [
+    {
+     "name": "Input match",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(1,1))"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Efficiency",
+     "kind": "Antenna Parameters",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "RadiationEfficiency"
+     ],
+     "props": {
+      "sphere": "Infinite Sphere1"
+     }
+    },
+    {
+     "name": "Peak gain",
+     "kind": "Antenna Parameters",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(PeakGain)",
+      "dB(PeakRealizedGain)"
+     ],
+     "props": {
+      "sphere": "Infinite Sphere1"
+     }
+    },
+    {
+     "name": "Gain, phi 0 deg",
+     "kind": "Radiation Pattern",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {
+      "cut": "Phi",
+      "sphere": "Infinite Sphere1",
+      "cut_value": "0"
+     }
+    },
+    {
+     "name": "Gain, phi 90 deg",
+     "kind": "Radiation Pattern",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {
+      "cut": "Phi",
+      "sphere": "Infinite Sphere1",
+      "cut_value": "90"
+     }
+    },
+    {
+     "name": "3D Gain",
+     "kind": "3D Polar Plot",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [
+    {
+     "name": "ComplexMag_Jsurf_Copper",
+     "quantity": "ComplexMag_Jsurf",
+     "solution": "Setup1 : LastAdaptive",
+     "faces": [],
+     "objects": [
+      "Copper"
+     ],
+     "plane": "",
+     "props": {
+      "port": "1",
+      "freq": "0",
+      "phase": "0"
+     }
+    },
+    {
+     "name": "Gain3D",
+     "quantity": "RadiationField",
+     "solution": "LastAdaptive",
+     "faces": [],
+     "objects": [],
+     "plane": "",
+     "props": {
+      "sphere": "Infinite Sphere1",
+      "trace": "dB(GainTotal)",
+      "transparency": "0.3",
+      "range": "30",
+      "scale": "0.6"
+     }
+    }
+   ],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  },
+  {
+   "name": "IFA_FEM",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Auto Open",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "h": "1.6mm",
+    "W": "30mm",
+    "Lg": "40mm",
+    "edge": "1mm",
+    "arm": "20.5mm",
+    "Ha": "4mm",
+    "sf": "2.8mm",
+    "wt": "0.8mm",
+    "gap": "0.5mm"
+   },
+   "objects": [
+    {
+     "name": "Substrate",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "0mm,0mm,0mm",
+        "XSize": "W",
+        "YSize": "Lg+Ha+edge",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "FR4_epoxy",
+     "solve_inside": true,
+     "model": true,
+     "color": "#5fb3a6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Copper",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0mm,0mm,h",
+        "Axis": "Z",
+        "XSize": "W",
+        "YSize": "Lg",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "Short,Arm,Feed",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Short",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "W-edge-arm,Lg,h",
+        "Axis": "Z",
+        "XSize": "wt",
+        "YSize": "Ha",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Arm",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "W-edge-arm,Lg+Ha-wt,h",
+        "Axis": "Z",
+        "XSize": "arm",
+        "YSize": "wt",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Feed",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "W-edge-arm+sf,Lg+gap,h",
+        "Axis": "Z",
+        "XSize": "wt",
+        "YSize": "Ha-gap",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Copper",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortSheet",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "W-edge-arm+sf,Lg,h",
+        "Axis": "Z",
+        "XSize": "wt",
+        "YSize": "gap",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "Copper_Traces",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "True",
+      "Material": "copper",
+      "Conductivity": "58000000",
+      "Permeability": "1",
+      "Roughness": "0um",
+      "UseThickness": "True",
+      "Thickness": "35um",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "Copper"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "1",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "1",
+      "Impedance": "50ohm",
+      "IntegrationLine": "W-edge-arm+sf+wt/2,Lg,h;W-edge-arm+sf+wt/2,Lg+gap,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "PortSheet"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "2.45GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "15",
+      "MaximumDeltaS": "0.01",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "2",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Interpolating",
+        "Distribution": "Linear Count",
+        "Start": "2GHz",
+        "Stop": "3GHz",
+        "Step": "0.1GHz",
+        "Count": "201",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "True",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [
+    {
+     "name": "Infinite Sphere1",
+     "props": {
+      "CoordinateSystem": "Global",
+      "PhiStart": "0deg",
+      "PhiStop": "360deg",
+      "PhiStep": "5deg",
+      "ThetaStart": "0deg",
+      "ThetaStop": "180deg",
+      "ThetaStep": "5deg"
+     }
+    }
+   ],
+   "reports": [
+    {
+     "name": "Input match",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(1,1))"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Efficiency",
+     "kind": "Antenna Parameters",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "RadiationEfficiency"
+     ],
+     "props": {
+      "sphere": "Infinite Sphere1"
+     }
+    },
+    {
+     "name": "Peak gain",
+     "kind": "Antenna Parameters",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(PeakGain)",
+      "dB(PeakRealizedGain)"
+     ],
+     "props": {
+      "sphere": "Infinite Sphere1"
+     }
+    },
+    {
+     "name": "Gain, phi 0 deg",
+     "kind": "Radiation Pattern",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {
+      "cut": "Phi",
+      "sphere": "Infinite Sphere1",
+      "cut_value": "0"
+     }
+    },
+    {
+     "name": "Gain, phi 90 deg",
+     "kind": "Radiation Pattern",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {
+      "cut": "Phi",
+      "sphere": "Infinite Sphere1",
+      "cut_value": "90"
+     }
+    },
+    {
+     "name": "3D Gain",
+     "kind": "3D Polar Plot",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "dB(GainTotal)"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [
+    {
+     "name": "ComplexMag_Jsurf_Copper",
+     "quantity": "ComplexMag_Jsurf",
+     "solution": "Setup1 : LastAdaptive",
+     "faces": [],
+     "objects": [
+      "Copper"
+     ],
+     "plane": "",
+     "props": {
+      "port": "1",
+      "freq": "0",
+      "phase": "0"
+     }
+    },
+    {
+     "name": "Gain3D",
+     "quantity": "RadiationField",
+     "solution": "LastAdaptive",
+     "faces": [],
+     "objects": [],
+     "plane": "",
+     "props": {
+      "sphere": "Infinite Sphere1",
+      "trace": "dB(GainTotal)",
+      "transparency": "0.3",
+      "range": "30",
+      "scale": "0.6"
+     }
+    }
+   ],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  }
+ ],
+ "variables": {},
+ "materials": [],
+ "open_design": "",
+ "format": "hertzon-project",
+ "version": 2
+}

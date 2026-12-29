@@ -38,6 +38,14 @@ conclusions. These are the checks that tell a trustworthy result from a wrong on
   screening mesh with a coarse far-field sphere (10 degrees) a few percent are normal; the balance says
   something about the port only on a converged mesh.
 - For passive two-ports: |S11|^2 + |S21|^2 should not exceed 1 and should match the expected losses.
+- Several ports or modes can be driven at once (dividers, combiners, coupled feeds): one driven port at a time is not
+  enough. A two-port with all four entries 0.6 returns 0.72 of the power per port, but 1.44 with both ports driven in
+  phase. So at every frequency also take the largest singular value of the complex S (power waves, real positive
+  reference impedances; `export()` kind `touchstone` gives S): its square is the largest outgoing power per unit
+  incident power over all drive amplitudes and phases, at most 1 for a passive structure. Magnitudes alone cannot
+  tell. Above 1: note the frequency and the first right singular vector (the drive that shows it), check the port
+  normalization, compare a solve at that frequency with the interpolated sweep, then check mesh convergence. A narrow
+  peak between the sampled frequencies needs a finer sweep.
 - `get_power_budget()` lists per port the accepted, reflected, transmitted, radiated and lost power, the
   balance, and the volume losses per object and material (dielectric/conduction and magnetic). `evaluate_fields()`
   evaluates Fields Calculator values on the saved fields, e.g. `flux(Box1, re(S))` (Poynting flux out of a closed

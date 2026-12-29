@@ -5,6 +5,62 @@ the GitHub release notes.
 
 ## Unreleased
 
+## 0.5.0 (2026-12-29)
+
+Hertzon 0.5 brings Hertzon's own method of moments to boards that end. The experimental solution type *Planar MoM* now
+solves antennas on small boards and at the board edge with the substrate and the ground as they are drawn, in about a
+second for a whole sweep with gain and efficiency, and agrees well with the 3D FEM on the boards tested. The 3D FEM
+itself used to overestimate the conductor loss along the edges of traces. This is corrected, so efficiencies are higher
+and insertion losses lower than in earlier versions. Also new: the import of ODB++ jobs, rounded microstrip bends and
+tools to arrange parts on the board.
+
+### Added
+- **Import of ODB++ jobs** (Discussion #640): File > Import PCB reads the `.tgz` or `.zip` archive of a layout tool, or its
+  folder, with the copper of all layers, nets, pads, blind and buried vias, slots, the board shape and, when the job has
+  it, the stackup. The net filter and the ports on pads work as for a KiCad board. Checked with jobs of KiCad 9 and 10;
+  jobs of other tools are not tested yet.
+- The PCB import, its documentation and the AI skills say which file to take: the KiCad board, then an ODB++ job, then
+  Gerber files.
+- **Rounded bend for microstrip lines** (*Rounded Bend*, MCURVE, with W and the radius of the centre line) in the
+  schematic, on the board and with true arcs in the 3D layout. In Board Layout, right-click a line > Insert Bend >
+  *Rounded bend* asks for the radius and splits the line without changing its whole length. *Create Circuit*
+  recognizes rounded bends in a 3D design, true arcs as well as polygons.
+- **Board Layout, arranging parts:** *Align* with *Maintain Spacing* (parts stop before the ones in their way), the
+  Align menu on the key **A**, *Move* by X and Y (**M**), *Flip* left to right (**X**) and top to bottom (**Y**), and
+  grips at the ends of a selected microstrip line to drag it longer or shorter.
+- The project file format (`.hzn`) is described in `docs/FILE_FORMAT.md`: layout, modelling history, how assignments
+  refer to faces, units and expressions, the format version (discussion #406).
+- **Planar MoM on boards that end where they are drawn** (setup option *Board: As drawn*, experimental): the substrate ends
+  at its outline and the ground is as large as it is drawn, with any shape or none. Antennas on small boards or at the
+  board edge, such as inverted-F antennas, are solved in about a second per sweep, with S-parameters, surface currents,
+  the far field in all directions, and gain and efficiency over frequency. Against 3D FEM the resonances are within
+  0.5 % and the radiation efficiency within about 2 points on the boards tested. One dielectric layer with metal on both
+  faces, vias, lumped ports from the ground to the line or across a gap ([docs/PLANAR_MOM.md](docs/PLANAR_MOM.md)).
+  Example: File > Open Example > PlanarInvertedF_2G4.
+- **Planar MoM, large boards:** arrays with more than 16,000 unknowns, or whose matrix does not fit into the memory, are
+  solved with a compressed matrix and characteristic basis functions (CBFM, after OpenCBFM by Rob Maaskant): 32
+  patches with 39,819 unknowns in 38 s and 3 GB per frequency. Smaller models are solved as before.
+- Design guide *results-check*: passive multiports are also checked with all ports driven together (largest singular
+  value of the S matrix), by Jiachen Li.
+
+### Fixed
+- **Conductor loss of traces, patches and ground planes** (Finite Conductivity on sheets) was mostly too high, up to
+  1.9 times the exact loss of strips and microstrip lines and 3 times on a coarse first pass, because the finite
+  elements overestimate the loss along the free edges of a sheet. From the second adaptive pass on it is now within
+  about 10 %, so antennas show a higher efficiency and filters a lower insertion loss: 1.8 instead of 2.1 dB for an
+  edge-coupled filter at 5 GHz. Passes, time and memory stay the same. Solutions with Finite Conductivity from earlier
+  versions are marked as outdated.
+- A CAD design of many imported parts opens and solves much faster: building it removed temporary copies of the
+  bodies read from the files, which took time that grew with the square of the number of parts (400 STEP parts:
+  first opening 285 s before, about a minute now).
+- *Create 3D Layout* of a circuit made with *Create Circuit* stopped with a circular variable reference where the parts
+  use the variables of a generated layout (`MS1_L`).
+- Planar MoM: the coupling of distant parts of a board of many wavelengths was wrong (an array 33 cm wide at 10 GHz:
+  S11 off by 0.007, now below 0.0001). Smaller boards are not affected.
+
+### Changed
+- Several parts dragged together on the board keep their places to each other and snap as one group.
+
 ## 0.4.30 (2026-12-27)
 
 ### Added

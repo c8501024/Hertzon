@@ -161,7 +161,7 @@ class PropertiesPanel(QWidget):
         self.title.setText(f"{name} ({info.label})")
         hidden = ("Thumbnail", "PortNames", "Ports")
         subs = tuple(c.name for c in des.components if c.type == "SUBST")
-        length = {"W", "S", "L", "H", "T", "W1", "W2", "W3", "W4", "Di", "Do", "G", "D", "P"}
+        length = {"W", "S", "L", "H", "T", "W1", "W2", "W3", "W4", "Di", "Do", "G", "D", "P", "Radius"}
         props = [schema.P("Name", "text", name)]
         for k in [*info.props, *[k for k in comp.props if k not in info.props]]:
             if k in hidden:
@@ -1408,8 +1408,9 @@ class SolutionDataDialog(QDialog):
         w = QWidget()
         lay = QVBoxLayout(w)
         n = d.get("unknowns")
-        lay.addWidget(QLabel(f"{n} unknowns on the metal ({d.get('mesh_level', 'Fast')} mesh). One mesh for the whole "
-                             "setup, no adaptive passes." if n else "No data"))
+        where = "on the metal and around the board" if d.get("board") == "As drawn" else "on the metal"
+        lay.addWidget(QLabel(f"{n} unknowns {where} ({d.get('mesh_level', 'Fast')} mesh). One mesh for the whole setup, "
+                             "no adaptive passes." if n else "No data"))
         lay.addWidget(self._table(["Layer (bottom to top)", "Thickness (mm)", "Permittivity", "Loss tangent"], [
             [", ".join(q.get("names") or [str(k + 1)]), f"{q['h'] * 1e3:.4g}", f"{q['er']:.4g}", f"{q['tand']:.4g}"]
             for k, q in enumerate(d.get("layers") or [])]))

@@ -1,4 +1,4 @@
-"""Lumped ports on the pads of a KiCad board, from the pad down to the reference plane or across the gap between two
+"""Lumped ports on the pads of a KiCad board or an ODB++ job, from the pad down to the reference plane or across the gap between two
 pads of a part (docs/PCB_IMPORT.md).
 
 :func:`place` finds for every chosen pad the edge the port sits on and the copper layer below it that has the
@@ -533,7 +533,7 @@ def _unknown(name: str, pads: list[Pad]) -> str:
     parts = sorted({p.part for p in pads})
     return (f"No pad {name}: the board has no part {part}. Name pads as part.number, e.g. {pads[0].id}. Parts: "
             f"{', '.join(parts[:40])}" + (" ..." if len(parts) > 40 else "") + ".") if pads else \
-        f"No pad {name}: the files do not say which pads there are (that needs a KiCad board)."
+        f"No pad {name}: the files do not say which pads there are (that needs a KiCad board or an ODB++ job)."
 
 
 def describe(r: Placed, layers: list[str], reference: str) -> str:

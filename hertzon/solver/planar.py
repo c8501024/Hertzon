@@ -21,6 +21,9 @@ Anything else that would change the result (Lumped RLC, Impedance and Perfect H 
 non-box dielectrics, anisotropic materials) stops the solve with a message that names it. Things the planar
 solver has no use for (Radiation boundaries, Auto Open, mesh operations, far field spheres) are listed in the
 log as not used.
+
+With the setup option Board "As drawn" the board ends at its outline and the ground is as large as it is drawn: one
+dielectric layer with metal on its two faces, see planar_board.
 """
 from __future__ import annotations
 
@@ -60,10 +63,15 @@ class PlanarModel:
     ports: list[dict] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)      # what is not used, for the log
     outline: tuple | None = None                # (xmin, ymin, xmax, ymax) of the dielectric layers
+    board: object | None = None                 # Board "As drawn": the outline of the board (shapely), else infinite
+    thickness: float | None = None              # Board "As drawn": thickness of the metal, for its loss
 
     def geometry(self) -> dict:
-        """hertzon-mom geometry (stack format)."""
+        """hertzon-mom geometry (stack format; a board as drawn: planar_board)."""
         from shapely.geometry import mapping
+        if self.board is not None:
+            from .planar_board import board_geometry
+            return board_geometry(self)
         names = {i: f"L{i}" for i in self.metal}
         geo = {"stack": [{"h": l["h"], "er": l["er"], "tand": l["tand"]} for l in self.layers],
                "planes": [p for p in self.planes if p != 0],
@@ -197,6 +205,7 @@ def is_horizontal(f: int, tol: float) -> tuple[bool, float]:
 
 class Extractor:
     """Reads a built design (hertzon.kernel.occ.build_design in the current gmsh model) into a PlanarModel."""
+    open_space = "the space above the board is open"
 
     def __init__(self, project, design, ev, built: dict, frequency: float, log=None):
         self.project, self.design, self.ev, self.built = project, design, ev, built
@@ -284,8 +293,7 @@ class Extractor:
                 continue
             dim = max(d for d, _ in dt)
             if o.history[0].kind == "CreateRegion":
-                self.notes.append(f"'{o.name}': region not used (the planar solver has the open half space above "
-                                  "the board)")
+                self.notes.append(f"'{o.name}': region not used ({self.open_space} in the planar solver)")
                 continue
             if dim != 3:
                 continue
@@ -293,7 +301,7 @@ class Extractor:
             if is_conductor(mat):
                 cond_bodies.append((o, dt, mat))
             elif self.free_space(mat):
-                self.notes.append(f"'{o.name}': air body not used (the space above the board is open)")
+                self.notes.append(f"'{o.name}': air body not used ({self.open_space})")
             else:
                 diel.append((o, dt, mat))
         metal_bnd = [b for b in des.boundaries if b.enabled and b.kind in METAL_BOUNDARIES]
@@ -301,7 +309,7 @@ class Extractor:
             if not b.enabled or b.kind in METAL_BOUNDARIES:
                 continue
             if b.kind in UNUSED_BOUNDARIES:
-                self.notes.append(f"Boundary '{b.name}' ({b.kind}) not used (the board is open above)")
+                self.notes.append(f"Boundary '{b.name}' ({b.kind}) not used ({self.open_space})")
             else:
                 self.errors.append(f"Boundary '{b.name}': {b.kind} boundaries are not supported by the planar solver")
         # boundaries assigned to a whole body make it a conductor body
@@ -330,8 +338,7 @@ class Extractor:
                     continue            # a conductor body: its outline below
                 flat, zf = is_horizontal(f, self.tol)
                 if not flat:
-                    self.notes.append(f"'{obj}': a vertical face with {b.kind} is not used (metal is flat in the "
-                                      "planar solver)")
+                    self.vertical_metal(obj, b)
                     continue
                 i = self.interface(zf, obj)
                 if i is None:
@@ -351,7 +358,14 @@ class Extractor:
             s = None if mat.pec else float(np.real(self.ev.value(mat.conductivity)))
             sig.setdefault(s, set()).add(o.name)
         self.outer_ground(live, z, footprint, per_if, names)
-        metal = {i: unary_union(p).buffer(0) for i, p in per_if.items()}
+        return self.finish(layers, {i: unary_union(p).buffer(0) for i, p in per_if.items()}, names, sig, vias)
+
+    def vertical_metal(self, obj: str, b) -> None:
+        self.notes.append(f"'{obj}': a vertical face with {b.kind} is not used (metal is flat in the planar solver)")
+
+    def finish(self, layers: list, metal: dict, names: dict, sig: dict, vias: list) -> PlanarModel:
+        """The model from its metal: {interface: polygons}, the names of the objects there, their conductivities."""
+        z, footprint = self.z, self.footprint
         # ground planes: metal covering the whole footprint
         planes = []
         for i, g in sorted(metal.items()):
@@ -360,12 +374,13 @@ class Extractor:
                 planes.append(i)
             elif i == 0:
                 raise PlanarError(
-                    f"The ground at z = {self._mm(z[0])} covers only {100 * cover:.0f} % of the board; the planar solver "
-                    "needs a solid ground plane under the whole board (a finite or patterned ground needs a 3D "
-                    "solution type)")
+                    f"The ground at z = {self._mm(z[0])} covers only {100 * cover:.0f} % of the board, but an infinite "
+                    "board needs a solid ground plane under all of it. Set 'Board' to 'As drawn' in the solution setup "
+                    "(one dielectric layer, a ground of any size and shape) or use a 3D FEM solution type")
         if 0 not in planes:
-            raise PlanarError(f"The planar solver needs a ground plane: Perfect E or Finite Conductivity on a sheet "
-                              f"or face under the whole board at z = {self._mm(z[0])}")
+            raise PlanarError(f"An infinite board needs a ground plane: Perfect E or Finite Conductivity on a sheet "
+                              f"or face under the whole board at z = {self._mm(z[0])}. For a board without a ground set "
+                              "'Board' to 'As drawn' in the solution setup (one dielectric layer)")
         for p in planes:
             metal.pop(p)
             if p != 0:
@@ -453,7 +468,8 @@ class Extractor:
         foot = unary_union([s[5] for s in slabs if abs(s[0] - z[0]) < self.tol])
         self.notes.append("Dielectric layers (bottom up): " + "; ".join(
             f"{self._mm(l['h'])} er {l['er']:.4g} tan d {l['tand']:.3g} ({', '.join(l['names'])})" for l in layers)
-            + ". The layers are infinite in x and y in the planar solver; the board edge is not modelled")
+            + ". The layers are infinite in x and y in the planar solver; the board edge is not modelled (setup option "
+              "Board)")
         return z, layers, foot
 
     def interface(self, zf: float, obj: str) -> int | None:
@@ -656,7 +672,7 @@ class Extractor:
     def other_notes(self) -> None:
         des = self.design
         if des.settings.get("AutoOpen", "Off") != "Off":
-            self.notes.append("Auto Open not used (the board is open above in the planar solver)")
+            self.notes.append(f"Auto Open not used ({self.open_space} in the planar solver)")
         if des.mesh_ops:
             self.notes.append("Mesh operations not used (the planar solver meshes the metal itself)")
         for e in des.excitations:
@@ -664,10 +680,20 @@ class Extractor:
                 self.errors.append(f"Excitation '{e.name}': {e.kind} is not supported by the planar solver")
 
 
-def extract(project, design, ev, frequency: float, log=None) -> PlanarModel:
-    """Build the design into a scratch gmsh model and read it as a layered board."""
+def finite_board(setup) -> bool:
+    """Setup option Board: the board ends at its outline (True) or goes on in x and y (False)."""
+    return setup.props.get("Board", "Infinite") == "As drawn"
+
+
+def extract(project, design, ev, frequency: float, log=None, finite: bool = False) -> PlanarModel:
+    """Build the design into a scratch gmsh model and read it as a layered board. finite: a board that ends at its
+    outline (finite_board of the setup)."""
     import gmsh
     from ..kernel import occ as K
+    if finite:
+        from .planar_board import BoardExtractor as Reader
+    else:
+        Reader = Extractor
     K.ensure_gmsh()
     current = None
     try:
@@ -679,7 +705,7 @@ def extract(project, design, ev, frequency: float, log=None) -> PlanarModel:
         ctx = K.build_design(design, ev, names=K.model_names(design))
         if ctx.errors:
             raise PlanarError("; ".join(f"Geometry error in '{n}': {e}" for n, e in ctx.errors.items()))
-        return Extractor(project, design, ev, ctx.built, frequency, log=log).run()
+        return Reader(project, design, ev, ctx.built, frequency, log=log).run()
     finally:
         gmsh.model.remove()
         if current:
@@ -693,15 +719,16 @@ def check_design(project, design) -> list[tuple[str, str]]:
     """Validation Check of a planar design: ("ok" | "error", message) for what the planar solver reads, what it
     does not use and what stops it."""
     ev = design.evaluator(project)
-    f0 = 1e9
+    f0, finite = 1e9, any(finite_board(st) for st in design.setups[:1])
     for st in design.setups:
         try:
             f0 = float(np.real(ev.value(st.props.get("Frequency", "1GHz"))))
+            finite = finite_board(st)
             break
         except Exception:  # noqa: BLE001
             pass
     try:
-        model = extract(project, design, ev, f0)
+        model = extract(project, design, ev, f0, finite=finite)
     except PlanarError as e:
         return [("error", line.lstrip("- ")) for line in str(e).splitlines() if line.strip()
                 and not line.startswith("The model has parts")]
@@ -732,9 +759,13 @@ def planar_frequencies(setup, ev, only: str | None = None) -> tuple[float, list[
 
 
 def solve_model(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "Fast", log=None,
-                threads: int = 0, with_fields: bool = False, volume: bool = False) -> dict:
+                threads: int = 0, with_fields: bool = False, volume: bool = False, far_fields: tuple = ()) -> dict:
     """Mesh and solve: S at the solution frequency and over every sweep. Returns
-    {'LastAdaptive': (f, S, zc), sweep name: (f, S, zc), 'unknowns': N, 'times': {...}}."""
+    {'LastAdaptive': (f, S, zc), sweep name: (f, S, zc), 'unknowns': N, 'times': {...}}. far_fields: sweeps whose far
+    fields are wanted (a board as drawn only)."""
+    if model.board is not None:
+        from .planar_board import solve_board
+        return solve_board(model, f0, sweeps, mesh_level, log, with_fields, far_fields)
     from hertzon_mom import Model, rb_sweep
     from hertzon_mom.solver import renorm
     log = log or (lambda s: None)
@@ -845,7 +876,7 @@ ETA0 = 376.730313668
 def save_port_fields(store, label: str, f0: float, fields: dict, geometry: dict) -> None:
     """fields_<label>.npz (surface current per metal layer and port, for Plot Fields) and, when the board
     radiates, huygens_<label>.npz with the far field current samples (farfield_post evaluates the infinite
-    spheres from it, sphere_fields)."""
+    spheres from it, sphere_fields; planar_board.save_sources writes the one of a board as drawn)."""
     fo = {"planar": np.array([1]), "freq_0": np.array([f0])}
     for num, d in fields.items():
         for li, (z, cur) in enumerate(d["layers"]):
@@ -860,6 +891,8 @@ def save_port_fields(store, label: str, f0: float, fields: dict, geometry: dict)
             fo.update(grid_x=v["x"], grid_y=v["y"], grid_z=v["z"])
             fo[f"E_0_{num}"], fo[f"H_0_{num}"] = v["E"], v["H"]
     store.save_npz(f"fields_{label}.npz", **fo)
+    if "board" in geometry:
+        return
     if not all(d["samples"] for d in fields.values()):
         (store.folder / f"huygens_{label}.npz").unlink(missing_ok=True)
         return
@@ -880,7 +913,10 @@ def save_port_fields(store, label: str, f0: float, fields: dict, geometry: dict)
 def sphere_fields(huy: dict, res: dict, shape: tuple, Tg: np.ndarray, Pg: np.ndarray, R=None) -> dict:
     """The far field file content of an infinite sphere of a planar solution: E (3, theta, phi) in cartesian
     components (r e^{jkr} normalized) of every port, from the stored current samples; zero below the ground
-    plane."""
+    plane of an infinite board."""
+    if "board" in huy:
+        from .planar_board import sphere_fields as whole_sphere
+        return whole_sphere(huy, res, shape, Tg, Pg, R)
     from hertzon_mom.farfield import far_field_from_samples
     from hertzon_mom.stack import Stack
     sd = json.loads(str(huy["stack"][0]))
@@ -957,7 +993,8 @@ class PlanarRun:
         emit("progress", value=3, text="Reading the layered board")
         t = time.time()
         f0, sweeps = planar_frequencies(self.setup, self.ev, self.only_sweep(keys["model_key"]))
-        model = extract(self.project, self.design, self.ev, f0)
+        finite = finite_board(self.setup)
+        model = extract(self.project, self.design, self.ev, f0, finite=finite)
         for n in model.notes:
             info(n)
         info(f"Planar model: {len(model.layers)} layer(s), metal on {len(model.metal)} interface(s), "
@@ -974,23 +1011,34 @@ class PlanarRun:
         level = self.setup.props.get("MeshLevel", "Fast")
         t = time.time()
         volume = self.setup.props.get("SaveFields", "False") == "True"
-        if volume:
+        if volume and finite:
+            info("E and H fields in and above the board are not available for a board as drawn: only surface currents "
+                 "and far fields are computed")
+        elif volume:
             info("E and H fields in and above the board will be computed at the solution frequency")
-        res = solve_model(model, f0, sweeps, level, log=info, threads=threads, with_fields=True, volume=volume)
+        far = tuple(sw.name for sw in self.setup.sweeps if finite and sw.props.get("SaveFarFields", "False") == "True")
+        res = solve_model(model, f0, sweeps, level, log=info, threads=threads, with_fields=True, volume=volume,
+                          far_fields=far)
         n = res["unknowns"]
         t2 = time.time()
-        save_port_fields(self.store, "LastAdaptive", f0, res["fields"], model.geometry())
-        what = "Surface currents, E and H fields" if volume else "Surface currents"
-        info(f"{what} and far field data at {f0 / 1e9:.6g} GHz computed in "
-             f"{res['times']['fields']:.1f} s")
+        if finite:
+            from .planar_board import save_board_fields
+            save_board_fields(self.store, model, f0, res["fields"], [s for s, _ in sweeps], info)
+        else:
+            save_port_fields(self.store, "LastAdaptive", f0, res["fields"], model.geometry())
+            what = "Surface currents, E and H fields" if volume else "Surface currents"
+            info(f"{what} and far field data at {f0 / 1e9:.6g} GHz computed in "
+                 f"{res['times']['fields']:.1f} s")
         self.step("Fields", t2)
         for name in ["LastAdaptive"] + [s for s, _ in sweeps]:
             f, S, zc = res[name]
             z0 = np.array([p["zref"] if p["zref"] is not None else float(np.mean(zc[:, k].real))
                            for k, p in enumerate(model.ports)], float)
             self.store.save_sparams(name, f, S, z0, port_map, zo=zc)
-            if name != "LastAdaptive":
+            if name != "LastAdaptive" and not (finite and len(sweeps) > 1):
                 info(f"Sweep '{name}' finished in {res['times'][name]:.1f} s")
+        if finite and len(sweeps) > 1:           # a board as drawn solves all frequencies of the setup together
+            info(f"{len(sweeps)} sweeps finished together in {res['times'][sweeps[0][0]]:.1f} s")
         self.step("Planar solve", t)
         conv = {"passes": [{"pass": 1, "tets": n, "time": res["times"]["mesh"] + res["times"]["single"]}],
                 "converged": True, "planar": True, "unknowns": n, "mesh_level": level, "frequencies": [f0],
@@ -999,6 +1047,7 @@ class PlanarRun:
         emit("convergence", **conv)
         self.store.write_json("planar.json", {"unknowns": n, "mesh_level": level, "notes": model.notes,
                                               "layers": model.layers, "planes": model.planes,
+                                              "board": "As drawn" if finite else "Infinite",
                                               "sigma": model.sigma, "times": res["times"],
                                               "ports": [{k: v for k, v in p.items()} for p in model.ports]})
         self.store.write_json("status.json", {"state": "done", "finished": time.time(),

@@ -85,7 +85,9 @@ HELP: dict[str, str] = {
     "Permeability": "Relative permeability of the conductor.",
     "Roughness": "Surface roughness (RMS); increases the loss above the skin-depth model.",
     "UseThickness": "Take the conductor thickness into account: the surface impedance grows once the "
-                    "thickness gets comparable to the skin depth ('Use thickness').",
+                    "thickness gets comparable to the skin depth ('Use thickness'). The thickness also limits the "
+                    "current density at the free edges of a sheet and with it the loss there; without it, 35 um "
+                    "are assumed for the edges.",
     "TwoSided": "On (default): a sheet inside the model carries current on both sides, each "
                 "with the surface impedance, and both sides dissipate. Off: one surface impedance for the "
                 "total current of both sides, which overestimates the conductor loss up to 2x (a strip or "

@@ -340,3 +340,73 @@ def test_board_editor_arrange_tools_change_schematic_and_board_in_one_undo_step(
     ed.align_selected("Bottom")
     pl = BD.load(doc.design).placements
     assert pl["MS1"].y == pytest.approx(pl["MS2"].y)
+
+
+def test_board_editor_drag_a_line_end_a_group_flip_move_and_the_align_menu():
+    """#566: the grip at the end of a selected line changes its length and snaps to the pin of its net ahead; several
+    selected parts are dragged as one group; X flips, Move shifts, A opens the Align menu."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui.board_editor import BoardEditor, to_scene
+    from hertzon.gui.doc import Document
+    p, d = _amp()
+    doc = Document(p)
+    doc.set_design("Net")
+    ed = BoardEditor(doc)
+    ed.resize(1200, 700)
+    ed.rebuild()
+    ed.show()
+    ed.fit_all()
+    app.processEvents()
+    line = lambda n: next(c for c in doc.design.components if c.name == n).props["L"]
+    at = lambda x, y: ed.view.mapFromScene(to_scene(x, y))
+    vp = ed.view.viewport()
+
+    def drag(a, b):
+        QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, a)
+        for t in (0.3, 0.7, 1.0):
+            QTest.mouseMove(vp, a + (b - a) * t)
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, b)
+        app.processEvents()
+    # the far end of MS1 (0 to 5 mm) pulled back to 3 mm, then close to the pad of Q1 again: snaps onto it
+    ed.items["MS1"].setSelected(True)
+    steps = len(doc.undo_stack)
+    drag(at(5, 0), at(3, 0))
+    short = float(line("MS1").removesuffix("mm"))
+    assert short == pytest.approx(3, abs=0.1) and len(doc.undo_stack) == steps + 1
+    assert ed.items["MS1"].isSelected() and BD.load(doc.design).placements["MS1"].x == 0
+    drag(at(short, 0), at(4.85, 0))
+    assert line("MS1") == "5mm"
+    # two lines dragged: both by the same distance
+    before = {n: ed.items[n].placement() for n in ("MS1", "MS2")}
+    ed.items["MS2"].setSelected(True)
+    drag(at(2, 0), at(3.5, 2.5))
+    after = {n: ed.items[n].placement() for n in ("MS1", "MS2")}
+    d1, d2 = ((after[n].x - before[n].x, after[n].y - before[n].y) for n in ("MS1", "MS2"))
+    assert d1 == pytest.approx(d2) and d1[1] == pytest.approx(2.5, abs=0.15)
+    ed.move_selected(-1.0, 0.5)
+    assert ed.items["MS1"].placement().x == pytest.approx(after["MS1"].x - 1)
+    # keys: X flips the group, A opens the menu with the entries that fit two parts
+    QTest.keyClick(ed.view, Qt.Key_X)
+    assert ed.items["MS1"].placement().rot == 180
+    QTest.keyClick(ed.view, Qt.Key_A)
+    on = {a.data(): a.isEnabled() for a in ed.align_menu.actions() if a.data()}
+    assert ed.align_menu.isVisible() and on["Left (Maintain Spacing)"] and not on["Distribute Vertically"]
+    QTest.keyClick(ed.align_menu, Qt.Key_L)
+    boxes = [ed.items[n].sceneBoundingRect() for n in ("MS1", "MS2")]
+    assert not ed.align_menu.isVisible() and len(boxes) == 2
+    pl = BD.load(doc.design).placements
+    lens = {n: float(line(n).removesuffix("mm")) for n in ("MS1", "MS2")}
+    left = [min(pl[n].world((0, 0))[0], pl[n].world((lens[n], 0))[0]) for n in ("MS1", "MS2")]
+    assert left[0] == pytest.approx(left[1])
+    # a flipped bend is stored and drawn as its mirror image
+    ed.scene.clearSelection()
+    ed.insert_bend("MS2", 2.5, "Left", "Miter")
+    ed.items["MB1"].setSelected(True)
+    ed.flip_selected("Y")
+    assert ed.items["MB1"].mirror and BD.load(doc.design).placements["MB1"].mirror
+    ed.close()

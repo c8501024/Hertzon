@@ -1003,6 +1003,14 @@ class Bridge:
                 self._exterior_tags = set()
         return self._exterior_tags
 
+    def solid_metal_faces(self) -> set[int]:
+        """Faces of the solids without a field inside: perfect conductors and metals with a surface impedance."""
+        if not hasattr(self, "_solid_metal_tags"):
+            limit = self.m.mw.assembler.settings.mw_3d_surfimplim
+            self._solid_metal_tags = {int(t) for g in self.geos.values()
+                                      if g.dim == 3 and g.material.cond.value > limit for t in g.boundary().tags}
+        return self._solid_metal_tags
+
     def selection_for(self, a: Assignment):
         """FaceSelection for an assignment (faces of objects or whole sheet objects)."""
         em = self.em
@@ -1039,6 +1047,7 @@ class Bridge:
         return em.FaceSelection(tags), tags
 
     def assign_boundaries(self) -> None:
+        from .edge_loss import SheetConductor, SheetImpedance
         em, m = self.em, self.m
         mw = m.mw
         # Auto open region outer faces
@@ -1088,12 +1097,18 @@ class Bridge:
                     outer = [t for t in tags if t in ext]
                 else:
                     inner, outer = [], list(tags)
+                # EMerge's boundaries with the loss of the free edges of thin sheets corrected (edge_loss)
+                kw = {"material": mat, "thickness": thick, "surface_roughness": rough}
+                sheets = []
                 if inner:
-                    mw.bc.ThinConductor(em.FaceSelection(inner) if outer else sel, material=mat, thickness=thick,
-                                        surface_roughness=rough)
+                    sheets.append(SheetConductor(em.FaceSelection(inner) if outer else sel, **kw))
                 if outer:
-                    mw.bc.SurfaceImpedance(em.FaceSelection(outer) if inner else sel, material=mat,
-                                           surface_roughness=rough, thickness=thick)
+                    sheets.append(SheetImpedance(em.FaceSelection(outer) if inner else sel, **kw))
+                    if p.get("TwoSided", "True") != "True" and not set(outer) <= self.exterior_face_tags():
+                        sheets[-1].sides = 2          # one impedance for the current of both sides
+                for bc in sheets:
+                    mw.bc.assign(bc)
+                    bc.attach(mw, self.solid_metal_faces())
             elif b.kind == "Impedance":
                 Zs = complex(ev.value(p["Resistance"]), ev.value(p["Reactance"]))
                 mw.bc.SurfaceImpedance(sel, impedance_function=lambda f, Zs=Zs: Zs)

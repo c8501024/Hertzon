@@ -53,6 +53,8 @@ The levels work together:
   continues in 3D from that optimum ([Planar MoM](docs/PLANAR_MOM.md)).
 * **Any layered board:** copy the 3D design and set its solution type to *Planar MoM*: a sweep takes seconds
   ([tutorial](docs/TUTORIAL.md#18-a-patch-array-with-planar-mom): a 1×4 patch array in 11 s instead of 3 min 53 s).
+  Small boards and antennas at the board edge are solved with their real outline and ground
+  ([Board: As drawn](docs/PLANAR_MOM.md#boards-as-drawn)).
 
 ## The idea
 
@@ -96,7 +98,7 @@ solver is Hertzon's own.
 > under the GPL.
 >
 > Around this core, Hertzon brings its own parts: the graphical workflow, the planar MoM solver, a circuit simulator with
-> schematics that turn into 3D layouts and back, PCB import from KiCad boards or Gerber and Excellon files with the stackup,
+> schematics that turn into 3D layouts and back, PCB import from KiCad boards, ODB++ jobs or Gerber and Excellon files with the stackup,
 > the adaptive pass loop with its convergence criteria, a second local refinement method (hzmesh, local
 > Delaunay), fast and interpolating sweeps with parallel sweep points, far-field and RCS post-processing
 > (also of half and quarter models with symmetry planes), optimizers, parametric sweeps, derivative tuning
@@ -362,6 +364,7 @@ reports and field plots ready: after **Analyze All** (F5) double-click a report,
 | `examples/VNA_TestSet_2G4.hzn` | **Subdesigns connected on the board**: the reflectometer test set of a two-port network analyzer at 2.45 GHz, built from Design Wizard blocks (a Wilkinson divider and two 15 dB coupled-line couplers, each a 3D design with its circuit model) and 50 ohm loads on vias. **Connect** laid all lines with 50 ohm and circular bends, **Match Phase** gave the lines to the receivers R, A and B the same phase with meanders; the circuit simulation includes the routes. Built by `python examples/make_vna_testset.py` ([tutorial](docs/TUTORIAL.md#15-connect-subdesigns-into-one-large-schematic), [docs](docs/CIRCUIT.md#connecting-subdesigns-automatically)) |
 | `examples/PatchArray4x4_10G.hzn` | **Array as elements plus feed network**: sixteen probe-fed patches at 10 GHz with one lumped port each (coupling included, no feed lines), uniform and Taylor 1:4 corporate feeds of the Design Wizard as circuits in front of the array's EM block, and **Edit Sources > From Circuit** for the pattern and gain of the fed array without a new 3D solve; the Taylor feed lowers the side lobes from 13 to 23-25 dB. Built by `python examples/make_patch_array.py` ([tutorial](docs/TUTORIAL.md#17-a-44-patch-array-elements-and-feed-network-apart)) |
 | `examples/PlanarPatchArray_10G.hzn` | **Planar MoM** (2.5D method of moments, experimental): a 1×4 patch array with its feed network at 10 GHz; S11 over 201 frequencies, surface current, pattern and gain in about 11 s, tuning with sliders, and the same model as a second design for 3D FEM. Built by `python examples/make_planar_array.py` ([tutorial](docs/TUTORIAL.md#18-a-patch-array-with-planar-mom), [docs](docs/PLANAR_MOM.md)) |
+| `examples/PlanarInvertedF_2G4.hzn` | **Planar MoM on a board as drawn** (experimental): a printed inverted-F antenna for 2.45 GHz, 1 mm from the edge of a 30 × 45 mm board; S11, surface current, pattern, gain and efficiency over 201 frequencies in about two seconds, and the same model as a second design for 3D FEM. Built by `python examples/make_planar_ifa.py` ([docs](docs/PLANAR_MOM.md#boards-as-drawn)) |
 | `examples/SphereRCS.hzn` | RCS of a 100 mm PEC sphere at 1 GHz, plane wave, **Auto Open**, bistatic and monostatic RCS reports, checked against the Mie series ([tutorial](docs/TUTORIAL.md#4-radar-cross-section-of-a-sphere)) |
 | `examples/Showcase_AllFeatures.hzn` | Test project that uses nearly every feature in eight designs: patch array (all report types, reports against a design variable, field overlays, Fields Calculator, output variables with S, Y, Z and VSWR, conjugate-gradient and Derivative Trust Region optimizations with goals on antenna parameters, parametric sweeps, setups with every matrix solver family, all sweep types, all mesh operations, coordinate systems), half-model iris filter (Symmetry, de-embedding, renormalization, ports-only setup), eigenmode cavity, a geometry zoo with every create command and operation under a plane wave (RCS), a terminal coax monopole with PML, a periodic unit cell (Floquet port, scan angles), a terminal differential pair (two terminals per wave port, reference conductor, mixed-mode S-parameters) and an over-moded waveguide (two-mode wave ports with TE10 and TE01, mode conversion). Built by `python examples/make_showcase.py` |
 
@@ -372,9 +375,10 @@ sphere RCS against the Mie series, scaling from small to large models) with thei
 `python examples/make_examples.py` builds the first versions of five of them (waveguide, microstrip, patch,
 hairpin, differential pair) from code; the shipped files were finished in Hertzon.
 
-## PCB import and manufacturing data (KiCad, Gerber)
+## PCB import and manufacturing data (KiCad, ODB++, Gerber)
 
-**File > Import PCB...** reads a KiCad board (`.kicad_pcb`, KiCad 7 to 10) directly, with its nets, or the
+**File > Import PCB...** reads a KiCad board (`.kicad_pcb`, KiCad 7 to 10) directly, with its nets, an
+ODB++ job (`.tgz`, `.zip` or its folder), also with nets, or the
 manufacturing files of a board (Gerber X2 and RS-274X, Excellon drill
 files, the `.gbrjob` job file, zip archives or folders; the usual KiCad, Altium and Eagle file names are
 recognised) and builds the simulation model: the stackup with its `stk_` variables, the substrate in the board
@@ -403,7 +407,8 @@ region, ports, radiation boundaries) are left out. See [docs/GERBER_EXPORT.md](d
   status bar switches between this computer, the remote one and the cloud. See [docs/REMOTE.md](docs/REMOTE.md).
 * Project files (`.hzn`) are plain JSON; results go to `<project>.hznresults/<design>/<setup>/`
   (`sparams_*.npz`, Touchstone `*.sNp`, `fields_*.npz`, `farfield_*.npz`, `convergence.json`); their layout,
-  units and status values are in [docs/RESULT_FILES.md](docs/RESULT_FILES.md).
+  units and status values are in [docs/RESULT_FILES.md](docs/RESULT_FILES.md). The project file itself is described in
+  [docs/FILE_FORMAT.md](docs/FILE_FORMAT.md).
 
 ## AI assistants (MCP)
 
@@ -546,6 +551,7 @@ small fixes such as typos can go straight to a pull request. The list follows th
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/alexanha98"><img src="https://avatars.githubusercontent.com/u/141921655?v=4?s=80" width="80px;" alt="alexanha98"/><br /><sub><b>alexanha98</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Aalexanha98" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/VolkerMuehlhaus"><img src="https://avatars.githubusercontent.com/u/47922981?v=4?s=80" width="80px;" alt="VolkerMuehlhaus"/><br /><sub><b>VolkerMuehlhaus</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3AVolkerMuehlhaus" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/WoutersDries"><img src="https://avatars.githubusercontent.com/u/187533895?v=4?s=80" width="80px;" alt="WoutersDries"/><br /><sub><b>WoutersDries</b></sub></a><br /><a href="#ideas-WoutersDries" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/utjiachenli2001"><img src="https://avatars.githubusercontent.com/u/188951489?v=4?s=80" width="80px;" alt="Jiachen Li"/><br /><sub><b>Jiachen Li</b></sub></a><br /><a href="#content-utjiachenli2001" title="Content">🖋</a> <a href="#ideas-utjiachenli2001" title="Ideas, Planning, & Feedback">🤔</a></td>
     </tr>
   </tbody>
 </table>

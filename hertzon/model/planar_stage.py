@@ -2,7 +2,7 @@
 design solved with the 2.5D method of moments, SolutionType "Planar MoM") or MoM then FEM (multi-fidelity: a
 planar copy of the design is optimized first, its optimum is the start design of the 3D optimization).
 
-The planar solver sees laterally infinite substrate and ground (no board edge); the 3D finite element model
+The planar solver sees laterally infinite substrate and ground here (no board edge); the 3D finite element model
 has the finite board. With "MoM then FEM" the 3D design's optimizations name the planar copy in PlanarStage
 (hertzon.solver.optimize runs the same goals and variables on it first, then continues on the 3D design from
 its optimum)."""
@@ -19,9 +19,9 @@ SOLVERS = ("FEM", "MoM", "MoM then FEM")
 PLANAR_STRUCTURES = {"patch": "the inset-fed patch on its ground plane",
                      "array": "the side-fed patch element (its optimization); the array and feed designs stay FEM"}
 SUFFIX = "_MoM"
-LIMITS = ("the substrate and the ground are laterally infinite (no board edge, no finite ground), the metal "
-          "sits on the layer interfaces (no thickness); the far field is that of the currents over the infinite "
-          "ground")
+LIMITS = ("the substrate and the ground are laterally infinite (no board edge, no finite ground) unless the setup "
+          "option Board is 'As drawn', the metal sits on the layer interfaces (no thickness); the far field is that of "
+          "the currents over the infinite ground")
 
 
 def solver_choice(text) -> str:

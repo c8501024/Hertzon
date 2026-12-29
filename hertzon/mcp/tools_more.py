@@ -1415,7 +1415,7 @@ def _board_summary(proj, circ, board, f0: float | None = None) -> dict:
         x0, y0, x1, y1 = bp.outline()
         out_parts.append({"part": name, "type": bp.type, "x_mm": _r(pl.x), "y_mm": _r(pl.y), "rot": pl.rot,
                           "size_mm": [_r(x1 - x0), _r(y1 - y0)], **({"design": bp.design} if bp.design else {}),
-                          **({"locked": True} if pl.locked else {})})
+                          **({"locked": True} if pl.locked else {}), **({"mirror": True} if pl.mirror else {})})
     routes = []
     for i, r in enumerate(board.routes):
         row = {"route": i + 1, "from": f"{r.a[0]}:{r.a[1] + 1}", "to": f"{r.b[0]}:{r.b[1] + 1}",
@@ -1436,8 +1436,12 @@ def _board_summary(proj, circ, board, f0: float | None = None) -> dict:
             "notes": list(dict.fromkeys(notes))}
 
 
+PLACE = ("x_mm", "y_mm", "rot", "mirror")          # what moves a part on the board
+
+
 def t_board(args):
     from ..model import board as BD
+    from ..model import board_edit as BE
     from ..model import routing as RT
     ctx = load(args)
     circ = _circuit(ctx)
@@ -1465,13 +1469,17 @@ def t_board(args):
             if rot % 90:
                 raise ToolError("rot is a multiple of 90 degrees")
             locked = bool(p.get("locked", pl.locked))
-            moves = any(k in p for k in ("x_mm", "y_mm", "rot"))
+            mirror = bool(p.get("mirror", pl.mirror))
+            if mirror and parts[name].type not in BE.MIRRORED:
+                raise ToolError(f"'{name}' ({parts[name].type}) cannot be mirrored on the board; types that can: "
+                                f"{', '.join(BE.MIRRORED)}")
+            moves = any(k in p for k in PLACE)
             if pl.locked and locked and moves:
                 raise ToolError(f"'{name}' is locked on the board; pass locked: false with the new position to "
                                 "move it")
             board.placements[name] = BD.Placement(float(p.get("x_mm", pl.x)), float(p.get("y_mm", pl.y)), rot % 360,
-                                                  locked)
-        moved = {p.get("part") for p in args.get("parts") or [] if any(k in p for k in ("x_mm", "y_mm", "rot"))}
+                                                  locked, mirror)
+        moved = {p.get("part") for p in args.get("parts") or [] if any(k in p for k in PLACE)}
         n0 = len(board.routes)
         board.routes = [r for r in board.routes if r.a[0] not in moved and r.b[0] not in moved]
         if len(board.routes) < n0:
@@ -1743,7 +1751,7 @@ TOOLS = [
     Tool("board", "Circuit board (the 2D board editor of a circuit): 'get' shows parts with position, routes "
          "with length, width, impedance and insertion phase at f0, and the connections not yet routed; "
          "'auto_place' places all parts anew (locked parts stay); 'place' moves/rotates parts [{part, x_mm, y_mm, "
-         "rot, locked}] (locked: fixed, not moved by auto_place; a locked part moves only with locked false); "
+         "rot, mirror, locked}] (mirror: the mirror image of a bend, tee, cross or coupled pair; locked: fixed, not moved by auto_place; a locked part moves only with locked false); "
          "'connect' "
          "routes the missing connections (only: parts) with microstrip of impedance z0 (width from the substrate), "
          "tapers and Arc or Miter bends; 'match_phase' gives routes [numbers] the same insertion phase at f0_ghz "
@@ -1753,8 +1761,8 @@ TOOLS = [
          _schema({"action": {"type": "string", "enum": ["get", "auto_place", "place", "connect", "match_phase",
                                                          "remove_routes", "bend"]},
                   "parts": {"type": "array", "items": {"type": "object", "properties": {
-                      "part": {"type": "string"}, "x_mm": NUM, "y_mm": NUM, "rot": NUM, "locked": {"type": "boolean"}},
-                      "required": ["part"]}},
+                      "part": {"type": "string"}, "x_mm": NUM, "y_mm": NUM, "rot": NUM, "mirror": {"type": "boolean"},
+                      "locked": {"type": "boolean"}}, "required": ["part"]}},
                   "only": {"type": "array", "items": {"type": "string"}},
                   "z0": NUM, "style": {"type": "string", "enum": ["Arc", "Miter"]}, "f0_ghz": NUM,
                   "routes": {"type": "array", "items": {"type": "integer"}},

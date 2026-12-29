@@ -1,4 +1,4 @@
-"""File > Import > PCB (KiCad board, Gerber, Excellon): the board files become copper, vias, holes and substrate.
+"""File > Import > PCB (KiCad board, ODB++, Gerber, Excellon): the board files become copper, vias, holes and substrate.
 
 Left the files with what each one is (changeable), right the top view of the selected file with the
 board outline, the holes and the area to import (Shift + drag draws it). Below the stackup, the options
@@ -26,8 +26,8 @@ from .stackup_dialog import LayerView
 COLS = ["File", "Content", "Found by", "Notes"]
 PORT_COLOR = schema.EXCITATION_COLORS["Lumped Port"]
 KINDS_FIXED = [B.PROFILE, B.DRILL, B.MASK, B.LEGEND, B.PASTE, B.OTHER]
-FILE_FILTER = "PCB files (*.kicad_pcb *.gbr *.ger *.gtl *.gbl *.g? *.g?? *.gko *.gm1 *.gml *.drl *.xln *.exc *.txt *.zip *.gbrjob " \
-              "*.cmp *.sol *.ly* *.dim *.nc);;KiCad board (*.kicad_pcb);;All files (*)"
+FILE_FILTER = "PCB files (*.kicad_pcb *.tgz *.tar.gz *.tar *.gbr *.ger *.gtl *.gbl *.g? *.g?? *.gko *.gm1 *.gml *.drl *.xln *.exc *.txt *.zip " \
+              "*.gbrjob *.cmp *.sol *.ly* *.dim *.nc);;KiCad board (*.kicad_pcb);;ODB++ job (*.tgz *.tar.gz *.tar *.zip);;All files (*)"
 
 
 class PreviewView(LayerView):
@@ -96,7 +96,7 @@ class PcbImportDialog(QDialog):
         self.stackup_edited = False
         self.new_materials = []
         self._filling = False
-        self.setWindowTitle("Import PCB (KiCad, Gerber, Excellon)")
+        self.setWindowTitle("Import PCB (KiCad, ODB++, Gerber, Excellon)")
         self.resize(1250, 820)
         lay = QVBoxLayout(self)
 
@@ -106,8 +106,11 @@ class PcbImportDialog(QDialog):
             b = QPushButton(text)
             b.clicked.connect(fn)
             bar.addWidget(b)
-        bar.addWidget(QLabel("A KiCad board (.kicad_pcb), or Gerber (X2 or older), Excellon drill files, a .gbrjob job "
-                             "file, or a zip of them."))
+        hint = QLabel("Best: the KiCad board (.kicad_pcb). From other tools: an ODB++ job (.tgz, .zip or its folder). "
+                      "Otherwise: Gerber, Excellon and .gbrjob files.")
+        hint.setToolTip("A KiCad board and an ODB++ job bring the nets, the pads for ports and, when the file has it, the "
+                        "stackup.\nGerber files have no nets and no pads.")
+        bar.addWidget(hint)
         bar.addStretch(1)
         lay.addLayout(bar)
 
@@ -182,8 +185,8 @@ class PcbImportDialog(QDialog):
         self.nets = QLineEdit()
         self.nets.setPlaceholderText("all")
         self.nets.setToolTip("Only the copper and plated holes of these nets, separated by spaces or commas; * and ? "
-                             "stand for any characters (GND, /RF/*). Empty: all nets. Needs a KiCad board: Gerber "
-                             "files are read without nets.")
+                             "stand for any characters (GND, /RF/*). Empty: all nets. Needs a KiCad board or an ODB++ "
+                             "job: Gerber files are read without nets.")
         self.nets.editingFinished.connect(self._update)
         f.addRow("Only these nets", self.nets)
         low.addWidget(g, 1)
@@ -212,7 +215,7 @@ class PcbImportDialog(QDialog):
         """The pads that get a lumped port: a filter, the list and the reference net."""
         g = QGroupBox("Ports on pads")
         g.setToolTip("A 50 ohm lumped port from each checked pad down to the reference net below it, or across the gap "
-                     "between two pads. Needs a KiCad board.")
+                     "between two pads. Needs a KiCad board or an ODB++ job.")
         v = QVBoxLayout(g)
         self.port_filter = QLineEdit()
         self.port_filter.setPlaceholderText("Filter by pad or net")
@@ -411,8 +414,9 @@ class PcbImportDialog(QDialog):
             if f.kind in B.NOT_SIMULATED:
                 for c in (0, 2, 3):
                     self.table.item(r, c).setForeground(QColor(theme.ink("#909090")))
-        self.job_label.setText(f"KiCad board: {self.job_name} (stackup, nets)" if self.job and "KicadBoard" in self.job
-                               else f"Job file: {self.job_name}" if self.job else "No job file (.gbrjob): the stackup is "
+        kind = B.board_kind(self.job)
+        self.job_label.setText(f"{kind}: {self.job_name} (stackup, nets)" if kind else
+                               f"Job file: {self.job_name}" if self.job else "No job file (.gbrjob): the stackup is "
                                "assumed unless the design has one with the same number of copper layers.")
         self._filling = False
         if self.files:
@@ -508,7 +512,7 @@ class PcbImportDialog(QDialog):
     def _update(self, *_) -> None:
         if self.plan is None:
             self.st_label.setText("No files yet.")
-            self.report.setPlainText("Add a KiCad board, or the Gerber and drill files of a board.")
+            self.report.setPlainText("Add a KiCad board, an ODB++ job, or the Gerber and drill files of a board.")
             self.ok.setEnabled(False)
             self._fill_pads()
             return

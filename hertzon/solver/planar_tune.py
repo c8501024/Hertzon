@@ -6,8 +6,8 @@ Design). gmsh, which reads the board, must not run in the window's thread, so ea
 
     python -m hertzon.solver.planar_tune PROJECT DESIGN SETUP SWEEP VALUES.json OUT.npz
 
-`python -m hertzon.solver.planar_tune --check examples/Microstrip.hzn` solves a through line once (the
-install check of the build on every platform).
+`python -m hertzon.solver.planar_tune --check examples/Microstrip.hzn` solves a through line and a board as drawn
+once (the install check of the build on every platform).
 
 VALUES.json maps variable names to values ("w": "2.1mm"); OUT.npz holds freq, S and z0 of the sweep (or of the
 solution frequency for "LastAdaptive"). PlanarTuning offers what the reports use of a tuning model."""
@@ -23,6 +23,7 @@ import numpy as np
 from .optimetrics import fmt_value, split_value
 
 ADAPTIVE = "LastAdaptive"
+BOARD_EXAMPLE = "PlanarInvertedF_2G4.hzn"
 
 
 def set_variables(project, design, values: dict) -> None:
@@ -34,13 +35,13 @@ def set_variables(project, design, values: dict) -> None:
 
 def solve_at(project, design, setup_name: str, sweep: str, values: dict, log=None) -> dict:
     """S-parameters of the design with the given variable values over one sweep (or the solution frequency)."""
-    from .planar import extract, planar_frequencies, solve_model
+    from .planar import extract, finite_board, planar_frequencies, solve_model
     set_variables(project, design, values)
     setup = design.setup(setup_name)
     ev = design.evaluator(project)
     f0, sweeps = planar_frequencies(setup, ev)
     sweeps = [s for s in sweeps if s[0] == sweep] if sweep != ADAPTIVE else []
-    model = extract(project, design, ev, f0, log=log)
+    model = extract(project, design, ev, f0, log=log, finite=finite_board(setup))
     out = solve_model(model, f0, sweeps, setup.props.get("MeshLevel", "Fast"), log=log)
     f, S, zc = out[sweep if sweeps else ADAPTIVE]
     zref = [p["zref"] for p in model.ports]
@@ -54,7 +55,8 @@ def solve_at(project, design, setup_name: str, sweep: str, values: dict, log=Non
 
 def check(path: str) -> int:
     """Install check of the method of moments (CI on every platform): the first design of a through-line
-    example read as a planar design and solved at its solution frequency; |S21| must be close to 1."""
+    example read as a planar design and solved at its solution frequency; |S21| must be close to 1. Then the
+    board as drawn in the example BOARD_EXAMPLE of the same folder, see check_board."""
     from ..model.design import Project
     project = Project.load(Path(path))
     design = project.designs[0]
@@ -64,7 +66,27 @@ def check(path: str) -> int:
     s21 = abs(r["S"][0, 1, 0])
     print(f"Planar check: |S21| = {s21:.3f} at {r['freq'][0] / 1e9:.4g} GHz, {r['unknowns']} unknowns, "
           f"{time.time() - t:.1f} s")
-    return 0 if s21 > 0.8 else 1
+    board = Path(path).with_name(BOARD_EXAMPLE)
+    return 0 if s21 > 0.8 and (not board.exists() or check_board(board)) else 1
+
+
+def check_board(path: Path) -> bool:
+    """The antenna on a board as drawn is matched at the solution frequency, and its pattern has the power that the
+    losses leave."""
+    from ..model.design import Project
+    from .planar import extract, planar_frequencies, solve_model
+    project = Project.load(path)
+    design = project.designs[0]
+    ev, setup, t = design.evaluator(project), design.setups[0], time.time()
+    f0, sweeps = planar_frequencies(setup, ev)
+    model = extract(project, design, ev, f0, finite=True)
+    out = solve_model(model, f0, sweeps, log=lambda s: print(s, flush=True), with_fields=True)
+    result, k = out["fields"][ADAPTIVE]
+    s11, balance = abs(result.s[k[0], 0, 0]), float(result.balance["radiated"][k[0], 0])
+    pattern = result.antenna_parameters(k[0])["total_efficiency"]
+    print(f"Planar check, board as drawn: |S11| = {s11:.3f} at {f0 / 1e9:.4g} GHz, {100 * balance:.1f} % radiated, "
+          f"{100 * pattern:.1f} % in the pattern, {out['unknowns']} unknowns, {time.time() - t:.1f} s")
+    return bool(s11 < 0.2 and 0.8 < balance < 0.95 and abs(pattern - balance) < 0.03)
 
 
 def main(argv: list[str]) -> int:
