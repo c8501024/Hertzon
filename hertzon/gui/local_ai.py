@@ -67,7 +67,6 @@ class LocalAiDialog(QDialog):
                                     ("recommended for this computer", m is best), ("set up", m.tag in have)) if on]
             b = QRadioButton(f"{m.title}  ·  {_gb(m.download)} GB" + (f"  ({', '.join(tags)})" if tags else ""))
             b.setEnabled(runtime.fits(m, ram))
-            b.setStyleSheet(theme.css(f"QRadioButton:disabled {{ color:{theme.MUTED} }}"))
             b.setChecked(m is best)
             self.group.addButton(b, i)
             v.addWidget(b)

@@ -114,8 +114,18 @@ def test_apply_optimization_and_tuning_state(server, tmp_path):
         {"eval": 0, "variables": {"Lp": "12mm", "inset": "3mm"}, "cost": 4.0},
         {"eval": 1, "variables": {"Lp": "12.2mm", "inset": "3.1mm"}, "cost": 0.5},
         {"eval": 2, "variables": {"Lp": "12.4mm", "inset": "3.2mm"}, "cost": None}]}))
+    (folder / "best.json").write_text(json.dumps({"eval": 1, "variables": {"Lp": "12.2mm", "inset": "3.1mm"}, "cost": 0.5}))
+    (folder / "status.json").write_text(json.dumps({"state": "done"}))
+    # a finished optimization says that its best values are not in the design until they are applied
+    for tool in ("get_status", "get_results"):
+        r = call(server, tool, optimization="PatchOpt")
+        assert "not in the design" in r["next"] and "apply_optimization(optimization='PatchOpt')" in r["next"]
+    r = error(server, "get_results", kind="sparameters")
+    assert "Setup1 is not solved: run_simulation(setup='Setup1')" in r
     r = call(server, "apply_optimization", optimization="PatchOpt")
     assert r["evaluation"] == 1 and r["applied"] == {"Lp": "12.2mm", "inset": "3.1mm"}
+    for tool in ("get_status", "get_results"):
+        assert "next" not in call(server, tool, optimization="PatchOpt")
     v = call(server, "get_project")["variables"]
     assert v["Lp"] == "12.2mm" and v["inset"] == "3.1mm"
     assert call(server, "apply_optimization", optimization="PatchOpt", evaluation=0)["applied"]["Lp"] == "12mm"
@@ -513,10 +523,20 @@ def test_structure_solver_choice(server, tmp_path):
     assert s["optimizations"][0]["props"]["PlanarStage"] == "P2_MoM"
     s = call(server, "get_project", design="P2_MoM")
     assert s["settings"]["SolutionType"] == "Planar MoM" and s["optimizations"][0]["name"] == "PatchOpt"
-    assert "does not compute this structure" in error(server, "create_structure", key="ifa", solver="MoM")
+    f = call(server, "create_structure", key="ifa", solver="MoM then FEM", name="I")
+    assert f["design_3d"] == "I" and f["planar_design"] == "I_MoM" and "planar copy I_MoM" in f["next"]
+    s = call(server, "get_project", design="I")
+    assert s["optimizations"][0]["props"]["PlanarStage"] == "I_MoM"
+    assert call(server, "get_project", design="I_MoM")["settings"]["SolutionType"] == "Planar MoM"
+    f = call(server, "create_structure", key="ifa", solver="MoM", name="I2")
+    assert f["solver"] == "MoM" and call(server, "get_project", design="I2")["settings"]["SolutionType"] == "Planar MoM"
+    e = error(server, "create_structure", key="dipole", solver="MoM")
+    assert "does not compute this structure" in e and "Planar MoM'" not in e
+    assert "set_design(solution_type='Planar MoM')" in error(server, "create_structure", key="branchline", solver="MoM")
     assert "choose one of" in error(server, "create_structure", key="patch", spec={"f0": 2.45}, solver="SPICE")
     rows = {r["key"]: r for r in call(server, "list_structures")["structures"]}
-    assert rows["patch"]["solvers"] == ["FEM", "MoM", "MoM then FEM"] and "solvers" not in rows["ifa"]
+    assert rows["patch"]["solvers"] == ["FEM", "MoM", "MoM then FEM"] and "solvers" not in rows["dipole"]
+    assert rows["ifa"]["solvers"] == ["FEM", "MoM", "MoM then FEM"]
     assert [r["key"] for r in call(server, "list_structures", key="hairpin")["structures"]] == ["hairpin"]
     assert "No structure" in error(server, "list_structures", key="nothing")
 

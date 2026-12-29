@@ -18,6 +18,7 @@ INK = "#1f2633"
 MUTED = "#6b7385"
 LINE = "#e2e5ea"
 WINDOW = "#f4f5f7"
+LOCKED = ("#8a909c", "#6d7482")     # text of what cannot be used now: (light, dark)
 # which model a circuit block uses: full-wave FEM in cobalt blue (the complement of the gold), the circuit model in
 # brick red; switched automatically (dashed, gold mark) or not usable (grey, crimson mark)
 MODEL_FEM, MODEL_FEM_BG = "#2f6db5", "#e3ecf8"
@@ -74,6 +75,11 @@ def line(colour: str) -> str:
     return _hex(h, 0.24 + 0.3 * (1 - lum), min(s, 0.45 if chroma > 0.08 else 0.12))
 
 
+def locked() -> str:
+    """Text colour of what cannot be used now, for style sheets that set their own text colour."""
+    return LOCKED[dark]
+
+
 _DECLARATION = re.compile(r"(?<![\w-])((?:selection-|alternate-)?background(?:-color)?|selection-color|color|"
                           r"gridline-color|border(?:-(?:top|bottom|left|right))?(?:-color)?)(\s*:\s*)([^;{}\"']+)")
 _COLOUR = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|\bwhite\b|\bblack\b")
@@ -91,6 +97,14 @@ def css(sheet: str) -> str:
         return name + m.group(2) + _COLOUR.sub(lambda c: f(c.group()), m.group(3))
 
     return _DECLARATION.sub(declaration, sheet)
+
+
+def primary_button() -> str:
+    """Style sheet for the one main button of a window (Create, Next): gold, and grey while it is locked."""
+    return css(f"QPushButton {{ background: {GOLD}; color: #ffffff; font-weight: 600; border: 1px solid #b2822a; "
+               "border-radius: 4px; padding: 5px 16px; }"
+               "QPushButton:disabled { background: #eef0f3; border-color: #d9dce2; }"
+               ) + f"QPushButton:disabled {{ color: {locked()}; }}"
 
 
 # ---- matplotlib plots ----------------------------------------------------------------------------
@@ -233,6 +247,11 @@ _FRAME_ROLES = {
     "Dark": ("#9f9f9f", "#15171b"), "Shadow": ("#767676", "#000000"), "BrightText": ("#ffffff", "#ff7a7a"),
     "PlaceholderText": ("#808080", "#7d8595"), "LinkVisited": ("#7a5610", "#c79a45"), "Accent": (GOLD, GOLD),
 }
+# what is locked (Qt: disabled): grey text, and fields in the colour of the window around them
+_LOCKED = {
+    "WindowText": LOCKED, "Text": LOCKED, "ButtonText": LOCKED, "PlaceholderText": LOCKED,
+    "HighlightedText": LOCKED, "Highlight": ("#dfe2e8", "#414754"), "Base": (WINDOW, "#262a31"),
+}
 
 
 def system_is_dark(app) -> bool:
@@ -269,9 +288,8 @@ def apply(app, mode: str = DEFAULT) -> None:
     for group in (QPalette.Active, QPalette.Inactive):
         pal.setColor(group, QPalette.Highlight, QColor("#584a26" if dark else GOLD_BG))
         pal.setColor(group, QPalette.HighlightedText, QColor("#f3f4f7" if dark else INK))
-    if dark or system:
-        for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
-            pal.setColor(QPalette.Disabled, role, QColor("#6d7482" if dark else "#bebebe"))
+    for name, colours in _LOCKED.items():
+        pal.setColor(QPalette.Disabled, getattr(QPalette, name), QColor(colours[dark]))
     app.setPalette(pal)
     # Fusion outlines check boxes, lists and tables in a darker "Window" colour: on dark lists nobody saw the boxes
     for name, window in (("QCheckBox", "#a3abbc"), ("QRadioButton", "#a3abbc"), ("QGroupBox", "#5f6778"),

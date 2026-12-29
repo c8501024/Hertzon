@@ -5,11 +5,35 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Changed
+- **AI assistants:** a finished optimization says that its best values are not in the design until `apply_optimization`
+  writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
+  S-parameters of a setup that is not solved, the answer says how to solve it.
+
 ### Fixed
 - **Planar MoM, ground planes up to the board edge:** as drawn, resonances of the space between two planes that both end at the
   board edge came out 1 to 3 % too low, now about 1 % at most, with the usual 0.2 mm between copper and edge 0.5 % instead of
   1.2 %. Such boards take longer: an inverted-F antenna on four copper layers 34 s instead of 27 s and 4.0 GB of memory instead
   of 2.8 GB. Other boards are solved as before (hertzon-mom 0.3.2).
+- **Design Wizard and AI assistants, solver *MoM* and *MoM then FEM*:** also offered for the inverted-F antenna, the circular
+  and the circularly polarized patch and both UWB monopoles. They were refused with "the planar solver does not compute this
+  structure", although the planar solver computes them since it solves boards as they are drawn. Where the choice does not
+  apply, the message now says why.
+- **Schematic:** the window froze and took gigabytes of memory when the schematic was zoomed far out, again at every
+  progress step of a running analysis or optimization (seen during a multi-fidelity optimization on a Mac). The grid
+  dots become coarser when zoomed out, and zooming out stops while the drawing is still easy to see.
+- **Trackpad:** a two-finger swipe moves the schematic, the board layout and the 3D view, a pinch zooms them. Before, a
+  swipe in any direction zoomed, much too fast in the schematic. Cmd (Ctrl) with a swipe zooms too; a mouse wheel zooms
+  as before. On Windows a swipe still zooms: there it looks like a mouse wheel.
+- **AI Chat, width:** long links, file names, code and tables wrap at the width of the chat. Before, one long link made the
+  whole chat wider than its window, and every message had to be scrolled sideways.
+- **AI Chat, links:** every web address can be clicked, also a long one and one written as code; long addresses are shown
+  short. With Local AI a prepared GitHub issue appears as a link of its own.
+- **Light theme:** fields, buttons, tabs, table rows and menu entries that cannot be used at the moment are grey
+  and no longer look like the others; a locked field has the colour of the window around it.
+- **Both themes:** the locked **Next** and **Create** buttons of the Design Wizard and the start page and the names of
+  locked ribbon buttons are grey too. The lines between the groups of the ribbon are as faint on the dark theme as on the
+  light one.
 
 ## 0.5.3 (2026-12-29)
 

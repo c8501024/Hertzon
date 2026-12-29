@@ -8,6 +8,7 @@ import pytest
 
 from hertzon.model import schema
 from hertzon.model.design import Assignment, Project, Setup, Sweep
+from hertzon.model.structures import CATALOG
 
 pytest.importorskip("hertzon_mom")
 pytest.importorskip("shapely")
@@ -574,3 +575,30 @@ def test_planar_stage_needs_a_planar_copy_with_the_variables(tmp_path):
     p.save(tmp_path / "a.hzn")
     with pytest.raises(ValueError, match="no design named 'Nothing'"):
         Optimizer(str(tmp_path / "a.hzn"), d.name, "PatchOpt", tmp_path / "o")._planar_stage()
+
+
+@pytest.mark.parametrize("key", [s.key for s in CATALOG
+                                 if s.status == "available" and not s.designer])
+def test_wizard_offers_mom_where_the_solver_reads_the_design(key):
+    """The solver choice of the wizard is a list: it must agree with what the planar solver reads, else a structure is
+    refused although it can be computed (the inverted-F antenna was), or offered although it cannot."""
+    from hertzon.model import structures as ST
+    from hertzon.model.design import Project
+    from hertzon.model.planar_stage import NOT_PLANAR, PLANAR_STRUCTURES, planar_copy, why_fem_only
+    from hertzon.solver import planar
+    p = Project("t")
+    r = ST.create_structure(key, project=p)
+    p.materials += r.materials
+    main = next(d for d in r.designs if d.name == r.main)
+    circuit = getattr(main, "kind", "3d") == "circuit"
+    d = planar_copy(r.designs[-1] if circuit else main)
+    p.designs.append(d)
+    ev = d.evaluator(p)
+    try:
+        planar.extract(p, d, ev, ev.freq(d.setups[0].props["Frequency"]), finite=True)
+        read = True
+    except planar.PlanarError:
+        read = False
+    assert read == (key not in NOT_PLANAR)
+    assert (key in PLANAR_STRUCTURES) == (read and not circuit)
+    assert bool(why_fem_only(key)) == (key not in PLANAR_STRUCTURES)

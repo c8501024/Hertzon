@@ -2152,6 +2152,17 @@ def _unconverged_variations(out: Path, rows: list) -> list[str]:
     return bad
 
 
+def _in_design(ctx: Ctx, best: dict) -> bool:
+    """The design has the values of this evaluation (after apply_optimization or Apply to Design)."""
+    now = {**ctx.proj.variables, **ctx.des.variables}
+    return all(now.get(k) == v for k, v in (best.get("variables") or {}).items())
+
+
+def _apply_hint(name: str) -> str:
+    return ("The best values are not in the design: it still has its own ones, and so has every analysis of it. When "
+            f"they are good, apply_optimization(optimization='{name}') writes them into the design")
+
+
 def _study_status(ctx: Ctx, name: str, kind: str) -> dict:
     from ..solver.results import ResultStore, run_status
     out = _study_dir(ctx, name)
@@ -2199,6 +2210,8 @@ def _study_status(ctx: Ctx, name: str, kind: str) -> dict:
             res["evaluations"] = len(hist)
             if best:
                 res["best_cost"] = best.get("cost")
+                if state not in ("running", "queued") and not _in_design(ctx, best):
+                    res["next"] = _apply_hint(name)
         if p is not None or state in ("failed", "running"):
             res["log"] = _log_tail(out)
     return res
@@ -2350,6 +2363,13 @@ def _cut(q: dict, name: str, phi_deg: float, to_db, n: int):
             name + "_dB": [_r(to_db(v[i]), 4) for i in idx]}
 
 
+def _unsolved(ctx: Ctx, setup: str) -> str:
+    state = _status(ctx, setup)["state"]
+    todo = ("get_status with wait_seconds follows it" if state in ("running", "queued")
+            else f"run_simulation(setup='{setup}') solves it")
+    return f". {setup} is {state}: {todo}"
+
+
 def _study_results(ctx: Ctx, name: str, kind: str, args) -> dict:
     from ..solver.results import ResultStore
     st = ResultStore(_study_dir(ctx, name))
@@ -2365,9 +2385,10 @@ def _study_results(ctx: Ctx, name: str, kind: str, args) -> dict:
     hist = (st.read_json("history.json") or {}).get("evaluations", [])
     if not hist:
         raise ToolError(f"No results for '{name}' yet (run_simulation(optimization=...))")
-    return {"optimization": name, "best": st.read_json("best.json"), "summary": st.read_json("summary.json"),
+    best = st.read_json("best.json")
+    return {"optimization": name, "best": best, "summary": st.read_json("summary.json"),
             "evaluations": len(hist), "last": hist[-min(n, 10):],
-            "note": "Apply the best values with set_design variables when they are good."}
+            **({"next": _apply_hint(name)} if best and not _in_design(ctx, best) else {})}
 
 
 def sp_table(f, Sm, args: dict, ev) -> list[dict]:
@@ -2550,7 +2571,7 @@ def t_get_results(args):
         sol = args.get("solution") or next((s for s in sols if s != "LastAdaptive"), "LastAdaptive")
         data = st.sparams(sol)
         if data is None:
-            raise ToolError(f"No S-parameters for '{sol}'; solutions: {sols}")
+            raise ToolError(f"No S-parameters for '{sol}'; solutions: {sols}" + ("" if sols else _unsolved(ctx, setup)))
         f = np.asarray(data["freq"], float)
         Sm = np.asarray(data["S"])
         out_ = {"solution": sol, "ports": Sm.shape[1], "rows": sp_table(f, Sm, args, ev)}

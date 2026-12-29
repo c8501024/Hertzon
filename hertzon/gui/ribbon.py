@@ -20,7 +20,6 @@ QTabWidget#Ribbon > QTabBar::tab:hover:!selected { color: #1f2633; }
 QWidget#RibbonPage { background: #ffffff; }
 QFrame#RibbonGroup { background: transparent; }
 QLabel#RibbonGroupTitle { color: #6b7385; font-size: 11px; }
-QFrame#RibbonSep { color: #e2e5ea; }
 QToolButton#RibbonLarge, QToolButton#RibbonSmall { border: 1px solid transparent; border-radius: 5px; padding: 1px 3px;
     background: transparent; color: #1f2633; }
 QToolButton#RibbonLarge:hover, QToolButton#RibbonSmall:hover { background: #fbf3e2; border-color: #ecd7a8; }
@@ -175,7 +174,9 @@ class Ribbon(QTabWidget):
         super().__init__(parent)
         self.setObjectName("Ribbon")
         self.setDocumentMode(False)
-        self.setStyleSheet(theme.css(STYLE))
+        self.setStyleSheet(theme.css(STYLE) + f"QFrame#RibbonSep {{ color: {theme.line(theme.LINE)}; }} "
+                           "QToolButton#RibbonLarge:disabled, QToolButton#RibbonSmall:disabled "
+                           f"{{ color: {theme.locked()}; }}")
         self.setFixedHeight(118)                # room for the thin scroll bar of a page on a narrow screen
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
