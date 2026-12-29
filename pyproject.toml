@@ -39,7 +39,7 @@ dependencies = [
     "keyring>=24",                # MIT, API tokens and keys of Tools > Options in the key store of the OS
     # GPL-2.0+, the 2.5D method of moments of the experimental "Planar MoM" design type (pure Python + numba,
     # same authors). Pinned to a commit; packaging/offline_wheels.py builds its wheel for the offline packages.
-    "hertzon-mom @ https://github.com/c8501024/hertzon-mom/archive/65103d61cb73e376cedee51eafb5d6584c53f312.zip",
+    "hertzon-mom @ https://github.com/c8501024/hertzon-mom/archive/b0eb5d4bcc6fd64724ac286a51d1e2e22c860a53.zip",
     "truststore>=0.9",            # MIT, HTTPS checked against the certificate store of the OS (hertzon/net.py)
 ]
 

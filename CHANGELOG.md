@@ -18,7 +18,7 @@ the GitHub release notes.
 - **AI assistants:** a finished optimization says that its best values are not in the design until `apply_optimization`
   writes them into it (a small local model reported a patch as tuned without that step). When an assistant asks for the
   S-parameters of a setup that is not solved, the answer says how to solve it.
-- **Planar MoM, board as drawn:** faster, and with less memory (hertzon-mom 0.3.3). An inverted-F antenna on four copper layers
+- **Planar MoM, board as drawn:** faster, and with less memory (hertzon-mom 0.3.4). An inverted-F antenna on four copper layers
   takes 4 s and 1.0 GB instead of 21 s and 2.9 GB, the 1×4 patch array 15 s instead of 45 s, a feed network with four outputs on
   thick FR4 18 s instead of 105 s, filters and couplers about half the time. A small antenna on one layer takes one second as
   before.
@@ -32,9 +32,14 @@ the GitHub release notes.
   1.2 %.
 - **Planar MoM, antennas beside their ground:** as drawn, the resonance of an inverted-F antenna is closer to a fine 3D FEM: on one
   layer 2.444 instead of 2.439 GHz (FEM 2.450), on four layers 2.398 instead of 2.394 GHz (FEM 2.405).
-- **Planar MoM, low frequencies:** where the frequency is too low for the precision of the solver, a warning says how large the
-  error of the S-parameters may be, with a board of 30 to 45 mm below about 100 MHz. Before, they were wrong there without a
-  word, S11 of the antenna on four layers for example by 0.1 at 30 MHz and by 1 at 70 MHz.
+- **Planar MoM, low frequencies:** as drawn, the S-parameters are right from 1 kHz on. Before, they were wrong below about 100 MHz
+  on boards of 30 to 45 mm without a word: in a sweep from 10 to 100 MHz, S11 of an antenna on four layers was off by up to 1 and
+  larger than 1. Frequencies below 1 MHz were refused. Printed coils can be computed now, too, such as NFC antennas at 13.56 MHz:
+  one with four turns has 1.157 µH, 1.143 µH by formula.
+- **Planar MoM, thin boards:** as drawn, the copper loss is right at all frequencies. On boards of 0.1 mm and thinner it came out
+  up to 30 times too high below the resonance, and the loss in the substrate negative. At the resonance both were right.
+- **Planar MoM, accuracy:** every sweep estimates the error of its solution, and a warning says where S may be off by more than
+  0.005.
 - **Design Wizard and AI assistants, solver *MoM* and *MoM then FEM*:** also offered for the inverted-F antenna, the circular
   and the circularly polarized patch and both UWB monopoles. They were refused with "the planar solver does not compute this
   structure", although the planar solver computes them since it solves boards as they are drawn. Where the choice does not
