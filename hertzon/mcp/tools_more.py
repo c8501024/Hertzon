@@ -332,8 +332,17 @@ def _solver_result(d: Design, solver: str) -> dict:
 def t_list_structures(args):
     from ..model import structures as ST
     from ..model.planar_stage import LIMITS, PLANAR_STRUCTURES, SOLVERS
+    key = args.get("key")
+    if key and key not in {st.key for st in ST.CATALOG}:
+        raise ToolError(f"No structure '{key}'; keys: {', '.join(st.key for st in ST.CATALOG)}")
+    if args.get("brief") and not key:
+        return {"structures": [f"{st.key}: {st.title}. {st.use}" for st in ST.CATALOG if st.status == ST.AVAILABLE],
+                "planned": [st.title for st in ST.CATALOG if st.status != ST.AVAILABLE],
+                "next": "list_structures(key=...) for the fields of one, then create_structure(key=..., spec=...)"}
     out = []
     for st in ST.CATALOG:
+        if key and st.key != key:
+            continue
         row = {"key": st.key, "title": st.title, "category": st.category, "status": st.status,
                "description": st.description, "use": st.use, "ports": st.ports}
         if st.status == ST.AVAILABLE:
@@ -1660,7 +1669,9 @@ TOOLS = [
          "ready-to-solve, parametrized design (antennas incl. patch, IFA, dipole, monopole, UWB, arrays; matching; "
          "couplers; dividers; filters incl. hairpin, edge-coupled, diplexer; feed networks). Per structure: status, "
          "the fields of its specification with defaults, what it builds and how it is optimized. Start here for "
-         "any standard antenna or circuit structure.", _schema({}), t_list_structures, read_only=True),
+         "any standard antenna or circuit structure.",
+         _schema({"key": {"type": "string", "description": "only this structure"},
+                  "brief": {"type": "boolean", "description": "only keys, names and uses"}}), t_list_structures, read_only=True),
     Tool("create_structure", "Tools > Design Wizard: build a structure of list_structures from its specification "
          "as new design(s) of the project, with synthesized start values, named variables, setup, sweep and a "
          "ready optimization (run_simulation(optimization=...), then apply_optimization). Available keys: "

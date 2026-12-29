@@ -22,9 +22,9 @@ PROTOCOL_VERSION = 1
 class Agent:
     key: str
     title: str                     # shown in the chat and the Project Manager
-    programs: tuple[str, ...]      # command names, first found wins
+    programs: tuple[str, ...] = () # command names, first found wins
     args: tuple[str, ...] = ()
-    kind: str = "acp"              # "claude" (stream-json) or "acp"
+    kind: str = "acp"              # "claude" (stream-json), "acp" or "local" (Hertzon's own agent, hertzon/localai)
     setup_url: str = ""
     sign_in: str = ""              # how the user signs in, shown when the agent says it is not signed in
     hint: str = ""                 # one line in Tools > AI Assistants
@@ -49,6 +49,7 @@ AGENTS: dict[str, Agent] = {a.key: a for a in (
     Agent("codex", "Codex", ("codex-acp",), setup_url="https://github.com/zed-industries/codex-acp",
           sign_in="run codex once in a terminal and sign in (ChatGPT account or OpenAI API key)",
           hint="Codex through codex-acp"),
+    Agent("local", "Local AI", kind="local", hint="Local AI: an open model on this computer, no account"),
 )}
 
 
@@ -62,6 +63,9 @@ def find_program(a: Agent) -> str | None:
     if a.kind == "claude":
         from ..mcp.clients import _claude_cli
         return _claude_cli()
+    if a.kind == "local":                       # set up: the program and at least one model
+        from ..localai import runtime
+        return str(runtime.program()) if runtime.ready() else None
     home = Path.home()
     for name in a.programs:
         p = shutil.which(name)
@@ -85,6 +89,14 @@ def find_program(a: Agent) -> str | None:
 def installed() -> list[str]:
     """Keys of the agents found on this computer, in the order of AGENTS."""
     return [k for k, a in AGENTS.items() if find_program(a)]
+
+
+def offered() -> list[str]:
+    """The agents a new chat can choose: those found, Claude Code and Local AI always (the chat then helps to set
+    them up)."""
+    from ..localai import runtime
+    found = installed()
+    return [k for k in AGENTS if k in found or k == "claude" or (k == "local" and runtime.supported())]
 
 
 def command(program: str, args: list[str]) -> tuple[str, list[str]]:

@@ -432,13 +432,21 @@ class AiAssistantsDialog(QDialog):
         from . import ai_agents
         found = set(ai_agents.installed())
         rows = "".join(f"<br>{'✓' if k in found else '–'} {a.hint}"
-                       + ("" if k in found else f" (<a href='{a.setup_url}'>install</a>)")
+                       + ("" if k in found or not a.setup_url else f" (<a href='{a.setup_url}'>install</a>)")
                        for k, a in ai_agents.AGENTS.items())
         self.agents = QLabel("Agents for the chat (chosen for each new chat, only installed ones are offered):" + rows)
         self.agents.setTextFormat(Qt.RichText)
         self.agents.setOpenExternalLinks(True)
         self.agents.setContentsMargins(22, 0, 0, 0)
         lay.addWidget(self.agents)
+        lrow = QHBoxLayout()
+        lrow.setContentsMargins(22, 0, 0, 0)
+        self.local = QPushButton("Set up local AI…")
+        self.local.setToolTip("Download an open language model for the AI Chat that runs on this computer")
+        self.local.clicked.connect(self._setup_local)
+        lrow.addWidget(self.local)
+        lrow.addStretch(1)
+        lay.addLayout(lrow)
         box = QGroupBox("Register the Hertzon server")
         g = QGridLayout(box)
         self.status = {}
@@ -479,6 +487,11 @@ class AiAssistantsDialog(QDialog):
             self.chat.blockSignals(False)
             return
         self.win.set_ai_chat_enabled(on)
+
+    def _setup_local(self) -> None:
+        from .local_ai import open_setup
+        self.accept()                             # this dialog is modal, the setup goes on beside the work
+        open_setup(self.win)
 
     def _toggle_live(self, on: bool) -> None:
         self.win.settings.setValue("ai/live_link", on)

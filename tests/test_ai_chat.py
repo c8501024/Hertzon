@@ -467,7 +467,7 @@ def test_acp_agent_chat(tmp_path, monkeypatch):
     win = _Win(str(tmp_path / "p.hzn"))
     panel = ai_chat.ChatPanel(win, program=sys.executable)
     panel.programs["gemini"] = (sys.executable, str(fake), str(wire))
-    assert [panel.agent_box.itemData(i) for i in range(panel.agent_box.count())] == ["claude", "gemini"]
+    assert [panel.agent_box.itemData(i) for i in range(panel.agent_box.count())] == ["claude", "gemini", "local"]
     panel.new_chat("gemini")
     assert panel.current.agent == "gemini" and not panel.model.isVisible()
     panel.input.setPlainText("Hallo Gemini")

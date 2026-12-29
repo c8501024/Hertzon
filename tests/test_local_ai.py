@@ -1,0 +1,373 @@
+"""Local AI: choice of the model, setup, and the agent with a stand-in for the model server and Hertzon's real MCP
+server. No download, no model."""
+import http.server
+import io
+import json
+import os
+import sys
+import tarfile
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from hertzon.localai import agent, runtime
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+@pytest.fixture(autouse=True)
+def _home(tmp_path, monkeypatch):
+    monkeypatch.setenv("OLLAMA_MODELS", str(tmp_path / "no-ollama"))
+    monkeypatch.setenv("HERTZON_HOME", str(tmp_path / "home"))
+
+
+class Ollama:
+    """A stand-in for the model server: answers /api/chat from a list, keeps the requests."""
+
+    def __init__(self):
+        outer = self
+        self.answers, self.requests, self.unloaded = [], [], []
+        self.slow = threading.Event()
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, lines, code=200):
+                self.send_response(code)
+                self.end_headers()
+                for d in lines:
+                    self.wfile.write((json.dumps(d) + "\n").encode())
+                    self.wfile.flush()
+
+            def do_GET(self):  # noqa: N802
+                self._send([{"version": "0"} if self.path == "/api/version" else {"models": [{"model": "m"}]}])
+
+            def do_POST(self):  # noqa: N802
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/generate":
+                    outer.unloaded.append(body)
+                    self._send([{}])
+                elif self.path == "/api/pull":
+                    self._send(outer.answers.pop(0))
+                else:
+                    outer.requests.append(body)
+                    a = outer.answers.pop(0)
+                    if a == "slow":
+                        self._send([{"message": {"content": "I"}}])
+                        outer.slow.set()
+                        time.sleep(5)
+                    elif isinstance(a, tuple):
+                        self._send([{"error": a[1]}], a[0])
+                    else:
+                        self._send([{"message": m} for m in a] + [{"done": True}])
+        self.http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.http.daemon_threads = True
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.http.server_port}"
+
+
+@pytest.fixture
+def ollama(monkeypatch):
+    o = Ollama()
+    monkeypatch.setattr(runtime, "start", lambda owner=0: o.url)
+    yield o
+    o.http.shutdown()
+
+
+def call(name, /, **args):
+    return [{"tool_calls": [{"function": {"name": name, "arguments": args}}]}]
+
+
+# ---- choice of the model and setup ------------------------------------------------------------------------------
+def test_recommended_model():
+    assert runtime.recommend(64).tag == "qwen4:35b-a3b"
+    assert runtime.recommend(32).tag == runtime.recommend(31.3).tag == "muse-glimmer-1.5:30b"
+    assert runtime.recommend(16).tag == "qwen3.5:9b"
+    assert runtime.recommend(8) is None
+
+
+def _package(monkeypatch, sha=None):
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w:gz") as t:
+        i = tarfile.TarInfo("ollama")
+        i.size = 4
+        t.addfile(i, io.BytesIO(b"prog"))
+    data = b.getvalue()
+    import hashlib
+    monkeypatch.setitem(runtime.OLLAMA_FILES, runtime.system(),
+                        ("ollama-darwin.tgz", sha or hashlib.sha256(data).hexdigest(), len(data)))
+    monkeypatch.setattr(runtime.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(data))
+
+
+def test_program_is_checked_and_unpacked(monkeypatch):
+    _package(monkeypatch)
+    old = runtime.home() / "ollama-0.1.0"
+    old.mkdir(parents=True)
+    runtime.install_program(lambda *a: None, lambda: False)
+    assert runtime.program().read_bytes() == b"prog"
+    assert not old.exists() and not list(runtime.home().glob("*.part"))
+
+
+def test_damaged_or_stopped_download_leaves_nothing(monkeypatch):
+    _package(monkeypatch, sha="0" * 64)
+    with pytest.raises(runtime.LocalAiError, match="checksum"):
+        runtime.install_program(lambda *a: None, lambda: False)
+    with pytest.raises(runtime.Cancelled):
+        runtime.install_program(lambda *a: None, lambda: True)
+    assert runtime.program() is None and not list(runtime.home().iterdir())
+
+
+def test_setup_downloads_checks_and_remembers(monkeypatch, ollama):
+    _package(monkeypatch)
+    ollama.answers = [[{"status": "pulling manifest"}, {"digest": "a", "total": 100, "completed": 40},
+                       {"digest": "a", "total": 100, "completed": 100}, {"status": "success"}],
+                      call("set_frequency", GHz=2.45)]
+    seen = []
+    # the stand-in answers in the streaming form; the check wants one object
+    monkeypatch.setattr(runtime.json, "load", lambda r: json.loads(r.readline()))
+    ollama.answers.append([{"content": "A patch antenna"}])          # the speed is measured apart from the tool call
+    runtime.setup("qwen3.5:9b", lambda *a: seen.append(a))
+    assert "tools" not in ollama.requests[-1] and len(ollama.requests) == 2
+    assert runtime.ready() == ["qwen3.5:9b"]
+    assert any(s[0] == "Downloading the model" and s[1] == 40 for s in seen)
+
+
+def test_model_without_tool_call_is_refused(monkeypatch, ollama):
+    ollama.answers = [[{"content": "Done!"}]]
+    monkeypatch.setattr(runtime.json, "load", lambda r: json.loads(r.readline()))
+    with pytest.raises(runtime.LocalAiError, match="did not use the tool"):
+        runtime.check(ollama.url, "qwen3.5:9b")
+
+
+def test_no_disk_space(monkeypatch):
+    monkeypatch.setattr(runtime.shutil, "disk_usage", lambda p: type("U", (), {"free": 1e9})())
+    with pytest.raises(runtime.LocalAiError, match="disk space"):
+        runtime.setup("qwen4:35b-a3b", lambda *a: None)
+
+
+def test_model_of_an_installed_ollama_is_reused(tmp_path, monkeypatch):
+    src = tmp_path / "models"
+    monkeypatch.setenv("OLLAMA_MODELS", str(src))
+    assert runtime.adopt("qwen4:35b-a3b") == 0
+    blob = "a" * 64
+    m = src / "manifests" / "registry.ollama.ai" / "library" / "qwen4" / "latest"
+    m.parent.mkdir(parents=True)
+    m.write_text(json.dumps({"config": {"digest": "sha256:../x"}, "layers": [{"digest": "sha256:" + blob}]}))
+    (src / "blobs").mkdir()
+    (src / "blobs" / ("sha256-" + blob)).write_bytes(b"12345")
+    assert runtime.adopt("qwen4:35b-a3b") == runtime.adopt("qwen4:35b-a3b") == 5
+    mine = runtime.home() / "models" / "blobs" / ("sha256-" + blob)
+    assert mine.samefile(src / "blobs" / ("sha256-" + blob))
+    mine.unlink()
+    assert (src / "blobs" / ("sha256-" + blob)).read_bytes() == b"12345"
+
+
+def test_unload_before_an_analysis(monkeypatch, ollama):
+    assert runtime.unload() is False                       # no server of Hertzon: nothing is asked
+    runtime._write(runtime._server_file(), {"pid": 1, "port": 1})
+    monkeypatch.setattr(runtime, "running", lambda: ollama.url)
+    assert runtime.unload() is True
+    assert ollama.unloaded == [{"model": "m", "keep_alive": 0}]
+
+
+def test_stop_leaves_foreign_processes_alone():
+    runtime._write(runtime._server_file(), {"pid": os.getpid(), "port": 1, "owner": 5})
+    runtime.stop(owner=6)
+    assert runtime._server_file().exists()
+    runtime.stop(owner=5)                                  # this test process is not a server of Hertzon
+    assert not runtime._server_file().exists()
+
+
+# ---- the agent --------------------------------------------------------------------------------------------------
+class Out:
+    def __init__(self):
+        self.events = []
+
+    def write(self, s):
+        self.events.append(json.loads(s))
+
+    def flush(self):
+        pass
+
+
+@pytest.fixture
+def bot(ollama):
+    mcp = agent.Mcp({"command": sys.executable, "args": ["-m", "hertzon.mcp"],
+                     "env": {"PYTHONPATH": str(Path(__file__).resolve().parents[1])}}, threading.Event())
+    a = agent.Agent(mcp, "qwen3.5:9b", "You are in Hertzon.", None, 0, Out())
+    a.ollama = ollama
+    yield a
+    mcp.close()
+
+
+def results(a):
+    return [b for e in a.out.events if e["type"] == "user" for b in e["message"]["content"]]
+
+
+def test_agent_calls_hertzon_tools(bot):
+    bot.ollama.answers = [call("list_structures"), call("tool_info", name="list_examples"),
+                          call("use_tool", name="list_examples", arguments="{}"), [{"content": "Fer"}, {"content": "tig"}]]
+    bot.turn("Was gibt es?")
+    assert [r["is_error"] for r in results(bot)] == [False] * 3
+    names = [b["name"] for e in bot.out.events if e["type"] == "assistant" for b in e["message"]["content"]
+             if b["type"] == "tool_use"]
+    assert names == ["mcp__hertzon__list_structures", "mcp__hertzon__tool_info", "mcp__hertzon__list_examples"]
+    assert bot.out.events[-1]["type"] == "result" and not bot.out.events[-1]["is_error"]
+    assert bot.messages[-1]["content"] == "Fertig"
+    first, last = bot.ollama.requests[0]["messages"], bot.ollama.requests[-1]["messages"]
+    assert last[:len(first)] == first                      # the beginning stays: the server need not read it again
+    again = agent.Agent(bot.mcp, "qwen3.5:9b", "", bot.session, 0, Out())
+    assert again.messages == bot.messages
+
+
+def test_large_answers_fit_a_local_model(bot):
+    text, _, ok = bot.do({"name": "list_structures", "arguments": {}})
+    assert ok and len(text) < 5000 and "butler: Butler matrix" in text         # all of them, to the last one
+    text, _, ok = bot.do({"name": "list_structures", "arguments": {"key": "hairpin"}})
+    assert ok and len(agent.clip(text)) == len(text) and '"fields"' in text
+    args, note = agent.smaller("get_results", {"kind": "sparameters", "frequencies": [f"{i}MHz" for i in range(301)]})
+    assert len(args["frequencies"]) == agent.MAX_POINTS and "301" in note
+    assert (args["frequencies"][0], args["frequencies"][-1]) == ("0MHz", "300MHz")
+    assert agent.smaller("get_results", {"max_points": 301})[0]["max_points"] == agent.MAX_POINTS
+    assert agent.smaller("get_results", {"max_points": 20}) == ({"max_points": 20}, "")
+
+
+def test_every_tool_is_offered_in_full_or_by_name(bot):
+    full = {t["function"]["name"] for t in bot.tools}
+    assert set(agent.CORE) <= set(bot.mcp.tools)
+    assert set(bot.mcp.tools) == (full - {"tool_info", "use_tool"}) | set(bot.more)
+    assert all(n in bot.system for n in bot.more)
+    assert all(bot_limit(bot, m) > 20000 for m in runtime.MODELS)      # room for the conversation in every model
+
+
+def bot_limit(bot, m):
+    return agent.Agent(bot.mcp, m.tag, "x" * 500, None, 0, Out()).limit
+
+
+def test_repeated_error_ends_the_turn(bot):
+    bot.ollama.answers = [call("no_such_tool", a=1)] * 5
+    bot.turn("x")
+    assert "repeated a failing call" in bot.out.events[-1]["result"]
+    assert len(bot.ollama.requests) == 3
+
+
+def test_unknown_thinking_effort_falls_back(bot):
+    bot.think = "low"
+    bot.ollama.answers = [(400, "think value not supported"), [{"content": "ok"}]]
+    bot.turn("x")
+    assert "think" in bot.ollama.requests[0] and "think" not in bot.ollama.requests[1]
+    assert not bot.out.events[-1]["is_error"]
+
+
+def test_stop_while_the_model_writes(bot):
+    bot.ollama.answers = ["slow"]
+    t = threading.Thread(target=bot.turn, args=("x",))
+    t.start()
+    assert bot.ollama.slow.wait(5)
+    t0 = time.monotonic()
+    bot.stop.set()
+    t.join(4)
+    assert not t.is_alive() and time.monotonic() - t0 < 2
+    assert bot.messages[-1]["role"] == "assistant"         # the next message continues a well-formed conversation
+
+
+def test_analysis_is_followed_without_the_model(bot, monkeypatch):
+    seen = []
+
+    def tool(name, args):
+        seen.append((name, args))
+        if name == "run_simulation":
+            return '{\n "started": true\n}\nDesign guides: {x}'.replace("{x}", ""), [], True
+        return json.dumps({"state": "running" if len(seen) < 4 else "done", "passes": 5}, indent=1), [], True
+    monkeypatch.setattr(bot.mcp, "tool", tool)
+    text, _, ok = bot.do({"name": "run_simulation", "arguments": {"setup": "S1"}})
+    assert ok and '"done"' in text
+    assert [n for n, _ in seen] == ["run_simulation"] + ["get_status"] * 3
+    assert seen[1][1]["setup"] == "S1"
+
+
+def test_compact_keeps_the_task_and_pairs():
+    msgs = []
+    for k in range(4):
+        msgs.append({"role": "user", "content": f"task {k}"})
+        for _ in range(5):
+            msgs.append({"role": "assistant", "content": "", "thinking": "t" * 500,
+                         "tool_calls": [{"function": {"name": "a", "arguments": {}}}]})
+            msgs.append({"role": "tool", "tool_name": "a", "content": "r" * 5000})
+        msgs.append({"role": "user", "content": agent.PICTURE, "images": ["x"]})
+    assert agent.compact(msgs, 30000)
+    assert agent.size(msgs) <= 18000
+    assert "task 3" in [m["content"] for m in msgs]
+    assert sum(m["role"] == "tool" for m in msgs) == sum(bool(m.get("tool_calls")) for m in msgs)
+    assert not agent.compact(msgs, 30000)
+
+
+# ---- in the window ----------------------------------------------------------------------------------------------
+def test_chat_offers_setup_then_runs_the_agent(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QLabel, QToolButton
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui import ai_agents, ai_chat, local_ai
+    from test_ai_chat import _Win
+    monkeypatch.setattr(ai_agents, "installed", lambda: ["claude"])
+    (tmp_path / "p.hzn").write_text("{}", encoding="utf-8")
+    panel = ai_chat.ChatPanel(_Win(str(tmp_path / "p.hzn")))
+    opened = []
+    monkeypatch.setattr(local_ai, "open_setup", lambda win: opened.append(win))
+    panel.agent_box.setCurrentIndex(panel.agent_box.findData("local"))
+    b = next(b for b in panel.findChildren(QToolButton) if b.text() == ai_chat.ACTIONS["local_setup"])
+    b.click()
+    assert opened and panel.current.agent == "local"
+    assert panel.current.model == "" and panel.head_sub.text() == "Local AI · ready"
+
+    monkeypatch.setattr(runtime, "ready", lambda: ["qwen3.5:9b"])
+    panel.local_ready("qwen3.5:9b", "ready")
+    assert panel.current.model == "qwen3.5:9b" and panel.model.currentText() == "Qwen3.5 9B"
+    assert panel.access.isHidden() and not panel.model.isHidden()
+    assert "Qwen3.5 9B" in panel.head_sub.text()
+    # the real agent process; without the program it says so in the chat
+    panel.input.setPlainText("Hallo")
+    panel.send()
+    args = panel.runner.args_for(None)
+    assert args[:2] == ["-m", "hertzon.localai.agent"]
+    end = time.monotonic() + 60
+    while panel.status == "working" and time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.02)
+    assert panel.status == "error"
+    assert any("Local AI is not set up yet" in w.text() for w in panel.findChildren(QLabel))
+    assert panel.current.transcript                        # kept with the project
+    panel.shutdown()
+
+
+def test_switching_agents_keeps_their_models(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from hertzon.gui import ai_agents, ai_chat
+    from test_ai_chat import _Win
+    monkeypatch.setattr(ai_agents, "installed", lambda: ["claude", "local"])
+    monkeypatch.setattr(runtime, "ready", lambda: ["muse-glimmer-1.5:30b", "qwen3.5:9b"])
+    win = _Win(str(tmp_path / "p.hzn"))
+    win.settings["ai/chat_model"] = "opus"
+    panel = ai_chat.ChatPanel(win)
+    assert panel.current.model == "opus"
+    panel.agent_box.setCurrentIndex(panel.agent_box.findData("local"))
+    assert panel.current.model == "muse-glimmer-1.5:30b"
+    panel.agent_box.setCurrentIndex(panel.agent_box.findData("claude"))
+    assert panel.current.model == "opus" and win.settings["ai/chat_model"] == "opus"
+
+
+def test_setup_dialog_closes():
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui.local_ai import LocalAiDialog
+    d = LocalAiDialog(None)
+    for leave in (d.close_btn.click, d.close, lambda: QTest.keyClick(d, Qt.Key_Escape)):
+        d.show()
+        app.processEvents()
+        leave()
+        assert not d.isVisible()
