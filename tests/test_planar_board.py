@@ -92,8 +92,10 @@ def test_board_of_a_new_setup():
     assert board == "Infinite" and "ground" in why
     p, d = _microstrip()
     d.add_object("CreateBox", "Upper", material="sub", Position="-W/2,0,h", XSize="W", YSize="L", ZSize="h")
+    assert new_board(p, d) == new_board(p, d, 3e9) == ("As drawn", "")
+    d.obj("Upper").history[0].props["YSize"] = "L/2"                              # layers that do not end together
     board, why = new_board(p, d)
-    assert board == "Infinite" and "several dielectric layers" in why
+    assert board == "Infinite" and "different outlines" in why
     p, d = _inverted_f()                                                          # neither can be solved: no reason to change
     d.excitations[0].kind = "Wave Port"
     assert new_board(p, d, 2.4e9) == ("As drawn", "")
@@ -146,9 +148,9 @@ def test_window_gives_new_setups_a_board(monkeypatch):
     answer[0] = mw.QMessageBox.No
     w.add_setup()
     assert d.setups[2].props["Board"] == "As drawn" and said.pop()
-    d.add_object("CreateBox", "Upper", material="sub", Position="-W/2,0,h", XSize="W", YSize="L", ZSize="h")
+    d.add_object("CreateBox", "Upper", material="sub", Position="-W/2,0,h", XSize="W", YSize="L/2", ZSize="h")
     w.add_setup()
-    assert d.setups[3].props["Board"] == "Infinite" and "several dielectric layers" in notes[-1] and said == []
+    assert d.setups[3].props["Board"] == "Infinite" and "different outlines" in notes[-1] and said == []
 
     # a 3D FEM design becomes planar
     monkeypatch.setattr(mw, "SolutionTypeDialog", lambda doc, parent: SimpleNamespace(
@@ -192,14 +194,107 @@ def test_reads_the_board_as_drawn():
     d.excitations[1].props["IntegrationLine"] = ""  # across the sides that touch metal
     assert _read(p, d).ports[1]["ref"] == pytest.approx((0, 15e-3), abs=1e-9)
     geo = m.geometry()
-    assert geo["ports"][1]["layer"] == "top" and geo["vias"][0]["n"] == 8 and len(geo["board"]["coordinates"][0]) == 7
+    assert geo["ports"][1]["layer"] == 1 and geo["vias"][0]["n"] == 8 and len(geo["board"]["coordinates"][0]) == 7
+
+
+def _four_layers():
+    """Copper on four interfaces of a board of three dielectrics with fillings beside the inner copper: a line on top over
+    the upper ground, one on the underside over the lower ground, a via between them through a hole in both grounds and a
+    via that joins the grounds."""
+    from hertzon.model.materials import Material
+    p = Project()
+    d = p.designs[0]
+    d.settings["SolutionType"] = "Planar MoM"
+    p.materials += [Material(name="core", permittivity="4.4", loss_tangent="0.02"),
+                    Material(name="pre", permittivity="4.1", loss_tangent="0.015")]
+    z = [0, 0.2, 0.235, 1.2, 1.235, 1.435]                 # mm: the 0.035 mm are the thickness of the inner copper
+    for i, mat in enumerate(("pre", "pre", "core", "pre", "pre")):
+        d.add_object("CreateBox", f"Layer{i}", material=mat, Position=f"0,0,{z[i]}mm", XSize="20mm", YSize="12mm",
+                     ZSize=f"{z[i + 1] - z[i]:.6g}mm")
+    sheets = {"Top": (2, 5.8, z[5], 8.3, 0.4), "Under": (9.7, 5.8, z[0], 8.3, 0.4), "Gnd1": (0, 0, z[1], 20, 12),
+              "Gnd2": (0, 0, z[3], 20, 12)}
+    for name, (x, y, h, w, l) in sheets.items():
+        d.add_object("CreateRectangle", name, Position=f"{x}mm,{y}mm,{h}mm", Axis="Z", XSize=f"{w}mm", YSize=f"{l}mm")
+    for name in ("Gnd1", "Gnd2"):
+        d.add_object("CreateCircle", f"Hole{name}", CenterPosition=f"10mm,6mm,{sheets[name][2]}mm", Axis="Z", Radius="0.6mm")
+        _cut(d, name, f"Hole{name}")
+    d.add_object("CreateCylinder", "Through", material="copper", CenterPosition="10mm,6mm,0", Axis="Z", Radius="0.15mm",
+                 Height=f"{z[5]}mm")
+    d.add_object("CreateCylinder", "Joint", material="copper", CenterPosition=f"10mm,8mm,{z[1]}mm", Axis="Z",
+                 Radius="0.15mm", Height=f"{z[3] - z[1]}mm")
+    d.add_object("CreateRectangle", "P1", Position=f"2mm,5.8mm,{z[3]}mm", Axis="X", YSize="0.4mm", ZSize=f"{z[5] - z[3]}mm")
+    d.add_object("CreateRectangle", "P2", Position="18mm,5.8mm,0", Axis="X", YSize="0.4mm", ZSize=f"{z[1]}mm")
+    d.boundaries.append(_copper("Copper", list(sheets)))
+    d.excitations += [_port("1", 1, "P1", f"2mm,6mm,{z[3]}mm;2mm,6mm,{z[5]}mm"),
+                      _port("2", 2, "P2", f"18mm,6mm,{z[1]}mm;18mm,6mm,0")]
+    st = Setup("Setup1", props=schema.defaults(schema.PLANAR_SETUP))
+    st.props.update(Frequency="2GHz", Board="As drawn")
+    d.setups.append(st)
+    return p, d
+
+
+def test_reads_a_board_of_several_layers():
+    from hertzon.solver.planar import PlanarError, check_design, new_board
+    p, d = _four_layers()
+    assert new_board(p, d, 2e9) == ("As drawn", "")
+    m = _read(p, d)
+    # the filling is one layer with the prepreg next to it where no metal lies between them
+    assert m.z == pytest.approx([0, 0.2e-3, 0.235e-3, 1.2e-3, 1.435e-3], abs=1e-9)
+    assert [q["er"] for q in m.layers] == [4.1, 4.1, 4.4, 4.1] and m.layers[3]["names"] == ["Layer3", "Layer4"]
+    assert sorted(m.metal) == [0, 1, 3, 4] and m.metal[1].area == pytest.approx((240 - np.pi * 0.36) * 1e-6, rel=1e-3)
+    assert sorted((v["from"], v["to"]) for v in m.vias) == [(3, 1), (4, 0)]
+    a, b = m.ports
+    assert (a["ground"], a["interface"], a["invert"]) == (3, 4, False) and a["dir"] == pytest.approx((-1, 0))
+    assert (b["ground"], b["interface"], b["invert"]) == (1, 0, False) and b["dir"] == pytest.approx((1, 0))
+    d.excitations[1].props["IntegrationLine"] = ""         # upwards, as in 3D FEM: from the line to the ground above it
+    b = _read(p, d).ports[1]
+    assert (b["ground"], b["interface"], b["invert"]) == (1, 0, True)
+    geo = m.geometry()
+    assert len(geo["layers"]) == 4 and geo["ports"][1]["from"] == 1 and geo["ports"][1]["to"] == 0
+    assert any("4 layer(s), metal on 4 interface(s), 2 via(s), 2 port(s)" in t for _, t in check_design(p, d))
+    d.obj("P2").history[0].props["ZSize"] = "1.2mm"        # through the ground
+    with pytest.raises(PlanarError, match="crosses the metal at z = 0.2 mm"):
+        _read(p, d)
+    d.obj("P2").history[0].props["ZSize"] = "0.1mm"
+    with pytest.raises(PlanarError, match="from the metal on one face of a dielectric layer to that on another"):
+        _read(p, d)
+    p, d = _four_layers()
+    d.obj("Joint").history[0].props["Height"] = "0.5mm"
+    with pytest.raises(PlanarError, match="from one face of a dielectric layer to another"):
+        _read(p, d)
+
+
+def test_line_through_a_board_of_four_layers(tmp_path):
+    """From the line on top through the via to the line on the underside; currents of all sheets and the far field."""
+    from hertzon.model.design import InfiniteSphere
+    from hertzon.solver import farfield_post
+    from hertzon.solver.planar import PlanarRun
+    from hertzon.solver.results import ResultStore
+    p, d = _four_layers()
+    PlanarRun(p, d, d.setups[0], tmp_path).run()
+    assert json.loads((tmp_path / "status.json").read_text())["state"] == "done"
+    store = ResultStore(tmp_path)
+    S = store.npz("sparams_LastAdaptive.npz")["S"][0]
+    assert abs(S[1, 0] - S[0, 1]) < 1e-5 and abs(S[1, 0]) > 0.9 and abs(S[0, 0]) < 0.3
+    f = store.npz("fields_LastAdaptive.npz")
+    assert [f[f"nodes_{i}"][0, 2] for i in range(4)] == pytest.approx([1.435e-3, 1.2e-3, 0.2e-3, 0])
+    props = schema.defaults(schema.INFINITE_SPHERE) | {"ThetaStart": "0deg", "ThetaStop": "180deg", "ThetaStep": "5deg",
+                                                       "PhiStart": "0deg", "PhiStop": "360deg", "PhiStep": "10deg"}
+    d.spheres.append(InfiniteSphere("Sphere", props))
+    ff = farfield_post.compute_sphere(store.npz("huygens_LastAdaptive.npz"), props, d.evaluator(p), d)
+    U = (np.abs(ff["E_0_1"]) ** 2).sum(0) / 2 / 376.73
+    rad = np.trapezoid(np.trapezoid(U, ff["phi"], axis=1) * np.sin(ff["theta"]), ff["theta"])
+    assert rad == pytest.approx(ff["Prad_0_1"][0], rel=0.03)
 
 
 def test_what_a_board_as_drawn_cannot_have():
     from hertzon.solver.planar import PlanarError, check_design
     p, d = _microstrip()
-    d.add_object("CreateBox", "Upper", material="sub", Position="-W/2,0,h", XSize="W", YSize="L", ZSize="h")
-    with pytest.raises(PlanarError, match="one dielectric layer"):
+    d.add_object("CreateBox", "Upper", material="sub", Position="-W/2,0,h", XSize="W/2", YSize="L", ZSize="h")
+    with pytest.raises(PlanarError, match="different outlines"):
+        _read(p, d)
+    d.obj("Upper").history[0].props.update(XSize="W", Position="-W/2,0,h+1mm")
+    with pytest.raises(PlanarError, match="stacked without gaps"):
         _read(p, d)
     p, d = _microstrip()
     d.excitations[1].kind = "Wave Port"

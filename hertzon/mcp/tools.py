@@ -3106,8 +3106,8 @@ TOOLS = [
          "MaximumRefinement, BasisOrder ...) and its sweeps. ConvergePortZo ('True'/'False', default 'True') converges "
          "the Zo of TEM wave ports on a refined 2D port mesh (S normalized to the port mode is unchanged; 'False' saves "
          "a few seconds on the first run of a port, e.g. in quick screening loops), PortZoTolerance sets its accuracy "
-         "in % (default 0.3, 0.05 to 5). Planar MoM design: Board 'As drawn' (one dielectric layer, the board and its "
-         "ground end where they are drawn) or 'Infinite' (no edge; for several layers, Wave Ports, large arrays); a new "
+         "in % (default 0.3, 0.05 to 5). Planar MoM design: Board 'As drawn' (the board and its ground end where they "
+         "are drawn, one or more layers) or 'Infinite' (no edge; for Wave Ports and large arrays); a new "
          "setup gets the one that suits the design.",
          _schema({"name": {"type": "string"}, "props": OBJ, "eigen": {"type": "boolean"},
                   "sweeps": {"type": "array", "items": {"type": "object", "properties": {

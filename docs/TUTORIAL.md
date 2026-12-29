@@ -1685,8 +1685,8 @@ Resonance, band and gain agree. As drawn, the MoM also follows the outer side lo
 the pattern ends at the horizon. The depth of the S11 minimum differs most: near a perfect match, a difference of 0.13 in S11 is
 the step from −41 to −17 dB. With the real board edge, 8 mm from the patches and directly at the port, the MoM gets closer (−22 dB).
 
-For an array the infinite board is the fast way to its dimensions. *As drawn* is the closer model, and on small boards with one
-dielectric layer, such as single antennas and filters, also the faster one ([comparison](PLANAR_MOM.md#compared-with-3d-fem)). Confirm
+For an array the infinite board is the fast way to its dimensions. *As drawn* is the closer model, and on small boards,
+such as single antennas and filters, also the faster one ([comparison](PLANAR_MOM.md#compared-with-3d-fem)). Confirm
 the final design once with 3D FEM, above all when a housing or other bodies are near.
 
 ---
@@ -1760,8 +1760,9 @@ passes and 22 s.
 | Radiation efficiency at 2.45 GHz | 89.3 % | 90.1 % |
 
 Here both solvers see the same board, so the pattern agrees in every direction, down to the null in the plane of the board, and
-the MoM is good enough for the last step, too. What it leaves out: a housing, a battery or a plastic part next to the antenna, and
-boards of several dielectric layers with *As drawn*. For those the 3D FEM stays the right tool.
+the MoM is good enough for the last step, too. What it leaves out: a housing, a battery or a plastic part next to the antenna.
+For those the 3D FEM stays the right tool. Boards of several layers, with a ground on the inner layers and vias, are read
+in the same way.
 
 ---
 

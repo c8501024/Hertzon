@@ -4,11 +4,12 @@ The infinite board of planar.py has no edge and a ground plane without end. Here
 so does the ground, which may have any shape or be missing: antennas on small boards or at the board edge, ground planes
 with slots. The model is read in the same way, with these differences:
 
-- Board: one dielectric layer of any outline (boxes and other prisms along z, holes included).
-- Metal: Perfect E or Finite Conductivity on the two faces of the board. Vias go from face to face.
-- Ports: Lumped Ports, either a vertical sheet from the ground on the bottom up to a line on top, or a sheet across a gap
-  in the metal of one face. The S-parameters are referred to the port impedance.
-- Fields: surface currents of both faces and the far field in all directions, at the solution frequency and, with "Save
+- Board: one or more dielectric layers with the same outline of any shape (boxes and other prisms along z, holes included).
+- Metal: Perfect E or Finite Conductivity on the interfaces, the layers' lower and upper faces, numbered from 0 for the
+  underside of the board. Ground planes are metal like any other. Vias go from one interface to another.
+- Ports: Lumped Ports, either a vertical sheet from a ground to a line on another interface, or a sheet across a gap in the
+  metal of one interface. The S-parameters are referred to the port impedance.
+- Fields: surface currents of all interfaces and the far field in all directions, at the solution frequency and, with "Save
   far fields", at every frequency of a sweep. There are no E and H fields in the volume.
 """
 from __future__ import annotations
@@ -18,7 +19,7 @@ import time
 
 import numpy as np
 
-from .planar import Extractor, PlanarError, PlanarModel, SeveralLayers, _bbox, _plan_segment, _plan_spread, _polys, \
+from .planar import SNAP, Extractor, PlanarError, PlanarModel, _bbox, _plan_segment, _plan_spread, _polys, \
     face_polygon, is_horizontal
 
 THICKNESS = 35e-6             # m: metal without a thickness (as in edge_loss)
@@ -54,47 +55,66 @@ class BoardExtractor(Extractor):
             if outline is None or outline.is_empty or abs(vol - outline.area * h) > 1e-3 * vol:
                 raise PlanarError(f"'{o.name}': the board must be a flat plate with vertical sides for the planar solver")
             slabs.append((b[2], b[5], *self.eps(mat, o.name), o.name, outline))
-        lo, hi = slabs[0][:2]
-        for s in slabs[1:]:
-            if abs(s[0] - lo) > self.tol or abs(s[1] - hi) > self.tol:
-                raise SeveralLayers(f"'{s[4]}' and '{slabs[0][4]}' lie at different heights. A board as drawn has one "
-                                    "dielectric layer; for more layers set 'Board' to 'Infinite' in the solution setup or "
-                                    "use a 3D FEM solution type")
-            if abs(s[2] - slabs[0][2]) > 1e-9 or abs(s[3] - slabs[0][3]) > 1e-9:
-                raise PlanarError(f"'{s[4]}' and '{slabs[0][4]}' are different dielectrics side by side: a board as drawn "
-                                  "has one material")
-        board = unary_union([s[5].buffer(1e-7) for s in slabs]).buffer(-1e-7) if len(slabs) > 1 else slabs[0][5]
-        if len(_polys(board)) > 1:
-            raise PlanarError("The dielectric bodies are separate boards; the planar solver has one")
-        er, tand, names = slabs[0][2], slabs[0][3], sorted(s[4] for s in slabs)
-        x0, y0, x1, y1 = board.bounds
-        self.notes.append(f"Board as drawn: {self._mm(x1 - x0)} x {self._mm(y1 - y0)}, {self._mm(hi - lo)} er {er:.4g} tan d "
-                          f"{tand:.3g} ({', '.join(names)}). It ends at its outline, open space around it")
-        return [float(lo), float(hi)], [{"h": float(hi - lo), "er": er, "tand": tand, "names": names}], board
+        z = []
+        for v in sorted(v for s in slabs for v in s[:2]):                    # heights within SNAP are one
+            if z and v - z[-1][-1] < SNAP:
+                z[-1].append(v)
+            else:
+                z.append([v])
+        z = [float(np.mean(g)) for g in z]
+        layers, outlines = [], []
+        for lo, hi in zip(z[:-1], z[1:]):
+            inside = [s for s in slabs if s[0] < lo + self.tol and s[1] > hi - self.tol]
+            if not inside:
+                raise PlanarError(f"No dielectric between z = {self._mm(lo)} and {self._mm(hi)}: the layers of a board must be "
+                                  "stacked without gaps")
+            er, tand = inside[0][2:4]
+            for s in inside[1:]:
+                if abs(s[2] - er) > 1e-9 or abs(s[3] - tand) > 1e-9:
+                    raise PlanarError(f"'{s[4]}' and '{inside[0][4]}' are different dielectrics side by side: every layer of a "
+                                      "board has one material")
+            outline = unary_union([s[5].buffer(1e-7) for s in inside]).buffer(-1e-7) if len(inside) > 1 else inside[0][5]
+            if len(_polys(outline)) > 1:
+                raise PlanarError("The dielectric bodies are separate boards; the planar solver has one")
+            names = sorted(s[4] for s in inside)
+            if outlines and outline.symmetric_difference(outlines[0]).area > 1e-5 * outline.area:
+                raise PlanarError(f"'{names[0]}' and '{layers[0]['names'][0]}' have different outlines. The layers of a board as "
+                                  "drawn end at the same edge; set 'Board' to 'Infinite' in the solution setup or use a 3D FEM "
+                                  "solution type")
+            outlines.append(outline)
+            layers.append({"h": hi - lo, "er": er, "tand": tand, "names": names})
+        x0, y0, x1, y1 = outlines[0].bounds
+        self.notes.append(f"Board as drawn: {self._mm(x1 - x0)} x {self._mm(y1 - y0)}, " + "; ".join(
+            f"{self._mm(q['h'])} er {q['er']:.4g} tan d {q['tand']:.3g} ({', '.join(q['names'])})" for q in layers)
+            + ". It ends at its outline, open space around it")
+        return z, layers, outlines[0]
 
     def outer_ground(self, live, z, footprint, per_if: dict, names: dict) -> None:
         """The ground is what is drawn: the outer faces of the model are open, the underside of the board included."""
 
     def vertical_metal(self, obj: str, b) -> None:
-        self.errors.append(f"'{obj}': {b.kind} on a vertical face. The planar solver has metal on the two faces of the board "
-                           "and vias; use a row of vias for a plated edge")
+        self.errors.append(f"'{obj}': {b.kind} on a vertical face. The planar solver has metal on the faces of the layers and "
+                           "vias; use a row of vias for a plated edge")
 
     def finish(self, layers, metal, names, sig, vias) -> PlanarModel:
         metal = {i: g for i, g in metal.items() if not g.is_empty}
-        if 1 not in metal:
-            raise PlanarError(f"No metal on the top face of the board (z = {self._mm(self.z[1])}): assign Perfect E or "
-                              "Finite Conductivity to the sheets of the circuit")
+        if not metal:
+            raise PlanarError("No metal on the board: assign Perfect E or Finite Conductivity to the sheets of the circuit")
+        layers, metal, names = self.merge(layers, metal, names, vias)
         model = PlanarModel(z=list(self.z), layers=layers, planes=[], metal=metal,
                             metal_names={i: sorted(names.get(i, ())) for i in metal})
         model.board, model.outline = self.footprint, tuple(float(v) for v in self.footprint.bounds)
         model.sigma = self.conductivity(sig, [], names)
         model.thickness = self.thickness() if model.sigma else None
         for v in vias:
-            if abs(v["z0"] - self.z[0]) > self.tol or abs(v["z1"] - self.z[1]) > self.tol:
-                self.errors.append(f"Via '{v['name']}': it must go from the bottom to the top face of the board")
+            ends = [int(np.argmin([abs(v[k] - z) for z in self.z])) for k in ("z0", "z1")]
+            if ends[0] == ends[1] or any(abs(v[k] - self.z[i]) > self.tol for k, i in zip(("z0", "z1"), ends)):
+                self.errors.append(f"Via '{v['name']}': it must go " + ("from the bottom to the top face of the board" if
+                                   len(layers) == 1 else "from one face of a dielectric layer to another"))
             else:
-                model.vias.append({"x": v["x"], "y": v["y"], "r": v["r"], "n": 8, "from": 1, "to": 0, "name": v["name"]})
-        if 0 not in metal:
+                model.vias.append({"x": v["x"], "y": v["y"], "r": v["r"], "n": 8, "from": ends[1], "to": ends[0],
+                                   "name": v["name"]})
+        if len(layers) == 1 and 0 not in metal:
             self.notes.append("No metal is drawn on the bottom of the board: there is no ground plane")
         model.ports = self.ports(model)
         self.other_notes()
@@ -102,6 +122,24 @@ class BoardExtractor(Extractor):
             raise PlanarError("The model has parts the planar solver does not support:\n- " + "\n- ".join(self.errors))
         model.notes = self.notes
         return model
+
+    def merge(self, layers, metal, names, vias) -> tuple[list, dict, dict]:
+        """Layers of the same material without metal in between are one, such as the filling beside inner copper and the
+        dielectric next to it."""
+        ends = [v[k] for v in vias for k in ("z0", "z1")]
+        keep = [0]
+        for i in range(1, len(layers)):
+            a, b = layers[i - 1], layers[i]
+            if i in metal or abs(a["er"] - b["er"]) > 1e-9 or abs(a["tand"] - b["tand"]) > 1e-9 or any(
+                    abs(self.z[i] - v) <= self.tol for v in ends):
+                keep.append(i)
+        keep.append(len(layers))
+        if len(keep) <= len(layers):
+            layers = [{"h": self.z[b] - self.z[a], "er": layers[a]["er"], "tand": layers[a]["tand"],
+                       "names": sorted({n for q in layers[a:b] for n in q["names"]})} for a, b in zip(keep[:-1], keep[1:])]
+            self.z = [self.z[i] for i in keep]
+            metal, names = ({k: x[i] for k, i in enumerate(keep) if i in x} for x in (metal, names))
+        return layers, metal, names
 
     def thickness(self) -> float:
         """Thickness of the metal: of the boundaries that use one (the smallest), else 35 um."""
@@ -125,7 +163,7 @@ class BoardExtractor(Extractor):
         for e in self.design.ports():
             if e.kind != "Lumped Port":
                 self.errors.append(f"Port '{e.name}': a board as drawn has Lumped Ports only, a vertical sheet from the "
-                                   "ground up to the line or a sheet across a gap in the metal")
+                                   "ground to the line or a sheet across a gap in the metal")
                 continue
             faces = [f for _, f in self.faces_of(e)]
             if not faces:
@@ -151,34 +189,52 @@ class BoardExtractor(Extractor):
         return out
 
     def wall_port(self, e, faces, b, model) -> dict:
-        """A vertical sheet from the ground up to the metal on top."""
+        """A vertical sheet between the metal of two interfaces: the ground, which is below unless the metal above is the larger
+        one there, and the line."""
         from shapely.geometry import Point
+        from ..model.objframe import global_points
         A, B = _plan_segment(faces)
         w = float(np.hypot(*(B - A)))
         if w <= self.tol or _plan_spread(faces, A, B) > 10 * self.tol:
             raise PlanarError("the port face must be flat")
-        if abs(b[2] - self.z[0]) > self.tol or abs(b[5] - self.z[1]) > self.tol:
+        ends = [int(np.argmin([abs(v - z) for z in self.z])) for v in (b[2], b[5])]
+        if ends[0] == ends[1] or any(abs(v - self.z[i]) > self.tol for v, i in zip((b[2], b[5]), ends)):
             raise PlanarError(f"a vertical port must reach from the bottom of the board (z = {self._mm(self.z[0])}) up to "
-                              f"its top (z = {self._mm(self.z[1])})")
+                              f"its top (z = {self._mm(self.z[1])})" if len(self.z) == 2 else
+                              "a vertical port must reach from the metal on one face of a dielectric layer to that on another, "
+                              f"but goes from z = {self._mm(b[2])} to {self._mm(b[5])}")
         n = np.array([B[1] - A[1], A[0] - B[0]]) / w
         ref = 0.5 * (A + B)
-        for i, what in ((0, "ground on the bottom"), (1, "metal on top")):
-            g = model.metal[i].buffer(self.tol) if i in model.metal else None
-            side = [g is not None and g.contains(Point(*(ref + s * 0.02 * w * n))) for s in (1.0, -1.0)]
-            if not any(side):
+        sides, area = [], []
+        for i in ends:
+            pieces = [g for g in _polys(model.metal.get(i)) if g.distance(Point(*ref)) < self.tol] if i in model.metal else []
+            sides.append([any(g.buffer(self.tol).contains(Point(*(ref + s * 0.02 * w * n))) for g in pieces) for s in (1.0, -1.0)])
+            if not any(sides[-1]):
+                what = {0: "ground on the bottom", len(self.z) - 1: "metal on top"}.get(i, f"metal at z = {self._mm(self.z[i])}")
                 raise PlanarError(f"there is no {what} of the board at the port. Draw it as a sheet with Perfect E or Finite "
                                   "Conductivity")
-        d = -n if side[0] else n                      # out of the line on top
-        return {"ref": (float(ref[0]), float(ref[1])), "dir": (float(d[0]), float(d[1])), "width": w, "interface": 1}
+            area.append(sum(g.area for g in pieces))
+        for i in range(ends[0] + 1, ends[1]):
+            if i in model.metal and model.metal[i].distance(Point(*ref)) < self.tol:
+                raise PlanarError(f"it crosses the metal at z = {self._mm(self.z[i])}")
+        below = area[1] <= 1.5 * area[0]
+        ground, line = ends if below else ends[::-1]
+        d = -n if sides[1 if below else 0][0] else n  # out of the line
+        up = True                                     # the direction of the port voltage
+        if e.props.get("IntegrationLine", "").strip():
+            a, z = (np.asarray(q, float) for q in global_points(self.design, e, "IntegrationLine", self.ev))
+            up = bool(z[2] >= a[2])
+        return {"ref": (float(ref[0]), float(ref[1])), "dir": (float(d[0]), float(d[1])), "width": w, "interface": line,
+                "ground": ground, "invert": up != below}
 
     def gap_port(self, e, faces, b, model) -> dict:
-        """A flat sheet across a gap in the metal of one face, from its reference side to the driven metal."""
+        """A flat sheet across a gap in the metal of one interface, from its reference side to the driven metal."""
         from shapely.geometry import Point
         from shapely.ops import unary_union
         from ..model.objframe import global_points
         i = self.interface(0.5 * (b[2] + b[5]), e.name)
         if i is None or i not in model.metal:
-            raise PlanarError("there is no metal on its face of the board")
+            raise PlanarError("there is no metal at its height")
         P = unary_union([face_polygon(f, self.tol) for f in faces])
         R = P.minimum_rotated_rectangle
         if P.is_empty or P.area < 0.999 * R.area:
@@ -210,13 +266,14 @@ class BoardExtractor(Extractor):
 def board_geometry(model: PlanarModel) -> dict:
     """The geometry dictionary of hertzon_mom.BoardModel."""
     from shapely.geometry import mapping
-    polys = lambda i: [mapping(g) for g in _polys(model.metal[i])] if i in model.metal else []
     ports = []
     for p in model.ports:
         q = {k: p[k] for k in ("name", "width")} | {"ref": list(p["ref"]), "dir": list(p["dir"])}
-        ports.append(q | ({"gap": p["gap"], "layer": ("bottom", "top")[p["interface"]]} if "gap" in p else {}))
-    return {"h": model.layers[0]["h"], "board": mapping(model.board), "polys": polys(1), "ground": polys(0),
-            "vias": [{k: v[k] for k in ("x", "y", "r", "n")} for v in model.vias], "ports": ports}
+        ports.append(q | ({"gap": p["gap"], "layer": p["interface"]} if "gap" in p else
+                          {"from": p["ground"], "to": p["interface"], "invert": p["invert"]}))
+    return {"layers": [{k: q[k] for k in ("h", "er", "tand")} for q in model.layers], "board": mapping(model.board),
+            "metal": {i: [mapping(g) for g in _polys(m)] for i, m in sorted(model.metal.items())},
+            "vias": [{k: v[k] for k in ("x", "y", "r", "n", "from", "to")} for v in model.vias], "ports": ports}
 
 
 def too_large(model: PlanarModel, f: float) -> bool:
@@ -224,9 +281,9 @@ def too_large(model: PlanarModel, f: float) -> bool:
     lower ones first, so a frequency far too high takes no long mesh."""
     from hertzon_mom import BoardModel
     for g in (f / 16, f / 4, f):
-        o = BoardModel(model.geometry(), model.layers[0]["er"], fmax=g).layout
+        o = BoardModel(model.geometry(), fmax=g).layout
         ring = o.ring(0.95 * g, g)
-        if sum(p.n for p in (o.top, o.bottom, ring) if p) + ring.nt > MOST:
+        if sum(p.n for p in (*o.sheets.values(), ring)) + ring.nt > MOST:
             return True
     return False
 
@@ -242,14 +299,14 @@ def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
     f, at = np.unique(np.concatenate(grids), return_inverse=True)
     if f[0] < F_MIN:
         raise PlanarError(f"A board as drawn needs frequencies above {F_MIN / 1e6:g} MHz")
-    layer, z0 = model.layers[0], np.array([p["zref"] for p in model.ports], float)
+    z0 = np.array([p["zref"] for p in model.ports], float)
     out = {"times": {}, "fields": {}}
     try:
         t = time.time()
-        m = BoardModel(model.geometry(), layer["er"], layer["tand"], sigma=model.sigma, fmax=float(f[-1]),
+        m = BoardModel(model.geometry(), sigma=model.sigma, fmax=float(f[-1]),
                        mesh_level=mesh_level.lower(), thickness=model.thickness or THICKNESS)
         out["times"]["mesh"] = time.time() - t
-        faces = [p for p in (m.layout.top, m.layout.bottom) if p]
+        faces = m.layout.sheets.values()
         log(f"Planar mesh: {sum(len(p.t) for p in faces)} triangles on the metal ({mesh_level.lower()} mesh)")
         if (n := sum(p.n for p in faces)) > MOST:
             log(f"{n} unknowns on the metal alone: a board of this size with a ground under all of it is solved faster with "
@@ -272,8 +329,8 @@ def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
 def port_fields(model: PlanarModel, r, k: int) -> dict:
     """The surface currents at frequency number k of a result as planar.save_port_fields stores them: {port number:
     {'layers': [(z, currents)]}}."""
-    return {int(p["number"]): {"layers": [(float(model.z[i]), r.currents(k, j, sheet)) for i, sheet in
-                                          ((1, "top"), (0, "bottom")) if i in model.metal]}
+    return {int(p["number"]): {"layers": [(float(model.z[i]), r.currents(k, j, i)) for i in
+                                          sorted(model.metal, reverse=True)]}
             for j, p in enumerate(model.ports)}
 
 
@@ -306,14 +363,10 @@ def save_sources(store, label: str, model: PlanarModel, r, ks) -> None:
     for i, src in enumerate(r.sources(ks)):
         names = {}
         for name, x in src.items():
-            if name == "h":
-                names[name] = float(x)
-            elif name == "er":
-                names[name] = [complex(x).real, complex(x).imag]
-            else:
-                arrays = x if isinstance(x, tuple) else (x,)
-                names[name] = [f"src_{i}_{name}_{j}" for j in range(len(arrays))]
-                ho.update((key, a.astype(np.complex64) if np.iscomplexobj(a) else a) for key, a in zip(names[name], arrays))
+            arrays = x if isinstance(x, tuple) else (np.asarray(x),)
+            names[name] = [f"src_{i}_{name}_{j}" for j in range(len(arrays))]
+            ho.update((key, a.astype(np.complex64) if np.iscomplexobj(a) and name != "er" else a)
+                      for key, a in zip(names[name], arrays))
         blocks.append(names)
     for k, at in enumerate(ks):
         ho[f"freq_{k}"] = np.array([r.f[at]])
@@ -330,8 +383,15 @@ def sphere_fields(huy: dict, res: dict, shape: tuple, Tg: np.ndarray, Pg: np.nda
     from hertzon_mom.board import C0, far_fields
     blocks = []
     for names in json.loads(str(huy["blocks"][0])):
-        blocks.append({n: x if n == "h" else complex(*x) if n == "er" else
-                       tuple(huy[a] for a in x) if n in ("top", "bottom", "up", "bare") else huy[x[0]] for n, x in names.items()})
+        block = {}
+        for n, x in names.items():
+            if n in ("h", "er") and not (isinstance(x, list) and isinstance(x[0], str)):      # solved with 0.5.0 or 0.5.1
+                block[n] = x if n == "h" else complex(*x)
+            elif len(x) > 1:
+                block[n] = tuple(huy[a] for a in x)
+            else:
+                block[n] = huy[x[0]]
+        blocks.append(block)
     Et, Ep = far_fields(blocks, Tg, Pg)
     ct, st, cp, sp = np.cos(Tg), np.sin(Tg), np.cos(Pg), np.sin(Pg)
     for k in range(len(Et)):

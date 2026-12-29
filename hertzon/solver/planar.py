@@ -22,8 +22,8 @@ non-box dielectrics, anisotropic materials) stops the solve with a message that 
 solver has no use for (Radiation boundaries, Auto Open, mesh operations, far field spheres) are listed in the
 log as not used.
 
-With the setup option Board "As drawn" the board ends at its outline and the ground is as large as it is drawn: one
-dielectric layer with metal on its two faces, see planar_board.
+With the setup option Board "As drawn" the board ends at its outline and the ground is as large as it is drawn,
+see planar_board.
 """
 from __future__ import annotations
 
@@ -54,10 +54,6 @@ class PlanarError(RuntimeError):
         """The parts of the model that stop it, one by one."""
         return [line.lstrip("- ") for line in str(self).splitlines()
                 if line.strip() and not line.startswith("The model has parts")]
-
-
-class SeveralLayers(PlanarError):
-    """Only an infinite board can have several dielectric layers."""
 
 
 @dataclass
@@ -401,11 +397,11 @@ class Extractor:
                 raise PlanarError(
                     f"The ground at z = {self._mm(z[0])} covers only {100 * cover:.0f} % of the board, but an infinite "
                     "board needs a solid ground plane under all of it. Set 'Board' to 'As drawn' in the solution setup "
-                    "(one dielectric layer, a ground of any size and shape) or use a 3D FEM solution type")
+                    "(a ground of any size and shape) or use a 3D FEM solution type")
         if 0 not in planes:
             raise PlanarError(f"An infinite board needs a ground plane: Perfect E or Finite Conductivity on a sheet "
                               f"or face under the whole board at z = {self._mm(z[0])}. For a board without a ground set "
-                              "'Board' to 'As drawn' in the solution setup (one dielectric layer)")
+                              "'Board' to 'As drawn' in the solution setup")
         for p in planes:
             metal.pop(p)
             if p != 0:
@@ -712,14 +708,12 @@ def finite_board(setup) -> bool:
 
 def new_board(project, design, frequency: float | None = None) -> tuple[str, str]:
     """(option Board of a new setup of this design, why it is not "As drawn"). A setup starts with the board as it is drawn
-    wherever that can be solved. "Infinite" is for boards of several dielectric layers, for designs that only the
-    infinite board reads (Wave Ports, the outer boundary as ground) and, at a given frequency, for boards that are too
+    wherever that can be solved. "Infinite" is for designs that only the infinite board reads (Wave Ports, the outer
+    boundary as ground, layers with different outlines) and, at a given frequency, for boards that are too
     large, such as big arrays."""
     ev, f = design.evaluator(project), frequency or 1e9
     try:
         model = extract(project, design, ev, f, finite=True)
-    except SeveralLayers:
-        return "Infinite", "the board has several dielectric layers, 'As drawn' is for one"
     except PlanarError as e:
         try:
             extract(project, design, ev, f)
