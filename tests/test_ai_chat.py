@@ -744,6 +744,25 @@ def test_long_words_never_widen_the_chat():
                 assert w.document().size().width() <= w.viewport().width() + 1
 
 
+def test_table_right_below_a_sentence_is_a_table():
+    from PySide6.QtGui import QTextTable
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui import chat_text
+    rows = "| Quantity | Value |\n|---|:--:|\n| S11 | -22 dB |\n| Gain | 3.4 dBi |"
+
+    def tables(text):
+        w = chat_text.ChatText(text, markdown=True)
+        app.processEvents()
+        return [(t.rows(), t.columns()) for t in w.document().rootFrame().childFrames() if isinstance(t, QTextTable)]
+    assert tables(f"**Results:**\n{rows}") == [(3, 2)]
+    assert tables(f"- a list\n{rows}\n\nThen:\n{rows}") == [(3, 2), (3, 2)]
+    assert tables(f"Results:\n\n{rows}") == [(3, 2)]                    # as before
+    assert tables(f"```\nResults:\n{rows}\n```") == []                  # code stays as it is
+    for same in (f"```\nResults:\n{rows}\n```", f"Results:\n\n{rows}", "a | b\nc", "Title\n---", "|S11|\ntext"):
+        assert chat_text.separate_tables(same) == same
+
+
 def test_every_address_is_a_link(monkeypatch):
     from PySide6.QtCore import QUrl
     from PySide6.QtWidgets import QApplication
