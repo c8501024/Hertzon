@@ -964,7 +964,9 @@ class ModelerView(QWidget):
             return True
         f = pinch_factor(ev)
         if f is not None:                 # two-finger pinch on a trackpad
-            self.zoom_at_cursor(f, self._display_pos(ev.position().x(), ev.position().y()))
+            # Qt gives position() of a gesture in the window, not in this widget (unlike mouse and wheel events)
+            p = self.plotter.interactor.mapFromGlobal(ev.globalPosition())
+            self.zoom_at_cursor(f, self._display_pos(p.x(), p.y()))
             return True
         return super().eventFilter(obj, ev)
 

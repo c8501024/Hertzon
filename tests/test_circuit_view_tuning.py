@@ -227,6 +227,33 @@ def test_a_trackpad_pinch_zooms_schematic_board_and_3d_view():
         w.close()
 
 
+def test_a_pinch_in_the_3d_view_zooms_to_the_point_under_the_mouse():
+    """Qt hands a gesture on from the window to the widget without converting its position: the zoom went to a point
+    off by the place of the 3D view in the window."""
+    app = QApplication.instance() or QApplication([])
+    import numpy as np
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QNativeGestureEvent, QPointingDevice
+    from hertzon.gui.main_window import MainWindow
+    w = MainWindow()
+    try:
+        w.resize(1400, 900)
+        w.show()
+        app.processEvents()
+        view = w.view.plotter.interactor
+        assert view.mapTo(w, QPoint(0, 0)).x() > 50                 # the panels on the left
+        seen = []
+        w.view.zoom_at_cursor = lambda f, pos=None: seen.append(pos)
+        local = QPointF(view.width() // 3, view.height() // 4)
+        glob = QPointF(view.mapToGlobal(local))
+        in_window = QPointF(w.mapFromGlobal(glob))
+        QApplication.sendEvent(w.windowHandle(), QNativeGestureEvent(
+            Qt.ZoomNativeGesture, QPointingDevice.primaryPointingDevice(), 2, in_window, in_window, glob, 0.1, QPointF()))
+        assert len(seen) == 1 and np.allclose(seen[0], w.view._display_pos(local.x(), local.y()))
+    finally:
+        w.close()
+
+
 def _swipe(dx, dy, phase=None, mod=None):
     from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QWheelEvent

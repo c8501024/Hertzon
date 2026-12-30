@@ -10,6 +10,10 @@ the GitHub release notes.
   `line_calc`. It increases the conductor loss of every line type, of the formulas and of the simulation, by the same factor
   (Hammerstad and Jensen) as in the 3D solver. The default 0 is smooth metal, as before.
 
+### Fixed
+- **3D view, pinch on a trackpad:** it zooms to the point under the mouse again. Since 0.5.4 it zoomed to a point farther right
+  and down, by the width of the panels on the left and the height of the ribbon. The mouse wheel was not affected.
+
 ## 0.5.5 (2026-12-30)
 
 The formulas for transmission lines are corrected: impedance with thick metal, conductor loss and the behavior at high
