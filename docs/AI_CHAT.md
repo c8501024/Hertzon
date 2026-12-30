@@ -3,7 +3,7 @@
 Hertzon has an AI chat inside its window. Describe the antenna, filter or board you need, and the assistant builds, solves and
 tunes it in front of you: the model grows in the 3D view, the solver runs, and every step can be undone with Ctrl+Z.
 
-[![The AI chat of Hertzon beside the 3D view](screenshots/ai_chat.png)](https://c8501024.github.io/Hertzon/docs/ai-chat.html)
+[![The AI chat of Hertzon has designed a patch antenna and shows its 3D gain](screenshots/ai_chat.png)](https://c8501024.github.io/Hertzon/docs/ai-chat.html)
 <!--VIDEO ai/chat chat.webp-->
 
 - **Your choice of AI.** Claude Code, Codex, Gemini CLI or Antigravity with your own account, or an

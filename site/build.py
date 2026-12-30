@@ -240,7 +240,7 @@ def recording(prefix: str, video: str, poster: str, caption: str) -> str:
     """A recording of the Hertzon window: plays by itself without sound when it is on screen (site/recording.js).
     As long as there is no recording, its poster is shown as a picture."""
     if not (SITE / f"{video}.mp4").exists():
-        return (f'<figure class="rec"><img src="{prefix}gui/{poster}" alt="{caption}" width="1600" height="1000" '
+        return (f'<figure class="rec"><img src="{prefix}gui/{poster}" alt="{caption}" width="1440" height="944" '
                 f'loading="lazy"><figcaption>{caption}</figcaption></figure>')
     return f"""<figure class="rec"><video muted loop playsinline controls preload="none" poster="{prefix}gui/{poster}">
 <source src="{prefix}{video}.webm" type="video/webm"><source src="{prefix}{video}.mp4" type="video/mp4"></video>
@@ -258,7 +258,8 @@ def contributors() -> str:
     return ", ".join(f'<a href="{u}">{n}</a>' for u, n in people if n != "Dominik Mair")
 
 
-AI_CHAT_CAPTION = "The AI chat sits beside the 3D view, in the same window"
+AI_CHAT_CAPTION = ("A real run with the local model Qwen4 35B-A3B on a MacBook Pro (M5 Pro, 64 GB), no cloud involved: a patch antenna "
+                   "designed, tuned and solved in 3D in 101 seconds. Nothing is cut, it only plays faster.")
 
 
 def footer(prefix: str) -> str:
