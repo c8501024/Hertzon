@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hertzon – free, open-source antenna and RF simulator with a built-in AI chat (3D FEM, MoM, circuit)</title>
-<meta name="description" content="Hertzon is a free, open-source simulator for antennas, filters, waveguides and RF boards: 3D full-wave FEM, a fast planar method-of-moments (MoM) solver and a circuit simulator in one program, with a built-in AI chat that builds, solves and tunes models. Windows, macOS and Linux.">
+<title>Hertzon – free, open-source antenna and RF simulator with built-in AI chat and MCP (3D FEM, MoM, circuit)</title>
+<meta name="description" content="Hertzon is a free, open-source simulator for antennas, filters, waveguides and RF boards: 3D full-wave FEM, a fast planar method-of-moments (MoM) solver and a circuit simulator in one program, with a built-in AI chat and an MCP server for AI agents. Windows, macOS and Linux.">
 <meta name="keywords" content="open-source electromagnetic simulator, antenna design software, AI antenna design, built-in AI chat, local AI, MCP, FEM, finite element method, MoM, method of moments, 2.5D planar solver, multi-fidelity optimization, space mapping, full-wave, adaptive meshing, antenna simulation, microwave, RF, S-parameters, radiation pattern, RCS, EMerge">
 <link rel="canonical" href="https://c8501024.github.io/Hertzon/">
 <!-- Google Search Console: replace the content value with your verification token, then uncomment. -->
@@ -45,11 +45,13 @@
 <p class="kicker">Electromagnetic AI Design Suite</p>
 <h1>Design antennas, filters and RF boards, <em>by yourself or with AI</em></h1>
 <p>Hertzon is a free, open-source simulator: <strong>3D full-wave FEM</strong>, a <strong>planar solver that answers in seconds</strong>
-and a <strong>circuit simulator</strong> in one program, with an <a href="#ai-chat">AI chat</a> built in.</p>
+and a <strong>circuit simulator</strong> in one program. The <a href="#ai-chat">AI chat</a> is built in,
+and your own AI agent connects through <a href="#ai">MCP</a>.</p>
 <div class="btns">
 <a class="btn primary" href="https://github.com/c8501024/Hertzon/releases/latest">Download</a>
 <a class="btn ghost" href="docs/tutorial.html">Start the tutorial</a>
 <a class="btn ghost tour-open" href="#tour">&#9654; Watch the tour (2 min)</a>
+<a class="btn ghost" href="https://hertzon-bench.pages.dev">Hertzon Bench results</a>
 </div>
 <small>Windows, macOS and Linux · GPL, no license fee, no account · <a href="docs/changelog.html">What is new</a></small>
 </div>
@@ -105,10 +107,37 @@ writing, no web.</p></div>
 <p class="more"><a class="btn line" href="docs/ai-chat.html">How the AI chat works</a> <span>Experimental: check its results as you would check your own.</span></p>
 </div></section>
 
-<section class="band alt" id="multi-fidelity"><div class="wrap">
+<section class="band alt" id="ai"><div class="wrap">
+<p class="eyebrow">Co-design through MCP</p>
+<h2>Your own AI agent works in Hertzon, too</h2>
+<p class="sub">Hertzon is an MCP server (<a href="docs/mcp.html">what is MCP?</a>): every method is also a tool for Claude Code, Codex, VS Code,
+Antigravity and other agents. The AI picks and combines them in the open window; you set the goal, see every step and decide.
+These are replays of real runs through MCP, with the times and results that came out:</p>
+<div id="ai-demos"></div>
+<noscript><p>The replays need JavaScript.</p></noscript>
+<div class="cards three mcp">
+<div class="card"><h3>Connected with one click</h3><p><strong>Register</strong> in <em>Tools &gt; AI Assistants (MCP)</em> sets up your agent.
+Then it draws, assigns ports, solves, reads the results and tunes. <a href="docs/mcp.html">Set it up</a></p></div>
+<div class="card"><h3>Goals instead of loops</h3><p>Design assistants, optimizers and tuning iterate inside Hertzon in a single call, on fast solvers
+where possible. So the AI needs few steps, few tokens and few 3D solves.</p></div>
+<div class="card"><h3>No backdoor for code</h3><p>No Hertzon tool runs code the AI writes. A hidden instruction in a file or web page cannot run
+programs through Hertzon. <a href="docs/mcp.html#security-no-tool-runs-code">Security</a></p></div>
+<div class="card"><h3>Skills and a Claude plugin</h3><p>Open skills give the AI the know-how of experts, from the specification to a checked design.
+Experimental. <a href="docs/claude-plugin.html">The plugin</a></p></div>
+<div class="card"><h3>Experts wanted</h3><p>Write down how you design in your field. We work it into the skills, and you are invited as a co-author when they
+are published. <a href="docs/contributing-skills.html">Contribute</a></p></div>
+<div class="card"><h3>Large projects</h3><p>Agents can solve variants side by side, also on cloud servers. Always keep an eye on the servers and their cost.
+<a href="docs/mcp.html#large-projects-and-computing-resources-keep-an-eye-on-them">More</a></p></div>
+</div>
+<p class="glance-not"><strong>Next: topology optimization</strong> from the author's research (<a href="https://doi.org/10.1038/s41598-024-77695-x">Sci. Rep. 2024</a>).
+The shape of the metal itself is optimized, so that engineer and AI find designs no parametric model contains.</p>
+</div></section>
+
+<section class="band" id="multi-fidelity"><div class="wrap">
 <p class="eyebrow">Three solvers, one project</p>
 <h2>Explore in seconds, confirm in 3D</h2>
-<p class="sub">The same 5 GHz filter with the same design variables on three levels. Optimize on a fast one, then correct with a few 3D solves.</p>
+<p class="sub">The same 5 GHz filter with the same design variables on three levels. Optimize on a fast one, then correct with a few 3D solves.
+<a href="docs/circuit.html#multi-fidelity-optimize-a-circuit-and-correct-it-with-its-3d-layout">How it works</a></p>
 <div class="levels">
 <div class="lv"><img src="screenshots/mf_circuit.png" alt="The filter as a circuit schematic" width="1000" height="546" loading="lazy">
 <div><b>1. Circuit <span>0.3 s</span></b><p>Line and junction models. Try hundreds of designs.</p></div></div>
@@ -126,14 +155,14 @@ writing, no web.</p></div>
 <li>Resonance within 0.3 % and efficiency within 2 points of a fine 3D FEM mesh on the antenna boards tested</li>
 <li>Housings and other 3D bodies need the FEM. The solver is still experimental</li>
 </ul>
-<p><a href="docs/planar-mom.html">Comparison with 3D FEM and limits</a></p>
+<p><a href="docs/planar-mom.html">Comparison with 3D FEM and limits</a> · <a href="https://github.com/c8501024/hertzon-mom">Source of the solver</a></p>
 </div>
 <img src="screenshots/planar_board.png" alt="Planar MoM and 3D FEM: S11 of a patch and an inverted-F antenna on small boards" loading="lazy">
 </div>
 <p class="glance-not">Times are whole analyses on four cores of a cloud computer.</p>
 </div></section>
 
-<section class="band"><div class="wrap">
+<section class="band alt"><div class="wrap">
 <p class="eyebrow">At a glance</p>
 <h2>What you can do with it</h2>
 <div class="glance">
@@ -148,19 +177,9 @@ writing, no web.</p></div>
 <div class="g"><h3>Solve anywhere</h3><p>On this computer, another one in the network, or a cloud server.</p></div>
 </div>
 <p class="glance-not"><strong>Not yet:</strong> time domain, eddy currents, photonics (<a href="docs/roadmap.html">roadmap</a>).
-Every function with its status: <a href="docs/feature-matrix.html">feature overview</a>. How fast is your computer? <a href="https://hertzon-bench.pages.dev">Hertzon Bench</a></p>
-</div></section>
-
-<section class="band alt" id="ai"><div class="wrap">
-<p class="eyebrow">The vision: co-design</p>
-<h2>Every design, made by engineer and AI together</h2>
-<p class="sub">Every method in Hertzon is also a tool for AI agents, in the built-in chat or through <a href="docs/mcp.html">MCP</a> from
-Claude Code, Codex, VS Code and others. Open <a href="docs/claude-plugin.html">skills</a> give them the know-how of experts.
-These are replays of real runs, with the times and results that came out:</p>
-<div id="ai-demos"></div>
-<noscript><p>The replays need JavaScript.</p></noscript>
-<p class="glance-not"><strong>Next: topology optimization</strong> from the author's research (<a href="https://doi.org/10.1038/s41598-024-77695-x">Sci. Rep. 2024</a>).
-The shape of the metal itself is optimized, so that engineer and AI find designs no parametric model contains.</p>
+Every function with its status: <a href="docs/feature-matrix.html">feature overview</a>.</p>
+<div class="bench"><div><h3>Hertzon Bench: how fast is your computer?</h3><p>Solve the same models on your computer and compare it with others in the
+online ranking.</p></div><a class="btn line" href="https://hertzon-bench.pages.dev">See the results</a></div>
 </div></section>
 
 <section class="band"><div class="wrap">
@@ -168,11 +187,14 @@ The shape of the metal itself is optimized, so that engineer and AI find designs
 <h2>From the empty window to the result</h2>
 <p class="sub">Step by step, and every model is in the program under <strong>File &gt; Open Example</strong>. <a href="docs/tutorial.html">All tutorials</a></p>
 <div class="learn">
+<a href="docs/tutorial-1.html"><img src="docs/tutorial/wg_field.png" alt="" loading="lazy"><div><b>Waveguide with wave ports</b><span>WR-90 with a post, field animation</span></div></a>
 <a href="docs/tutorial-3.html"><img src="docs/tutorial/dipole_pattern.png" alt="" loading="lazy"><div><b>Half-wave dipole</b><span>Lumped port, far field, half model</span></div></a>
+<a href="docs/tutorial-4.html"><img src="docs/tutorial/sphere_bistatic.png" alt="" loading="lazy"><div><b>RCS of a sphere</b><span>Incident plane wave, mono- and bistatic</span></div></a>
 <a href="docs/tutorial-10.html"><img src="docs/tutorial/tuning_panel.png" alt="" loading="lazy"><div><b>Tune a patch antenna</b><span>Sliders with live S11 and gain</span></div></a>
 <a href="docs/tutorial-18.html"><img src="docs/tutorial/planar_current.png" alt="" loading="lazy"><div><b>Patch array with Planar MoM</b><span>Hertzon's own solver, checked with 3D FEM</span></div></a>
 <a href="docs/tutorial-19.html"><img src="docs/tutorial/planar_ifa.png" alt="" loading="lazy"><div><b>Antenna at the board edge</b><span>A small board as drawn, in one second</span></div></a>
 <a href="docs/tutorial-12.html"><img src="docs/tutorial/pcb_import.png" alt="" loading="lazy"><div><b>Board from Gerber files</b><span>Copper layers, drills and the stackup</span></div></a>
+<a href="docs/tutorial-11.html"><img src="docs/tutorial/circuit_schematic.png" alt="" loading="lazy"><div><b>Stub filter as a circuit</b><span>Schematic, 3D layout, tuned and copied back</span></div></a>
 <a href="docs/tutorial-13.html"><img src="docs/tutorial/lna_board.png" alt="" loading="lazy"><div><b>A 2.4 GHz LNA</b><span>Schematic, bias, stability, footprints, board</span></div></a>
 </div>
 </div></section>

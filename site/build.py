@@ -210,6 +210,7 @@ def header(prefix: str, active: str) -> str:
 {a('docs/tutorial.html', 'Tutorial', 'tutorial')}
 {a('docs/circuit.html', 'Docs', 'docs')}
 {a('docs/ai-chat.html', 'AI chat', 'aichat')}
+{a('docs/mcp.html', 'MCP', 'mcp')}
 {a('docs/feature-matrix.html', 'Features', 'features')}
 <a href="https://hertzon-bench.pages.dev">Benchmark</a>
 {a('index.html#community', 'Community', 'community')}
@@ -347,7 +348,8 @@ def render_page(page: Page, pages: list[Page]) -> str:
     toc = render_toc(page.toc)
     edit = f"{REPO}/blob/main/{page.src}"
     active = "tutorial" if page.src == "docs/TUTORIAL.md" else (
-        "features" if page.src == "docs/FEATURE_MATRIX.md" else "aichat" if page.src == "docs/AI_CHAT.md" else "docs")
+        "features" if page.src == "docs/FEATURE_MATRIX.md" else "aichat" if page.src == "docs/AI_CHAT.md" else
+        "mcp" if page.src == "docs/MCP.md" else "docs")
     h1 = re.search(r"<h1[^>]*>(.*?)</h1>", page.body)
     title_txt = re.sub(r"<[^>]+>", "", h1.group(1)) if h1 else page.title
     if page.nav_child:
