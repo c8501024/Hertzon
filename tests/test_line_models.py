@@ -14,7 +14,7 @@ from hertzon.model.circuit import Component as C
 from hertzon.model.design import Design, Project, circuit_setup
 from hertzon.solver import tlines as TL
 from hertzon.solver import xsection as XS
-from hertzon.solver.circuit import analyze, cross_sections
+from hertzon.solver.circuit import CircuitError, analyze, cross_sections, element_y
 
 
 def test_coplanar_closed_form():
@@ -88,6 +88,65 @@ def test_full_wave_line_model_against_the_closed_form(tmp_path):
     t = time.time()
     analyze(p, d, f)
     assert time.time() - t < first / 3 and len(list(XS.cache_dir(p.path).glob("*.npz"))) == 1
+
+
+K_ROUGH = pytest.approx(1.939, abs=1e-3)           # copper with 1.8 um RMS at 10 GHz
+
+
+def _loss(p, d, f=10e9):
+    """Attenuation (Np) of the through line: that of the matched line, whatever its impedance."""
+    s = analyze(p, d, np.array([f])).S[0]
+    return float(np.arccosh((1 - s[0, 0] ** 2 + s[1, 0] ** 2) / (2 * s[1, 0])).real)
+
+
+@pytest.mark.parametrize("kind,props", [("MLIN", {"W": "1.1mm"}), ("SLIN", {"W": "0.25mm"}),
+                                        ("CPWLIN", {"W": "1mm", "S": "0.2mm", "Backed": "True"}),
+                                        ("CPWLIN", {"W": "1mm", "S": "0.2mm", "Backed": "False"}), ("COAX", {})])
+def test_surface_roughness_of_circuit_lines(tmp_path, kind, props):
+    """The roughness multiplies the conductor loss of a line, and nothing else."""
+    line = C("X1", kind, 80, 0, 0, {**TYPES[kind].props, "L": "20mm", **props})
+    p, d = _through(tmp_path, line)
+    metal = line.props if kind == "COAX" else d.components[0].props         # a coaxial line has its own conductor
+    smooth = _loss(p, d)
+    cond = metal["Cond"]
+    metal["Cond"] = "1e30"
+    no_metal_loss = _loss(p, d)
+    metal.update(Cond=cond, Roughness="1.8um")
+    assert (_loss(p, d) - no_metal_loss) / (smooth - no_metal_loss) == K_ROUGH
+    del metal["Roughness"]                                                  # a project from before the field
+    assert _loss(p, d) == smooth
+    metal["Roughness"] = "-1um"
+    with pytest.raises(CircuitError, match="roughness must not be negative"):
+        _loss(p, d)
+
+
+def test_surface_roughness_of_coupled_lines():
+    """Even and odd mode, through the admittance matrix of the element."""
+    c = C("MSC1", "MCLIN", 0, 0, 0, dict(TYPES["MCLIN"].props))
+    q = {"W": 1e-3, "S": 0.3e-3, "L": 10e-3}
+    s = dict(er=3.66, h=0.508e-3, t=35e-6, tand=0.0, cond=5.8e7, rq=1.8e-6)
+    k = TL.roughness_factor(10e9, 5.8e7, 1.8e-6)
+    assert k == K_ROUGH
+    rough = element_y(c, 10e9, (q, s))
+    assert np.allclose(rough, element_y(c, 10e9, (q, dict(s, rq=0.0, cond=5.8e7 / k ** 2))), rtol=1e-12)
+    assert not np.allclose(rough.real, element_y(c, 10e9, (q, dict(s, rq=0.0))).real, rtol=1e-3)
+
+
+def test_surface_roughness_of_full_wave_lines(tmp_path, monkeypatch):
+    """The cross-section is that of the smooth line, so nothing is solved again; the loss added to it follows."""
+    line = C("MS1", "MLIN", 80, 0, 0, {"Subst": "Sub1", "W": "1.1mm", "L": "20mm"})
+    p, d = _through(tmp_path, line)
+    xs = cross_sections(p, d)["MS1"]
+    g = 2 * np.pi * 10e9 / TL.C0 * np.sqrt(2.9)
+    table = XS.Table(xs, np.array([10e9]), np.array([complex(0.0, g)]), np.array([50.0]))
+    q, s = {"W": 1.1e-3, "L": 20e-3}, dict(er=3.66, h=0.508e-3, t=35e-6, tand=0.0, cond=5.8e7)
+
+    def gamma(rq):
+        y = element_y(line, 10e9, (q, dict(s, rq=rq)), table)
+        return np.arccosh(-y[0, 0] / y[0, 1]).real
+    assert gamma(1.8e-6) / gamma(0.0) == K_ROUGH
+    d.components[0].props["Roughness"] = "1.8um"
+    assert cross_sections(p, d)["MS1"] == xs
 
 
 def test_full_wave_coplanar_line(tmp_path):

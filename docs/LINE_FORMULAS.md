@@ -126,9 +126,9 @@ small distance n, and the loss follows from how much the impedance of the line w
 The rule holds for smooth metal thicker than about three skin depths and gives the loss of all conductors, ground
 included. Pucel, Massé and Hartwig used it for microstrip [12].
 
-**Surface roughness** (calculator and `line_calc` only; the lines of circuits are smooth): with an RMS roughness Rq the
-calculator multiplies R_s, and with it the conductor loss of every line type, by the factor of Hammerstad and Jensen [1]. It
-does so for the formulas and for the simulation.
+**Surface roughness**: an RMS roughness Rq multiplies R_s, and with it the conductor loss of every line type, by the factor of
+Hammerstad and Jensen [1]. This holds for the formulas and for the simulation in the calculator, and for closed-form and
+full-wave lines of circuits (field *Surface roughness (RMS)* of the substrate and of the coaxial line).
 
 K = 1 + (2/π) · atan(1.4 · (Rq/δ)²),  δ = 1/√(π f µ0 σ)
 

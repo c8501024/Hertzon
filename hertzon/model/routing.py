@@ -49,7 +49,8 @@ def substrate(project, circuit) -> tuple[str, dict]:
     ev = circuit.evaluator(project)
     p = subs[0].props
     return subs[0].name, dict(er=ev.value(p["Er"]), h=ev.length(p["H"]), t=ev.length(p["T"]),
-                              tand=ev.value(p["TanD"]), cond=ev.value(p["Cond"]))
+                              tand=ev.value(p["TanD"]), cond=ev.value(p["Cond"]),
+                              rq=ev.length(p.get("Roughness") or "0"))
 
 
 def width_for(z0: float, sub: dict, f: float) -> float:

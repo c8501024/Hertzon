@@ -166,6 +166,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
         raise LayoutError("the circuit has no substrate: place a Substrate (Transmission Lines) to define the board")
     sub = subs[sname].props
     er, tand, cond = ev.value(sub["Er"]), ev.value(sub["TanD"]), ev.value(sub["Cond"])
+    rough = ev.length(sub.get("Roughness") or "0")
     h_m, t_m = ev.length(sub["H"]), ev.length(sub["T"])
     lines = [c for c in comps if c.type in CK.LINE_TYPES]
     strip = bool(lines) and all(c.type == "SLIN" for c in lines)
@@ -768,7 +769,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
         lst.append(Assignment(nm, kind, q, objects=list(objects)))
 
     cu = {"UseMaterial": "False", "Conductivity": f"{cond:g}", "UseThickness": "True", "Thickness": T,
-          "TwoSided": "True"}
+          "TwoSided": "True", "Roughness": f"{rough * 1e6:g}um"}
     assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper_Traces", conductors + vias, **cu)
     assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper_Ground", [g.name for g in grounds], **cu)
 

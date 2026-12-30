@@ -31,6 +31,7 @@ BASE_URL = "https://c8501024.github.io/Hertzon/"
 NAV = [
     ("Get started", [
         ("docs/INSTALL_MACOS.md", "Install on a Mac"),
+        ("docs/AI_CHAT.md", "Built-in AI chat"),
         ("docs/TUTORIAL.md", "Tutorial"),
         ("docs/MCP.md", "AI co-design (MCP)"),
         ("claude-plugin/README.md", "Claude plugin"),
@@ -205,11 +206,14 @@ def header(prefix: str, active: str) -> str:
 <div class="top-in">
 <button class="menu" aria-label="Menu" onclick="document.body.classList.toggle('nav-open')">{ICON['menu']}</button>
 <a class="brand" href="{prefix}index.html"><img src="{prefix}hertzon.png" alt="" width="28" height="28">Hertzon</a>
-<nav class="main">
+<nav class="main" onclick="document.body.classList.remove('nav-open')">
 {a('docs/tutorial.html', 'Tutorial', 'tutorial')}
 {a('docs/circuit.html', 'Docs', 'docs')}
+{a('docs/ai-chat.html', 'AI chat', 'aichat')}
+{a('docs/mcp.html', 'MCP', 'mcp')}
 {a('docs/feature-matrix.html', 'Features', 'features')}
 <a href="https://hertzon-bench.pages.dev">Benchmark</a>
+{a('index.html#community', 'Community', 'community')}
 <a href="{REPO}/releases/latest">Download</a>
 </nav>
 <button class="search-btn" onclick="hzSearch.open()" aria-label="Search">{ICON['search']}<span>Search docs</span><kbd>/</kbd></button>
@@ -226,6 +230,38 @@ SEARCH_DIALOG = """<div id="search" class="search" hidden onclick="if(event.targ
 </div>"""
 
 
+# the links of the top bar that the menu of a phone shows above the pages of the documentation
+SIDE_MAIN = f"""<div class="side-main"><ul><li><a href="../index.html">Home</a></li>
+<li><a href="{REPO}/releases/latest">Download</a></li>
+<li><a href="../index.html#community">Community</a></li></ul></div>"""
+
+
+def recording(prefix: str, video: str, poster: str, caption: str) -> str:
+    """A recording of the Hertzon window: plays by itself without sound when it is on screen (site/recording.js).
+    As long as there is no recording, its poster is shown as a picture."""
+    if not (SITE / f"{video}.mp4").exists():
+        return (f'<figure class="rec"><img src="{prefix}gui/{poster}" alt="{caption}" width="1440" height="944" '
+                f'loading="lazy"><figcaption>{caption}</figcaption></figure>')
+    return f"""<figure class="rec"><video muted loop playsinline controls preload="none" poster="{prefix}gui/{poster}">
+<source src="{prefix}{video}.webm" type="video/webm"><source src="{prefix}{video}.mp4" type="video/mp4"></video>
+<figcaption>{caption}</figcaption></figure>
+<script defer src="{prefix}recording.js"></script>"""
+
+
+def contributors() -> str:
+    """The people of the all-contributors list in the README, with links to their profiles."""
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    block = text.split("ALL-CONTRIBUTORS-LIST:START")[1].split("ALL-CONTRIBUTORS-LIST:END")[0]
+    people = re.findall(r'<a href="(https://[^"]+)"[^>]*><img[^>]*/?><br\s*/?><sub><b>([^<]+)</b>', block)
+    if not people:
+        raise SystemExit("README.md: no contributors found, has the format of the list changed?")
+    return ", ".join(f'<a href="{u}">{n}</a>' for u, n in people if n != "Dominik Mair")
+
+
+AI_CHAT_CAPTION = ("A real run with the local model Qwen4 35B-A3B on a MacBook Pro (M5 Pro, 64 GB), no cloud involved: a patch antenna "
+                   "designed, tuned and solved in 3D in 101 seconds. Nothing is cut, it only plays faster.")
+
+
 def footer(prefix: str) -> str:
     return f"""<footer class="foot">
 <div class="foot-in">
@@ -236,7 +272,7 @@ Reading of KiCad boards: <a href="https://github.com/krishna-swaroop/KiCAD-Prism
 It is not affiliated with any vendor of commercial simulation software. Product names mentioned are trademarks of
 their respective owners.</div>
 <div class="foot-links"><a href="{REPO}">GitHub</a> · <a href="{REPO}/releases">Releases</a> ·
-<a href="{REPO}/issues">Issues</a> · <a href="{prefix}docs/changelog.html">Changelog</a> ·
+<a href="{REPO}/issues">Issues</a> · <a href="{REPO}/discussions">Discussions</a> · <a href="{prefix}docs/changelog.html">Changelog</a> ·
 <a href="{prefix}docs/privacy-policy.html">Privacy policy</a> ·
 <a href="{REPO}/blob/main/LICENSE">GPL-2.0-or-later</a></div>
 </div>
@@ -262,7 +298,7 @@ def head(title: str, desc: str, prefix: str, canonical: str) -> str:
 def first_paragraph(md_text: str) -> str:
     for block in re.split(r"\n\s*\n", md_text):
         b = block.strip()
-        if b and not b.startswith(("#", "*", "|", "!", ">", "-", "`", "<")):
+        if b and not b.startswith(("#", "*", "|", "!", ">", "-", "`", "<", "[")):
             t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", b)
             t = re.sub(r"[*_`]", "", t).replace("\n", " ")
             return t[:200]
@@ -313,7 +349,8 @@ def render_page(page: Page, pages: list[Page]) -> str:
     toc = render_toc(page.toc)
     edit = f"{REPO}/blob/main/{page.src}"
     active = "tutorial" if page.src == "docs/TUTORIAL.md" else (
-        "features" if page.src == "docs/FEATURE_MATRIX.md" else "docs")
+        "features" if page.src == "docs/FEATURE_MATRIX.md" else "aichat" if page.src == "docs/AI_CHAT.md" else
+        "mcp" if page.src == "docs/MCP.md" else "docs")
     h1 = re.search(r"<h1[^>]*>(.*?)</h1>", page.body)
     title_txt = re.sub(r"<[^>]+>", "", h1.group(1)) if h1 else page.title
     if page.nav_child:
@@ -322,7 +359,7 @@ def render_page(page: Page, pages: list[Page]) -> str:
 <body class="docs">
 {header(prefix, active)}
 <div class="layout">
-<aside class="side"><nav>{render_sidebar(page, pages)}</nav></aside>
+<aside class="side"><nav>{SIDE_MAIN}{render_sidebar(page, pages)}</nav></aside>
 <main class="content">
 <div class="crumbs">{page.section}{' · Tutorial' if page.nav_child else ''}</div>
 <article class="md">
@@ -382,6 +419,9 @@ def build(out: Path) -> None:
             anchor_map.setdefault((p.src, i), p.url)
     for p in pages:
         rewrite_links(p, pages, anchor_map)
+        # a recording: the picture GitHub shows gives way to the video
+        p.body = re.sub(r"<p>(?:(?!</p>).)*</p>\s*<!--VIDEO (\S+) (\S+)-->",
+                        lambda m: recording("../", m[1], m[2], AI_CHAT_CAPTION), p.body, flags=re.S)
         # wide tables scroll on their own, not the page
         p.body = p.body.replace("<table>", '<div class="tw"><table>').replace("</table>", "</table></div>")
 
@@ -397,12 +437,13 @@ def build(out: Path) -> None:
 
     # static files of the site, then the images the pages use (no copies in site/)
     for f in SITE.iterdir():
-        if f.name in {"build.py", "__pycache__", "index.html"}:
+        if f.name in {"build.py", "__pycache__", "index.html", "tools"}:
             continue
         shutil.copy2(f, out / f.name) if f.is_file() else shutil.copytree(f, out / f.name)
     landing = (SITE / "index.html").read_text(encoding="utf-8")
     landing = landing.replace("<!--HEADER-->", header("", "")).replace("<!--FOOTER-->", footer("")) \
-                     .replace("<!--SEARCH-->", SEARCH_DIALOG)
+                     .replace("<!--SEARCH-->", SEARCH_DIALOG).replace("<!--CONTRIBUTORS-->", contributors()) \
+                     .replace("<!--AI_CHAT-->", recording("", "ai/chat", "chat.webp", AI_CHAT_CAPTION))
     (out / "index.html").write_text(landing, encoding="utf-8")
     for sub in ("screenshots", "tutorial", "benchmark"):
         if (DOCS / sub).is_dir():

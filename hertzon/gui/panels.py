@@ -187,7 +187,7 @@ class PropertiesPanel(QWidget):
         self.title.setText(f"{name} ({info.label})")
         hidden = ("Thumbnail", "PortNames", "Ports")
         subs = tuple(c.name for c in des.components if c.type == "SUBST")
-        length = {"W", "S", "L", "H", "T", "W1", "W2", "W3", "W4", "Di", "Do", "G", "D", "P", "Radius"}
+        length = {"W", "S", "L", "H", "T", "W1", "W2", "W3", "W4", "Di", "Do", "G", "D", "P", "Radius", "Roughness"}
         props = [schema.P("Name", "text", name)]
         for k in [*info.props, *[k for k in comp.props if k not in info.props]]:
             if k in hidden:
@@ -203,7 +203,8 @@ class PropertiesPanel(QWidget):
                 props.append(schema.P(k, "text", ""))
             else:
                 props.append(schema.P(k, "length" if k in length else "expr", ""))
-        vals = {"Name": name, **{k: v for k, v in comp.props.items() if k not in hidden}}
+        # a part saved before one of its properties existed shows the default, as in its dialog
+        vals = {"Name": name, **{k: v for k, v in {**info.props, **comp.props}.items() if k not in hidden}}
 
         def ch(k, v):
             c = next((o for o in self.doc.design.components if o.name == self.target[1]), None)

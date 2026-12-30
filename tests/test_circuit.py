@@ -320,6 +320,29 @@ def test_properties_panel_line_calculator_and_tooltip(monkeypatch):
     assert vals["W"] == "1.856mm" and "Z0 = 35.0" in dlg.info.text() and "E = 90.0" in dlg.info.text()
 
 
+def test_properties_panel_of_a_part_from_an_older_project():
+    """A property that the saved part does not have shows its default, not an error."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from hertzon.gui.doc import Document
+    from hertzon.gui.panels import PropertiesPanel
+    old = {k: v for k, v in CK.TYPES["SUBST"].props.items() if k != "Roughness"}
+    p = Project()
+    d = Design(name="Net", kind="circuit", components=[C("Sub1", "SUBST", 0, 0, 0, old)])
+    p.designs.append(d)
+    doc = Document(p)
+    doc.set_design("Net")
+    panel = PropertiesPanel(doc)
+    panel.show_component("Sub1")
+    grid = panel.tabs.widget(0)
+    row = next(r for r in range(grid.table.rowCount()) if grid.table.item(r, 0).text() == "Roughness")
+    assert grid.table.item(row, 2).text() == "0mm"
+    assert "Roughness" not in d.components[0].props and not doc.dirty
+    grid.changed.emit("Roughness", "1.8um")
+    assert d.components[0].props["Roughness"] == "1.8um"
+
+
 def test_automatic_junctions():
     s = {"Subst": "Sub1", "W": "1.1mm", "L": "5mm"}
     line = lambda n, x, y, rot=0, t="MLIN", **q: C(n, t, x, y, rot, {**s, **q})  # noqa: E731

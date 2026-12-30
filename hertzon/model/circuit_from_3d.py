@@ -56,6 +56,7 @@ class Board:
     er: float = 1.0
     tand: float = 0.0
     cond: float = 5.8e7
+    rough: float = 0.0             # um, RMS surface roughness
     copper: list = field(default_factory=list)          # [(Polygon, [object names])]
     vias: list = field(default_factory=list)            # [(geometry in xy, object name)]
     ports: list = field(default_factory=list)           # [(number, Point, z0 text, object names)]
@@ -144,9 +145,15 @@ def _extract(project: Project, design: Design) -> Board:
         b.notes.append(f"{n}: not built ({e})")
     # conductors: objects with a conducting boundary or a conductor material
     cond_names = set()
+    rough: dict[str, float] = {}                        # um, per object
     for a in design.boundaries:
         if a.kind in ("Finite Conductivity", "Perfect E"):
             cond_names.update(a.objects)
+            if a.kind == "Finite Conductivity":
+                try:
+                    rough.update(dict.fromkeys(a.objects, ev.length(a.props.get("Roughness") or "0") * 1e6))
+                except Exception:  # noqa: BLE001
+                    pass
             if a.kind == "Finite Conductivity" and a.props.get("UseMaterial") == "False":
                 try:
                     b.cond = ev.value(a.props.get("Conductivity", "5.8e7"))
@@ -195,6 +202,8 @@ def _extract(project: Project, design: Design) -> Board:
                 pass                                   # ground plane
             elif z > zt + 2e-4 or 0 < z < zt - 1e-7:
                 b.notes.append(f"{n}: copper at z = {z * 1e3:.4g} mm is not on the substrate top (ignored)")
+    # the traces have most of the loss: their roughness, not that of the ground
+    b.rough = max((r for n, r in rough.items() if n in top), default=0.0)
     # union per connected copper, remember which objects make it
     allp = unary_union([p for ps in top.values() for p in ps])
     geoms = list(allp.geoms) if hasattr(allp, "geoms") else ([allp] if not allp.is_empty else [])
@@ -1358,7 +1367,7 @@ def em_blocks(project: Project, design: Design, rec: Recognition, elems: list[El
             q.update(props)
             lst.append(Assignment(nm, kind, q, objects=list(objects)))
         cuprops = {"UseMaterial": "False", "Conductivity": f"{b.cond:g}", "UseThickness": "True",
-                   "Thickness": mm(b.t), "TwoSided": "True"}
+                   "Thickness": mm(b.t), "TwoSided": "True", "Roughness": f"{b.rough:g}um"}
         assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper_Traces", metal, **cuprops)
         assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper_Ground", [gnd.name], **cuprops)
         names, nodes, dirs = [], [], []
@@ -1617,7 +1626,8 @@ def to_circuit(project: Project, design: Design, rec: Recognition, name: str = "
     d.variables = dict(design.variables)
     d.settings[CK.AUTO] = "False"
     sub = dict(CK.TYPES["SUBST"].props)
-    sub.update(Er=f"{b.er:g}", H=f"{b.h:.6g}mm", T=f"{b.t:.6g}mm", TanD=f"{b.tand:g}", Cond=f"{b.cond:g}")
+    sub.update(Er=f"{b.er:g}", H=f"{b.h:.6g}mm", T=f"{b.t:.6g}mm", TanD=f"{b.tand:g}", Cond=f"{b.cond:g}",
+               Roughness=f"{b.rough:g}um")
     comps = [CK.Component("Sub1", "SUBST", 0, 0, 0, sub)]
     # placement: element centre scaled, y down
     xs = [e.centre[0] for e in elems if e.centre != (0, 0)]

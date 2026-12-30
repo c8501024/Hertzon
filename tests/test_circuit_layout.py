@@ -89,6 +89,33 @@ def test_coupled_lines_and_the_way_back():
     assert CL.update_schematic(p, L)[1] == []
 
 
+def test_surface_roughness_goes_to_the_layout_and_back():
+    from hertzon.model import board as BD
+    from hertzon.model import circuit_from_3d as CF
+    p, d = _circuit(P("Port1", 0, 0), _line("MS1", 40, 0, L="10mm"), P("Port2", 80, 0))
+    d.components[0].props["Roughness"] = "1.8um"
+    for layout in (CL.layout_design(p, d)[0], BD.layout_3d(p, d, BD.Board())[0]):
+        ev = layout.evaluator(p)
+        copper = [a for a in layout.boundaries if a.kind == "Finite Conductivity"]
+        assert len(copper) == 2 and all(ev.length(a.props["Roughness"]) == pytest.approx(1.8e-6) for a in copper)
+        p.designs.append(layout)
+        back, _ = CF.circuit_from_design(p, layout)
+        sub = next(c for c in back.components if c.type == "SUBST")
+        assert sub.props["Roughness"] == "1.8um"
+
+
+@pytest.mark.parametrize("ground", ["0um", "3um"])
+def test_circuit_from_3d_takes_the_roughness_of_the_traces(ground):
+    from hertzon.model import circuit_from_3d as CF
+    p, d = _circuit(P("Port1", 0, 0), _line("MS1", 40, 0, L="10mm"), P("Port2", 80, 0))
+    d.components[0].props["Roughness"] = "1.8um"
+    layout = CL.layout_design(p, d)[0]
+    next(a for a in layout.boundaries if a.name == "Copper_Ground").props["Roughness"] = ground
+    p.designs.append(layout)
+    back, _ = CF.circuit_from_design(p, layout)
+    assert next(c for c in back.components if c.type == "SUBST").props["Roughness"] == "1.8um"
+
+
 def test_layout_errors():
     p, d = _circuit(P("Port1", 0, 0), C("R1", "R", 50, 0, 0, {"R": "50ohm"}), P("Port2", 80, 0))
     with pytest.raises(CL.LayoutError, match="no lines"):

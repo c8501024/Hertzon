@@ -3,6 +3,31 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## 0.5.7 (2026-12-30)
+
+Planar MoM no longer stops now and then on a Mac with Apple Silicon. Circuits take the surface roughness of the metal into
+account, and the AI Chat shows all tables as tables. Meshing and the 3D FEM solver are those of 0.5.6.
+
+### Added
+- **Circuits, surface roughness:** the Substrate part and the Coaxial Line have a field for the RMS roughness of the metal. It
+  increases the conductor loss of all lines on the substrate, closed-form and full-wave, by the same factor as in the
+  Transmission Line Calculator and the 3D solver. A 3D layout made from the circuit takes it over, and a circuit made from a 3D
+  design takes that of the traces.
+
+### Added
+- **Circuits, surface roughness:** the Substrate part and the Coaxial Line have a field for the RMS roughness of the metal. It
+  increases the conductor loss of all lines on the substrate, closed-form and full-wave, by the same factor as in the
+  Transmission Line Calculator and the 3D solver. A 3D layout made from the circuit takes it over, and a circuit made from a 3D
+  design takes that of the traces.
+
+### Fixed
+- **AI Chat, tables:** a table that the assistant writes right below a sentence is shown as a table, no longer as text with
+  `|` characters.
+- **Planar MoM on a Mac with Apple Silicon:** an analysis with **As drawn** no longer stops now and then right after its start
+  ("OMP: Error #13" in `solver.log`; an optimization then said "The starting design could not be evaluated"). The OpenMP library
+  inside gmsh has a fault on ARM processors when it meshes with several threads; the mesh of the board is now made with one
+  there. Results are the same. hertzon-mom 0.3.5.
+
 ## 0.5.6 (2026-12-30)
 
 Trackpad and mouse on a Mac work as expected again: a pinch zooms to the point under the mouse and a Magic Mouse zooms instead of
