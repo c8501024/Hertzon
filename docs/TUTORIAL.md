@@ -77,11 +77,14 @@ the **Lumped Elements** tab are inserted as a group, and the integration line of
 
 **Navigating.**
 
-| | Mouse | Alternatives |
-|---|---|---|
-| Rotate | Middle button drag | Alt + left drag |
-| Pan | Shift + left drag | Ctrl + middle drag |
-| Zoom | Mouse wheel (at the cursor) | Right drag, Shift + middle drag, Alt + Shift + left drag |
+| | Mouse | Alternatives | Trackpad (Mac, Linux) |
+|---|---|---|---|
+| Rotate | Middle button drag | Alt + left drag | Hold Alt (Option ⌥ on a Mac), press and drag |
+| Pan | Shift + left drag | Ctrl + middle drag | Swipe with two fingers |
+| Zoom | Mouse wheel (at the cursor) | Right drag, Shift + middle drag, Alt + Shift + left drag | Pinch with two fingers (at the cursor) |
+
+A swipe on a Magic Mouse zooms like a mouse wheel. On Windows, a two-finger swipe on a touchpad zooms too, because Windows
+reports it as a mouse wheel.
 
 A plain left drag does not move the view, it draws the selection box. Without a middle button (touchpad), the
 **Rotate** and **Pan** buttons on the Draw tab turn the left mouse button into rotate or pan mode
@@ -713,7 +716,8 @@ model that runs on your own computer without an account.
    > is lowest.
 
 The model works with the same tools as the other assistants: the design appears in the window, and Ctrl+Z undoes it. 16 GB of
-memory are enough for simple tasks, 32 GB or more are better. Answers come quickly on a Mac with Apple Silicon; on Windows and
+memory are enough for simple tasks, 32 GB or more are better. The model gives its memory back before an analysis and after a
+pause of ten minutes; when it is loaded again, the chat shows a bar. Answers come quickly on a Mac with Apple Silicon; on Windows and
 Linux they do so only with a graphics card whose memory holds most of the model. Local models are much smaller than those of
 the cloud services and make more mistakes: look at what they built, and at the convergence, before you use a result. More in
 [MCP.md](MCP.md#local-ai-a-model-on-your-own-computer).

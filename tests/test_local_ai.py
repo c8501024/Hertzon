@@ -531,3 +531,108 @@ def test_setup_dialog_says_what_a_model_needs(monkeypatch):
     d._say("The model could not be downloaded. " * 20)          # a long error: the window grows, nothing is cut off
     assert d.height() >= d.layout().totalHeightForWidth(d.width())
     d.close()
+
+
+# ---- the model is loaded: the chat shows it ---------------------------------------------------------------------
+def _told(monkeypatch, memory, in_memory=lambda: False, seconds=0.4):
+    """What Progress tells while the model's process holds memory() bytes of a model of 10 GB."""
+    monkeypatch.setattr(agent.Progress, "EVERY", 0.02)
+    monkeypatch.setattr(agent.Progress, "PAUSE", 0.1)
+    monkeypatch.setattr(runtime, "loaded", lambda url, tag, timeout=5: in_memory())
+    monkeypatch.setattr(runtime, "model_size", lambda url, tag: 10e9)
+    monkeypatch.setattr(runtime, "model_memory", memory)
+    out = []
+    p = agent.Progress(out.append, "m")
+    p.server("http://x")
+    time.sleep(seconds)
+    p.end()
+    p.end()
+    return [(e["state"], e.get("done"), e.get("total")) for e in out]
+
+
+def test_progress_of_loading_is_measured(monkeypatch):
+    mem = iter([1e9, 4e9, 9e9])
+    told = _told(monkeypatch, lambda: next(mem, 12e9))              # more than the model: no value any more
+    assert told == [("loading", 1e9, 10e9), ("loading", 4e9, 10e9), ("loading", 9e9, 10e9), ("loading", 0, 0),
+                    ("", None, None)]
+
+
+def test_progress_without_a_measure_has_no_value(monkeypatch):
+    assert _told(monkeypatch, lambda: 0.0) == [("loading", 0, 0), ("", None, None)]
+    told = _told(monkeypatch, lambda: 3e9)                          # stands still: a graphics card is filled
+    assert told == [("loading", 3e9, 10e9), ("loading", 0, 0), ("", None, None)]
+
+
+def test_progress_after_loading_and_for_a_fast_answer(monkeypatch):
+    assert _told(monkeypatch, lambda: 0.0, lambda: True) == [("reading", 0, 0), ("", None, None)]
+    assert _told(monkeypatch, lambda: 0.0, seconds=0) == []
+
+
+def test_loading_is_told_while_the_server_does_not_answer(monkeypatch):
+    asked, free = [], threading.Event()
+
+    def silent():                                                   # not loaded; the next request hangs (macOS)
+        asked.append(1)
+        return len(asked) > 1 and free.wait(5)
+    threading.Timer(0.3, free.set).start()
+    told = _told(monkeypatch, lambda: 0.0, silent, seconds=0.6)
+    assert told == [("loading", 0, 0), ("reading", 0, 0), ("", None, None)] and len(asked) == 2
+
+
+def test_loaded_model_and_its_size(ollama):
+    assert runtime.loaded(ollama.url, "m") and not runtime.loaded(ollama.url, "n")
+    assert runtime.model_size(ollama.url, "m") == 0
+    assert runtime.model_memory() == 0                              # no server of ours
+
+
+def test_agent_tells_loading_before_its_answer(bot, monkeypatch):
+    monkeypatch.setattr(agent.Progress, "EVERY", 0.02)
+    monkeypatch.setattr(runtime, "start", lambda owner=0: time.sleep(0.3) or bot.ollama.url)
+    bot.ollama.answers = [[{"content": "Hi"}], (500, "broken")]
+    bot.turn("Hallo")
+    kinds = [e.get("state", e["type"]) for e in bot.out.events]
+    assert kinds == ["loading", "", "stream_event", "assistant", "result"]
+    bot.out.events.clear()
+    bot.turn("Hallo")
+    assert [e.get("state", e["type"]) for e in bot.out.events] == ["loading", "", "result"]       # also on an error
+
+
+def test_chat_shows_the_loading_bar():
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from hertzon.gui.ai_chat import StreamParser
+    from hertzon.gui.main_window import MainWindow
+    win = MainWindow()
+    try:
+        panel = win._make_ai_chat().widget()
+        panel.new_chat("local")
+        c = panel.current
+        c.model = "qwen4:35b-a3b"
+        c.set_status("working")
+        parser = StreamParser()
+
+        def tell(**d):
+            for ev in parser.feed({"type": "system", "subtype": "local_progress", **d}):
+                c.on_event(ev)
+        tell(state="loading", done=0, total=0)
+        bar = c.view._progress
+        assert (bar.bar.minimum(), bar.bar.maximum()) == (0, 0)                  # moves, no value
+        assert bar.label.toPlainText() == "Loading Qwen4 35B-A3B into memory …"
+        assert panel.head_sub.text().endswith("· loading")
+        tell(state="loading", done=12e9, total=37e9)
+        assert c.view._progress is bar and bar.bar.value() == 324
+        assert bar.label.toPlainText() == "Loading Qwen4 35B-A3B into memory: 12.0 of 37.0 GB"
+        tell(state="reading")
+        assert bar.label.toPlainText() == "Reading the conversation …" and bar.bar.maximum() == 0
+        tell(state="")
+        assert c.view._progress is None and panel.head_sub.text().endswith("working")
+        for end in (lambda: c.on_event(("error", "x")), lambda: c.stopped("")):   # gone on an error and on Stop
+            c.set_status("working")
+            tell(state="loading")
+            end()
+            assert c.view._progress is None and c.phase == ""
+        assert "Loading" not in json.dumps(c.to_dict())                           # not kept in the chat file
+    finally:
+        win.maybe_save = lambda *a, **k: True
+        win.close()
+        app.processEvents()

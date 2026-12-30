@@ -105,6 +105,66 @@ def test_warnings_outside_the_range_of_the_formulas():
     assert not warned("Microstrip", 10e9) and not warned("Coupled microstrip", 10e9)
 
 
+def test_roughness_factor_is_that_of_the_3d_solver():
+    """1 for smooth metal, 1 + 2/pi atan(1.4) at one skin depth, below 2, and the factor of EMerge's surface impedance."""
+    from hertzon.solver import tlines as TL
+    f, cond = 10e9, 5.8e7
+    depth = 1 / math.sqrt(math.pi * f * TL.MU0 * cond)
+    assert TL.roughness_factor(f, cond, 0.0) == 1.0 == TL.roughness_factor(f, 0.0, 1e-6)
+    assert TL.roughness_factor(f, cond, depth) == pytest.approx(1 + 2 / math.pi * math.atan(1.4))
+    assert TL.roughness_factor(f, cond, 1.8e-6) == pytest.approx(1.939, abs=1e-3)
+    assert 1.999 < TL.roughness_factor(f, cond, 100e-6) < 2
+    import emerge as em
+    from emerge._emerge.physics.microwave.bcs.boundary_conditions import SurfaceImpedance
+    copper = em.Material(cond=cond)
+    k0 = 2 * math.pi * f / TL.C0
+    with em.Simulation("roughness", save_file=False):
+        smooth, rough = (SurfaceImpedance(em.FaceSelection([1]), copper, surface_roughness=rq).get_gamma(k0)
+                         for rq in (0.0, 0.5e-6))
+    assert TL.roughness_factor(f, cond, 0.5e-6) == pytest.approx(abs(smooth / rough), rel=1e-6)
+
+
+def test_roughness_raises_only_the_conductor_loss():
+    f, rq = 10e9, 1.8e-6
+    for kind in LC.TYPES:
+        v = _line(kind)
+        assert v["Rq"] == 0.0
+        if kind == "SIW":
+            v["Er"] = 3.66
+        smooth, rough = (LC.analyze(kind, dict(v, Rq=x), f) for x in (0.0, rq))
+        no_metal_loss = LC.analyze(kind, dict(v, Cond=1e30), f).values["alpha"]
+        k = rough.values["k_rough"]
+        assert k == pytest.approx(1.939, abs=1e-3) and "k_rough" not in smooth.values
+        ac = smooth.values["alpha"] - no_metal_loss
+        assert ac > 0 and rough.values["alpha"] - no_metal_loss == pytest.approx(k * ac, rel=1e-6), kind
+        for key in smooth.values.keys() - {"alpha"}:
+            assert rough.values[key] == smooth.values[key], (kind, key)
+        assert rough.warnings == smooth.warnings
+        old = {key: x for key, x in v.items() if key != "Rq"}       # callers that do not know the field
+        assert LC.analyze(kind, old, f).values == smooth.values
+
+
+def test_roughness_raises_the_loss_of_a_simulation_too(monkeypatch):
+    """The solver treats the metal as perfect: its table stays, and the conductor loss added to it follows the roughness."""
+    import numpy as np
+
+    from hertzon.solver import xsection as XS
+    f, seen = 10e9, []
+
+    def solve_at(items, f, python=None, stop=None):
+        seen.append(items)
+        g = 2 * math.pi * f / LC.C0 * math.sqrt(2.7)
+        return {x: XS.Table(x, np.array([f]), np.array([complex(0.5, g)]), np.array([50.0])) for x in items}
+    monkeypatch.setattr(XS, "solve_at", solve_at)
+    for kind in (k for k, t in LC.TYPES.items() if t.simulated):
+        v = _line(kind)
+        smooth, rough = (LC.simulate(kind, dict(v, Rq=x), f) for x in (0.0, 1.8e-6))
+        assert seen[-1] == seen[-2]                                 # the same cross-sections: nothing to solve again
+        for (z0, g), (z1, h) in zip(smooth, rough):
+            assert z1 == z0 and h.imag == g.imag and g.real > 0.5
+            assert (h.real - 0.5) / (g.real - 0.5) == pytest.approx(1.939, abs=1e-3), kind
+
+
 def test_dialog_analyzes_and_synthesizes():
     from PySide6.QtWidgets import QApplication
     QApplication.instance() or QApplication([])
@@ -183,6 +243,24 @@ def test_dialog_simulates_beside_the_formulas(monkeypatch):
     assert dlg.simulation.values["phase"] == pytest.approx(dlg.result.values["phase"])
     dlg.calculate.click()
     assert dlg.simulation is None and not _texts(dlg, "TileSim") and not dlg.sim_msg.text()
+    dlg.close()
+
+
+def test_dialog_surface_roughness(monkeypatch):
+    calls, dlg = _fake(monkeypatch), _dialog()
+    dlg.set_kind("Microstrip")
+    smooth = dlg.result
+    dlg.fields["Rq"].setText("1.8um")
+    assert dlg.result.values["alpha"] > smooth.values["alpha"] and dlg.result.values["Z0"] == smooth.values["Z0"]
+    dlg.simulate.click()
+    _wait(lambda: dlg.simulation is not None)
+    assert calls[0][1]["Rq"] == pytest.approx(1.8e-6)
+    assert dlg.simulation.values["k_rough"] == dlg.result.values["k_rough"] == pytest.approx(1.939, abs=1e-3)
+    rough = dlg.result
+    dlg.fields["Rq"].setText("-1um")
+    assert dlg.result is rough and "must not be negative" in dlg.warn.text()
+    dlg.fields["Rq"].setText("0um")
+    assert dlg.result.values["alpha"] == smooth.values["alpha"]
     dlg.close()
 
 

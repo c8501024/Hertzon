@@ -3,6 +3,26 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## 0.5.6 (2026-12-30)
+
+Trackpad and mouse on a Mac work as expected again: a pinch zooms to the point under the mouse and a Magic Mouse zooms instead of
+moving the drawing. The Transmission Line Calculator knows the surface roughness of the metal, and the AI Chat shows how far a
+local model is loaded. The 3D FEM and its results are those of 0.5.5.
+
+### Added
+- **Transmission Line Calculator, surface roughness:** a field for the RMS roughness of the metal, also in the MCP tool
+  `line_calc`. It increases the conductor loss of every line type, of the formulas and of the simulation, by the same factor
+  (Hammerstad and Jensen) as in the 3D solver. The default 0 is smooth metal, as before.
+- **AI Chat with Local AI, loading bar:** the chat shows when the model is loaded into memory, with the first message, after an
+  analysis and after a pause, and then when it reads the conversation. The bar has a value in GB where the progress can be
+  measured; where it cannot (memory of a graphics card), it only moves.
+
+### Fixed
+- **3D view, pinch on a trackpad:** it zooms to the point under the mouse again. Since 0.5.4 it zoomed to a point farther right
+  and down, by the width of the panels on the left and the height of the ribbon. The mouse wheel was not affected.
+- **Magic Mouse on a Mac:** a swipe on it zooms again in the 3D view, the schematic and the board layout. Since 0.5.4 it moved
+  the drawing, like a swipe on a trackpad, which still does.
+
 ## 0.5.5 (2026-12-30)
 
 The formulas for transmission lines are corrected: impedance with thick metal, conductor loss and the behavior at high

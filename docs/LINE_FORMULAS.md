@@ -126,6 +126,16 @@ small distance n, and the loss follows from how much the impedance of the line w
 The rule holds for smooth metal thicker than about three skin depths and gives the loss of all conductors, ground
 included. Pucel, Massé and Hartwig used it for microstrip [12].
 
+**Surface roughness** (calculator and `line_calc` only; the lines of circuits are smooth): with an RMS roughness Rq the
+calculator multiplies R_s, and with it the conductor loss of every line type, by the factor of Hammerstad and Jensen [1]. It
+does so for the formulas and for the simulation.
+
+K = 1 + (2/π) · atan(1.4 · (Rq/δ)²),  δ = 1/√(π f µ0 σ)
+
+This is the factor of the 3D solver (*Finite Conductivity*, field *Surface roughness (RMS)*). It is a fit to the calculations
+of Morgan [15] and never exceeds 2, so it can be too low for very rough foil at high frequencies. Example: copper with
+Rq = 1.8 µm at 10 GHz (δ = 0.66 µm) has K = 1.94. One value applies to all metal surfaces.
+
 ## Accuracy
 
 Compared with a numerical field solution of the cross-section (finite volumes, graded towards the metal edges,
@@ -215,7 +225,8 @@ coplanar waveguide without ground has no cutoff either; bridges between its two 
 
 * **Solder mask** and anything else in the gaps: the formulas take air there. [Simulate with FEM](#simulation-with-fem) includes
   the mask.
-* **Surface roughness**: the metal is smooth. Rough copper has a higher loss, up to about twice at high frequencies.
+* **Surface roughness beyond the loss**: rough copper also raises the effective permittivity a little, mostly on thin
+  substrates. Neither the formulas nor the simulation include that.
 * **Thin metal**: the loss assumes metal thicker than three skin depths (35 µm copper: above 32 MHz). The calculator warns
   below. Metal of less than 1 µm is taken as 1 µm for the loss, because an infinitely thin edge has no finite one.
 * **Trapezoidal strips** (etching), **radiation** and the leakage between the vias of a SIW.
@@ -248,3 +259,5 @@ coplanar waveguide without ground has no cutoff either; bridges between its two 
     1968, pp. 342–350.
 13. G. D. Vendelin, "Limitations on stripline Q," Microwave Journal, vol. 13, 1970, pp. 63–69.
 14. D. M. Pozar, Microwave Engineering, 4th ed., Wiley, 2012.
+15. S. P. Morgan, "Effect of surface roughness on eddy current losses at microwave frequencies," Journal of Applied
+    Physics, vol. 20, no. 4, 1949, pp. 352–362, [doi:10.1063/1.1698368](https://doi.org/10.1063/1.1698368).

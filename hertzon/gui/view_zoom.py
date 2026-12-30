@@ -1,10 +1,12 @@
 """Zoom and pan with the mouse wheel, the trackpad and the zoom buttons, the same in the schematic, the board layout
-(graphics views) and the 3D view: a mouse wheel zooms; on a trackpad a two-finger swipe moves the drawing and a pinch
-zooms."""
+(graphics views) and the 3D view: a mouse wheel zooms, also the surface of a Magic Mouse; on a trackpad a two-finger
+swipe moves the drawing and a pinch zooms."""
 from __future__ import annotations
 
+import sys
+
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QInputDevice
+from PySide6.QtGui import QEventPoint, QInputDevice
 
 NOTCH = 1.15                    # zoom of one notch of a mouse wheel (120 units of angleDelta)
 FARTHEST = 0.25                 # zoomed out as far as possible: the drawing still fills this part of the window ...
@@ -28,6 +30,41 @@ def swipe(e) -> QPointF | None:
     if not e.pixelDelta().isNull():
         return QPointF(e.pixelDelta())
     return QPointF(e.angleDelta()) / 8 * 3          # 15 degrees (120 units): 45 pixels
+
+
+class Trackpad:
+    """Tells the swipes of one widget on a trackpad from those on a Magic Mouse. macOS sends the same wheel events for
+    both, but reports the fingers only for a trackpad: a swipe without two fingers on it comes from the mouse. Other
+    systems need no fingers, there swipe() alone decides."""
+
+    def __init__(self, widget, mac: bool = sys.platform == "darwin"):
+        self.mac = mac
+        self.fingers = 0
+        self.swiping = False            # the current scroll, with its momentum, comes from the trackpad
+        if mac:
+            widget.setAttribute(Qt.WA_AcceptTouchEvents)
+
+    def touch(self, e) -> bool:
+        """Count the fingers; True: e is a touch event of a trackpad and needs no further handling."""
+        kind = e.type()
+        if kind not in (QEvent.TouchBegin, QEvent.TouchUpdate, QEvent.TouchEnd, QEvent.TouchCancel) or not self.mac \
+                or e.device().type() != QInputDevice.DeviceType.TouchPad:
+            return False
+        over = kind in (QEvent.TouchEnd, QEvent.TouchCancel)
+        self.fingers = 0 if over else sum(p.state() != QEventPoint.State.Released for p in e.points())
+        e.accept()                      # without it the fingers that follow are not reported
+        return True
+
+    def swipe(self, e) -> QPointF | None:
+        """swipe(e), but None (zoom) for a Magic Mouse."""
+        if self.mac:
+            if e.phase() == Qt.ScrollBegin:
+                self.swiping = False
+            if self.fingers >= 2:
+                self.swiping = True
+            if not self.swiping:
+                return None
+        return swipe(e)
 
 
 def pan(view, dx: float, dy: float) -> None:

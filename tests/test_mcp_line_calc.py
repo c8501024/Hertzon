@@ -69,11 +69,22 @@ def test_coupled_and_cutoff_and_quarter_wave(server):
     assert math.degrees(out["results"]["beta"]["value"] * ln) == pytest.approx(90, rel=1e-4)
 
 
+def test_surface_roughness(server):
+    args = {"kind": "Grounded coplanar waveguide", "frequency": 10}
+    smooth = call(server, **args)
+    rough = call(server, values={"Rq": "1.8um"}, **args)
+    assert smooth["values"]["Rq"] == "0 mm" and rough["values"]["Rq"] == "0.0018 mm"
+    assert rough["results"]["k_rough"]["value"] == pytest.approx(1.939, abs=1e-3)
+    assert rough["results"]["loss_db_per_m"]["value"] > smooth["results"]["loss_db_per_m"]["value"]
+    assert rough["results"]["Z0"] == smooth["results"]["Z0"]
+
+
 def test_errors_are_readable(server):
     for args, text in [({"kind": "Microstrip", "values": {"X": 1}}, "has no value X"),
                        ({"kind": "Nope"}, "unknown line type"),
                        ({"kind": "Microstrip", "target": {"fc": 1}}, "target is one of Z0"),
                        ({"kind": "Microstrip", "values": {"W": -1}}, "must be positive"),
+                       ({"kind": "Microstrip", "values": {"Rq": -1}}, "must not be negative"),
                        ({"kind": "Microstrip", "target": {"Z0": 2000}}, "no dimension found")]:
         res = raw(server, **args)
         assert res.get("isError") and text in res["content"][0]["text"]

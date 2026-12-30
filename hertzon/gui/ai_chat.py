@@ -22,7 +22,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox,
-                               QPlainTextEdit, QScrollArea, QSizePolicy, QSpacerItem, QStackedWidget, QToolButton, QVBoxLayout,
+                               QPlainTextEdit, QProgressBar, QScrollArea, QSizePolicy, QSpacerItem, QStackedWidget, QToolButton, QVBoxLayout,
                                QWidget)
 
 from . import theme
@@ -185,7 +185,8 @@ class StreamParser:
 
     ("session", id) · ("text_delta", text) · ("text", full text of a finished block) ·
     ("tool_start", id, label, summary, parent) · ("tool_end", id, ok, summary) ·
-    ("result", ok, text, cost_usd) · ("error", text)
+    ("result", ok, text, cost_usd) · ("error", text) ·
+    ("progress", state, done, total): Local AI, "loading" (bytes; 0, 0 = not known), "reading" or "" (over)
     Text of subagents is left out (their tool calls are shown, under the subagent)."""
 
     def __init__(self):
@@ -202,6 +203,9 @@ class StreamParser:
         parent = msg.get("parent_tool_use_id")
         if t == "system" and msg.get("subtype") == "init" and msg.get("model"):
             out.append(("model", str(msg["model"])))
+        if t == "system" and msg.get("subtype") == "local_progress":
+            out.append(("progress", str(msg.get("state") or ""), float(msg.get("done") or 0),
+                        float(msg.get("total") or 0)))
         if t == "stream_event":
             ev = msg.get("event") or {}
             d = ev.get("delta") or {}
@@ -579,6 +583,30 @@ class _ToolGroup(QFrame):
         return {r[1] for r in self.rows.values() if r[4] is None}
 
 
+class _Progress(QWidget):
+    """A line of text with a bar: with a value where one is measured, otherwise a moving one."""
+
+    def __init__(self):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(5)
+        self.label = ChatText("", f"color:{theme.MUTED};font-size:12px")
+        self.bar = QProgressBar()
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(10)
+        self.bar.setMinimumWidth(40)
+        lay.addWidget(self.label)
+        lay.addWidget(self.bar)
+
+    def show_state(self, text: str, done: float, total: float) -> None:
+        known = 0 < done <= total
+        self.label.setText(f"{text}: {done / 1e9:.1f} of {total / 1e9:.1f} GB" if known else f"{text} …")
+        self.bar.setRange(0, 1000 if known else 0)
+        if known:
+            self.bar.setValue(int(1000 * done / total))
+
+
 class ChatView(QScrollArea):
     """The messages of one chat."""
 
@@ -600,6 +628,7 @@ class ChatView(QScrollArea):
         self._text_label: ChatText | None = None
         self._text = ""
         self.on_action = None                     # the button of a note (sign in, install) calls this
+        self._progress: _Progress | None = None
         self._group: _ToolGroup | None = None
         self.tool_group: dict[str, _ToolGroup] = {}
         self._render = QTimer(self)
@@ -698,6 +727,21 @@ class ChatView(QScrollArea):
         grp = self.tool_group.get(tid)
         if grp is not None:
             grp.end(tid, ok, summary)
+
+    def progress(self, text: str, done: float = 0, total: float = 0) -> None:
+        """What the agent does before it can answer, as the last line of the chat; no text = over."""
+        if not text:
+            if self._progress is not None:
+                self.msgs.removeWidget(self._progress)
+                self._progress.hide()
+                self._progress.deleteLater()
+                self._progress = None
+            return
+        if self._progress is None:
+            self.close_text()
+            self._progress = _Progress()
+            self._add(self._progress)
+        self._progress.show_state(text, done, total)
 
     def end_turn(self) -> None:
         self.close_text()
@@ -802,6 +846,7 @@ class Chat(QObject):
         self.view.on_action = panel.note_action
         self._calls: dict[str, dict] = {}
         self._tools: dict | None = None
+        self.phase = ""                    # what Local AI does before it answers (for the head)
         if self.log:
             self.view.replay(self.log)
             for it in self.log:
@@ -857,9 +902,28 @@ class Chat(QObject):
             return False
         return True
 
+    def _progress(self, state: str = "", done: float = 0, total: float = 0) -> None:
+        """Local AI: the model is loaded or reads. Not kept in the chat file."""
+        if not state and not self.phase:
+            return
+        from ..localai import runtime
+        m = runtime.model(self.model)
+        name = m.title if m else self.model or "the model"
+        self.view.progress({"loading": f"Loading {name} into memory", "reading": "Reading the conversation"}
+                           .get(state, ""), done, total)
+        phase = {"loading": "loading", "reading": "reading"}.get(state, "")
+        if phase != self.phase:
+            self.phase = phase
+            self.changed.emit(self)
+
     def on_event(self, ev: tuple) -> None:
         kind = ev[0]
         v = self.view
+        if kind == "progress":
+            self._progress(*ev[1:])
+            return
+        if kind not in ("session", "model"):
+            self._progress()
         if kind == "session":
             self.session = ev[1]
         elif kind == "model":
@@ -959,6 +1023,7 @@ class Chat(QObject):
         self.set_status("solving" if self.view.pending() & SOLVE_TOOLS else "working")
 
     def stopped(self, err: str) -> None:
+        self._progress()
         for c in self._calls.values():
             if c["call"]["ok"] is None:
                 c["call"]["ok"] = False
@@ -1380,6 +1445,7 @@ class ChatPanel(QWidget):
         c = self.current
         st = c.status if c else "idle"
         color, text = STATUS[st]
+        text = c.phase if c and c.phase and st == "working" else text
         self.dot.setStyleSheet(theme.css(f"background:{color}; border-radius:4px; margin:3px;"))
         self.head_title.setText(c.title if c else "New chat")
         claude = c is None or c.agent == "claude"
