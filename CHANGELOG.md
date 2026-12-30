@@ -5,7 +5,8 @@ the GitHub release notes.
 
 ## 0.5.7 (2026-12-30)
 
-Planar MoM no longer stops now and then on a Mac with Apple Silicon. Everything else is as in 0.5.6.
+Planar MoM no longer stops now and then on a Mac with Apple Silicon. Circuits take the surface roughness of the metal into
+account, and the AI Chat shows all tables as tables. Meshing and the 3D FEM solver are those of 0.5.6.
 
 ### Added
 - **Circuits, surface roughness:** the Substrate part and the Coaxial Line have a field for the RMS roughness of the metal. It
