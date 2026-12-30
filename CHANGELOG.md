@@ -14,12 +14,6 @@ account, and the AI Chat shows all tables as tables. Meshing and the 3D FEM solv
   Transmission Line Calculator and the 3D solver. A 3D layout made from the circuit takes it over, and a circuit made from a 3D
   design takes that of the traces.
 
-### Added
-- **Circuits, surface roughness:** the Substrate part and the Coaxial Line have a field for the RMS roughness of the metal. It
-  increases the conductor loss of all lines on the substrate, closed-form and full-wave, by the same factor as in the
-  Transmission Line Calculator and the 3D solver. A 3D layout made from the circuit takes it over, and a circuit made from a 3D
-  design takes that of the traces.
-
 ### Fixed
 - **AI Chat, tables:** a table that the assistant writes right below a sentence is shown as a table, no longer as text with
   `|` characters.
