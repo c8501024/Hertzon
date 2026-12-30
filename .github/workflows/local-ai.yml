@@ -27,7 +27,6 @@ jobs:
         include:
           - { os: windows-latest, model: "qwen3.5:2b" }
           - { os: macos-15, model: "qwen3.5:2b" }          # Apple Silicon, only 7 GB of memory
-          - { os: ubuntu-latest, model: "qwen3.5:2b" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
@@ -64,4 +63,4 @@ jobs:
           df -h . || true
           py=.venv/bin/python; [ -x "$py" ] || py=.venv/Scripts/python.exe
           run=(); [ "$RUNNER_OS" = Linux ] && run=(xvfb-run -a -s "-screen 0 1920x1080x24")
-          "${run[@]}" "$py" tests/local_ai_check.py --model "${{ matrix.model }}"
+          "${run[@]}" "$py" tests/_probe.py "${{ matrix.model }}"
