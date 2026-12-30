@@ -3,6 +3,12 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- **AI Chat, tables:** a table that the assistant writes right below a sentence is shown as a table, no longer as text with
+  `|` characters.
+
 ## 0.5.6 (2026-12-30)
 
 Trackpad and mouse on a Mac work as expected again: a pinch zooms to the point under the mouse and a Magic Mouse zooms instead of

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QFrame, QSizePolicy, QTextBrowser
 from . import theme
 
 URL = re.compile(r"https?://[^\s<>\"“”„`]+")
+FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
 LONG_URL = 90                 # characters of an address that are shown; the link always has all of it
 
 
@@ -29,6 +30,36 @@ def urls(text: str) -> list[tuple[int, int]]:
         if b - a > len("https://"):
             out.append((a, b))
     return out
+
+
+def _rule(line: str) -> bool:
+    """Is it the line below the header of a table, such as |---|:--:|?"""
+    cells = [c.strip() for c in line.strip().removeprefix("|").removesuffix("|").split("|")]
+    return "|" in line and all(c.strip(":") and not c.strip(":").strip("-") for c in cells)
+
+
+def separate_tables(text: str) -> str:
+    """Markdown with an empty line before every table. Models often write a table right below a sentence, and Qt then
+    shows it as text with | characters."""
+    out: list[str] = []
+    lines = text.split("\n")
+    fence = ""                                       # the ``` or ~~~ of the code block around the line
+    table = False
+    for i, line in enumerate(lines):
+        m = FENCE.match(line)
+        if fence:
+            if m and m[1][0] == fence[0] and len(m[1]) >= len(fence) and not line[m.end():].strip():
+                fence = ""
+        elif m:
+            fence, table = m[1], False
+        elif "|" not in line:
+            table = False
+        elif not table and i + 1 < len(lines) and _rule(lines[i + 1]):
+            table = True
+            if out and out[-1].strip():
+                out.append("")
+        out.append(line)
+    return "\n".join(out)
 
 
 class ChatText(QTextBrowser):
@@ -60,7 +91,7 @@ class ChatText(QTextBrowser):
         self.ensurePolished()                        # the font of the style sheet, before the text takes its sizes
         doc = self.document()
         if self._markdown:
-            doc.setMarkdown(text, QTextDocument.MarkdownFeatures(
+            doc.setMarkdown(separate_tables(text), QTextDocument.MarkdownFeatures(
                 QTextDocument.MarkdownDialectGitHub | QTextDocument.MarkdownNoHTML))
             self._format()
         else:
