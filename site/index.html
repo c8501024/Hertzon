@@ -11,7 +11,7 @@
 <!-- <meta name="google-site-verification" content="YOUR_TOKEN"> -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="Hertzon – open-source antenna and RF simulator with a built-in AI chat">
-<meta property="og:description" content="Design antennas, filters and RF boards, by yourself or with AI: 3D FEM, planar MoM and circuit simulation in one free program.">
+<meta property="og:description" content="Electromagnetic design, by you and/or your AI agent: 3D FEM, planar MoM and circuit simulation in one free program.">
 <meta property="og:url" content="https://c8501024.github.io/Hertzon/">
 <meta property="og:image" content="https://c8501024.github.io/Hertzon/gui/gain.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -40,21 +40,25 @@
 </head>
 <body class="home">
 <!--HEADER-->
-<section class="hero"><div class="hero-in">
-<div class="hero-text">
-<p class="kicker">Electromagnetic AI Design Suite</p>
-<h1>Design antennas, filters and RF boards, <em>by yourself or with AI</em></h1>
-<p>Hertzon is a free, open-source simulator: <strong>3D full-wave FEM</strong>, a <strong>planar solver that answers in seconds</strong>
-and a <strong>circuit simulator</strong> in one program. The <a href="#ai-chat">AI chat</a> is built in,
-and your own AI agent connects through <a href="#ai">MCP</a>.</p>
+<section class="hero"><div class="hero-in hero-grid"><div class="hero-text">
+<h1>Electromagnetic design, by you and/or <em>your AI agent</em></h1>
+<p>Circuit simulator, planar MoM and 3D FEM in one program: explore in seconds, confirm in 3D. Work by yourself, with the
+built-in AI chat or with your own AI agent through MCP.</p>
 <div class="btns">
 <a class="btn primary" href="https://github.com/c8501024/Hertzon/releases/latest">Download</a>
-<a class="btn ghost" href="docs/tutorial.html">Start the tutorial</a>
-<a class="btn ghost tour-open" href="#tour">&#9654; Watch the tour (2 min)</a>
-<a class="btn ghost" href="https://hertzon-bench.pages.dev">Hertzon Bench results</a>
+<a class="btn ghost" href="docs/tutorial.html">Tutorial</a>
+<a class="btn ghost" href="https://hertzon-bench.pages.dev">Benchmark</a>
+<a class="btn ghost" href="https://github.com/c8501024/Hertzon">GitHub</a>
 </div>
-<small>Windows, macOS and Linux · GPL, no license fee, no account · <a href="docs/changelog.html">What is new</a></small>
+<p>Free and open source, for Windows, macOS and Linux.</p>
 </div>
+<a class="tour-thumb tour-open" href="#tour" aria-label="Watch the tour of Hertzon, two minutes">
+<img src="gui/tour.webp" alt="The Hertzon window with a patch antenna and its gain" width="1200" height="750">
+<span class="tour-play" aria-hidden="true"></span>
+</a>
+</div></section>
+
+<section class="gui-band"><div class="wrap">
 <figure class="gui" id="gui">
 <img src="gui/gain.webp" alt="The Hertzon window: surface current and 3D gain of a 2.4 GHz antenna on its board" width="1600" height="1000" fetchpriority="high">
 <figcaption>Surface current and 3D gain of a 2.4 GHz antenna on its board, solved with the planar MoM</figcaption>
@@ -90,8 +94,50 @@ and your own AI agent connects through <a href="#ai">MCP</a>.</p>
 })();
 </script>
 
-<section class="band" id="ai-chat"><div class="wrap">
-<p class="eyebrow">Built-in AI chat</p>
+<section class="band" id="multi-fidelity"><div class="wrap">
+<h2>One design, three levels of accuracy</h2>
+<p class="sub">A fast model to explore, an accurate one to confirm, and a level in between: in one project and with the
+same design variables. The same 5 GHz edge-coupled filter, solved on each level on four CPU cores:</p>
+<div class="levels">
+<div class="lv"><img src="screenshots/mf_circuit.png" alt="The filter as a circuit schematic" width="1000" height="546" loading="lazy">
+<div><b>1. Circuit <span>0.3 s</span></b><p>Line and junction models. Try hundreds of designs.</p></div></div>
+<div class="lv"><img src="gui/mf_mom.webp" alt="Surface current on the filter from the planar MoM solver" width="1000" height="546" loading="lazy">
+<div><b>2. Planar MoM <span>4 s</span></b><p>Full-wave, with all coupling between the traces and the real edge of the board.</p></div></div>
+<div class="lv"><img src="gui/mf_fem.webp" alt="Adaptive finite-element mesh of the filter" width="1000" height="546" loading="lazy">
+<div><b>3. 3D FEM <span>7 min 15 s</span></b><p>Adaptive meshing for any 3D shape: connectors, housings, waveguides.</p></div></div>
+</div>
+<div class="split">
+<div>
+<h3 class="mf-h">The levels work together</h3>
+<ul>
+<li><strong>Circuit, then 3D FEM:</strong> the optimizer works on the circuit and corrects it with its 3D layout (space mapping), typically
+three to six 3D solves in total. <a href="docs/circuit.html#multi-fidelity-optimize-a-circuit-and-correct-it-with-its-3d-layout">How it works</a></li>
+<li><strong>MoM, then 3D FEM:</strong> for patch antennas and patch-array elements the Design Wizard optimizes with MoM first and continues in 3D
+from that optimum. <a href="docs/planar-mom.html">More</a></li>
+<li><strong>Any layered board:</strong> copy the 3D design, set its solution type to Planar MoM, and tune it in seconds.</li>
+<li><strong>AI agents</strong> use the same levels through MCP, so they need fewer 3D solves, too.</li>
+</ul>
+</div>
+<img src="screenshots/mf_sparams.png" alt="S21 of the filter from circuit, planar MoM and 3D FEM" width="1320" height="820" loading="lazy">
+</div>
+<p class="glance-not">In this example the 3 dB band of the MoM is within 0.1 % of that of 3D FEM, and the insertion loss agrees within 0.1 dB. The circuit puts
+the centre of the band 0.5 % and its upper edge 1.1 % too high. 3D FEM: 6 adaptive passes, 120,103 tetrahedra. Whole analyses on four cores of a cloud computer.</p>
+<div class="split" id="mom">
+<div>
+<h3 class="mf-h">Hertzon's own planar solver</h3>
+<p>A 2.5D method of moments written for Hertzon. It solves only for the currents on the metal, so it needs no air box and no volume mesh.</p>
+<ul>
+<li>An antenna on a small board with its whole sweep in <strong>about one second</strong></li>
+<li>Resonance within 0.3 % and efficiency within 2 points of a fine 3D FEM mesh on the antenna boards tested</li>
+<li>Housings and other 3D bodies need the FEM. The solver is still experimental</li>
+</ul>
+<p><a href="docs/planar-mom.html">Comparison with 3D FEM and limits</a> · <a href="https://github.com/c8501024/hertzon-mom">Source of the solver</a></p>
+</div>
+<img src="screenshots/planar_board.png" alt="Planar MoM and 3D FEM: S11 of a patch and an inverted-F antenna on small boards" loading="lazy">
+</div>
+</div></section>
+
+<section class="band alt" id="ai-chat"><div class="wrap">
 <h2>Say what you need, and watch it being built</h2>
 <p class="sub">The chat sits inside the Hertzon window. The AI draws the model, starts the solver, reads the results and tunes the design,
 while you watch every step and can step in at any time.</p>
@@ -107,8 +153,7 @@ writing, no web.</p></div>
 <p class="more"><a class="btn line" href="docs/ai-chat.html">How the AI chat works</a> <span>Experimental: check its results as you would check your own.</span></p>
 </div></section>
 
-<section class="band alt" id="ai"><div class="wrap">
-<p class="eyebrow">Co-design through MCP</p>
+<section class="band" id="ai"><div class="wrap">
 <h2>Your own AI agent works in Hertzon, too</h2>
 <p class="sub">Hertzon is an MCP server (<a href="docs/mcp.html">what is MCP?</a>): every method is also a tool for Claude Code, Codex, VS Code,
 Antigravity and other agents. The AI picks and combines them in the open window; you set the goal, see every step and decide.
@@ -133,37 +178,7 @@ are published. <a href="docs/contributing-skills.html">Contribute</a></p></div>
 The shape of the metal itself is optimized, so that engineer and AI find designs no parametric model contains.</p>
 </div></section>
 
-<section class="band" id="multi-fidelity"><div class="wrap">
-<p class="eyebrow">Three solvers, one project</p>
-<h2>Explore in seconds, confirm in 3D</h2>
-<p class="sub">The same 5 GHz filter with the same design variables on three levels. Optimize on a fast one, then correct with a few 3D solves.
-<a href="docs/circuit.html#multi-fidelity-optimize-a-circuit-and-correct-it-with-its-3d-layout">How it works</a></p>
-<div class="levels">
-<div class="lv"><img src="screenshots/mf_circuit.png" alt="The filter as a circuit schematic" width="1000" height="546" loading="lazy">
-<div><b>1. Circuit <span>0.3 s</span></b><p>Line and junction models. Try hundreds of designs.</p></div></div>
-<div class="lv"><img src="gui/mf_mom.webp" alt="Surface current on the filter from the planar MoM solver" width="1000" height="546" loading="lazy">
-<div><b>2. Planar MoM <span>4 s</span></b><p>Full-wave, with all coupling between the traces and the real edge of the board.</p></div></div>
-<div class="lv"><img src="gui/mf_fem.webp" alt="Adaptive finite-element mesh of the filter" width="1000" height="546" loading="lazy">
-<div><b>3. 3D FEM <span>7 min 15 s</span></b><p>Adaptive meshing for any 3D shape: connectors, housings, waveguides.</p></div></div>
-</div>
-<div class="split" id="mom">
-<div>
-<h3 class="mf-h">Hertzon's own planar solver</h3>
-<p>A 2.5D method of moments written for Hertzon. It solves only for the currents on the metal, so it needs no air box and no volume mesh.</p>
-<ul>
-<li>An antenna on a small board with its whole sweep in <strong>about one second</strong></li>
-<li>Resonance within 0.3 % and efficiency within 2 points of a fine 3D FEM mesh on the antenna boards tested</li>
-<li>Housings and other 3D bodies need the FEM. The solver is still experimental</li>
-</ul>
-<p><a href="docs/planar-mom.html">Comparison with 3D FEM and limits</a> · <a href="https://github.com/c8501024/hertzon-mom">Source of the solver</a></p>
-</div>
-<img src="screenshots/planar_board.png" alt="Planar MoM and 3D FEM: S11 of a patch and an inverted-F antenna on small boards" loading="lazy">
-</div>
-<p class="glance-not">Times are whole analyses on four cores of a cloud computer.</p>
-</div></section>
-
 <section class="band alt"><div class="wrap">
-<p class="eyebrow">At a glance</p>
 <h2>What you can do with it</h2>
 <div class="glance">
 <div class="g"><h3>Antennas and RCS</h3><p>Gain, efficiency, 3D patterns, arrays, plane-wave RCS, symmetry planes.</p></div>
@@ -183,7 +198,6 @@ online ranking.</p></div><a class="btn line" href="https://hertzon-bench.pages.d
 </div></section>
 
 <section class="band"><div class="wrap">
-<p class="eyebrow">Learn</p>
 <h2>From the empty window to the result</h2>
 <p class="sub">Step by step, and every model is in the program under <strong>File &gt; Open Example</strong>. <a href="docs/tutorial.html">All tutorials</a></p>
 <div class="learn">
@@ -200,7 +214,6 @@ online ranking.</p></div><a class="btn line" href="https://hertzon-bench.pages.d
 </div></section>
 
 <section class="band alt" id="install"><div class="wrap">
-<p class="eyebrow">Install</p>
 <h2>Windows, macOS and Linux</h2>
 <p class="sub">Take the package for your system from the <a href="https://github.com/c8501024/Hertzon/releases/latest">latest release</a>. It installs for
 your user, brings its own Python and downloads about 1 GB. There are offline packages, too.</p>
@@ -214,7 +227,6 @@ your user, brings its own Python and downloads about 1 GB. There are offline pac
 </div></section>
 
 <section class="band" id="community"><div class="wrap">
-<p class="eyebrow">Community</p>
 <h2>Built in the open. Join in</h2>
 <p class="sub">Hertzon is made by Dominik Mair and contributors, and it gets better with every report, idea and example.</p>
 <div class="cards">
