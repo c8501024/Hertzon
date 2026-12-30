@@ -1,10 +1,17 @@
-# Transmission line formulas
+# Transmission lines: formulas and simulation
 
-Z0, effective permittivity, loss and the first higher mode of the lines in **Tools > Transmission Line Calculator**
-(and the MCP tool `line_calc`), in the circuit elements with the line model *Closed form*, in the line calculator of
-their dialogs and in the synthesis of the Design Wizard. All of them use the same functions
-(`hertzon/solver/tlines.py`), so a width from the calculator is the width of the circuit.
+**Tools > Transmission Line Calculator** finds Z0, effective permittivity and loss of a line in two ways:
 
+* **Calculate**: with formulas, at once. They also follow every change of the inputs.
+* **Simulate with FEM**: solves the cross-section of the line numerically, in 5 to 30 seconds, with a solder mask if there is
+  one. Its values appear beside those of the formulas, with the difference in percent. See
+  [Simulation with FEM](#simulation-with-fem).
+
+The same formulas are used by the circuit elements with the line model *Closed form*, by the line calculator of their dialogs,
+by the synthesis of the Design Wizard and by the MCP tool `line_calc` (`hertzon/solver/tlines.py`), so a width from the
+calculator is the width of the circuit.
+
+* [Simulation with FEM](#simulation-with-fem)
 * [Formulas and sources](#formulas-and-sources)
 * [Thick metal](#thick-metal)
 * [Conductor loss](#conductor-loss)
@@ -13,6 +20,65 @@ their dialogs and in the synthesis of the Design Wizard. All of them use the sam
 * [First higher mode](#first-higher-mode)
 * [What the formulas do not include](#what-the-formulas-do-not-include)
 * [References](#references)
+
+## Simulation with FEM
+
+The formulas are fast and right within a few percent for common lines. Simulate the line
+
+* with a **solder mask**: no formula includes it. Enter its thickness, permittivity and loss tangent in the row *Solder mask*
+  (none at first; usual are 15 to 30 µm and ε_r 3.3 to 4),
+* with very narrow gaps, very thick metal or anything else outside the [range of the formulas](#range-and-highest-frequency),
+* whenever a formula needs a check.
+
+What 25 µm of solder mask with ε_r 3.5 do to lines on 0.508 mm RO4350B (35 µm copper, 1 GHz), Z0 in Ω:
+
+| Line | Formula | FEM, no mask | FEM, 25 µm mask | Change |
+|---|---|---|---|---|
+| Microstrip, W 1.08 mm | 49.8 | 49.7 | 48.9 | −1.6 % |
+| Coplanar waveguide, W 1 mm, gap 0.2 mm | 60.5 | 59.6 | 56.5 | −5.2 % |
+| Grounded coplanar waveguide, W 1 mm, gap 0.2 mm | 43.5 | 43.2 | 41.7 | −3.7 % |
+| Grounded coplanar waveguide, W 1 mm, gap 0.1 mm | 37.6 | 37.4 | 35.1 | −6.4 % |
+| Coupled microstrip, W 0.86 mm, gap 0.17 mm: even / odd mode | 69.5 / 39.4 | 69.4 / 39.4 | 68.5 / 37.6 | −1.2 / −4.7 % |
+| Coupled microstrip, W 0.86 mm, gap 0.1 mm: even / odd mode | 71.2 / 35.1 | 71.0 / 35.0 | 70.2 / 32.7 | −1.1 / −6.5 % |
+
+The narrower the gap, the more field is in the mask. With a loss tangent of 0.025 it raises the loss of these lines by 8 to
+32 %.
+
+**What is solved.** The port mode solver of the 3D FEM solves the fields of the cross-section at the frequency entered, in a
+large box. The metal has its thickness. The mesh is refined until the impedance has converged to 0.3 %. Z0 is the
+power-current impedance, 2 P/|I|², as in the formulas for microstrip; a coupled pair is solved once for the even and once for
+the odd mode. The vias of the grounded coplanar waveguide are one substrate height beside the gaps, or nearer if a wave could
+run between the two grounds otherwise. The mask is as thick on the laminate as on the copper and on its side walls; it fills
+a gap narrower than twice its thickness.
+
+**Accuracy.** The largest differences in % from the field solution that also checks the formulas (see
+[Accuracy](#accuracy)), for 37 lines: strips from 0.02 to 10 mm, gaps from 0.02 to 5 mm, laminates from 0.1 to 1.6 mm, ε_r from
+2.2 to 100, eight of the lines with 25 µm of solder mask.
+
+| Line | Lines | Z0 | ε_eff |
+|---|---|---|---|
+| Microstrip | 10 | 0.4 | 0.2 |
+| Coupled microstrip, even mode | 4 | 0.2 | 0.4 |
+| Coupled microstrip, odd mode | 6 | 0.4 | 0.4 |
+| Grounded coplanar waveguide | 7 | 0.3 | 0.4 |
+| Coplanar waveguide | 5 | 0.4 | 0.3 |
+| Stripline | 5 | 0.1 | 0 |
+
+Most lines take 5 to 25 seconds, very wide coplanar lines up to a minute. A gap of 10 µm in 35 µm of copper can take several
+minutes.
+
+**What it does not do.** The metal of the simulation has no loss: the conductor loss comes from the
+[formula](#conductor-loss), for the simulated impedance; the loss of the laminate and of the mask is simulated. The first
+higher mode and the warnings are those of the formulas; the simulation goes up to 1.2 times that frequency, because further
+up the line has no single impedance. A line that is tiny against the wavelength is solved at a higher frequency, where it
+still behaves the same (f · H · √ε_r = 2 GHz·mm, with strips or gaps narrower than H/10 up to five times as high); the small
+change of ε_eff from there down to your frequency is that of the formulas. A real mask is thinner on the edges of the copper
+than on its top and is often thicker in the gaps, so take its thickness as an estimate. Coaxial line and rectangular waveguide
+have exact formulas, and an SIW has no constant cross-section: there is no simulation for them.
+
+A simulated line is kept in the temporary folder, so the same line is there at once the next time. Nothing is written into the
+project. AI assistants simulate with `simulate` and `solder_mask` of the MCP tool `line_calc`. The full-wave line model of
+circuits ([CIRCUIT.md](CIRCUIT.md#line-model-closed-form-or-full-wave)) uses the same solver, without solder mask.
 
 ## Formulas and sources
 
@@ -79,8 +145,18 @@ gaps from 0.05 H to 5 H, metal up to a strip three times as high as wide and per
 (rms) error and in brackets the largest one, which belongs to very narrow or very thick strips.
 `tests/test_line_formulas.py` checks the 40 lines in every change.
 
-Over the frequency, compared with the port modes of the 3D FEM: Z0 of single and coupled microstrip within 0.7 % up to
-f · H = 13 GHz·mm and within 2.5 % up to 25 GHz·mm; ε_eff within 1.7 %, of coplanar lines within 2.2 %.
+Over the frequency, compared with the [simulation](#simulation-with-fem), the largest errors of the formulas in %:
+
+| Line | Compared | Z0 | ε_eff |
+|---|---|---|---|
+| Microstrip | 1 to 110 GHz on 0.254, 0.508 and 1.5 mm, up to the first higher mode | 0.5 | 0.9 |
+| Coupled microstrip | 1 to 30 GHz on 0.254 to 0.8 mm | 1.0 | 1.1 |
+| Coplanar waveguide | up to two thirds of the first higher mode | 3.3 | 2.0 |
+| Grounded coplanar waveguide | up to half of the first higher mode | 1.9 | 4.0 |
+| Grounded coplanar waveguide | just below the first higher mode | 9 | 8 |
+| Stripline | 10 and 40 GHz | 0.1 | 0 |
+
+The formulas give the grounded coplanar waveguide too little dispersion: simulate this line at high frequencies.
 
 The coupling (Z0e − Z0o)/(Z0e + Z0o) of a coupled pair is right within about 1 % for gaps up to 2 H. Wider gaps come
 out with a weaker coupling than the field solution: by 4 % at 3 H and by up to 19 % (1.8 dB) at 10 H and more.
@@ -96,8 +172,9 @@ out with a weaker coupling than the field solution: by 4 % at 3 H and by up to 1
 
 In numbers: H = 1.5 mm up to 20 GHz (single) or 17 GHz (coupled), 0.508 mm up to 59 or 49 GHz, 0.254 mm up to 118 or
 98 GHz. On most substrates the first higher mode comes earlier. For a line outside the range, or a cross-section none
-of the formulas knows, let the FEM solve it: **Transmission Lines › Line Model › Full Wave** in a circuit
-([CIRCUIT.md](CIRCUIT.md#line-model-closed-form-or-full-wave)), or a 3D design with wave ports.
+of the formulas knows, let the FEM solve it: [Simulate with FEM](#simulation-with-fem) in the calculator, **Transmission
+Lines › Line Model › Full Wave** in a circuit ([CIRCUIT.md](CIRCUIT.md#line-model-closed-form-or-full-wave)), or a 3D
+design with wave ports.
 
 ## First higher mode
 
@@ -136,8 +213,8 @@ coplanar waveguide without ground has no cutoff either; bridges between its two 
 
 ## What the formulas do not include
 
-* **Solder mask** and anything else in the gaps: the formulas take air there. On microstrip a mask of 25 µm lowers Z0 by
-  1 to 2 %, in a narrow gap much more: a grounded coplanar waveguide with a gap of 0.1 mm goes from 37 to 34 Ω.
+* **Solder mask** and anything else in the gaps: the formulas take air there. [Simulate with FEM](#simulation-with-fem) includes
+  the mask.
 * **Surface roughness**: the metal is smooth. Rough copper has a higher loss, up to about twice at high frequencies.
 * **Thin metal**: the loss assumes metal thicker than three skin depths (35 µm copper: above 32 MHz). The calculator warns
   below. Metal of less than 1 µm is taken as 1 µm for the loss, because an infinitely thin edge has no finite one.

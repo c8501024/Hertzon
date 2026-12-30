@@ -264,6 +264,11 @@ def _coupled_r(w: float, s: float, h: float, t: float) -> tuple[float, float]:
         w - 2 * n, s + 2 * n, h + 2 * n, tm - 2 * n, 1.0)[mode][0], t, w) for mode in (0, 1))
 
 
+def coupled_microstrip_loss(rs: float, z0: float, w: float, s: float, h: float, t: float, odd: bool) -> float:
+    """Conductor attenuation (Np/m) of the even or odd mode of impedance z0 with the surface resistance rs."""
+    return rs * _coupled_r(w, s, h, t)[odd] / (2 * z0) if rs else 0.0
+
+
 def coupled_microstrip_eeff(f: float, w: float, s: float, h: float, er: float, ee_e: float,
                             ee_o: float) -> tuple[float, float]:
     """Even and odd effective permittivity over frequency (Kirschning-Jansen 1984) from the static ones."""
@@ -484,13 +489,16 @@ def _stripline_r(w: float, b: float, t: float) -> float:
     return loss_factor(lambda n, tm: stripline_static(w - 2 * n, b + 2 * n, tm - 2 * n, 1.0), t, w)
 
 
+def stripline_loss(rs: float, z0: float, w: float, b: float, t: float) -> float:
+    """Conductor attenuation (Np/m) of a stripline of impedance z0 with the surface resistance rs."""
+    return rs * _stripline_r(w, b, t) / (2 * z0) if rs else 0.0
+
+
 def stripline(f: float, w: float, b: float, t: float, er: float, tand: float, cond: float):
     z0 = stripline_static(w, b, t, er)
     beta = 2 * math.pi * f * math.sqrt(er) / C0
     ad = math.pi * f * math.sqrt(er) / C0 * tand
-    rs = surface_resistance(f, cond)
-    ac = rs * _stripline_r(w, b, t) / (2 * z0) if rs else 0.0
-    return z0, complex(ad + ac, beta)
+    return z0, complex(ad + stripline_loss(surface_resistance(f, cond), z0, w, b, t), beta)
 
 
 def coax(f: float, di: float, do: float, er: float, tand: float, cond: float):

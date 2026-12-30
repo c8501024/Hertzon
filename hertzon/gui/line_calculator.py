@@ -3,20 +3,24 @@ waveguide (with and without ground), coaxial line, rectangular waveguide and SIW
 
 The line types are listed with a small picture of their cross-section; the chosen one is drawn large with its
 dimensions, in proportion to the values entered (within readable limits), and the dimension of the field being
-edited is marked. Analysis is live; synthesis finds the chosen dimension for a wanted impedance (or cutoff
-frequency of the guides) and the length for a wanted electrical length. Nothing is written into the project; the
-dialog stays open beside the main window."""
+edited is marked. The formulas are live; "Simulate with FEM" solves the cross-section of a planar line, also with a
+solder mask, in the background and shows its values beside theirs. Synthesis finds the chosen dimension for a wanted
+impedance (or cutoff frequency of the guides) and the length for a wanted electrical length. Nothing is written into
+the project; the dialog stays open beside the main window."""
 from __future__ import annotations
 
 import math
+import threading
+import time
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
     QIcon,
     QPainter,
+    QPainterPath,
     QPen,
     QPixmap,
     QPolygonF,
@@ -49,6 +53,8 @@ SUBSTRATE_EDGE = QColor("#a9bd92")
 FILL_AIR = QColor("#eef3fa")           # air filled guide
 COPPER = QColor("#c27c3a")
 COPPER_EDGE = QColor("#8f5420")
+MASK = QColor("#8fc7a0")               # solder mask
+MASK_EDGE = QColor("#4f9166")
 DIM = QColor("#4a5468")
 
 TARGET_LABELS = {"Z0": ("Z0", "50ohm"), "Z0e": ("Z0e", "70ohm"), "Z0o": ("Z0o", "36ohm"), "fc": ("fc (TE10)", "7GHz")}
@@ -155,7 +161,8 @@ class Sketch:
             self._arrow(QPointF(x2, y), -1, 0, pen)
         self._text((x1 + x2) / 2, y + (13 if below else -12), text, key)
 
-    def dim_v(self, x, y1, y2, ext_from: float | None, text: str, key: str, left: bool = True) -> None:
+    def dim_v(self, x, y1, y2, ext_from: float | None, text: str, key: str, left: bool = True,
+              text_y: float | None = None) -> None:
         if not self.labels:
             return
         pen = self._pen(key)
@@ -172,10 +179,11 @@ class Sketch:
             self.p.drawLine(QPointF(x, y1 - 14), QPointF(x, y2 + 14))
             self._arrow(QPointF(x, y1), 0, 1, pen)
             self._arrow(QPointF(x, y2), 0, -1, pen)
+        y = (y1 + y2) / 2 if text_y is None else text_y
         if left:
-            self._text(x - 7, (y1 + y2) / 2, text, key, Qt.AlignRight)
+            self._text(x - 7, y, text, key, Qt.AlignRight)
         else:
-            self._text(x + 7, (y1 + y2) / 2, text, key, Qt.AlignLeft)
+            self._text(x + 7, y, text, key, Qt.AlignLeft)
 
     def label(self, x, y, text: str, key: str = "") -> None:
         if self.labels:
@@ -203,6 +211,19 @@ class Sketch:
         g = 5.0 if self.labels else 2.5
         t = _clamp(v.get("T", 0) / max(v.get("H", 1), 1e-12) * hp, 2.0, 9.0) if self.labels else 2.0
         self.box(x0, y_top, x1 - x0, hp, SUBSTRATE, SUBSTRATE_EDGE)
+        if self.labels and v.get("Tm", 0) > 0:
+            m = _clamp(v["Tm"] / v["H"] * hp, 3.0, 8.0)
+            coat = QPainterPath()
+            coat.addRect(QRectF(x0, y_top - m, x1 - x0, m))
+            for a, b in [*strips, *([(x0, gnd_sides[0]), (gnd_sides[1], x1)] if gnd_sides else [])]:
+                a, b = max(a - m, x0), min(b + m, x1)
+                part = QPainterPath()
+                part.addRect(QRectF(a, y_top - t - m, b - a, t + m))
+                coat = coat.united(part)
+            self.p.setPen(QPen(MASK_EDGE, 1.0))
+            self.p.setBrush(QBrush(MASK))
+            self.p.drawPath(coat.simplified())
+            self._text(x0 + 4, y_top - t - m - 11, "solder mask", "Tm", Qt.AlignLeft)
         if bottom_ground:
             self.metal(x0, y_bot, x1 - x0, g)
         for a, b in strips:
@@ -211,6 +232,10 @@ class Sketch:
             self.metal(x0, y_top - t, gnd_sides[0] - x0, t)
             self.metal(gnd_sides[1], y_top - t, x1 - gnd_sides[1], t)
         return y_top, y_bot, t
+
+    def _dim_t(self, v: dict, x: float, top: float, t: float, ext_from: float) -> None:
+        """The metal thickness, its letter above the solder mask."""
+        self.dim_v(x, top - t, top, ext_from, "T", "T", left=False, text_y=top - t - 14 if v.get("Tm", 0) > 0 else None)
 
     @staticmethod
     def _scale(x0: float, x1: float, hp: float, total: float, h: float) -> float:
@@ -225,7 +250,7 @@ class Sketch:
         top, bot, t = self._planar(v, [(cx - w / 2, cx + w / 2)])
         self.dim_h(cx - w / 2, cx + w / 2, top - t - 16, top - t - 2, "W", "W")
         self.dim_v(x0 - 10, top, bot, x0, "H", "H")
-        self.dim_v(cx + w / 2 + 22, top - t, top, cx + w / 2, "T", "T", left=False)
+        self._dim_t(v, cx + w / 2 + 22, top, t, cx + w / 2)
         self.label((x0 + cx - w / 2) / 2, (top + bot) / 2, "εr, tanδ", "Er")
 
     def _cms(self, v):
@@ -239,7 +264,7 @@ class Sketch:
         self.dim_h(a[0], a[1], top - t - 16, top - t - 2, "W", "W")
         self.dim_h(a[1], b[0], top - t - 40, top - t - 2, "S", "S")
         self.dim_v(x0 - 10, top, bot, x0, "H", "H")
-        self.dim_v(b[1] + 22, top - t, top, b[1], "T", "T", left=False)
+        self._dim_t(v, b[1] + 22, top, t, b[1])
         self.label((x0 + a[0]) / 2, (top + bot) / 2, "εr, tanδ", "Er")
 
     def _sl(self, v):
@@ -274,7 +299,7 @@ class Sketch:
         self.dim_h(a, b, top - t - 16, top - t - 2, "W", "W")
         self.dim_h(b, b + gp, top - t - 40, top - t - 2, "S", "S")
         self.dim_v(x0 - 10, top, bot, x0, "H", "H")
-        self.dim_v(b + gp + 24, top - t, top, b + gp + 8, "T", "T", left=False)
+        self._dim_t(v, b + gp + 24, top, t, b + gp + 8)
         self.label((a - gp + a) / 2 - 0.12 * (x1 - x0), (top + bot) / 2 + 4, "εr, tanδ", "Er")
 
     def _cpw(self, v):
@@ -406,7 +431,7 @@ class SketchView(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.kind, self.values, self.highlight = "Microstrip", {}, ""
-        self.setMinimumHeight(220)
+        self.setMinimumHeight(190)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
     def show_line(self, kind: str, values: dict, highlight: str = "") -> None:
@@ -456,6 +481,7 @@ QLabel#Note {{ color: {MUTED}; }}
 QLabel#Section {{ color: {MUTED}; font-weight: 600; padding-top: 4px; }}
 QLabel#TileName {{ color: {MUTED}; }}
 QLabel#TileValue {{ color: {INK}; font-size: 19px; font-weight: 600; }}
+QLabel#TileSim {{ color: {NAVY}; }}
 QLabel#Key {{ color: {MUTED}; }}
 QLabel#Warn {{ color: {WARN}; background: {WARN_BG}; border: 1px solid #f0d3a0; border-radius: 6px;
     padding: 6px 8px; }}
@@ -468,6 +494,16 @@ QPushButton:hover {{ border-color: {GOLD}; }}
 QPushButton#Primary {{ background: {GOLD}; color: #ffffff; border: 1px solid {GOLD}; font-weight: 600; }}
 QPushButton#Primary:hover {{ background: #b8862a; }}
 """
+
+
+class Column(QWidget):
+    """A column that is never lower than its contents. Wrapped texts, which get higher the narrower they are, do not
+    count in the smallest size of a window: two messages at once would squeeze the values above them."""
+
+    def event(self, e) -> bool:
+        if e.type() in (QEvent.LayoutRequest, QEvent.Resize) and self.layout():
+            self.setMinimumHeight(max(self.layout().minimumHeightForWidth(self.width()), 0))
+        return super().event(e)
 
 
 def _card() -> tuple[QFrame, QVBoxLayout]:
@@ -502,7 +538,20 @@ def _fmt(value, unit: str) -> tuple[str, str]:
     return f"{value:.4f}", ""
 
 
+def _deviation(value: float, base: float, unit: str) -> str:
+    """How far value is from base: in percent, or in dB."""
+    if not base or not math.isfinite(value) or not math.isfinite(base):
+        return ""
+    if unit == "dB":
+        text, zero = f"{20 * math.log10(max(value, 1e-12) / max(base, 1e-12)):+.2f} dB", "0.00 dB"
+    else:
+        text, zero = f"{100 * (value / base - 1):+.1f} %", "0.0 %"
+    return zero if text[1:] == zero else text
+
+
 class LineCalculatorDialog(QDialog):
+    simulated = Signal(object, object, str)      # from the thread of a simulation: job, values of the modes, error
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Transmission Line Calculator")
@@ -512,7 +561,11 @@ class LineCalculatorDialog(QDialog):
         self.texts: dict[str, dict[str, str]] = {}           # the entries of each line type while the dialog lives
         self.fields: dict[str, QLineEdit] = {}
         self.targets: dict[str, QLineEdit] = {}
-        self.result = None
+        self.result = None                  # of the formulas
+        self.simulation = None              # of the simulation, None: not simulated with these values
+        self._solved: dict[tuple, tuple] = {}
+        self._job: dict | None = None       # the simulation that runs
+        self._compare = False               # show the simulated values where there are any
         self._current = ""
         self._focus = ""
 
@@ -531,7 +584,9 @@ class LineCalculatorDialog(QDialog):
             self.types.addItem(it)
         root.addWidget(self.types)
 
-        main = QVBoxLayout()
+        column = Column()
+        main = QVBoxLayout(column)
+        main.setContentsMargins(0, 0, 0, 0)
         main.setSpacing(10)
         self.title = _label("", "Title")
         self.note = _label("", "Note")
@@ -551,7 +606,18 @@ class LineCalculatorDialog(QDialog):
         in_lay.addStretch(1)
         cols.addWidget(in_card, 1)
         res_card, res_lay = _card()
-        res_lay.addWidget(_label("Results", "Section"))
+        head = QHBoxLayout()
+        head.addWidget(_label("Results", "Section"))
+        head.addStretch(1)
+        self.calculate = QPushButton("Calculate")
+        self.calculate.setToolTip("The values of the formulas (they also follow every change of the inputs)")
+        self.calculate.clicked.connect(self._calculate)
+        self.simulate = QPushButton("Simulate with FEM")
+        self.simulate.setObjectName("Primary")
+        self.simulate.clicked.connect(self._simulate)
+        head.addWidget(self.calculate)
+        head.addWidget(self.simulate)
+        res_lay.addLayout(head)
         self.tiles = QGridLayout()
         self.tiles.setSpacing(8)
         res_lay.addLayout(self.tiles)
@@ -559,6 +625,10 @@ class LineCalculatorDialog(QDialog):
         self.table.setHorizontalSpacing(12)
         self.table.setVerticalSpacing(3)
         res_lay.addLayout(self.table)
+        self.sim_msg = _label("", "Msg")
+        self.sim_msg.setWordWrap(True)
+        self.sim_msg.hide()
+        res_lay.addWidget(self.sim_msg)
         self.warn = _label("", "Warn")
         self.warn.setWordWrap(True)
         self.warn.hide()
@@ -582,7 +652,7 @@ class LineCalculatorDialog(QDialog):
         close.clicked.connect(self.close)
         bottom.addWidget(close)
         main.addLayout(bottom)
-        root.addLayout(main, 1)
+        root.addWidget(column, 1)
 
         self.freq = QLineEdit("10GHz")
         self.length = QLineEdit("10mm")
@@ -590,6 +660,16 @@ class LineCalculatorDialog(QDialog):
         self.freq.textChanged.connect(self._analyze)
         self.length.textChanged.connect(self._analyze)
         self.deg = QLineEdit("90deg")
+        self.deg.returnPressed.connect(self._length)
+        self.mask: dict[str, QLineEdit] = {}                 # the solder mask, the same for all line types
+        for p in LC.MASK:
+            e = self.mask[p.key] = QLineEdit(p.default)
+            e.setToolTip(p.tip + ". For the simulation: the formulas have no solder mask")
+            e.textChanged.connect(self._analyze)
+        self.simulated.connect(self._simulated)
+        self._clock = QTimer(self)
+        self._clock.setInterval(500)
+        self._clock.timeout.connect(self._tick)
 
         self.types.currentTextChanged.connect(self._set_kind)
         self.types.setCurrentRow(0)
@@ -625,7 +705,7 @@ class LineCalculatorDialog(QDialog):
         self.note.setText(t.note)
 
         # inputs: geometry, material, frequency and length
-        self._clear(self.inputs, keep=(self.freq, self.length))
+        self._clear(self.inputs, keep=(self.freq, self.length, *self.mask.values()))
         self.fields = {}
         row = 0
         mat_keys = {"Er", "TanD", "Cond"}
@@ -651,6 +731,16 @@ class LineCalculatorDialog(QDialog):
                 self.inputs.addWidget(_label(p.label, "Key"), row, 0)
                 self.inputs.addWidget(e, row, 1)
                 row += 1
+        if self._takes_mask():
+            fields = QHBoxLayout()
+            fields.setSpacing(5)
+            for (key, e), part in zip(self.mask.items(), (4, 3, 3)):
+                e.setProperty("dim", key)
+                fields.addWidget(e, part)
+                e.show()
+            self.inputs.addWidget(_label("Solder mask T, Er, tanδ", "Key"), row, 0)
+            self.inputs.addLayout(fields, row, 1)
+            row += 1
         self.inputs.addWidget(_label("Frequency and length", "Section"), row, 0, 1, 2)
         row += 1
         for lbl, e in (("Frequency", self.freq), ("Physical length", self.length)):
@@ -667,6 +757,7 @@ class LineCalculatorDialog(QDialog):
             label, default = TARGET_LABELS[k]
             e = QLineEdit(saved.get("_t_" + k, default))
             e.setFixedWidth(84)
+            e.returnPressed.connect(self._synthesize)
             self.targets[k] = e
             self.syn.addWidget(_label(label, "Key"))
             self.syn.addWidget(e)
@@ -696,6 +787,12 @@ class LineCalculatorDialog(QDialog):
         self.syn.addStretch(1)
         self.syn_msg.setText("")
         self.syn_msg.hide()
+        self.simulate.setEnabled(bool(t.simulated))
+        self.simulate.setToolTip(t.exact or "Solves the cross-section with the FEM mode solver at the frequency "
+                                 "(about 5 to 30 seconds), with the metal thickness and the solder mask")
+        for b in self.findChildren(QPushButton):            # Enter in a field calculates, and changes nothing
+            b.setAutoDefault(b is self.calculate)
+        self.calculate.setDefault(True)
         self._focus = ""
         self._analyze()
 
@@ -711,6 +808,11 @@ class LineCalculatorDialog(QDialog):
             self.fields["Er"].setText(str(d[0]))
             self.fields["TanD"].setText(str(d[1]))
 
+    def _takes_mask(self) -> bool:
+        """A line with its strip on top of the laminate."""
+        t = LC.TYPES[self._current]
+        return bool(t.simulated) and "H" in {p.key for p in t.params}
+
     # ---- values ------------------------------------------------------------------------------------------
     def values(self) -> dict[str, float]:
         out = {}
@@ -722,6 +824,17 @@ class LineCalculatorDialog(QDialog):
         if out.get("Er", 1) < 1:
             raise ValueError("the permittivity must be at least 1")
         return out
+
+    def mask_values(self) -> dict[str, float] | None:
+        """The solder mask, None without one."""
+        if not self._takes_mask() or not self.mask["Tm"].text().strip():
+            return None
+        out = {p.key: self.ev.length(self.mask[p.key].text()) if p.kind == "length"
+               else self.ev.value(self.mask[p.key].text()) for p in LC.MASK}
+        if out["Tm"] < 0 or out["ErM"] < 1 or out["TanDM"] < 0:
+            raise ValueError("Solder mask: the thickness and the loss tangent cannot be negative, the permittivity is "
+                             "at least 1")
+        return out if out["Tm"] > 0 else None
 
     def frequency(self) -> float:
         f = self.ev.freq(self.freq.text())
@@ -737,19 +850,35 @@ class LineCalculatorDialog(QDialog):
         if not self._current:
             return
         try:
-            v = self.values()
+            v, mask = self.values(), self.mask_values()
         except Exception as e:  # noqa: BLE001 (incomplete input while typing)
             self._error(str(e))
             return
-        self.sketch.show_line(self._current, v, self._focus)
+        self.sketch.show_line(self._current, v | (mask or {}), self._focus)
         try:
             f = self.frequency()
-            ln = self.ev.length(self.length.text()) if self.length.text().strip() else 0.0
-            r = LC.analyze(self._current, v, f, max(ln, 0.0))
+            ln = max(self.ev.length(self.length.text()), 0.0) if self.length.text().strip() else 0.0
+            r = LC.analyze(self._current, v, f, ln)
+            key = self._key(v, mask, f)
+            solved = self._solved.get(key) if self._compare else None
+            sim = LC.analyze(self._current, v, f, ln, solved) if solved else None
         except Exception as e:  # noqa: BLE001
             self._error(str(e))
             return
-        self.result = r
+        self.result, self.simulation = r, sim
+        if self._job and self._job["key"] != key:
+            self._stop()
+        self._show(r, sim)
+        if self._job is None:
+            coat = f"{mask['Tm'] * 1e6:.4g} µm solder mask" if mask else ""
+            if sim:
+                self._sim_msg("Simulated" + (f" with {coat}" if coat else " without solder mask" if self._takes_mask()
+                                             else "") + "; the conductor loss is from the formulas.")
+            else:
+                self._sim_msg(f"The formulas do not include the {coat}: simulate it with FEM." if coat else "")
+
+    def _show(self, r: LC.Result, sim: LC.Result | None) -> None:
+        """The values of the formulas and, where there are any, those of the simulation."""
         self._clear(self.tiles)
         for i, (key, name, unit) in enumerate(TILES.get(self._current, DEFAULT_TILES)):
             num, u = _fmt(r.values.get(key), unit)
@@ -763,20 +892,108 @@ class LineCalculatorDialog(QDialog):
                          "TileValue")
             val.setTextInteractionFlags(Qt.TextSelectableByMouse)
             tl.addWidget(val)
+            if sim and key in sim.values:
+                num, u = _fmt(sim.values[key], unit)
+                val = _label(f"FEM {num} {u}  ({_deviation(sim.values[key], r.values[key], unit)})", "TileSim")
+                val.setToolTip("Simulated value and its difference from the formula")
+                val.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                tl.addWidget(val)
             self.tiles.addWidget(tile, i // 2, i % 2)
         self._clear(self.table)
-        row = 0
-        for label, text in r.rows:
-            if label in IN_TILES:
-                continue
+        rows = [(label, text) for label, text in r.rows if label not in IN_TILES]
+        if sim:
+            self.table.addWidget(_label("Formulas", "Section"), 0, 1)
+            self.table.addWidget(_label("FEM", "Section"), 0, 2)
+        for row, (label, text) in enumerate(rows, 1):
             self.table.addWidget(_label(label, "Key"), row, 0)
-            val = QLabel(text)
-            val.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            self.table.addWidget(val, row, 1)
-            row += 1
+            for col, value in enumerate([text] + ([dict(sim.rows).get(label, "")] if sim else []), 1):
+                val = QLabel(value)
+                val.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                self.table.addWidget(val, row, col)
         self.table.setColumnStretch(1, 1)
+        self.table.setColumnStretch(2, 1 if sim else 0)
         self.warn.setText("\n".join(r.warnings))
         self.warn.setVisible(bool(r.warnings))
+
+    # ---- the simulation ------------------------------------------------------------------------------------
+    def _key(self, v: dict, mask: dict | None, f: float) -> tuple:
+        """What a simulation depends on."""
+        return (self._current, *v.values(), *(mask or {}).values(), f)
+
+    def _sim_msg(self, text: str, error: bool = False) -> None:
+        self.sim_msg.setStyleSheet(theme.css(f"color: {WARN if error else MUTED};"))
+        self.sim_msg.setText(text)
+        self.sim_msg.setVisible(bool(text))
+
+    def _calculate(self) -> None:
+        self._compare = False
+        self._analyze()
+
+    def _simulate(self) -> None:
+        """Starts the simulation, or stops the one that runs."""
+        if self._job:
+            self._stop()
+            self._analyze()
+            return
+        self._compare = True
+        self._analyze()
+        try:
+            v, mask, f = self.values(), self.mask_values(), self.frequency()
+        except Exception as e:  # noqa: BLE001
+            self._error(str(e))
+            return
+        key = self._key(v, mask, f)
+        if key in self._solved:
+            return
+        from .solve import solver_python
+        job = {"key": key, "stop": threading.Event(), "start": time.monotonic()}
+        self._job, kind, python = job, self._current, solver_python()
+
+        def work() -> None:
+            solved, error = None, ""
+            try:
+                solved = LC.simulate(kind, v, f, mask, python, job["stop"])
+            except ValueError as e:
+                error = f"No simulation: {e}."
+            except Exception as e:  # noqa: BLE001 (shown in the dialog)
+                error = f"The simulation failed: {str(e) or type(e).__name__}"
+            try:
+                self.simulated.emit(job, solved, error)
+            except RuntimeError:            # the dialog is gone
+                pass
+        self.simulate.setText("Stop")
+        threading.Thread(target=work, name="hertzon-line-simulation", daemon=True).start()
+        self._clock.start()
+        self._tick()
+
+    def _tick(self) -> None:
+        if self._job:
+            self._sim_msg(f"Simulating the cross-section with FEM… {time.monotonic() - self._job['start']:.0f} s")
+
+    def _stop(self) -> None:
+        if self._job:
+            self._job["stop"].set()
+        self._job = None
+        self._clock.stop()
+        self.simulate.setText("Simulate with FEM")
+
+    def _simulated(self, job: dict, solved, error: str) -> None:
+        if solved:
+            self._solved[job["key"]] = solved
+        if job is not self._job:            # stopped meanwhile
+            return
+        self._stop()
+        self._analyze()
+        if error:
+            self._sim_msg(error, True)
+
+    def done(self, code: int) -> None:
+        self._stop()
+        super().done(code)
+
+    def closeEvent(self, event) -> None:
+        self._stop()
+        super().closeEvent(event)
 
     def _set_length_text(self, e: QLineEdit, metres: float) -> None:
         e.setText(f"{metres * 1e3:.5g}mm")

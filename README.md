@@ -304,6 +304,9 @@ library with search ([docs/CIRCUIT.md](docs/CIRCUIT.md), [tutorial](docs/TUTORIA
   ([formulas, sources and accuracy](docs/LINE_FORMULAS.md)).
 * **Full-wave line model**: microstrip and coplanar lines from a mode solve of their cross-section instead of
   the closed-form formulas, cached per cross-section.
+* **Transmission Line Calculator** (Tools menu, for all designs): Z0, loss and first higher mode of microstrip, coupled lines,
+  stripline, coplanar lines, coax, waveguide and SIW. **Calculate** uses formulas, **Simulate with FEM** solves the
+  cross-section, also with a solder mask ([sources and accuracy](docs/LINE_FORMULAS.md)).
 * **3D designs as blocks**: drag a solved 3D design from the Project Manager (or a `.hzn` file) into the
   schematic; its S-parameters are used in the circuit.
 * **3D layout**: *Create 3D Layout* turns the schematic into a 3D design (substrate, traces, junctions, vias,
@@ -565,6 +568,8 @@ small fixes such as typos can go straight to a pull request. The list follows th
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/VolkerMuehlhaus"><img src="https://avatars.githubusercontent.com/u/47922981?v=4?s=80" width="80px;" alt="VolkerMuehlhaus"/><br /><sub><b>VolkerMuehlhaus</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3AVolkerMuehlhaus" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/WoutersDries"><img src="https://avatars.githubusercontent.com/u/187533895?v=4?s=80" width="80px;" alt="WoutersDries"/><br /><sub><b>WoutersDries</b></sub></a><br /><a href="#ideas-WoutersDries" title="Ideas, Planning, & Feedback">🤔</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/utjiachenli2001"><img src="https://avatars.githubusercontent.com/u/188951489?v=4?s=80" width="80px;" alt="Jiachen Li"/><br /><sub><b>Jiachen Li</b></sub></a><br /><a href="#content-utjiachenli2001" title="Content">🖋</a> <a href="#ideas-utjiachenli2001" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/mikecat119"><img src="https://avatars.githubusercontent.com/u/42307894?v=4?s=80" width="80px;" alt="mikecat119"/><br /><sub><b>mikecat119</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Amikecat119" title="Bug reports">🐛</a> <a href="#ideas-mikecat119" title="Ideas, Planning, & Feedback">🤔</a> <a href="#userTesting-mikecat119" title="User Testing">📓</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/alekseygerasimov-spec"><img src="https://avatars.githubusercontent.com/u/374039604?v=4?s=80" width="80px;" alt="alekseygerasimov-spec"/><br /><sub><b>alekseygerasimov-spec</b></sub></a><br /><a href="https://github.com/c8501024/hertzon/issues?q=author%3Aalekseygerasimov-spec" title="Bug reports">🐛</a></td>
     </tr>
   </tbody>
 </table>
