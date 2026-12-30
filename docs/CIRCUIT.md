@@ -150,9 +150,12 @@ from their closed-form models to a full-wave solve of their cross-section: the p
 substrate and widths of the schematic, metal thickness included, in a shielded box, at eight frequencies up to
 the highest sweep frequency. It gives the dispersion, the impedance and the dielectric loss; the conductor loss
 is added from the surface resistance. The length is applied in the circuit, so changing a length needs no new
-solve. Each cross-section is solved once (about 10 s) and cached next to the project results. Junctions,
+solve. Each cross-section is solved once (about 15 to 20 s) and cached next to the project results. Junctions,
 coupled lines and the open-end corrections keep their closed-form models. Sources, accuracy and frequency
 limits of the closed forms are in [LINE_FORMULAS.md](LINE_FORMULAS.md).
+
+For a single line, **Tools › Transmission Line Calculator** has the same solve as a button, **Simulate with FEM**, also for
+coupled microstrip and stripline and with a solder mask ([how it works](LINE_FORMULAS.md#simulation-with-fem)).
 
 ## 3D designs as blocks
 

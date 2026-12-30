@@ -304,6 +304,9 @@ library with search ([docs/CIRCUIT.md](docs/CIRCUIT.md), [tutorial](docs/TUTORIA
   ([formulas, sources and accuracy](docs/LINE_FORMULAS.md)).
 * **Full-wave line model**: microstrip and coplanar lines from a mode solve of their cross-section instead of
   the closed-form formulas, cached per cross-section.
+* **Transmission Line Calculator** (Tools menu, for all designs): Z0, loss and first higher mode of microstrip, coupled lines,
+  stripline, coplanar lines, coax, waveguide and SIW. **Calculate** uses formulas, **Simulate with FEM** solves the
+  cross-section, also with a solder mask ([sources and accuracy](docs/LINE_FORMULAS.md)).
 * **3D designs as blocks**: drag a solved 3D design from the Project Manager (or a `.hzn` file) into the
   schematic; its S-parameters are used in the circuit.
 * **3D layout**: *Create 3D Layout* turns the schematic into a 3D design (substrate, traces, junctions, vias,

@@ -1520,6 +1520,10 @@ class Bridge:
                     line = self.wave_voltage_line(e, tags, nmodes)
                     if line is not None:
                         port.voltage_integration_line.append(line)
+                    if p.get("CurrentLoop"):        # line models (xsection.py): the path of the current integral of Zpi
+                        port.current_integration_line.append(current_path(ev.points(p["CurrentLoop"])))
+                    if p.get("EffectiveIndex"):     # ... and the effective index beta/k0 to look for
+                        port.target_neff = float(p["EffectiveIndex"])
                     self.mode_lines(e, num, nmodes, zdef)
                     if zdef == "PV":     # the converged port impedance of these modes along their own lines
                         port.zo_mode_lines = {k: ab for (n_, k), ab in MODE_LINES.items() if n_ == int(num)}
@@ -3640,6 +3644,20 @@ def _save_amr_state(out: Path, key: str, amr, ratio: float, passes: list, fa, m=
         os.replace(tmp, out / AMR_STATE)
     except Exception as e:  # noqa: BLE001
         warn(f"Could not store the adaptive mesh state: {e}")
+
+
+def current_path(points, segments: int = 500):
+    """An integration line of EMerge through the points (m), every side in that many pieces, for the current of a
+    conductor that it passes at a distance. The field is smooth there, so it keeps its pieces: EMerge cuts the lines on a
+    refined port face down to its smallest edge, which took half of the time of a line model."""
+    from emerge._emerge.coord import Line
+
+    class Path(Line):
+        def subsample(self, n: int):
+            return self
+    pts = np.asarray(points, float)
+    u = np.arange(1, segments + 1)[:, None] / segments
+    return Path(*np.vstack([pts[:1]] + [a + (b - a) * u for a, b in zip(pts, pts[1:])]).T)
 
 
 def line_on_sheet(start, end, lo, hi) -> bool:

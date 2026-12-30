@@ -125,3 +125,117 @@ def test_dialog_analyzes_and_synthesizes():
     dlg.set_kind("SIW")
     dlg.set_kind("Microstrip")                   # the entries of a type are kept
     assert dlg.fields["W"].text() == width != "1.1mm"
+
+
+def _dialog():
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from hertzon.gui.line_calculator import LineCalculatorDialog
+    return LineCalculatorDialog()
+
+
+def _wait(ready, seconds=10):
+    import time
+
+    from PySide6.QtWidgets import QApplication
+    end = time.monotonic() + seconds
+    while not ready() and time.monotonic() < end:
+        QApplication.processEvents()
+        time.sleep(0.01)
+    assert ready()
+
+
+def _texts(dlg, name):
+    from PySide6.QtWidgets import QLabel
+    return [w.text() for w in dlg.findChildren(QLabel, name) if not w.isHidden()]
+
+
+def _fake(monkeypatch, scale=0.95, wait=None):
+    """A simulation that returns the values of the formulas with another impedance."""
+    calls = []
+
+    def simulate(kind, v, f, mask=None, python=None, stop=None):
+        calls.append((kind, v, f, mask))
+        if wait:
+            wait(stop)
+        return tuple((z * scale, g) for z, g in LC.formulas(kind, v, f))
+    monkeypatch.setattr(LC, "simulate", simulate)
+    return calls
+
+
+def test_dialog_simulates_beside_the_formulas(monkeypatch):
+    calls, dlg = _fake(monkeypatch), _dialog()
+    dlg.set_kind("Microstrip")
+    z0 = dlg.result.values["Z0"]
+    assert dlg.simulation is None and not _texts(dlg, "TileSim")
+    dlg.simulate.click()
+    _wait(lambda: dlg.simulation is not None)
+    assert dlg.result.values["Z0"] == z0 and dlg.simulation.values["Z0"] == pytest.approx(0.95 * z0)
+    assert any("(-5.0 %)" in t for t in _texts(dlg, "TileSim"))
+    assert "without solder mask" in dlg.sim_msg.text() and dlg.simulate.text() == "Simulate with FEM"
+    # the values belong to the inputs: another width has none, and the first one again shows its values at once
+    dlg.fields["W"].setText("1mm")
+    assert dlg.simulation is None and not _texts(dlg, "TileSim")
+    dlg.fields["W"].setText("1.1mm")
+    assert dlg.simulation is not None and len(calls) == 1
+    # another length needs no new simulation, Calculate leaves the formulas only
+    dlg.length.setText("30mm")
+    assert dlg.simulation.values["phase"] == pytest.approx(dlg.result.values["phase"])
+    dlg.calculate.click()
+    assert dlg.simulation is None and not _texts(dlg, "TileSim") and not dlg.sim_msg.text()
+    dlg.close()
+
+
+def test_dialog_solder_mask(monkeypatch):
+    calls, dlg = _fake(monkeypatch), _dialog()
+    dlg.set_kind("Grounded coplanar waveguide")
+    dlg.mask["Tm"].setText("25um")
+    assert "do not include the 25 \u00b5m solder mask" in dlg.sim_msg.text()
+    dlg.simulate.click()
+    _wait(lambda: dlg.simulation is not None)
+    assert calls[0][3] == pytest.approx({"Tm": 25e-6, "ErM": 3.5, "TanDM": 0.025})
+    assert "with 25 \u00b5m solder mask" in dlg.sim_msg.text()
+    dlg.mask["ErM"].setText("0.5")
+    assert "at least 1" in dlg.warn.text()
+    dlg.mask["ErM"].setText("3.5")
+    # the same mask for the next line, none for a line inside the laminate; no simulation where a formula is exact
+    dlg.set_kind("Microstrip")
+    assert dlg.mask_values()["Tm"] == pytest.approx(25e-6) and dlg.mask["Tm"].isVisibleTo(dlg)
+    dlg.set_kind("Stripline")
+    assert dlg.mask_values() is None and not dlg.mask["Tm"].isVisibleTo(dlg) and dlg.simulate.isEnabled()
+    for kind in ("Coaxial line", "Rectangular waveguide", "SIW"):
+        dlg.set_kind(kind)
+        assert not dlg.simulate.isEnabled() and dlg.simulate.toolTip() == LC.TYPES[kind].exact
+        with pytest.raises(ValueError):
+            monkeypatch.undo()
+            LC.simulate(kind, dlg.values(), 1e9)
+    dlg.close()
+
+
+def test_dialog_stops_a_simulation(monkeypatch):
+    stopped = []
+
+    def wait(stop):
+        stopped.append(stop.wait(10))
+        raise RuntimeError("stopped")
+    _fake(monkeypatch, wait=wait)
+    dlg = _dialog()
+    dlg.set_kind("Microstrip")
+    for n, end in enumerate((dlg.simulate.click, lambda: dlg.fields["W"].setText("1.3mm"), dlg.close), 1):
+        dlg.simulate.click()                    # the button again, another width, or the window closed
+        assert dlg.simulate.text() == "Stop" and "Simulating" in dlg.sim_msg.text()
+        end()
+        _wait(lambda n=n: len(stopped) == n)
+        assert stopped[-1] and dlg.simulate.text() == "Simulate with FEM" and "failed" not in dlg.sim_msg.text()
+
+
+def test_dialog_shows_why_a_simulation_failed(monkeypatch):
+    def fail(stop):
+        raise RuntimeError("no mode")
+    _fake(monkeypatch, wait=fail)
+    dlg = _dialog()
+    dlg.simulate.click()
+    _wait(lambda: "failed" in dlg.sim_msg.text())
+    assert "no mode" in dlg.sim_msg.text() and dlg.simulation is None and dlg.result is not None
+    assert dlg.simulate.text() == "Simulate with FEM"
+    dlg.close()

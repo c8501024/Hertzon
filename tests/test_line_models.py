@@ -1,10 +1,14 @@
-"""Coplanar waveguide closed form and the full-wave line model of the circuit simulator (solver/xsection.py)."""
+"""Coplanar waveguide closed form and the FEM solve of a line cross-section (solver/xsection.py): the full-wave line
+model of the circuit simulator and the simulation of the transmission line calculator."""
+import threading
 import time
 
 import numpy as np
 import pytest
+from line_field import line as field
 
 from hertzon.model import circuit as CK
+from hertzon.model import line_calc as LC
 from hertzon.model.circuit import TYPES, Wire
 from hertzon.model.circuit import Component as C
 from hertzon.model.design import Design, Project, circuit_setup
@@ -35,7 +39,20 @@ def test_grid_and_interpolation():
     assert z0 == 50 and g == pytest.approx(complex(1e-11 * fr[3], beta[3]))
     z0, g = tb.at(0.0, 5.8e7)                               # below the grid: held, no loss at DC
     assert g == 0 and z0 == 50
-    assert xs.key(1e10) != XS.XSec("MS", 1.2e-3, 0.0, 0.508e-3, 35e-6, 3.66, 0.0037).key(1e10)
+    z0, g = tb.at(1e8, 0.0)                                 # ... but the permittivity falls to that of zero frequency
+    ee = (g.imag * TL.C0 / (2 * np.pi * 1e8)) ** 2
+    assert 2.785 < ee < 2.80 and g.real == pytest.approx(1e-3)
+    assert xs.key(fr) != XS.XSec("MS", 1.2e-3, 0.0, 0.508e-3, 35e-6, 3.66, 0.0037).key(fr)
+    assert xs.key(fr) != XS.XSec("MS", 1.1e-3, 0.0, 0.508e-3, 35e-6, 3.66, 0.0037, 25e-6, 3.5, 0.025).key(fr)
+
+
+def test_tiny_lines_are_solved_at_a_higher_frequency():
+    """Where a line is tiny against the wavelength, its mode problem is ill conditioned."""
+    xs = XS.XSec("MS", 1.1e-3, 0.0, 0.508e-3, 35e-6, 3.66, 0.0037)
+    assert XS.usable(xs, [1e6, 1e8]) == pytest.approx([2e6 / 3.66 ** 0.5 / 0.508e-3])
+    assert XS.usable(xs, XS.grid(2e10)) == pytest.approx(XS.grid(2e10))
+    narrow = XS.usable(XS.XSec("CMSO", 0.1e-3, 0.02e-3, 0.5e-3, 35e-6, 4.0, 0.0), [1e9])
+    assert narrow == pytest.approx([5e9])
 
 
 def _through(tmp_path, line):
@@ -62,9 +79,9 @@ def test_full_wave_line_model_against_the_closed_form(tmp_path):
     fw = analyze(p, d, f).S
     first = time.time() - t
     assert len(list(XS.cache_dir(p.path).glob("*.npz"))) == 1
-    # the same line: phase within 2 percent, matched near 50 ohm, only the line loss
+    # the same line: phase within 0.5 percent, matched near 50 ohm, only the line loss
     ph_cf, ph_fw = np.unwrap(np.angle(cf[:, 1, 0])), np.unwrap(np.angle(fw[:, 1, 0]))
-    assert np.allclose(ph_fw, ph_cf, rtol=0.02)
+    assert np.allclose(ph_fw, ph_cf, rtol=0.005)
     assert np.all(np.abs(fw[:, 0, 0]) < 0.1) and np.all(np.abs(fw[:, 1, 0]) > 0.97)
     # the length is applied in the circuit: a longer line needs no new solve
     line.props["L"] = "30mm"
@@ -80,7 +97,69 @@ def test_full_wave_coplanar_line(tmp_path):
     d.settings[CK.LINE_MODEL] = "Full wave"
     r = analyze(p, d, np.linspace(1e9, 10e9, 10))
     assert np.all(np.isfinite(r.S)) and np.allclose(r.S, r.S.transpose(0, 2, 1))
-    tb = XS.load(cross_sections(p, d)["CPW1"], 1e10, XS.cache_dir(p.path))
+    tb = XS.load(cross_sections(p, d)["CPW1"], XS.grid(1e10), XS.cache_dir(p.path))
     zcf, gcf = TL.cpw(5e9, 1e-3, 0.2e-3, 0.508e-3, 35e-6, 3.66, 0.0037, 5.8e7, True)
     z, g = tb.at(5e9, 5.8e7)
-    assert abs(g.imag / gcf.imag - 1) < 0.05 and abs(z / zcf - 1) < 0.2
+    assert abs(g.imag / gcf.imag - 1) < 0.01 and abs(z / zcf - 1) < 0.01 and abs(g.real / gcf.real - 1) < 0.05
+
+
+# ---- Simulate with FEM ------------------------------------------------------------------------------------
+def test_solder_mask_covers_laminate_and_copper():
+    def area(copper, end, m, t=35e-6):
+        rects = XS._coat(copper, end, 0.5e-3, t, m)
+        for i, (a0, a1, b0, b1) in enumerate(rects):
+            assert a1 > a0 and b1 > b0
+            assert all(a1 <= c0 + 1e-12 or c1 <= a0 + 1e-12 for c0, c1, *_ in rects[i + 1:])     # side by side
+        return sum((a1 - a0) * (b1 - b0) for a0, a1, b0, b1 in rects)
+    t, m = 35e-6, 25e-6
+    # half of a strip: the coat of the flat board and that of one side wall
+    assert area([(0.0, 0.5e-3)], 3e-3, m) == pytest.approx(3e-3 * m + t * m)
+    # a gap of 0.2 mm has two side walls, one of 40 um (less than two coats) is full up to the top of the coat
+    assert area([(0.0, 0.5e-3), (0.7e-3, 3e-3)], 3e-3, m) == pytest.approx(3e-3 * m + 2 * t * m)
+    assert area([(0.0, 0.5e-3), (0.54e-3, 3e-3)], 3e-3, m) == pytest.approx(3e-3 * m + t * 40e-6)
+
+
+MASK = {"Tm": 25e-6, "ErM": 3.5, "TanDM": 0.0}
+SUB = {"H": 0.508e-3, "T": 35e-6, "Er": 3.66, "TanD": 0.0, "Cond": 5.8e7}
+
+
+@pytest.mark.parametrize("kind,values,mask,modes", [
+    ("Grounded coplanar waveguide", {"W": 1e-3, "S": 0.1e-3} | SUB, MASK, ("gcpw",)),
+    ("Coupled microstrip", {"W": 0.86e-3, "S": 0.17e-3} | SUB, MASK, ("cme", "cmo")),
+    ("Stripline", {"W": 0.4e-3, "B": 1e-3, "T": 17e-6, "Er": 3.66, "TanD": 0.0, "Cond": 5.8e7}, None, ("sl",)),
+])
+def test_simulation_against_the_field_solution(kind, values, mask, modes, tmp_path, monkeypatch):
+    """The FEM and the finite volumes of tests/line_field.py are independent of each other: Z0 agrees within 0.4 %, the
+    effective permittivity within 0.2 %. The solder mask lowers Z0 of these lines by 1 to 6 %."""
+    monkeypatch.setattr(XS, "cache_dir", lambda project_path: tmp_path)
+    solved = LC.simulate(kind, values, 1e9, mask)
+    dims = values["W"], values.get("S", 0.0), values.get("H", values.get("B")), values["T"], values["Er"]
+    for (z0, g), mode in zip(solved, modes, strict=True):
+        z_ref, e_ref, _ = field(mode, *dims, (mask["Tm"], mask["ErM"]) if mask else (0.0, 1.0))
+        assert z0 == pytest.approx(z_ref, rel=5e-3)
+        assert (g.imag * TL.C0 / (2 * np.pi * 1e9)) ** 2 == pytest.approx(e_ref, rel=3e-3)
+        if mask:
+            assert 0.93 < z0 / field(mode, *dims)[0] < 0.99
+    assert g.real == pytest.approx(LC.formulas(kind, values, 1e9)[-1][1].real, rel=0.1)    # loss of the formulas
+    start = time.time()                         # the results are kept
+    assert LC.simulate(kind, values, 1e9, mask) == solved and time.time() - start < 1
+    assert not [f for f in tmp_path.iterdir() if f.is_dir()]
+
+
+def test_simulation_can_be_stopped(tmp_path, monkeypatch):
+    monkeypatch.setattr(XS, "cache_dir", lambda project_path: tmp_path)
+    stop, seen = threading.Event(), []
+    run = XS._process
+
+    def watched(cmd, env, event):
+        threading.Timer(1.0, event.set).start()
+        try:
+            return run(cmd, env, event)
+        finally:
+            seen.append(time.time())
+    monkeypatch.setattr(XS, "_process", watched)
+    start = time.time()
+    with pytest.raises(XS.XSecStopped):
+        LC.simulate("Microstrip", {"W": 1.1e-3} | SUB, 1e9, None, stop=stop)
+    assert len(seen) == 1 and time.time() - start < 5       # no second attempt
+    assert not list(tmp_path.iterdir())

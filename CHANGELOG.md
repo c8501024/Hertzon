@@ -6,20 +6,30 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Transmission Line Calculator, Simulate with FEM:** a button solves the cross-section of the line with the mode solver of the
+  3D FEM, in 5 to 30 seconds, and shows Z0, effective permittivity and loss beside those of the formulas, with the difference in
+  percent. It includes a **solder mask**, which no formula knows: 25 µm of it lower Z0 of a grounded coplanar line with a gap
+  of 0.1 mm by 6 %. For microstrip, coupled microstrip, stripline and coplanar lines. Compared with a field solution of 37
+  lines, Z0 and ε_eff are right within 0.4 %. **Calculate** shows the formulas alone. AI assistants have both in `line_calc`
+  (`simulate`, `solder_mask`).
 - **Transmission Line Calculator, first higher mode:** the calculator shows the frequency from which on a line carries more
   than one mode. Above it, it warns and says how thin the substrate has to be: for a 50 Ω microstrip on 1.5 mm at 100 GHz about
   0.25 mm or less. It also warns outside the range of the formulas and for metal thinner than three skin depths.
-- **Documentation of the line formulas:** formulas, sources, accuracy, frequency limits and what is not included, in
+- **Documentation of the lines:** formulas and simulation, sources, accuracy, frequency limits and what is not included, in
   [docs/LINE_FORMULAS.md](docs/LINE_FORMULAS.md).
 
 ### Changed
+- **Circuits, full-wave line model:** faster, with less memory and more accurate. A 50 Ω microstrip on 0.508 mm takes 15
+  instead of 33 s, one on 0.254 mm alumina 21 instead of 154 s and 0.7 instead of 2.0 GB. Z0 differs by less than 0.2 instead of
+  0.6 % from a field solution. Lines that a project has already solved are solved again once.
 - **Design Wizard:** with the corrected line formulas the dimensions of coupled-line couplers, hairpin and edge-coupled filters,
   series feeds and coplanar feed lines change. A 15 dB coupler on 0.508 mm RO4350B gets a gap of 0.346 instead of 0.315 mm, a
   10 dB coupler 0.119 instead of 0.074 mm. Existing designs keep their dimensions.
 - **Design Wizard, edge-coupled bandpass:** gaps and lengths include the feed lines and the different velocities of the even and
   odd mode. The circuit starts with the return loss of the prototype (16 instead of 8 to 10 dB) before any optimization.
-- **Microstrip over frequency:** the impedance of single and coupled microstrip follows Jansen and Kirschning, within 0.7 % of the
-  3D FEM up to f · H = 13 GHz·mm. It was 2 to 3 % too high there, in the odd mode up to 8 %.
+- **Microstrip over frequency:** impedance and permittivity of single and coupled microstrip follow Kirschning and Jansen, within
+  about 1 % of the FEM below the first higher mode. Z0 of a single line was up to 3 % off, that of coupled lines up to 9 %, their
+  permittivity up to 11 %.
 
 ### Fixed
 - **Transmission line formulas:** the impedance and the conductor loss of lines with thick metal were wrong, in the Transmission

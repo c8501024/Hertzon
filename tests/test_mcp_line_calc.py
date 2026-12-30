@@ -77,3 +77,31 @@ def test_errors_are_readable(server):
                        ({"kind": "Microstrip", "target": {"Z0": 2000}}, "no dimension found")]:
         res = raw(server, **args)
         assert res.get("isError") and text in res["content"][0]["text"]
+
+
+def test_simulation_with_a_solder_mask(server, monkeypatch):
+    calls = []
+
+    def simulate(kind, v, f, mask=None, python=None, stop=None):
+        calls.append(mask)
+        return tuple((0.9 * z, g) for z, g in LC.formulas(kind, v, f))
+    monkeypatch.setattr(LC, "simulate", simulate)
+    out = call(server, kind="Coupled microstrip", frequency=5, length=10)
+    assert "simulated" not in out and not calls
+    out = call(server, kind="Coupled microstrip", frequency=5, length=10, simulate=True)
+    sim = out["simulated"]["results"]
+    assert calls == [None] and "solder mask" not in out["simulated"]["model"]
+    for k in ("Z0e", "Z0o"):
+        assert sim[k]["value"] == pytest.approx(0.9 * out["results"][k]["value"])
+    assert sim["loss_db"]["value"] == pytest.approx(out["results"]["loss_db"]["value"])
+    # a solder mask is a simulation, with the values of a usual one where none are given
+    out = call(server, kind="Microstrip", solder_mask={"thickness": "20um", "er": 4})
+    assert calls[1] == pytest.approx({"Tm": 20e-6, "ErM": 4, "TanDM": 0.025})
+    assert "20 um solder mask" in out["simulated"]["model"]
+    for args, text in [({"kind": "Stripline", "solder_mask": {"thickness": "20um"}}, "has no solder mask"),
+                       ({"kind": "Microstrip", "solder_mask": {"er": 0.5, "thickness": 0.02}}, "at least 1")]:
+        res = raw(server, **args)
+        assert res.get("isError") and text in res["content"][0]["text"]
+    monkeypatch.undo()
+    res = raw(server, kind="Coaxial line", simulate=True)
+    assert res.get("isError") and "exact" in res["content"][0]["text"]

@@ -110,7 +110,7 @@ Legend: **✔** implemented and tested · **◐** implemented with limitations �
 | Solver: SPARTA (GPU / CPU), PARDISO + SPARTA sweep | ✔ optional, offered by the installers or Tools > Options > Install SPARTA; sweeps with SPARTA solve one frequency at a time |
 | Solver benchmark: core scaling and solver comparison on the same mesh | ✔ Tools > Solver Benchmark |
 | Hertzon Bench: fixed suite with one score, submitted to a public comparison site | ✔ Tools > Solver Benchmark > Hertzon Bench |
-| Transmission line calculator: analysis and synthesis of microstrip, coupled microstrip, stripline, coplanar waveguide (with and without ground), coax, rectangular waveguide and SIW, with the first higher mode and a warning above it | ✔ Tools > Transmission Line Calculator (a calculator only, nothing is written into the project), [formulas, sources and accuracy](LINE_FORMULAS.md) |
+| Transmission line calculator: analysis and synthesis of microstrip, coupled microstrip, stripline, coplanar waveguide (with and without ground), coax, rectangular waveguide and SIW, with the first higher mode and a warning above it; *Simulate with FEM* solves the cross-section of the planar lines, with a solder mask | ✔ Tools > Transmission Line Calculator (a calculator only, nothing is written into the project), [formulas and simulation, sources and accuracy](LINE_FORMULAS.md) |
 | Save fields | ✔ |
 | Eigenmode setup (min frequency, number of modes) | ✔ (the search climbs from the minimum frequency until the wanted number of modes is found; eigenfrequencies and Q in Solution Data and as Results > Create Eigenmode Parameters Report > Data Table; field plots per mode, values relative) |
 

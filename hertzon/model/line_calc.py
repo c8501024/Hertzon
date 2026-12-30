@@ -1,4 +1,4 @@
-"""Tools > Transmission Line Calculator: analysis and synthesis of the common transmission lines and guides.
+"""Tools > Transmission Line Calculator: analysis, simulation and synthesis of the common transmission lines and guides.
 
 A calculator only: it takes the cross-section and the substrate and returns the impedance, the effective
 permittivity, the guided wavelength, the losses and the electrical length; or it finds the one dimension that
@@ -10,6 +10,9 @@ stripline, coplanar waveguide with and without a ground plane, and coaxial line.
 filled waveguide of the effective width after Deslandes and Wu (2006), W_eff = W - 1.08 d^2/p + 0.1 d^2/W, valid
 for p/lambda_c < 0.25, with the rule p <= 2d for low leakage, and the first higher mode of the lines
 (higher_mode). Sources, accuracy and limits of all formulas: docs/LINE_FORMULAS.md.
+
+The planar lines can also be simulated (simulate): the cross-section with the metal thickness and, if wanted, a solder
+mask, solved with the FEM mode solver at the frequency (hertzon.solver.xsection).
 
 All values are SI (metres, hertz, ohm, S/m); the loss is in dB/m."""
 from __future__ import annotations
@@ -41,7 +44,14 @@ class LineType:
     solvable: tuple[str, ...]           # the dimensions synthesis may change
     note: str = ""
     substrate: bool = True              # has Er / TanD (the dielectric between the conductors)
+    simulated: tuple[str, ...] = ()     # the cross-sections of a simulation (xsection.XSec.kind), one per mode
+    exact: str = ""                     # why there is no simulation
 
+
+# a solder mask on laminate and copper; the formulas do not know it, the simulation does
+MASK = (Param("Tm", "Thickness", "0um", tip="Thickness of the solder mask on the laminate and on the copper (0: none)"),
+        Param("ErM", "Permittivity", "3.5", "number", "Permittivity of the solder mask"),
+        Param("TanDM", "Loss tangent", "0.025", "number", "Loss tangent of the solder mask"))
 
 _SUB = (Param("Er", "Permittivity Er", "3.66", "number"),
         Param("TanD", "Loss tangent", "0.0037", "number"),
@@ -52,45 +62,53 @@ TYPES: dict[str, LineType] = {t.name: t for t in (
              (Param("W", "Strip width W", "1.1mm"), Param("H", "Substrate height H", "0.508mm"),
               Param("T", "Metal thickness T", "35um")) + _SUB,
              ("Z0",), ("W", "H"),
-             "Hammerstad-Jensen with strip thickness, dispersion after Kirschning and Jansen. No solder mask."),
+             "Hammerstad-Jensen with strip thickness, dispersion after Kirschning and Jansen. No solder mask.",
+             simulated=("MS",)),
     LineType("Coupled microstrip",
              (Param("W", "Strip width W", "1mm"), Param("S", "Gap S", "0.3mm"),
               Param("H", "Substrate height H", "0.508mm"), Param("T", "Metal thickness T", "35um")) + _SUB,
              ("Z0e", "Z0o"), ("W", "S"),
              "Even and odd modes after Kirschning and Jansen, with the side walls of thick strips. Differential "
-             "impedance 2 Z0o, common mode Z0e/2. Air in the gap, no solder mask."),
+             "impedance 2 Z0o, common mode Z0e/2. Air in the gap, no solder mask.",
+             simulated=("CMSE", "CMSO")),
     LineType("Stripline",
              (Param("W", "Strip width W", "0.4mm"), Param("B", "Ground spacing B", "1mm"),
               Param("T", "Metal thickness T", "17um")) + _SUB,
              ("Z0",), ("W", "B"),
-             "Centred strip between two ground planes: thick strip after Wheeler, exact without thickness (Cohn)."),
+             "Centred strip between two ground planes: thick strip after Wheeler, exact without thickness (Cohn).",
+             simulated=("SL",)),
     LineType("Coplanar waveguide",
              (Param("W", "Centre strip W", "1mm"), Param("S", "Gap S", "0.2mm"),
               Param("H", "Substrate height H", "0.508mm"), Param("T", "Metal thickness T", "35um")) + _SUB,
              ("Z0",), ("W", "S"),
              "No ground plane under the substrate. Conformal mapping with the side walls of the gaps, dispersion "
-             "after Frankel. Air in the gaps, no solder mask."),
+             "after Frankel. Air in the gaps, no solder mask.",
+             simulated=("CPW",)),
     LineType("Grounded coplanar waveguide",
              (Param("W", "Centre strip W", "1mm"), Param("S", "Gap S", "0.2mm"),
               Param("H", "Substrate height H", "0.508mm"), Param("T", "Metal thickness T", "35um")) + _SUB,
              ("Z0",), ("W", "S"),
              "Ground plane under the substrate (conductor backed), with vias to the top grounds beside the gaps. "
-             "Air in the gaps, no solder mask."),
+             "Air in the gaps, no solder mask.",
+             simulated=("GCPW",)),
     LineType("Coaxial line",
              (Param("Di", "Inner diameter", "1.27mm"), Param("Do", "Outer diameter (inside)", "4.11mm"))
-             + _SUB, ("Z0",), ("Di", "Do"), "Exact TEM line."),
+             + _SUB, ("Z0",), ("Di", "Do"), "Exact TEM line.",
+             exact="The formulas of the coaxial line are exact."),
     LineType("Rectangular waveguide",
              (Param("A", "Broad wall a", "22.86mm"), Param("Bw", "Narrow wall b", "10.16mm"),
               Param("Er", "Filling Er", "1", "number"), Param("TanD", "Loss tangent", "0", "number"),
               Param("Cond", "Conductivity", "5.8e7", "conductivity", "S/m of the walls")),
-             ("fc",), ("A",), "TE10 mode, exact. Impedance is the wave impedance Z_TE and the power-voltage Z_PV."),
+             ("fc",), ("A",), "TE10 mode, exact. Impedance is the wave impedance Z_TE and the power-voltage Z_PV.",
+             exact="The formulas of the rectangular waveguide are exact."),
     LineType("SIW",
              (Param("W", "Via row spacing W", "11mm", tip="centre to centre of the two via rows"),
               Param("D", "Via diameter d", "0.6mm"), Param("P", "Via pitch p", "1mm"),
               Param("H", "Substrate height H", "0.508mm")) + _SUB,
              ("fc",), ("W",),
              "Substrate integrated waveguide as the filled waveguide of width W_eff (Deslandes-Wu); leakage "
-             "between the vias is not included, so keep p ≤ 2d and p < λc/4."),
+             "between the vias is not included, so keep p ≤ 2d and p < λc/4.",
+             exact="An SIW has no constant cross-section: simulate it as a 3D design with its vias."),
 )}
 
 
@@ -206,25 +224,63 @@ def _limits(kind: str, v: dict[str, float], f: float) -> list[str]:
     return out
 
 
-def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0) -> Result:
-    """Everything the dialog shows for the line `kind` with the values v (SI) at the frequency f. With a length,
+def formulas(kind: str, v: dict[str, float], f: float) -> tuple[tuple[float, complex], ...]:
+    """(Z0, gamma) of every mode of a line from the closed forms: one, or even and odd mode of coupled microstrip."""
+    sub = v["Er"], v["TanD"], v["Cond"]
+    if kind == "Microstrip":
+        return (TL.microstrip(f, v["W"], v["H"], v["T"], *sub),)
+    if kind == "Coupled microstrip":
+        return TL.coupled_microstrip(f, v["W"], v["S"], v["H"], v["T"], *sub)
+    if kind == "Stripline":
+        return (TL.stripline(f, v["W"], v["B"], v["T"], *sub),)
+    if kind == "Coaxial line":
+        return (TL.coax(f, v["Di"], v["Do"], *sub),)
+    return (TL.cpw(f, v["W"], v["S"], v["H"], v["T"], *sub, kind.startswith("Grounded")),)
+
+
+def simulate(kind: str, v: dict[str, float], f: float, mask: dict[str, float] | None = None, python: str | None = None,
+             stop=None) -> tuple[tuple[float, complex], ...]:
+    """(Z0, gamma) of every mode of a line, for analyze(solved=...), from the FEM mode solver on its cross-section:
+    seconds, in solver processes of their own. mask: a solder mask (the values of MASK). The solver treats the metal as
+    perfect; the conductor loss is that of the formulas for the simulated impedance. stop: a threading.Event that ends
+    it (xsection.XSecStopped)."""
+    from ..solver import xsection as XS
+    kinds = TYPES[kind].simulated
+    if not kinds:
+        raise ValueError(TYPES[kind].exact)
+    if v["T"] >= v.get("B", math.inf):
+        raise ValueError("the strip must be thinner than the ground spacing")
+    m = (mask["Tm"], mask["ErM"], mask["TanDM"]) if mask and mask["Tm"] > 0 and kind != "Stripline" else ()
+    items = [XS.XSec(k, v["W"], v.get("S", 0.0), v["B"] if k == "SL" else v["H"], v["T"], v["Er"], v["TanD"], *m)
+             for k in kinds]
+    tables = XS.solve_at(items, f, python, stop)
+    return tuple(tables[x].at(f, v["Cond"]) for x in items)
+
+
+def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0,
+            solved: tuple[tuple[float, complex], ...] | None = None) -> Result:
+    """Everything the dialog shows for the line `kind` with the values v (SI) at the frequency f: from the closed
+    forms, or from the impedance and the propagation constant of a simulation (solved, see simulate). With a length,
     its electrical length and loss as well."""
     r = Result()
     beta = alpha = None
+
+    def eeff(g: complex) -> float:
+        return (g.imag * C0 / (2 * math.pi * f)) ** 2
     if kind == "Microstrip":
-        z0, g = TL.microstrip(f, v["W"], v["H"], v["T"], v["Er"], v["TanD"], v["Cond"])
-        z0s, ee0 = TL.microstrip_static(v["W"], v["H"], v["T"], v["Er"])
+        (z0, g), = solved or formulas(kind, v, f)
         beta, alpha = g.imag, g.real
-        r.values.update(Z0=z0, eeff=(beta * C0 / (2 * math.pi * f)) ** 2, Z0_static=z0s, eeff_static=ee0)
-        r.rows += [("Z0", f"{z0:.3f} ohm"), ("Effective permittivity", f"{r.values['eeff']:.4f}"),
-                   ("Static Z0 / eeff", f"{z0s:.3f} ohm / {ee0:.4f}")]
+        r.values.update(Z0=z0, eeff=eeff(g))
+        r.rows += [("Z0", f"{z0:.3f} ohm"), ("Effective permittivity", f"{r.values['eeff']:.4f}")]
+        if not solved:
+            z0s, ee0 = TL.microstrip_static(v["W"], v["H"], v["T"], v["Er"])
+            r.values.update(Z0_static=z0s, eeff_static=ee0)
+            r.rows.append(("Static Z0 / eeff", f"{z0s:.3f} ohm / {ee0:.4f}"))
         if v["W"] / v["H"] < 0.1 or v["W"] / v["H"] > 20:
             r.warnings.append("W/H outside 0.1 ... 20: the closed form is less accurate.")
     elif kind == "Coupled microstrip":
-        (ze, ge), (zo, go) = TL.coupled_microstrip(f, v["W"], v["S"], v["H"], v["T"], v["Er"], v["TanD"],
-                                                   v["Cond"])
-        eee = (ge.imag * C0 / (2 * math.pi * f)) ** 2
-        eeo = (go.imag * C0 / (2 * math.pi * f)) ** 2
+        (ze, ge), (zo, go) = solved or formulas(kind, v, f)
+        eee, eeo = eeff(ge), eeff(go)
         kc = (ze - zo) / (ze + zo)
         r.values.update(Z0e=ze, Z0o=zo, eeff_e=eee, eeff_o=eeo, Zdiff=2 * zo, Z0=math.sqrt(ze * zo), k=kc)
         r.rows += [("Even mode Z0e", f"{ze:.3f} ohm"), ("Odd mode Z0o", f"{zo:.3f} ohm"),
@@ -233,28 +289,28 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0) -> Re
                    ("Coupling", f"{kc:.4f} ({20 * math.log10(max(kc, 1e-12)):.2f} dB)"),
                    ("eeff even / odd", f"{eee:.4f} / {eeo:.4f}")]
         beta, alpha = (ge.imag + go.imag) / 2, (ge.real + go.real) / 2
-        r.rows.append(("λg, loss, delay", "mean of even and odd mode"))
+        if not solved:
+            r.rows.append(("λg, loss, delay", "mean of even and odd mode"))
         if not all(0.1 <= v[k] / v["H"] <= 10 for k in "WS"):
             r.warnings.append("W/H or S/H outside 0.1 ... 10: the closed form is less accurate.")
     elif kind == "Stripline":
         if v["T"] >= v["B"]:
             raise ValueError("the strip must be thinner than the ground spacing")
-        z0, g = TL.stripline(f, v["W"], v["B"], v["T"], v["Er"], v["TanD"], v["Cond"])
+        (z0, g), = solved or formulas(kind, v, f)
         beta, alpha = g.imag, g.real
-        r.values.update(Z0=z0, eeff=v["Er"])
-        r.rows += [("Z0", f"{z0:.3f} ohm"), ("Effective permittivity", f"{v['Er']:.4f}")]
-    elif kind in ("Coplanar waveguide", "Grounded coplanar waveguide"):
-        backed = kind.startswith("Grounded")
-        z0, g = TL.cpw(f, v["W"], v["S"], v["H"], v["T"], v["Er"], v["TanD"], v["Cond"], backed)
-        beta, alpha = g.imag, g.real
-        r.values.update(Z0=z0, eeff=(beta * C0 / (2 * math.pi * f)) ** 2)
+        r.values.update(Z0=z0, eeff=eeff(g))
         r.rows += [("Z0", f"{z0:.3f} ohm"), ("Effective permittivity", f"{r.values['eeff']:.4f}")]
-        if backed and v["W"] + 2 * v["S"] > 2 * v["H"]:
+    elif kind in ("Coplanar waveguide", "Grounded coplanar waveguide"):
+        (z0, g), = solved or formulas(kind, v, f)
+        beta, alpha = g.imag, g.real
+        r.values.update(Z0=z0, eeff=eeff(g))
+        r.rows += [("Z0", f"{z0:.3f} ohm"), ("Effective permittivity", f"{r.values['eeff']:.4f}")]
+        if kind.startswith("Grounded") and v["W"] + 2 * v["S"] > 2 * v["H"]:
             r.warnings.append("W + 2S larger than 2H: the line behaves more like a microstrip.")
     elif kind == "Coaxial line":
         if v["Di"] >= v["Do"]:
             raise ValueError("the inner diameter must be smaller than the outer one")
-        z0, g = TL.coax(f, v["Di"], v["Do"], v["Er"], v["TanD"], v["Cond"])
+        (z0, g), = formulas(kind, v, f)
         beta, alpha = g.imag, g.real
         r.values.update(Z0=z0, eeff=v["Er"], fc_te11=higher_mode(kind, v)[0])
         r.rows.append(("Z0", f"{z0:.3f} ohm"))
@@ -301,7 +357,7 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0) -> Re
                 r.warnings.append("p < 1.25 d: the vias nearly touch (hard to manufacture).")
     else:
         raise ValueError(f"unknown line type {kind}")
-    if kind in SCALE:
+    if kind in SCALE and not solved:
         r.values["f_higher"] = higher_mode(kind, v)[0]
         r.rows.append(("First higher mode", _about(r.values["f_higher"])))
         r.warnings += _limits(kind, v, f)
