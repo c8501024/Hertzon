@@ -30,6 +30,7 @@ def main() -> int:
     ap.add_argument("--chat-width", type=int, default=430)
     ap.add_argument("--fps", type=float, default=6)
     ap.add_argument("--minutes", type=float, default=20)
+    ap.add_argument("--pause", type=float, default=2, help="seconds between the end of an answer and the next prompt")
     ap.add_argument("--project", default="PatchAntenna")
     a = ap.parse_args()
     a.out = a.out.resolve()
@@ -59,6 +60,8 @@ def main() -> int:
     s.setValue("ai/chat_enabled", True)
     s.setValue("ai/chat_warned", True)
     s.setValue("ai/chat_agent", a.agent)
+    if a.model:
+        s.setValue("ai/local_model" if a.agent == "local" else "ai/chat_model", a.model)
     s.sync()
     theme.apply(app, a.theme)
     from hertzon.gui.main_window import MainWindow
@@ -104,6 +107,8 @@ def main() -> int:
     panel = dock.widget()
     win.resizeDocks([dock], [a.chat_width], Qt.Horizontal)
     spin(2, record=False)
+    if a.model and panel.chosen_model() != a.model:
+        raise SystemExit(f"{a.model} is not ready, the chat would use {panel.chosen_model()}")
     print("agent", panel.current.agent, "model", panel.chosen_model(), "project", win.doc.project.path, flush=True)
 
     events = []
@@ -137,7 +142,7 @@ def main() -> int:
             spin(0.2)
         events.append({"t": round(time.monotonic() - t0[0], 2), "status": panel.status})
         print(events[-1], flush=True)
-        spin(2)
+        spin(a.pause)
     shot(True)
     (a.out / "frames.json").write_text(json.dumps(log))
     (a.out / "log.json").write_text(json.dumps({"events": events, "chat": chat.to_dict().get("log"),
