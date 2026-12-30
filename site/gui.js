@@ -52,3 +52,30 @@
   new IntersectionObserver(function (es) { seen = es[0].isIntersecting; }, { threshold: 0.5 }).observe(strip);
   timer = setInterval(function () { if (seen && !over && !document.hidden) go(now + 1); }, 5000);
 })();
+
+/* Adaptive passes: one picture over the other, from the first mesh to the last, until the visitor picks a pass. */
+(function () {
+  "use strict";
+  var g = document.getElementById("passes");
+  if (!g) return;
+  var pics = Array.from(g.querySelectorAll("img")), cap = g.querySelector("figcaption"),
+    tabs = Array.from(g.querySelectorAll("button")), now = tabs.length - 1, wait = 0, timer = 0, seen = false;
+  function load() { pics.forEach(function (i) { if (i.dataset.src) { i.src = i.dataset.src; i.removeAttribute("data-src"); } }); }
+  function show(n) {
+    now = n;
+    pics.forEach(function (p, i) { p.classList.toggle("on", i === n); });
+    tabs.forEach(function (b, i) { if (i === n) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
+    cap.textContent = tabs[n].dataset.cap;
+  }
+  tabs.forEach(function (b, i) { b.addEventListener("click", function () { clearInterval(timer); load(); show(i); }); });
+  if (!("IntersectionObserver" in window)) { load(); return; }
+  new IntersectionObserver(function (es, o) { if (es[0].isIntersecting) { load(); o.disconnect(); } }, { rootMargin: "800px" }).observe(g);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  new IntersectionObserver(function (es) { seen = es[0].isIntersecting; }, { threshold: 0.5 }).observe(g);
+  timer = setInterval(function () {
+    if (!seen || document.hidden || !pics.every(function (p) { return p.complete && p.naturalWidth; })) return;
+    if (now === pics.length - 1 && wait++ < 2) return;         // the finished mesh stays a little longer
+    wait = 0;
+    show((now + 1) % pics.length);
+  }, 1300);
+})();
