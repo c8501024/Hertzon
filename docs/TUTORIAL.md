@@ -713,7 +713,8 @@ model that runs on your own computer without an account.
    > is lowest.
 
 The model works with the same tools as the other assistants: the design appears in the window, and Ctrl+Z undoes it. 16 GB of
-memory are enough for simple tasks, 32 GB or more are better. Answers come quickly on a Mac with Apple Silicon; on Windows and
+memory are enough for simple tasks, 32 GB or more are better. The model gives its memory back before an analysis and after a
+pause of ten minutes; when it is loaded again, the chat shows a bar. Answers come quickly on a Mac with Apple Silicon; on Windows and
 Linux they do so only with a graphics card whose memory holds most of the model. Local models are much smaller than those of
 the cloud services and make more mistakes: look at what they built, and at the convergence, before you use a result. More in
 [MCP.md](MCP.md#local-ai-a-model-on-your-own-computer).
