@@ -145,12 +145,13 @@ def _extract(project: Project, design: Design) -> Board:
         b.notes.append(f"{n}: not built ({e})")
     # conductors: objects with a conducting boundary or a conductor material
     cond_names = set()
+    rough: dict[str, float] = {}                        # um, per object
     for a in design.boundaries:
         if a.kind in ("Finite Conductivity", "Perfect E"):
             cond_names.update(a.objects)
             if a.kind == "Finite Conductivity":
                 try:
-                    b.rough = ev.length(a.props.get("Roughness") or "0") * 1e6
+                    rough.update(dict.fromkeys(a.objects, ev.length(a.props.get("Roughness") or "0") * 1e6))
                 except Exception:  # noqa: BLE001
                     pass
             if a.kind == "Finite Conductivity" and a.props.get("UseMaterial") == "False":
@@ -201,6 +202,8 @@ def _extract(project: Project, design: Design) -> Board:
                 pass                                   # ground plane
             elif z > zt + 2e-4 or 0 < z < zt - 1e-7:
                 b.notes.append(f"{n}: copper at z = {z * 1e3:.4g} mm is not on the substrate top (ignored)")
+    # the traces have most of the loss: their roughness, not that of the ground
+    b.rough = max((r for n, r in rough.items() if n in top), default=0.0)
     # union per connected copper, remember which objects make it
     allp = unary_union([p for ps in top.values() for p in ps])
     geoms = list(allp.geoms) if hasattr(allp, "geoms") else ([allp] if not allp.is_empty else [])
