@@ -101,7 +101,7 @@ def synthesis(spec: "HairpinSpec", trace: float, length: float, s_arm: float, ga
     Qe = g0 g1 / FBW (Hong & Lancaster, Microstrip Filters for RF/Microwave Applications, ch. 6).
 
     - gap: the arms of neighbouring hairpins form a coupled line of about a quarter wavelength, so
-      k = (2 / pi) (Zoe - Zoo) / (Zoe + Zoo) with the even and odd mode impedances of the pair (Garg-Bahl);
+      k = (2 / pi) (Zoe - Zoo) / (Zoe + Zoo) with the even and odd mode impedances of the pair;
       one gap per pair of neighbours (symmetric: see gap_names); `gap` is the one of the middle pair (the
       largest coupling of a symmetric filter);
     - tap: a half-wave resonator of impedance Zr loaded with the feed impedance R at the distance l from its
@@ -118,7 +118,7 @@ def synthesis(spec: "HairpinSpec", trace: float, length: float, s_arm: float, ga
     h, er = spec.h, spec.er
 
     def kc(s):
-        ze, zo, _, _ = coupled_lines(trace * 1e-3, s * 1e-3, h * 1e-3, er)
+        ze, zo, _, _ = coupled_lines(trace * 1e-3, s * 1e-3, h * 1e-3, er, spec.t * 1e-6)
         return 2 / math.pi * (ze - zo) / (ze + zo)
     g_lo, g_hi = gap_range
 

@@ -1,0 +1,173 @@
+# Transmission line formulas
+
+Z0, effective permittivity, loss and the first higher mode of the lines in **Tools > Transmission Line Calculator**
+(and the MCP tool `line_calc`), in the circuit elements with the line model *Closed form*, in the line calculator of
+their dialogs and in the synthesis of the Design Wizard. All of them use the same functions
+(`hertzon/solver/tlines.py`), so a width from the calculator is the width of the circuit.
+
+* [Formulas and sources](#formulas-and-sources)
+* [Thick metal](#thick-metal)
+* [Conductor loss](#conductor-loss)
+* [Accuracy](#accuracy)
+* [Range and highest frequency](#range-and-highest-frequency)
+* [First higher mode](#first-higher-mode)
+* [What the formulas do not include](#what-the-formulas-do-not-include)
+* [References](#references)
+
+## Formulas and sources
+
+| Line | Low frequency | Over frequency |
+|---|---|---|
+| Microstrip | Hammerstad and Jensen [1], strip thickness included | effective permittivity: Kirschning and Jansen [2]; Z0: Jansen and Kirschning [3] |
+| Coupled microstrip, even and odd mode | Kirschning and Jansen [4], strip thickness as described below | effective permittivities and impedances: Kirschning and Jansen [4] |
+| Coplanar waveguide, with and without ground | conformal mapping, Ghione and Naldi [5], thickness as described below | Frankel et al. [6]; Z0 with 1/√ε_eff |
+| Stripline | thick strip: Wheeler [7]; without thickness exact: Cohn [8] | none (TEM) |
+| Coaxial line | exact | none (TEM) |
+| Rectangular waveguide, SIW | TE10 exact; SIW as a waveguide of the effective width of Deslandes and Wu [9] | exact |
+
+* **Conductor loss** of the planar lines: Wheeler's incremental inductance rule [10].
+* **Dielectric loss**: α_d = π f/c · ε_r (ε_eff − 1) / (√ε_eff (ε_r − 1)) · tan δ, the part of the energy that is in
+  the substrate [11].
+* Three things are Hertzon's own, because no published formula covers them: the capacitance of the side walls of a gap
+  (an exact conformal mapping, below), what the thickness adds to the coupled lines of [4], and coupled strips wider
+  than 10 H, the end of the range of [4]: they add what a single strip of that width adds. A grounded coplanar
+  waveguide with wide gaps becomes the microstrip of its strip.
+
+## Thick metal
+
+In a gap of the width S between two conductors of the thickness T, the side walls face each other like the plates of a
+capacitor. The narrower the gap, the more this counts: with 35 µm copper and S = 0.1 mm it lowers Z0 of a grounded
+coplanar waveguide (W = 1 mm, H = 0.508 mm, ε_r 3.66) by 8 %, with S = 0.4 mm by 3 %. The capacitance per length that the thickness adds is, with x = T/S,
+
+C/ε0 = x + 0.04156 · (1 − (1 + 4.948 · x^0.8395)^−1.803)
+
+The first term is the plate capacitor, the second the field at its corners. It is a fit (within 1.5 %) to the exact
+conformal mapping of a gap between two thick plates. The textbook value 1.4 · x [11] is right for thin metal only.
+
+* **Coplanar waveguide**: this capacitance on both sides of the strip, with the field at the edges of a strip that is
+  narrower than its gaps.
+* **Coupled microstrip**: the outer edge of a strip gains what one edge of a single microstrip gains. At the inner edge the
+  odd mode adds the side walls of the gap; the even mode has hardly any field there.
+
+## Conductor loss
+
+Formulas like R_s/(Z0 · W) assume that the current is spread evenly over the strip and leave out the ground. In fact it
+crowds at the edges and also flows in the ground plane. Wheeler's rule contains both. Every metal surface moves back by a
+small distance n, and the loss follows from how much the impedance of the line without dielectric, Z_air, grows:
+
+α_c = R_s / (2 Z0) · (1/η0) · ∂Z_air/∂n,  R_s = √(π f µ0/σ),  η0 = 376.73 Ω
+
+The rule holds for smooth metal thicker than about three skin depths and gives the loss of all conductors, ground
+included. Pucel, Massé and Hartwig used it for microstrip [12].
+
+## Accuracy
+
+Compared with a numerical field solution of the cross-section (finite volumes, graded towards the metal edges,
+`tests/line_field.py`), the largest errors in %:
+
+| Line | 40 common lines: Z0 | ε_eff | conductor loss | wide range: Z0 | ε_eff | conductor loss |
+|---|---|---|---|---|---|---|
+| Microstrip | 0.1 | 0.5 | 0.9 | 0.4 (2.3) | 0.8 (5.4) | 3.2 (18) |
+| Coupled microstrip, even mode | 0.5 | 1.4 | 3.7 | 0.5 (2.3) | 0.7 (1.9) | 3.4 (12) |
+| Coupled microstrip, odd mode | 0.4 | 0.4 | 1.6 | 0.4 (1.4) | 0.4 (1.7) | 1.3 (4.6) |
+| Grounded coplanar waveguide | 2.0 | 1.5 | 3.8 | 0.8 (2.5) | 0.7 (2.1) | 2.1 (7.8) |
+| Coplanar waveguide | 1.1 | 1.8 | 1.7 | 1.0 (2.0) | 1.8 (3.8) | 2.4 (8.7) |
+| Stripline | < 0.1 | 0 | 0.5 | 0.2 (0.4) | 0 | 0.7 (1.6) |
+
+The 40 lines have 17 to 35 µm copper (two have 5 µm) and 32 to 101 Ω. The wide range are 676 lines with W/H from 0.1 to 8,
+gaps from 0.05 H to 5 H, metal up to a strip three times as high as wide and permittivities from 2.2 to 9.8: the mean
+(rms) error and in brackets the largest one, which belongs to very narrow or very thick strips.
+`tests/test_line_formulas.py` checks the 40 lines in every change.
+
+Over the frequency, compared with the port modes of the 3D FEM: Z0 of single and coupled microstrip within 0.7 % up to
+f · H = 13 GHz·mm and within 2.5 % up to 25 GHz·mm; ε_eff within 1.7 %, of coplanar lines within 2.2 %.
+
+The coupling (Z0e − Z0o)/(Z0e + Z0o) of a coupled pair is right within about 1 % for gaps up to 2 H. Wider gaps come
+out with a weaker coupling than the field solution: by 4 % at 3 H and by up to 19 % (1.8 dB) at 10 H and more.
+
+## Range and highest frequency
+
+| Line | Range of the published formulas | Above it |
+|---|---|---|
+| Microstrip | W/H 0.1 to 10 (static to 100), ε_r up to 18 to 20, H up to a tenth of the wavelength in air: **f · H ≤ 30 GHz·mm** | the calculator warns; Z0 keeps the value of the highest valid frequency |
+| Coupled microstrip | W/H and S/H 0.1 to 10, ε_r up to 18, **f · H ≤ 25 GHz·mm** | the calculator warns; Z0 as above |
+| Coplanar waveguide | below the TE1 cutoff of the substrate, c/(4 H √(ε_r − 1)) | first higher mode, see below |
+| Stripline, coaxial line | up to the first higher mode | the calculator warns |
+
+In numbers: H = 1.5 mm up to 20 GHz (single) or 17 GHz (coupled), 0.508 mm up to 59 or 49 GHz, 0.254 mm up to 118 or
+98 GHz. On most substrates the first higher mode comes earlier. For a line outside the range, or a cross-section none
+of the formulas knows, let the FEM solve it: **Transmission Lines › Line Model › Full Wave** in a circuit
+([CIRCUIT.md](CIRCUIT.md#line-model-closed-form-or-full-wave)), or a 3D design with wave ports.
+
+## First higher mode
+
+Above the cutoff of its first higher mode a line carries two waves. Power moves from one to the other at every bend and
+step, and Z0 loses its meaning. The calculator shows this frequency and warns above it. It also says how thin the substrate
+has to be for the frequency you entered: all cutoffs scale with 1/H when W/H and S/H stay the same, and the
+recommended height leaves 20 % of distance. Example: a 50 Ω microstrip on 1.5 mm RO4350B (W = 3.2 mm) has its first
+higher mode at about 20.6 GHz. At 100 GHz the calculator asks for H of about 0.25 mm or less.
+
+The lowest of these frequencies counts:
+
+| Line | Mode | Cutoff |
+|---|---|---|
+| Microstrip, coupled microstrip, grounded coplanar waveguide | half a wavelength across the strip (transverse resonance) [13] | c / (√ε_r (2 W + 0.8 H)) |
+| Microstrip, coupled microstrip, coplanar waveguide | TE1 wave of the grounded substrate | c / (4 H √(ε_r − 1)) |
+| Microstrip, coupled microstrip, coplanar waveguide | TM0 wave of the substrate, as fast as the line from here on [11, 13] | c · atan(ε_r) / (√2 π H √(ε_r − 1)) |
+| Grounded coplanar waveguide | half a wavelength between top and bottom ground | c / (2 H √ε_r) |
+| Stripline | half a wavelength across the strip [14] | c / (√ε_r (2 W + π B/2)) |
+| Stripline | half a wavelength between the grounds | c / (2 B √ε_r) |
+| Coaxial line | TE11 | 2 c / (π √ε_r (Di + Do)) |
+| Rectangular waveguide, SIW | TE20 (waveguide: or TE01) | exact |
+
+Compared with the port modes of the 3D FEM, on ε_r 3.66:
+
+| Line | Formula | FEM |
+|---|---|---|
+| Microstrip, W 3.2 mm, H 1.5 mm | 20.6 GHz | 21.3 GHz (the second mode reaches the speed of the substrate wave) |
+| Microstrip, W 6 mm, H 0.508 mm | 12.6 GHz | 14.1 GHz (guided from there on, leaky below) |
+| Grounded coplanar waveguide, W 1 mm, H 0.508 mm, S 0.2 and 0.5 mm | 65.1 GHz | 62.8 and 66.2 GHz |
+| Coplanar waveguide, W 1 mm, S 0.2 mm, H 0.508 mm | 90.5 GHz (TE1), 106 GHz (TM0) | 112 to 115 GHz (TM0 as fast as the line) |
+
+The grounded coplanar waveguide is taken with vias right beside the gaps. A via fence at the distance D from fence to fence
+closes the space between top and bottom ground like a waveguide of the width D: it resonates from about c/(2 D √ε_r)
+on, often far below the mode of the strip. Vias missing altogether, a parallel plate wave runs from 0 Hz on. The slot mode of a
+coplanar waveguide without ground has no cutoff either; bridges between its two grounds suppress it.
+
+## What the formulas do not include
+
+* **Solder mask** and anything else in the gaps: the formulas take air there. On microstrip a mask of 25 µm lowers Z0 by
+  1 to 2 %, in a narrow gap much more: a grounded coplanar waveguide with a gap of 0.1 mm goes from 37 to 34 Ω.
+* **Surface roughness**: the metal is smooth. Rough copper has a higher loss, up to about twice at high frequencies.
+* **Thin metal**: the loss assumes metal thicker than three skin depths (35 µm copper: above 32 MHz). The calculator warns
+  below. Metal of less than 1 µm is taken as 1 µm for the loss, because an infinitely thin edge has no finite one.
+* **Trapezoidal strips** (etching), **radiation** and the leakage between the vias of a SIW.
+
+## References
+
+1. E. Hammerstad, Ø. Jensen, "Accurate models for microstrip computer-aided design," IEEE MTT-S Int. Microwave Symp.
+   Digest, 1980, pp. 407–409.
+2. M. Kirschning, R. H. Jansen, "Accurate model for effective dielectric constant of microstrip with validity up to
+   millimetre-wave frequencies," Electronics Letters, vol. 18, no. 6, 1982, pp. 272–273.
+3. R. H. Jansen, M. Kirschning, "Arguments and an accurate model for the power-current formulation of microstrip
+   characteristic impedance," Archiv für Elektronik und Übertragungstechnik (AEÜ), vol. 37, 1983, pp. 108–112.
+4. M. Kirschning, R. H. Jansen, "Accurate wide-range design equations for the frequency-dependent characteristic of
+   parallel coupled microstrip lines," IEEE Trans. Microwave Theory Tech., vol. 32, no. 1, 1984, pp. 83–90.
+5. G. Ghione, C. U. Naldi, "Coplanar waveguides for MMIC applications: effect of upper shielding, conductor backing,
+   finite-extent ground planes, and line-to-line coupling," IEEE Trans. Microwave Theory Tech., vol. 35, no. 3, 1987,
+   pp. 260–267.
+6. M. Y. Frankel, S. Gupta, J. A. Valdmanis, G. A. Mourou, "Terahertz attenuation and dispersion characteristics of
+   coplanar transmission lines," IEEE Trans. Microwave Theory Tech., vol. 39, no. 6, 1991, pp. 910–916.
+7. H. A. Wheeler, "Transmission-line properties of a strip line between parallel planes," IEEE Trans. Microwave Theory
+   Tech., vol. 26, no. 11, 1978, pp. 866–876.
+8. S. B. Cohn, "Characteristic impedance of the shielded-strip transmission line," IRE Trans. Microwave Theory Tech.,
+   vol. 2, no. 2, 1954, pp. 52–57.
+9. D. Deslandes, K. Wu, "Accurate modeling, wave mechanisms, and design considerations of a substrate integrated
+   waveguide," IEEE Trans. Microwave Theory Tech., vol. 54, no. 6, 2006, pp. 2516–2526.
+10. H. A. Wheeler, "Formulas for the skin effect," Proceedings of the IRE, vol. 30, no. 9, 1942, pp. 412–424,
+    [doi:10.1109/JRPROC.1942.232015](https://doi.org/10.1109/JRPROC.1942.232015).
+11. K. C. Gupta, R. Garg, I. Bahl, P. Bhartia, Microstrip Lines and Slotlines, 2nd ed., Artech House, 1996.
+12. R. A. Pucel, D. J. Massé, C. P. Hartwig, "Losses in microstrip," IEEE Trans. Microwave Theory Tech., vol. 16, no. 6,
+    1968, pp. 342–350.
+13. G. D. Vendelin, "Limitations on stripline Q," Microwave Journal, vol. 13, 1970, pp. 63–69.
+14. D. M. Pozar, Microwave Engineering, 4th ed., Wiley, 2012.

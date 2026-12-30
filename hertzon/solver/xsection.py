@@ -91,10 +91,11 @@ class Table:
         ad = float(np.interp(f, fr, self.gamma.real / fr)) * f
         beta = 2 * np.pi * f * math.sqrt(max(ee, 1e-9)) / TL.C0
         x = self.xs
+        rs = TL.surface_resistance(f, cond)
         if x.kind == "MS":
-            ac = TL.surface_resistance(f, cond) / (z0 * x.w)
+            ac = TL.microstrip_loss(rs, z0, x.w, x.h, x.t)
         else:
-            ac = TL.cpw_conductor_loss(f, x.w, x.s, x.t, cond, ee, z0)
+            ac = TL.cpw_loss(rs, z0, x.w, x.s, x.h, x.t, x.kind == "GCPW")
         return z0, complex(ad + ac, beta)
 
 

@@ -157,6 +157,7 @@ class Structure:
     designer = ""                       # an existing dialog that builds it (main window method), see catalog.py
     coarse = "Circuit"                  # coarse model of the multi-fidelity optimization (shown in the wizard)
     optimizer = "Conjugate Gradient"    # algorithm of the optimization (a sampled start for rugged goals)
+    chain_evaluations = 40              # solved designs per Nelder-Mead chain (it stops earlier when the goals are met)
     kind = "circuit"                    # "circuit": circuit + 3D layout; "3d": a 3D design only (antennas)
     solution = "Setup1 : LastAdaptive"  # what the optimization of a 3D-only design evaluates
     view = "top"                        # preview of the 3D design in the wizard: "top" or "side"
@@ -240,7 +241,8 @@ class Structure:
         st.sweeps[0].props.update(Distribution="Linear Count", Start=f"{a:.6g}GHz", Stop=f"{b:.6g}GHz", Count=str(n))
         fine_sweep(d3, spec, a, b, self.adapt(spec))
         op = Optimization("Optimization1", "Setup1 : Sweep",
-                          props=dict(schema.defaults(schema.OPTIMIZATION), Optimizer=self.optimizer))
+                          props=dict(schema.defaults(schema.OPTIMIZATION), Optimizer=self.optimizer,
+                                     ChainEvaluations=str(self.chain_evaluations)))
         if multi_fidelity:
             op.name = "MultiFidelity1"
             op.props.update(MultiFidelity="True", FineModel=d3.name, FineSolution="Setup1 : Sweep")

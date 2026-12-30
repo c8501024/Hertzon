@@ -59,6 +59,8 @@
       "MinimumConvergedPasses": "1",
       "BasisOrder": "First Order",
       "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
       "Solver": "Auto",
       "ErrorInclusion": "50",
       "RefinementRatio": "0.6",
@@ -204,6 +206,7 @@
      "props": {
       "Optimizer": "Conjugate Gradient",
       "CostFunction": "Error Area",
+      "Variations": "",
       "MaxEvaluations": "3000",
       "ParallelEvaluations": "6",
       "DifferenceStep": "0.05",
@@ -221,6 +224,7 @@
       "CoarseModel": "",
       "MappingRounds": "6",
       "MappingTolerance": "0.01",
+      "PlanarStage": "",
       "MultiFidelity": "True",
       "FineModel": "Wilkinson_2.45GHz",
       "FineSolution": "Setup1 : Sweep",
@@ -1202,7 +1206,11 @@
      "props": {
       "PortNumber": "1",
       "Impedance": "50ohm",
-      "IntegrationLine": "0,0,0;0,0,Sub1_H"
+      "IntegrationLine": "0,0,0;0,0,Sub1_H",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
      },
      "faces": [],
      "objects": [
@@ -1217,7 +1225,11 @@
      "props": {
       "PortNumber": "2",
       "Impedance": "50ohm",
-      "IntegrationLine": "0.5*C2_W+Feed1_L+Feed2_L+MS2_L+0.5*T1_W1+T2_W3,0.5*C2_W+MSr2_L+0.5*T1_W3,0;0.5*C2_W+Feed1_L+Feed2_L+MS2_L+0.5*T1_W1+T2_W3,0.5*C2_W+MSr2_L+0.5*T1_W3,Sub1_H"
+      "IntegrationLine": "0.5*C2_W+Feed1_L+Feed2_L+MS2_L+0.5*T1_W1+T2_W3,0.5*C2_W+MSr2_L+0.5*T1_W3,0;0.5*C2_W+Feed1_L+Feed2_L+MS2_L+0.5*T1_W1+T2_W3,0.5*C2_W+MSr2_L+0.5*T1_W3,Sub1_H",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
      },
      "faces": [],
      "objects": [
@@ -1232,7 +1244,11 @@
      "props": {
       "PortNumber": "3",
       "Impedance": "50ohm",
-      "IntegrationLine": "0.5*C3_W+Feed1_L+Feed3_L+MS3_L+0.5*T1_W1+T3_W3,-0.5*C3_W-MSr3_L-0.5*T1_W3,0;0.5*C3_W+Feed1_L+Feed3_L+MS3_L+0.5*T1_W1+T3_W3,-0.5*C3_W-MSr3_L-0.5*T1_W3,Sub1_H"
+      "IntegrationLine": "0.5*C3_W+Feed1_L+Feed3_L+MS3_L+0.5*T1_W1+T3_W3,-0.5*C3_W-MSr3_L-0.5*T1_W3,0;0.5*C3_W+Feed1_L+Feed3_L+MS3_L+0.5*T1_W1+T3_W3,-0.5*C3_W-MSr3_L-0.5*T1_W3,Sub1_H",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
      },
      "faces": [],
      "objects": [
@@ -1290,6 +1306,8 @@
       "MinimumConvergedPasses": "1",
       "BasisOrder": "First Order",
       "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
       "Solver": "Auto",
       "ErrorInclusion": "50",
       "RefinementRatio": "0.6",
@@ -1354,9 +1372,9 @@
    "variables": {
     "h": "0.508mm",
     "t_cu": "35um",
-    "W": "1.0213mm",
-    "S": "0.31504mm",
-    "L": "18.3906mm",
+    "W": "1.01308mm",
+    "S": "0.345745mm",
+    "L": "18.5029mm",
     "Wf": "1.08135mm",
     "lf": "9.1581mm"
    },
@@ -1395,6 +1413,8 @@
       "MinimumConvergedPasses": "1",
       "BasisOrder": "First Order",
       "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
       "Solver": "Auto",
       "ErrorInclusion": "50",
       "RefinementRatio": "0.6",
@@ -1443,20 +1463,20 @@
       {
        "name": "W",
        "include": true,
-       "min": "0.817044mm",
-       "max": "1.22557mm"
+       "min": "0.810466mm",
+       "max": "1.2157mm"
       },
       {
        "name": "S",
        "include": true,
-       "min": "0.252032mm",
-       "max": "0.378048mm"
+       "min": "0.276596mm",
+       "max": "0.414894mm"
       },
       {
        "name": "L",
        "include": true,
-       "min": "14.7125mm",
-       "max": "22.0687mm"
+       "min": "14.8023mm",
+       "max": "22.2035mm"
       },
       {
        "name": "Wf",
@@ -1508,6 +1528,7 @@
      "props": {
       "Optimizer": "Conjugate Gradient",
       "CostFunction": "Error Area",
+      "Variations": "",
       "MaxEvaluations": "3000",
       "ParallelEvaluations": "6",
       "DifferenceStep": "0.05",
@@ -1525,6 +1546,7 @@
       "CoarseModel": "",
       "MappingRounds": "6",
       "MappingTolerance": "0.01",
+      "PlanarStage": "",
       "MultiFidelity": "True",
       "FineModel": "Coupler_15dB_2.45GHz",
       "FineSolution": "Setup1 : Sweep",
@@ -1786,9 +1808,9 @@
    "variables": {
     "h": "0.508mm",
     "t_cu": "35um",
-    "W": "1.0213mm",
-    "S": "0.31504mm",
-    "L": "18.3906mm",
+    "W": "1.01308mm",
+    "S": "0.345745mm",
+    "L": "18.5029mm",
     "Wf": "1.08135mm",
     "lf": "9.1581mm",
     "Margin": "5mm"
@@ -1804,7 +1826,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       },
@@ -1837,7 +1860,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -1863,7 +1887,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       },
@@ -1921,7 +1946,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       },
@@ -1979,7 +2005,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2005,7 +2032,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2031,7 +2059,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2057,7 +2086,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2083,7 +2113,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2109,7 +2140,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2135,7 +2167,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2161,7 +2194,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2187,7 +2221,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2213,7 +2248,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2239,7 +2275,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2265,7 +2302,8 @@
         "SegmentTypes": "",
         "Closed": "True",
         "Covered": "True",
-        "Holes": ""
+        "Holes": "",
+        "HoleSegmentTypes": ""
        },
        "suppressed": false
       }
@@ -2332,7 +2370,11 @@
      "props": {
       "PortNumber": "1",
       "Impedance": "50ohm",
-      "IntegrationLine": "-0.5*Wf,0.5*S+W+lf,0;-0.5*Wf,0.5*S+W+lf,h"
+      "IntegrationLine": "-0.5*Wf,0.5*S+W+lf,0;-0.5*Wf,0.5*S+W+lf,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
      },
      "faces": [],
      "objects": [
@@ -2347,7 +2389,11 @@
      "props": {
       "PortNumber": "2",
       "Impedance": "50ohm",
-      "IntegrationLine": "L+0.5*Wf,0.5*S+W+lf,0;L+0.5*Wf,0.5*S+W+lf,h"
+      "IntegrationLine": "L+0.5*Wf,0.5*S+W+lf,0;L+0.5*Wf,0.5*S+W+lf,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
      },
      "faces": [],
      "objects": [
@@ -2362,7 +2408,11 @@
      "props": {
       "PortNumber": "3",
       "Impedance": "50ohm",
-      "IntegrationLine": "-0.5*Wf,-0.5*S-W-lf,0;-0.5*Wf,-0.5*S-W-lf,h"
+      "IntegrationLine": "-0.5*Wf,-0.5*S-W-lf,0;-0.5*Wf,-0.5*S-W-lf,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
      },
      "faces": [],
      "objects": [
@@ -2377,7 +2427,11 @@
      "props": {
       "PortNumber": "4",
       "Impedance": "50ohm",
-      "IntegrationLine": "L+0.5*Wf,-0.5*S-W-lf,0;L+0.5*Wf,-0.5*S-W-lf,h"
+      "IntegrationLine": "L+0.5*Wf,-0.5*S-W-lf,0;L+0.5*Wf,-0.5*S-W-lf,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
      },
      "faces": [],
      "objects": [
@@ -2436,6 +2490,8 @@
       "MinimumConvergedPasses": "1",
       "BasisOrder": "First Order",
       "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
       "Solver": "Auto",
       "ErrorInclusion": "50",
       "RefinementRatio": "0.6",
@@ -2496,7 +2552,7 @@
     "AutoOpenPadding": "",
     "FilterAirMargin": "12mm",
     "MaterialOverride": "True",
-    "Board": "{\"placements\": {\"SRC\": [-50.0, 0.0, 0.0], \"DIV\": [-10.0, 0.0, 0.0], \"R\": [130.0, 40.0, 180.0], \"CPL1\": [50.0, -25.0, 0.0], \"DUT1\": [130.0, -5.0, 180.0], \"R_iso1\": [40.264025, -46.38692, 270.0], \"A\": [130.0, -60.0, 180.0], \"V_iso1\": [40.264025, -52.28692, 90.0], \"CPL2\": [50.0, -95.0, 180.0], \"DUT2\": [130.0, -115.0, 180.0], \"TERM2\": [-50.0, -115.0, 0.0], \"B\": [130.0, -78.0, 180.0], \"R_iso2\": [40.264025, -73.61308, 90.0], \"V_iso2\": [40.264025, -67.71308, 270.0]}, \"tracks\": [], \"routes\": [{\"a\": [\"R_iso1\", 1], \"b\": [\"V_iso1\", 0], \"pts\": [[40.264025, -47.43692], [40.264025, -52.43692]], \"w\": 1.078611, \"radii\": [], \"wa\": 0.8, \"wb\": 0.0, \"la\": 3.235834, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"R_iso1\", 1]], \"gb\": [[\"V_iso1\", 0]], \"plain\": []}, {\"a\": [\"R_iso2\", 1], \"b\": [\"V_iso2\", 0], \"pts\": [[40.264025, -72.56308], [40.264025, -67.56308]], \"w\": 1.078611, \"radii\": [], \"wa\": 0.8, \"wb\": 0.0, \"la\": 3.235834, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"R_iso2\", 1]], \"gb\": [[\"V_iso2\", 0]], \"plain\": []}, {\"a\": [\"CPL1\", 2], \"b\": [\"R_iso1\", 0], \"pts\": [[40.264025, -35.33692], [40.264025, -45.33692]], \"w\": 1.078611, \"radii\": [], \"wa\": 0.0, \"wb\": 0.8, \"la\": 0.0, \"lb\": 3.235834, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"CPL1\", 2]], \"gb\": [[\"R_iso1\", 0]], \"plain\": []}, {\"a\": [\"CPL2\", 3], \"b\": [\"R_iso2\", 0], \"pts\": [[40.264025, -84.66308], [40.264025, -74.66308]], \"w\": 1.078611, \"radii\": [], \"wa\": 0.0, \"wb\": 0.8, \"la\": 0.0, \"lb\": 3.235834, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"CPL2\", 3]], \"gb\": [[\"R_iso2\", 0]], \"plain\": []}, {\"a\": [\"DIV\", 0], \"b\": [\"SRC\", 0], \"pts\": [[-28.215571, 0.0], [-50.0, 0.0]], \"w\": 1.078611, \"radii\": [], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"DIV\", 0]], \"gb\": [[\"SRC\", 0]], \"plain\": []}, {\"a\": [\"DIV\", 2], \"b\": [\"CPL1\", 0], \"pts\": [[8.215571, -1.32651], [40.264025, -1.32651], [40.264025, -14.66308]], \"w\": 1.078611, \"radii\": [3.235834], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"DIV\", 2]], \"gb\": [[\"CPL1\", 0]], \"plain\": []}, {\"a\": [\"CPL2\", 2], \"b\": [\"B\", 0], \"pts\": [[59.735975, -84.66308], [59.735975, -78.0], [90.014236, -78.0], [90.014236, -99.924327], [93.25007, -99.924327], [93.25007, -78.0], [96.485905, -78.0], [96.485905, -99.924327], [99.721739, -99.924327], [99.721739, -78.0], [130.0, -78.0]], \"w\": 1.078611, \"radii\": [3.235834, 1.617917, 1.617917, 1.617917, 1.617917, 1.617917, 1.617917, 1.617917, 1.617917], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"G1\", \"offset\": 0.0, \"ga\": [[\"CPL2\", 2]], \"gb\": [[\"B\", 0]], \"plain\": [[59.735975, -84.66308], [59.735975, -78.0], [130.0, -78.0]]}, {\"a\": [\"CPL1\", 1], \"b\": [\"DUT1\", 0], \"pts\": [[59.735975, -14.66308], [59.735975, -5.0], [130.0, -5.0]], \"w\": 1.078611, \"radii\": [3.235834], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"CPL1\", 1]], \"gb\": [[\"DUT1\", 0]], \"plain\": []}, {\"a\": [\"CPL2\", 0], \"b\": [\"DUT2\", 0], \"pts\": [[59.735975, -105.33692], [59.735975, -115.0], [130.0, -115.0]], \"w\": 1.078611, \"radii\": [3.235834], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"CPL2\", 0]], \"gb\": [[\"DUT2\", 0]], \"plain\": []}, {\"a\": [\"CPL1\", 3], \"b\": [\"A\", 0], \"pts\": [[59.735975, -35.33692], [59.735975, -60.0], [90.014236, -60.0], [90.014236, -42.575673], [93.25007, -42.575673], [93.25007, -60.0], [96.485905, -60.0], [96.485905, -42.575673], [99.721739, -42.575673], [99.721739, -60.0], [130.0, -60.0]], \"w\": 1.078611, \"radii\": [3.235834, 1.617917, 1.617917, 1.617917, 1.617917, 1.617917, 1.617917, 1.617917, 1.617917], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"G1\", \"offset\": 0.0, \"ga\": [[\"CPL1\", 3]], \"gb\": [[\"A\", 0]], \"plain\": [[59.735975, -35.33692], [59.735975, -60.0], [130.0, -60.0]]}, {\"a\": [\"CPL2\", 1], \"b\": [\"TERM2\", 0], \"pts\": [[40.264025, -105.33692], [40.264025, -115.0], [-50.0, -115.0]], \"w\": 1.078611, \"radii\": [3.235834], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"CPL2\", 1]], \"gb\": [[\"TERM2\", 0]], \"plain\": []}, {\"a\": [\"DIV\", 1], \"b\": [\"R\", 0], \"pts\": [[8.215571, 1.32651], [69.107786, 1.32651], [69.107786, 40.0], [130.0, 40.0]], \"w\": 1.078611, \"radii\": [3.235834, 3.235834], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"G1\", \"offset\": 0.0, \"ga\": [[\"DIV\", 1]], \"gb\": [[\"R\", 0]], \"plain\": []}], \"opts\": {\"z0\": 50.0, \"style\": \"Arc\", \"next_group\": 2, \"f0\": 2450000000.0}}"
+    "Board": "{\"placements\": {\"SRC\": [-50.0, 0.0, 0.0], \"DIV\": [-10.0, 0.0, 0.0], \"R\": [130.0, 40.0, 180.0], \"CPL1\": [50.0, -25.0, 0.0], \"DUT1\": [130.0, -5.0, 180.0], \"R_iso1\": [40.207875, -46.394052, 270.0], \"A\": [130.0, -60.0, 180.0], \"V_iso1\": [40.207875, -52.294052, 90.0], \"CPL2\": [50.0, -95.0, 180.0], \"DUT2\": [130.0, -115.0, 180.0], \"TERM2\": [-50.0, -115.0, 0.0], \"B\": [130.0, -78.0, 180.0], \"R_iso2\": [40.207875, -73.605947, 90.0], \"V_iso2\": [40.207875, -67.705948, 270.0]}, \"tracks\": [], \"routes\": [{\"a\": [\"R_iso1\", 1], \"b\": [\"V_iso1\", 0], \"pts\": [[40.207875, -47.444052], [40.207875, -52.444052]], \"w\": 1.072806, \"radii\": [], \"wa\": 0.8, \"wb\": 0.0, \"la\": 3.218418, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"R_iso1\", 1]], \"gb\": [[\"V_iso1\", 0]], \"plain\": []}, {\"a\": [\"R_iso2\", 1], \"b\": [\"V_iso2\", 0], \"pts\": [[40.207875, -72.555948], [40.207875, -67.555948]], \"w\": 1.072806, \"radii\": [], \"wa\": 0.8, \"wb\": 0.0, \"la\": 3.218418, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"R_iso2\", 1]], \"gb\": [[\"V_iso2\", 0]], \"plain\": []}, {\"a\": [\"CPL1\", 2], \"b\": [\"R_iso1\", 0], \"pts\": [[40.207875, -35.344052], [40.207875, -45.344052]], \"w\": 1.072806, \"radii\": [], \"wa\": 0.0, \"wb\": 0.8, \"la\": 0.0, \"lb\": 3.218418, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"CPL1\", 2]], \"gb\": [[\"R_iso1\", 0]], \"plain\": []}, {\"a\": [\"CPL2\", 3], \"b\": [\"R_iso2\", 0], \"pts\": [[40.207875, -84.655947], [40.207875, -74.655947]], \"w\": 1.072806, \"radii\": [], \"wa\": 0.0, \"wb\": 0.8, \"la\": 0.0, \"lb\": 3.218418, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"CPL2\", 3]], \"gb\": [[\"R_iso2\", 0]], \"plain\": []}, {\"a\": [\"DIV\", 0], \"b\": [\"SRC\", 0], \"pts\": [[-28.215571, 0.0], [-50.0, 0.0]], \"w\": 1.072806, \"radii\": [], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"DIV\", 0]], \"gb\": [[\"SRC\", 0]], \"plain\": []}, {\"a\": [\"DIV\", 2], \"b\": [\"CPL1\", 0], \"pts\": [[8.215571, -1.32651], [40.207875, -1.32651], [40.207875, -14.655947]], \"w\": 1.072806, \"radii\": [3.218418], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"DIV\", 2]], \"gb\": [[\"CPL1\", 0]], \"plain\": []}, {\"a\": [\"CPL2\", 2], \"b\": [\"B\", 0], \"pts\": [[59.792125, -84.655947], [59.792125, -78.0], [90.068436, -78.0], [90.068436, -99.934542], [93.286854, -99.934542], [93.286854, -78.0], [96.505271, -78.0], [96.505271, -99.934542], [99.723689, -99.934542], [99.723689, -78.0], [130.0, -78.0]], \"w\": 1.072806, \"radii\": [3.218418, 1.609209, 1.609209, 1.609209, 1.609209, 1.609209, 1.609209, 1.609209, 1.609209], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"G1\", \"offset\": 0.0, \"ga\": [[\"CPL2\", 2]], \"gb\": [[\"B\", 0]], \"plain\": [[59.792125, -84.655947], [59.792125, -78.0], [130.0, -78.0]]}, {\"a\": [\"CPL1\", 1], \"b\": [\"DUT1\", 0], \"pts\": [[59.792125, -14.655947], [59.792125, -5.0], [130.0, -5.0]], \"w\": 1.072806, \"radii\": [3.218418], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"CPL1\", 1]], \"gb\": [[\"DUT1\", 0]], \"plain\": []}, {\"a\": [\"CPL2\", 0], \"b\": [\"DUT2\", 0], \"pts\": [[59.792125, -105.344053], [59.792125, -115.0], [130.0, -115.0]], \"w\": 1.072806, \"radii\": [3.218418], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"CPL2\", 0]], \"gb\": [[\"DUT2\", 0]], \"plain\": []}, {\"a\": [\"CPL1\", 3], \"b\": [\"A\", 0], \"pts\": [[59.792125, -35.344052], [59.792125, -60.0], [90.068436, -60.0], [90.068436, -42.565458], [93.286854, -42.565458], [93.286854, -60.0], [96.505271, -60.0], [96.505271, -42.565458], [99.723689, -42.565458], [99.723689, -60.0], [130.0, -60.0]], \"w\": 1.072806, \"radii\": [3.218418, 1.609209, 1.609209, 1.609209, 1.609209, 1.609209, 1.609209, 1.609209, 1.609209], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"G1\", \"offset\": 0.0, \"ga\": [[\"CPL1\", 3]], \"gb\": [[\"A\", 0]], \"plain\": [[59.792125, -35.344052], [59.792125, -60.0], [130.0, -60.0]]}, {\"a\": [\"CPL2\", 1], \"b\": [\"TERM2\", 0], \"pts\": [[40.207875, -105.344053], [40.207875, -115.0], [-50.0, -115.0]], \"w\": 1.072806, \"radii\": [3.218418], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"\", \"offset\": 0.0, \"ga\": [[\"CPL2\", 1]], \"gb\": [[\"TERM2\", 0]], \"plain\": []}, {\"a\": [\"DIV\", 1], \"b\": [\"R\", 0], \"pts\": [[8.215571, 1.32651], [69.107786, 1.32651], [69.107786, 40.0], [130.0, 40.0]], \"w\": 1.072806, \"radii\": [3.218418, 3.218418], \"wa\": 0.0, \"wb\": 0.0, \"la\": 0.0, \"lb\": 0.0, \"z0\": 50.0, \"group\": \"G1\", \"offset\": 0.0, \"ga\": [[\"DIV\", 1]], \"gb\": [[\"R\", 0]], \"plain\": []}], \"opts\": {\"z0\": 50.0, \"style\": \"Arc\", \"next_group\": 2, \"f0\": 2450000000.0}}"
    },
    "variables": {},
    "objects": [],
@@ -2534,6 +2590,8 @@
       "MinimumConvergedPasses": "1",
       "BasisOrder": "First Order",
       "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
       "Solver": "Auto",
       "ErrorInclusion": "50",
       "RefinementRatio": "0.6",
@@ -3105,6 +3163,7 @@
    "emsutil_key": ""
   }
  ],
+ "open_design": "",
  "format": "hertzon-project",
  "version": 2
 }

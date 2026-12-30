@@ -305,7 +305,7 @@ def test_properties_panel_line_calculator_and_tooltip(monkeypatch):
     ed.place("MLIN", 0, 0)
     line = next(c for c in d.components if c.type == "MLIN")
     it = next(i for i in ed.scene.items() if isinstance(i, ComponentItem) and i.comp is line)
-    assert "Z0 = 49.7" in it.toolTip()                       # 1.1 mm on the default substrate at 5.5 GHz
+    assert "Z0 = 49.26" in it.toolTip()                       # 1.1 mm on the default substrate at 5.5 GHz
     it.setSelected(True)
     assert panel.target == ("component", "MS1")
     grid = panel.tabs.widget(0)
@@ -317,7 +317,7 @@ def test_properties_panel_line_calculator_and_tooltip(monkeypatch):
     dlg.calc_z0.setText("35ohm")
     dlg._synthesize()
     _, vals = dlg.values()
-    assert vals["W"] == "1.885mm" and "Z0 = 35.0" in dlg.info.text() and "E = 90.0" in dlg.info.text()
+    assert vals["W"] == "1.856mm" and "Z0 = 35.0" in dlg.info.text() and "E = 90.0" in dlg.info.text()
 
 
 def test_automatic_junctions():

@@ -79,12 +79,15 @@ impedance; the stubs are synthesized for a 1.4 times wider band because the conn
 symmetric stubs share their variables.
 
 The edge-coupled bandpass has N+1 coupled sections with J Z0 from the Chebyshev prototype and
-Z0e,o = Z0 (1 ± J Z0 + (J Z0)²). All resonators have one width (from the outer section) and each section its
-gap for the coupling (Z0e − Z0o)/(Z0e + Z0o): with different widths the corner of a wide resonator would touch the
-end of the narrower line before it, and the feed lines have that width too (a wider feed would touch the open
-end of the first resonator). The length is a quarter wavelength of the mean phase constant less the open
-end. Wide bands need gaps below the smallest feature (the wizard warns): on 0.508 mm RO4350B about 7 % for three
-resonators. The optimization starts from a Latin hypercube sample with Nelder-Mead chains.
+Z0e,o = Z0 (1 ± J Z0 + (J Z0)²). All resonators have one width (from the outer section): with different widths the
+corner of a wide resonator would touch the end of the narrower line before it, and the feed lines have that width
+too (a wider feed would touch the open end of the first resonator). Gaps and lengths do not come from these
+equations, which assume two modes of the same velocity and matched feed lines, but from the two-port of a coupled
+section with its two open ends: an impedance inverter K = (Z0e − Z0o)/2 between series reactances
+−(Z0e cot θe + Z0o cot θo)/2 that vanish at f0. The slope of two neighbours, π/8 Σ(Z0e + Z0o), and the Chebyshev
+prototype give K, and the port is seen through its feed line. The circuit starts with the return loss of the
+prototype. Wide bands need gaps below the smallest feature (the wizard warns): on 0.508 mm RO4350B above about 7 %
+for three resonators. The optimization starts from a Latin hypercube sample with Nelder-Mead chains.
 
 The open-stub bandstop has quarter-wave open stubs 4 Z0/(π g FBW) joined by quarter-wave lines. FBW is the
 bandwidth between the ripple edges; the rejection holds over FBW/Ω_s of it (Ω_s where the Chebyshev response
@@ -95,7 +98,7 @@ hypercube sample with Nelder-Mead chains because the passband match has local mi
 The coupled-line coupler is a quarter-wave section with Z0e,o = Z0·√((1 ± c)/(1 ∓ c)), c = 10^(−C/20); width
 and gap come from the coupled-line model of the circuit. It couples backwards: port 1 in, 2 through, 3 coupled
 (beside the input), 4 isolated. In microstrip the even and odd modes travel at different speeds, which limits the
-isolation to roughly 15 to 25 dB; coupling much stronger than 12 dB needs gaps below 0.15 mm on 0.508 mm boards.
+isolation to roughly 15 to 25 dB; coupling stronger than about 11 dB needs gaps below 0.15 mm on 0.508 mm boards.
 
 Three or five symmetric sections give a maximally flat coupling over a wider band (Pozar 7.6): the section
 couplings are c0/8, 10 c0/8 (3 sections) and 3 c0/128, 28 c0/128, 178 c0/128 (5 sections) from the outside to the

@@ -3,6 +3,31 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Added
+- **Transmission Line Calculator, first higher mode:** the calculator shows the frequency from which on a line carries more
+  than one mode. Above it, it warns and says how thin the substrate has to be: for a 50 Ω microstrip on 1.5 mm at 100 GHz about
+  0.25 mm or less. It also warns outside the range of the formulas and for metal thinner than three skin depths.
+- **Documentation of the line formulas:** formulas, sources, accuracy, frequency limits and what is not included, in
+  [docs/LINE_FORMULAS.md](docs/LINE_FORMULAS.md).
+
+### Changed
+- **Design Wizard:** with the corrected line formulas the dimensions of coupled-line couplers, hairpin and edge-coupled filters,
+  series feeds and coplanar feed lines change. A 15 dB coupler on 0.508 mm RO4350B gets a gap of 0.346 instead of 0.315 mm, a
+  10 dB coupler 0.119 instead of 0.074 mm. Existing designs keep their dimensions.
+- **Design Wizard, edge-coupled bandpass:** gaps and lengths include the feed lines and the different velocities of the even and
+  odd mode. The circuit starts with the return loss of the prototype (16 instead of 8 to 10 dB) before any optimization.
+- **Microstrip over frequency:** the impedance of single and coupled microstrip follows Jansen and Kirschning, within 0.7 % of the
+  3D FEM up to f · H = 13 GHz·mm. It was 2 to 3 % too high there, in the odd mode up to 8 %.
+
+### Fixed
+- **Transmission line formulas:** the impedance and the conductor loss of lines with thick metal were wrong, in the Transmission
+  Line Calculator, in the closed-form lines of circuits and in the Design Wizard: Z0 of coplanar lines with narrow gaps and of
+  striplines by up to 25 %, the loss of microstrip up to three times too high, that of grounded coplanar lines up to half too
+  low. Compared with a field solution of 40 common lines, Z0 is now within 2 % and the loss within 4 %. Full-wave lines of
+  circuits get their conductor loss from the same formulas. Reported in #913.
+
 ## 0.5.4 (2026-12-30)
 
 The planar MoM solves boards as drawn up to six times faster and with less memory, and its S-parameters are right from 1 kHz on,

@@ -300,7 +300,8 @@ library with search ([docs/CIRCUIT.md](docs/CIRCUIT.md), [tutorial](docs/TUTORIA
   microstrip lines and stubs, coupled microstrip, coplanar line, stripline, coaxial line, **Via to Ground**
   (vias with their mutual inductance) and ideal lines on a substrate part; Touchstone files.
 * **Junctions**: tee, cross, corner, mitered bend, step and gap of microstrip lines, found **automatically**
-  where lines meet; a **line calculator** gives W and L from Z0 and electrical length.
+  where lines meet; a **line calculator** gives W and L from Z0 and electrical length
+  ([formulas, sources and accuracy](docs/LINE_FORMULAS.md)).
 * **Full-wave line model**: microstrip and coplanar lines from a mode solve of their cross-section instead of
   the closed-form formulas, cached per cross-section.
 * **3D designs as blocks**: drag a solved 3D design from the Project Manager (or a `.hzn` file) into the

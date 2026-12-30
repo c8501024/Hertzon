@@ -58,6 +58,53 @@ def test_siw_effective_width_cutoff_and_rules():
     assert any("p > 2d" in w for w in leaky.warnings)
 
 
+def _line(kind, **values):
+    from hertzon.model.expr import Evaluator
+    ev = Evaluator(model_unit="mm")
+    return {p.key: ev.length(p.default) if p.kind == "length" else ev.value(p.default)
+            for p in LC.TYPES[kind].params} | values
+
+
+def test_first_higher_mode_and_the_substrate_height_below_it():
+    """The cutoffs against the port modes of the 3D FEM: a 50 ohm microstrip on 1.5 mm RO4350B loses its power to
+    the substrate from 21.3 GHz on, the second mode of a grounded coplanar waveguide (W 1 mm, H 0.508 mm) starts at 62.8
+    to 66.2 GHz and the substrate wave of a coplanar waveguide without ground meets the line at 112 to 115 GHz."""
+    for kind, values, fem in (("Microstrip", {"W": 3.2e-3, "H": 1.5e-3}, 21.3e9),
+                              ("Grounded coplanar waveguide", {}, 64.5e9)):
+        assert LC.higher_mode(kind, _line(kind, **values))[0] == pytest.approx(fem, rel=0.04)
+    found = LC.higher_mode("Coplanar waveguide", _line("Coplanar waveguide"))
+    assert found[0] == pytest.approx(90.5e9, rel=1e-3) and found[0] < 112e9
+    # 1.5 mm at 100 GHz: a warning, and the height that is thin enough (with the same W / H)
+    r = LC.analyze("Microstrip", _line("Microstrip", W=3.2e-3, H=1.5e-3), 100e9)
+    assert r.values["f_higher"] == pytest.approx(20.6e9, rel=2e-3)
+    assert ("First higher mode", "about 20.6 GHz") in r.rows
+    assert "H of about 250 um or less with the same W/H" in r.warnings[0]
+    assert not LC.analyze("Microstrip", _line("Microstrip", W=0.25 / 1.5 * 3.2e-3, H=0.25e-3), 100e9).warnings
+    # every line type: no warning below the mode, one above it, and none with the size it asks for
+    for kind, (_, key, _) in LC.SCALE.items():
+        v = _line(kind)
+        fc = LC.higher_mode(kind, v)[0]
+        assert not any("higher mode" in w for w in LC.analyze(kind, v, 0.99 * fc).warnings)
+        text = next(w for w in LC.analyze(kind, v, 3 * fc).warnings if "higher mode" in w)
+        size, unit = text.split(f"{key} of about ")[1].split()[:2]
+        small = float(size) * {"um": 1e-6, "mm": 1e-3}[unit]
+        scaled = {k: x * small / v[key] if k in ("W", "S", "H", "B", "Di", "Do") else x for k, x in v.items()}
+        assert LC.higher_mode(kind, scaled)[0] > 3 * fc
+    air = LC.analyze("Coplanar waveguide", _line("Coplanar waveguide", Er=1.0), 100e9)      # no substrate, no mode
+    assert air.values["f_higher"] == math.inf and ("First higher mode", "none") in air.rows
+
+
+def test_warnings_outside_the_range_of_the_formulas():
+    def warned(kind, f, **values):
+        return " ".join(LC.analyze(kind, _line(kind, **values), f).warnings)
+    assert "tenth of the wavelength" in warned("Microstrip", 40e9, W=0.3e-3, H=1e-3, Er=2.2)
+    assert "25 GHz mm" in warned("Coupled microstrip", 30e9, W=0.3e-3, H=1e-3, Er=2.2)
+    assert "S/H outside" in warned("Coupled microstrip", 1e9, S=0.02e-3)
+    assert "three skin depths" in warned("Microstrip", 10e6)
+    assert "less than the skin depth" in warned("Stripline", 1e6)
+    assert not warned("Microstrip", 10e9) and not warned("Coupled microstrip", 10e9)
+
+
 def test_dialog_analyzes_and_synthesizes():
     from PySide6.QtWidgets import QApplication
     QApplication.instance() or QApplication([])
@@ -74,6 +121,7 @@ def test_dialog_analyzes_and_synthesizes():
     dlg.deg.setText("90deg")
     dlg._length()
     assert dlg.result.values["phase"] == pytest.approx(90, rel=1e-3)
+    width = dlg.fields["W"].text()
     dlg.set_kind("SIW")
     dlg.set_kind("Microstrip")                   # the entries of a type are kept
-    assert dlg.fields["W"].text().startswith("1.1")
+    assert dlg.fields["W"].text() == width != "1.1mm"
