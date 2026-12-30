@@ -378,6 +378,30 @@ def unload() -> bool:
         return False
 
 
+def loaded(url: str, tag: str) -> bool:
+    """The model is in memory (while it is being loaded the server does not list it)."""
+    with request(url, "/api/ps", timeout=5) as r:
+        return any(tag in (m.get("model"), m.get("name")) for m in json.load(r).get("models") or [])
+
+
+def model_size(url: str, tag: str) -> float:
+    """Bytes of the files of a model, 0 if unknown."""
+    with request(url, "/api/tags", timeout=5) as r:
+        return next((float(m.get("size") or 0) for m in json.load(r).get("models") or []
+                     if tag in (m.get("model"), m.get("name"))), 0.0)
+
+
+def model_memory() -> float:
+    """Bytes of main memory the process of the model holds, 0 if unknown. The server reports no progress while it
+    loads a model, but this grows with what has been read. The memory of a graphics card is not in it."""
+    try:
+        import psutil
+        return float(sum(p.memory_info().rss for p in
+                         psutil.Process(int(_server_info().get("pid") or 0)).children(recursive=True)))
+    except Exception:  # noqa: BLE001  (no such process (any more), no access)
+        return 0.0
+
+
 # ---- the model --------------------------------------------------------------------------------------------------
 def adopt(tag: str) -> float:
     """Take over the files of the same model from an Ollama the user installed, as hard links: no second download, no

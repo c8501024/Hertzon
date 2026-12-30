@@ -99,6 +99,17 @@ def main() -> int:
         say(f"analysis: {ended}")
         assert ended[0][1]
 
+        # the next message loads the model again, and the chat shows it
+        shown, view = [], panel.current.view
+        real = view.progress
+        view.progress = lambda text, done=0, total=0: (shown.append((text, done, total)), real(text, done, total))
+        panel.input.setPlainText("Thank you. Answer with one word.")
+        panel.send()
+        wait(app, lambda: panel.status not in ("working", "solving"), a.minutes, "second answer")
+        loading = [s for s in shown if s[0].startswith("Loading")]
+        say(f"loading shown {len(loading)} times, in GB: {[(round(d / 1e9, 1), round(t / 1e9, 1)) for _, d, t in loading]}")
+        assert panel.status != "error" and loading and view._progress is None
+
         import psutil
         win.close()
         app.processEvents()

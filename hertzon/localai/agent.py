@@ -241,6 +241,56 @@ def arguments(raw) -> dict:
     return raw if isinstance(raw, dict) else {}
 
 
+class Progress:
+    """Tells the chat what a silent model server does until its answer begins: ("loading") the model is read into
+    memory, at the first message, after an analysis and after a pause; ("reading") the model reads the conversation.
+    A share is told only while it is measured: the memory of the model's process grows. Otherwise the chat shows a bar
+    without a value."""
+    EVERY = 0.5
+    PAUSE = 5.0                   # seconds without growth: the memory says nothing (graphics card), no value
+
+    def __init__(self, emit, tag: str):
+        self._emit, self.tag = emit, tag
+        self._end = threading.Event()
+        self._last = None
+        self._size = self._top = self._grown = 0.0
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _tell(self, state: str, done: float = 0, total: float = 0) -> None:
+        now = (state, round(done / 1e8), round(total / 1e8))
+        if now != self._last and not self._end.is_set():
+            self._last = now
+            self._emit({"type": "system", "subtype": "local_progress", "state": state, "done": done, "total": total})
+
+    def _run(self) -> None:
+        while not self._end.wait(self.EVERY):
+            try:
+                url = runtime.running()
+                if url and runtime.loaded(url, self.tag):
+                    self._tell("reading")
+                    continue
+                self._size = self._size or (runtime.model_size(url, self.tag) if url else 0)
+                self._tell("loading", *self._share())
+            except (OSError, ValueError):
+                pass                                    # the server is busy: ask again
+
+    def _share(self) -> tuple[float, float]:
+        now, mem = time.monotonic(), runtime.model_memory()
+        if mem > self._top + 1e7:
+            self._top, self._grown = mem, now
+        real = 0.02 * self._size < self._top < self._size and now - self._grown < self.PAUSE
+        return (self._top, self._size) if real else (0, 0)
+
+    def end(self) -> None:
+        if self._end.is_set():
+            return
+        self._end.set()
+        self._thread.join(10)
+        if self._last is not None:
+            self._emit({"type": "system", "subtype": "local_progress", "state": ""})
+
+
 class Agent:
     def __init__(self, mcp: Mcp, tag: str, system: str, session: str | None, owner: int, out=None):
         self.mcp = mcp
@@ -248,6 +298,7 @@ class Agent:
         self.model = runtime.model(tag) or runtime.Model(tag, tag, 0, 0, 32768, "", "")
         self.owner = owner
         self.out = out or sys.stdout
+        self._writing = threading.Lock()
         self.messages: list[dict] = []
         if session and session_file(session).is_file():
             self.session = session
@@ -270,8 +321,9 @@ class Agent:
 
     def emit(self, d: dict) -> None:
         d["session_id"] = self.session
-        self.out.write(json.dumps(d) + "\n")
-        self.out.flush()
+        with self._writing:                        # Progress writes from its own thread
+            self.out.write(json.dumps(d) + "\n")
+            self.out.flush()
 
     # ---- the model ----------------------------------------------------------------------------------------------
     def ask(self) -> dict:
@@ -284,10 +336,12 @@ class Agent:
             body["think"] = self.think
         msg = {"role": "assistant", "content": ""}
         thinking, calls = "", []
-        self._url = runtime.start(self.owner)
+        progress = Progress(self.emit, self.model.tag)
         try:
+            self._url = runtime.start(self.owner)
             with runtime.request(self._url, "/api/chat", body, timeout=1200) as r:
                 for line in _lines(r, self.stop):
+                    progress.end()
                     d = json.loads(line)
                     if d.get("error"):
                         raise RuntimeError(d["error"])
@@ -301,9 +355,12 @@ class Agent:
         except urllib.error.HTTPError as e:
             text = runtime.error_text(e)
             if e.code == 400 and "think" in text.lower() and self.think:
+                progress.end()
                 self.think = None                  # a model without this thinking effort: its default
                 return self.ask()
             raise RuntimeError(text) from None
+        finally:
+            progress.end()
         if thinking:
             msg["thinking"] = thinking
         if calls:
