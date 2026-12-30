@@ -13,6 +13,8 @@ the GitHub release notes.
 ### Fixed
 - **3D view, pinch on a trackpad:** it zooms to the point under the mouse again. Since 0.5.4 it zoomed to a point farther right
   and down, by the width of the panels on the left and the height of the ribbon. The mouse wheel was not affected.
+- **Magic Mouse on a Mac:** a swipe on it zooms again in the 3D view, the schematic and the board layout. Since 0.5.4 it moved
+  the drawing, like a swipe on a trackpad, which still does.
 
 ## 0.5.5 (2026-12-30)
 

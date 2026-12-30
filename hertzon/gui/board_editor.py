@@ -51,7 +51,7 @@ from ..model import board as BD
 from ..model import board_edit as BE
 from ..model import routing as RT
 from .theme import MUTED
-from .view_zoom import pan, pinch_factor, swipe, wheel_factor, zoom
+from .view_zoom import Trackpad, pan, pinch_factor, wheel_factor, zoom
 
 S = 100.0                         # scene units per mm (y down on the screen: scene y = -S * board y)
 GRID_MM = 0.05
@@ -344,17 +344,20 @@ class RouteItem(QGraphicsPathItem):
 
 
 class BoardView(QGraphicsView):
+    trackpad = None                     # set once the view exists; events come before
+
     def __init__(self, editor: BoardEditor):
         super().__init__(editor.scene)
         self.editor = editor
         self.setRenderHint(QPainter.Antialiasing)
         self.setDragMode(QGraphicsView.RubberBandDrag)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
+        self.trackpad = Trackpad(self.viewport())
         self.setMouseTracking(True)
         self.setBackgroundBrush(BOARD_BG)
 
     def wheelEvent(self, e) -> None:
-        d = swipe(e)
+        d = self.trackpad.swipe(e)
         if d is None:
             zoom(self, wheel_factor(e), 100.0)
         else:
@@ -362,6 +365,8 @@ class BoardView(QGraphicsView):
         e.accept()
 
     def viewportEvent(self, e) -> bool:
+        if self.trackpad is not None and self.trackpad.touch(e):
+            return True
         f = pinch_factor(e)
         if f is None:
             return super().viewportEvent(e)

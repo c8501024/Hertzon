@@ -708,6 +708,8 @@ class ModelerView(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         self.plotter = QtInteractor(self)
         lay.addWidget(self.plotter.interactor)
+        from .view_zoom import Trackpad
+        self.trackpad = Trackpad(self.plotter.interactor)
         self.plotter.interactor.installEventFilter(self)
         p = self.plotter
         self.colors = appearance_defaults()
@@ -956,8 +958,10 @@ class ModelerView(QWidget):
         if self.draw is not None and ev.type() == QEvent.KeyPress and ev.key() in (Qt.Key_Tab, Qt.Key_Backtab):
             self.tabPressed.emit()
             return True
-        from .view_zoom import pinch_factor, swipe
-        d = swipe(ev) if ev.type() == QEvent.Wheel else None
+        from .view_zoom import pinch_factor
+        if self.trackpad.touch(ev):
+            return True
+        d = self.trackpad.swipe(ev) if ev.type() == QEvent.Wheel else None
         if d is not None:                 # two-finger swipe on a trackpad
             x, y = ev.position().x(), ev.position().y()
             self._pan_by(self._display_pos(x, y), self._display_pos(x + d.x(), y + d.y()))

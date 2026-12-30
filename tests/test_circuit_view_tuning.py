@@ -298,3 +298,32 @@ def test_a_trackpad_swipe_moves_the_drawing_and_a_mouse_wheel_zooms():
         assert np.allclose(moves, [(30 * r, 20 * r)])                 # VTK counts from the bottom
     finally:
         w.close()
+
+
+def test_on_a_mac_a_swipe_without_fingers_on_the_trackpad_is_a_magic_mouse():
+    """macOS sends the same wheel events for both; a Magic Mouse zooms as before 0.5.4."""
+    QApplication.instance() or QApplication([])
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QEventPoint, QInputDevice, QPointingDevice, QTouchEvent
+    from PySide6.QtWidgets import QWidget
+    from hertzon.gui.view_zoom import Trackpad
+    pad = QPointingDevice("pad", 77, QInputDevice.DeviceType.TouchPad, QPointingDevice.PointerType.Finger,
+                          QInputDevice.Capability.Position, 5, 0)
+    State = QEventPoint.State
+
+    def touch(kind, *states):
+        p = QPointF(10, 10)
+        return QTouchEvent(kind, pad, Qt.NoModifier, [QEventPoint(i, s, p, p) for i, s in enumerate(states)])
+    widget = QWidget()
+    t = Trackpad(widget, mac=True)
+    assert widget.testAttribute(Qt.WA_AcceptTouchEvents)
+    for phase in (Qt.ScrollBegin, Qt.ScrollUpdate, Qt.ScrollMomentum, Qt.ScrollEnd):
+        assert t.swipe(_swipe(0, 30, phase)) is None                    # Magic Mouse
+    assert t.touch(touch(QEvent.TouchBegin, State.Pressed, State.Pressed))
+    assert t.swipe(_swipe(0, 30, Qt.ScrollBegin)).y() == 30             # trackpad
+    assert t.swipe(_swipe(0, 30, Qt.ScrollUpdate, Qt.ControlModifier)) is None
+    assert t.touch(touch(QEvent.TouchEnd, State.Released, State.Released)) and t.fingers == 0
+    assert t.swipe(_swipe(0, 30, Qt.ScrollMomentum)).y() == 30          # runs on after the fingers are lifted
+    assert t.swipe(_swipe(0, 30, Qt.ScrollBegin)) is None               # Magic Mouse again
+    assert not t.touch(_pinch(0.1))
+    assert Trackpad(QWidget(), mac=False).swipe(_swipe(0, 30)).y() == 30
