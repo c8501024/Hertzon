@@ -3,7 +3,9 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.5.7 (2026-12-30)
+
+Planar MoM no longer stops now and then on a Mac with Apple Silicon. Everything else is as in 0.5.6.
 
 ### Fixed
 - **Planar MoM on a Mac with Apple Silicon:** an analysis with **As drawn** no longer stops now and then right after its start
