@@ -247,7 +247,8 @@ def test_a_pinch_in_the_3d_view_zooms_to_the_point_under_the_mouse():
         local = QPointF(view.width() // 3, view.height() // 4)
         glob = QPointF(view.mapToGlobal(local))
         in_window = QPointF(w.mapFromGlobal(glob))
-        QApplication.sendEvent(w.windowHandle(), QNativeGestureEvent(
+        # as it arrives there on a real screen; the offscreen platform does not hand gestures on from the window
+        QApplication.sendEvent(view, QNativeGestureEvent(
             Qt.ZoomNativeGesture, QPointingDevice.primaryPointingDevice(), 2, in_window, in_window, glob, 0.1, QPointF()))
         assert len(seen) == 1 and np.allclose(seen[0], w.view._display_pos(local.x(), local.y()))
     finally:
