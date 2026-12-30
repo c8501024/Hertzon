@@ -3,7 +3,11 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.5.6 (2026-12-30)
+
+Trackpad and mouse on a Mac work as expected again: a pinch zooms to the point under the mouse and a Magic Mouse zooms instead of
+moving the drawing. The Transmission Line Calculator knows the surface roughness of the metal, and the AI Chat shows how far a
+local model is loaded. The 3D FEM and its results are those of 0.5.5.
 
 ### Added
 - **Transmission Line Calculator, surface roughness:** a field for the RMS roughness of the metal, also in the MCP tool
