@@ -258,11 +258,24 @@ def _params(c: CK.Component, ev, subst: dict) -> object:
         return d, n, pitch, subst[name]
     if t == "COAX":
         q = {k: ev.length(p[k]) for k in ("Di", "Do", "L")}
-        q.update(er=ev.value(p["Er"]), tand=ev.value(p["TanD"]), cond=ev.value(p["Cond"]))
+        q.update(er=ev.value(p["Er"]), tand=ev.value(p["TanD"]), cond=ev.value(p["Cond"]), rq=_roughness(p, ev))
         if not 0 < q["Di"] < q["Do"]:
             raise CircuitError("the inner diameter must be smaller than the outer one")
         return q
     return None
+
+
+def _roughness(p: dict, ev) -> float:
+    """RMS surface roughness of the metal (m); parts of older projects have none."""
+    rq = ev.length(p.get("Roughness") or "0")
+    if rq < 0:
+        raise CircuitError("the surface roughness must not be negative")
+    return rq
+
+
+def _loss_cond(s: dict, f: float) -> float:
+    """Conductivity for the conductor loss of a line at f: that of the metal, less with a rough surface."""
+    return TL.loss_conductivity(f, s["cond"], s["rq"])
 
 
 def _substrates(comps, ev) -> dict:
@@ -272,7 +285,7 @@ def _substrates(comps, ev) -> dict:
             p = c.props
             try:
                 sub = dict(er=ev.value(p["Er"]), h=ev.length(p["H"]), t=ev.length(p["T"]),
-                           tand=ev.value(p["TanD"]), cond=ev.value(p["Cond"]))
+                           tand=ev.value(p["TanD"]), cond=ev.value(p["Cond"]), rq=_roughness(p, ev))
             except Exception as e:  # noqa: BLE001
                 raise CircuitError(f"{c.name}: {e}") from e
             if sub["er"] < 1 or sub["h"] <= 0:
@@ -324,9 +337,9 @@ def element_y(c: CK.Component, f: float, v, table=None) -> np.ndarray | None:
     if t in ("MLIN", "MLOC", "MLSC", "MCURVE"):
         q, s = v
         if table is not None:
-            z0, g = table.at(f, s["cond"])
+            z0, g = table.at(f, _loss_cond(s, f))
         else:
-            z0, g = TL.microstrip(f, q["W"], s["h"], s["t"], s["er"], s["tand"], s["cond"])
+            z0, g = TL.microstrip(f, q["W"], s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f))
         if t == "MLIN":
             return TL.line_y(z0, g * q["L"])
         if t == "MCURVE":                   # a line of the arc length of the centre line
@@ -339,36 +352,36 @@ def element_y(c: CK.Component, f: float, v, table=None) -> np.ndarray | None:
     if t == "CPWLIN":
         q, s = v
         if table is not None:
-            z0, g = table.at(f, s["cond"])
+            z0, g = table.at(f, _loss_cond(s, f))
         else:
-            z0, g = TL.cpw(f, q["W"], q["S"], s["h"], s["t"], s["er"], s["tand"], s["cond"],
+            z0, g = TL.cpw(f, q["W"], q["S"], s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f),
                            c.props.get("Backed", "False") == "True")
         return TL.line_y(z0, g * q["L"])
     if t == "MCLIN":
         q, s = v
-        even, odd = TL.coupled_microstrip(f, q["W"], q["S"], s["h"], s["t"], s["er"], s["tand"], s["cond"])
+        even, odd = TL.coupled_microstrip(f, q["W"], q["S"], s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f))
         return TL.coupled_y(even, odd, q["L"])
     if t == "MTEE":
         q, s = v
-        return TL.tee_y(f, q["W1"], q["W2"], q["W3"], s["h"], s["t"], s["er"], s["tand"], s["cond"])
+        return TL.tee_y(f, q["W1"], q["W2"], q["W3"], s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f))
     if t in ("MCORN", "MMBEND"):
         q, s = v
         return TL.corner_y(f, q["W"], s["h"], s["er"], t == "MMBEND", q.get("W2"))
     if t == "MSTEP":
         q, s = v
-        return TL.step_y(f, q["W1"], q["W2"], s["h"], s["t"], s["er"], s["tand"], s["cond"])
+        return TL.step_y(f, q["W1"], q["W2"], s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f))
     if t == "MGAP":
         q, s = v
-        return TL.gap_y(f, q["W1"], q["W2"], q["S"], s["h"], s["t"], s["er"], s["tand"], s["cond"])
+        return TL.gap_y(f, q["W1"], q["W2"], q["S"], s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f))
     if t == "MCROSS":
         q, s = v
-        return TL.cross_y(f, (q["W1"], q["W2"], q["W3"], q["W4"]), s["h"], s["t"], s["er"], s["tand"], s["cond"])
+        return TL.cross_y(f, (q["W1"], q["W2"], q["W3"], q["W4"]), s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f))
     if t == "SLIN":
         q, s = v
-        z0, g = TL.stripline(f, q["W"], s["h"], s["t"], s["er"], s["tand"], s["cond"])
+        z0, g = TL.stripline(f, q["W"], s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f))
         return TL.line_y(z0, g * q["L"])
     if t == "COAX":
-        z0, g = TL.coax(f, v["Di"], v["Do"], v["er"], v["tand"], v["cond"])
+        z0, g = TL.coax(f, v["Di"], v["Do"], v["er"], v["tand"], _loss_cond(v, f))
         return TL.line_y(z0, g * v["L"])
     return None
 
@@ -536,8 +549,8 @@ class LinearNetwork:
             elif c.type == "MLIN" and 0 in nd and nd[0] != nd[1]:
                 # a microstrip line to ground ends in a via (as laid out): a shorted stub at its other pin
                 q, sb = self.values[c.name]
-                z0, g = (self.tables[c.name].at(f, sb["cond"]) if c.name in self.tables else
-                         TL.microstrip(f, q["W"], sb["h"], sb["t"], sb["er"], sb["tand"], sb["cond"]))
+                z0, g = (self.tables[c.name].at(f, _loss_cond(sb, f)) if c.name in self.tables else
+                         TL.microstrip(f, q["W"], sb["h"], sb["t"], sb["er"], sb["tand"], _loss_cond(sb, f)))
                 y = TL.shorted_line_y(z0, g * q["L"], 1j * 2 * np.pi * f * TL.via_inductance(q["W"], sb["h"]))
                 Ym = np.diag([y, 0.0]) if nd[0] != 0 else np.diag([0.0, y])
             else:

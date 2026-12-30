@@ -80,9 +80,10 @@ TYPES: dict[str, TypeInfo] = {
                      "Transmission Lines"),
     # ---- physical lines
     "SUBST": TypeInfo("Substrate", "Sub", {"Er": "3.66", "H": "0.508mm", "T": "35um", "TanD": "0.0037",
-                                           "Cond": "5.8e7"}, [],
+                                           "Cond": "5.8e7", "Roughness": "0um"}, [],
                       "Substrate of the microstrip and stripline elements: permittivity, height (stripline: ground "
-                      "plane spacing), metal thickness, loss tangent, metal conductivity (S/m)", "Transmission Lines"),
+                      "plane spacing), metal thickness, loss tangent, conductivity (S/m) and RMS roughness "
+                      "of the metal", "Transmission Lines"),
     "MLIN": TypeInfo("Microstrip Line", "MS", {**_SUB, "W": "1.1mm", "L": "10mm"}, [(-40, 0), (40, 0)],
                      "Microstrip line (Hammerstad-Jensen, dispersion after Kirschning-Jansen, conductor and "
                      "dielectric loss). A negative length L de-embeds that length of line", "Transmission Lines"),
@@ -130,7 +131,7 @@ TYPES: dict[str, TypeInfo] = {
                        "adds a ground plane under the substrate (conformal mapping, dispersion after Frankel)",
                        "Transmission Lines"),
     "COAX": TypeInfo("Coaxial Line", "CX", {"Di": "0.91mm", "Do": "2.98mm", "Er": "2.1", "TanD": "0.0002",
-                                             "Cond": "5.8e7", "L": "100mm"}, [(-40, 0), (40, 0)],
+                                             "Cond": "5.8e7", "Roughness": "0um", "L": "100mm"}, [(-40, 0), (40, 0)],
                      "Coaxial line: inner and outer diameter, dielectric, conductor loss", "Transmission Lines"),
     # ---- data
     "SNP": TypeInfo("Touchstone", "S", {"File": "", "Model": "Data", "CircuitModel": ""}, [],

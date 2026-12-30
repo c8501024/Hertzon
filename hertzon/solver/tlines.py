@@ -44,6 +44,12 @@ def roughness_factor(f: float, cond: float, rq: float) -> float:
     return 1 + 2 / math.pi * math.atan(1.4 * rq * rq * math.pi * f * MU0 * cond)
 
 
+def loss_conductivity(f: float, cond: float, rq: float) -> float:
+    """Conductivity of the smooth metal with the loss of the rough one: every conductor loss is proportional to Rs, and
+    Rs to 1/sqrt(cond)."""
+    return cond / roughness_factor(f, cond, rq) ** 2
+
+
 # ---- thick metal: conductor loss and side walls ---------------------------------------------------------
 def loss_factor(z_air, t: float, w: float) -> float:
     """Resistance per metre of a line over the surface resistance (1/m), by Wheeler's incremental inductance rule:

@@ -232,9 +232,7 @@ def _limits(kind: str, v: dict[str, float], f: float) -> list[str]:
 
 
 def _loss_cond(v: dict[str, float], f: float) -> float:
-    """Conductivity of the smooth metal with the loss of the rough one: every conductor loss is proportional to Rs, and
-    Rs to 1/sqrt(cond)."""
-    return v["Cond"] / TL.roughness_factor(f, v["Cond"], v.get("Rq", 0.0)) ** 2
+    return TL.loss_conductivity(f, v["Cond"], v.get("Rq", 0.0))
 
 
 def formulas(kind: str, v: dict[str, float], f: float) -> tuple[tuple[float, complex], ...]:
