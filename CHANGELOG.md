@@ -3,7 +3,12 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.5.5 (2026-12-30)
+
+The formulas for transmission lines are corrected: impedance with thick metal, conductor loss and the behavior at high
+frequencies. The Transmission Line Calculator can check them with a simulation of the cross-section, also with a solder mask, and
+warns above the first higher mode. Full-wave lines of circuits are solved two to seven times faster. The 3D FEM and its results
+are those of 0.5.4.
 
 ### Added
 - **Transmission Line Calculator, Simulate with FEM:** a button solves the cross-section of the line with the mode solver of the
