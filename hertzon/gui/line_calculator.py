@@ -708,7 +708,7 @@ class LineCalculatorDialog(QDialog):
         self._clear(self.inputs, keep=(self.freq, self.length, *self.mask.values()))
         self.fields = {}
         row = 0
-        mat_keys = {"Er", "TanD", "Cond"}
+        mat_keys = {"Er", "TanD", "Cond", "Rq"}
         for title, params in (("Geometry", [p for p in t.params if p.key not in mat_keys]),
                               ("Material", [p for p in t.params if p.key in mat_keys])):
             self.inputs.addWidget(_label(title, "Section"), row, 0, 1, 2)
@@ -819,8 +819,8 @@ class LineCalculatorDialog(QDialog):
         for p in LC.TYPES[self._current].params:
             txt = self.fields[p.key].text()
             out[p.key] = self.ev.length(txt) if p.kind == "length" else self.ev.value(txt)
-            if p.kind == "length" and out[p.key] <= 0:
-                raise ValueError(f"{p.label} must be positive")
+            if p.kind == "length" and (out[p.key] < 0 or out[p.key] == 0 and not p.zero):
+                raise ValueError(f"{p.label} must {'not be negative' if p.zero else 'be positive'}")
         if out.get("Er", 1) < 1:
             raise ValueError("the permittivity must be at least 1")
         return out

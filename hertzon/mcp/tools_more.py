@@ -1298,8 +1298,8 @@ def _lc_val(ev, p, x) -> float:
     txt = str(x)
     if p.kind == "length":
         v = ev.length(txt)
-        if not v > 0:
-            raise ToolError(f"{p.key} ({p.label}) must be positive")
+        if not (v > 0 or p.zero and v == 0):
+            raise ToolError(f"{p.key} ({p.label}) must {'not be negative' if p.zero else 'be positive'}")
         return v
     return ev.value(txt)
 
