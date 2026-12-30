@@ -4,14 +4,18 @@ Every function returns (Z0, gamma) at the frequency f (Hz): Z0 in ohm (complex w
 through gamma), gamma = alpha + j beta in 1/m. All lengths are in metres.
 
 Microstrip: static Z0 and effective permittivity after Hammerstad and Jensen (1980) with the strip thickness
-correction, frequency dispersion of the effective permittivity after Kirschning and Jansen (1982), Z0 over
-frequency after Bianco et al. Conductor loss from the surface resistance (smooth metal), dielectric loss from
-the loss tangent. Coupled microstrip: even and odd mode capacitances after Garg and Bahl (1979), static.
+correction, over frequency after Kirschning and Jansen (1982) for the effective permittivity and after Jansen and
+Kirschning (1983) for Z0. Coupled microstrip: even and odd mode after Kirschning and Jansen (1984), static and
+over frequency.
+Coplanar waveguide: conformal mapping (Ghione and Naldi 1987), dispersion after Frankel. Stripline: Wheeler
+(1978), without thickness the exact result of Cohn. Coaxial line: exact. Thick metal adds the capacitance of the
+side walls of the gaps (gap_walls). The conductor loss of the planar lines is Wheeler's incremental inductance
+rule (1942) with smooth metal, the dielectric loss comes from the loss tangent. The formulas are compared with a
+2D field solution in tests/test_line_formulas.py, sources and accuracy are listed in docs/LINE_FORMULAS.md.
 Microstrip T junction: equivalent circuit after Hammerstad (1981): reference plane shifts on the three arms,
 transformers on the main arms and a shunt susceptance at the junction. Corner and 50 % mitered bend after
 Kirschning, Jansen and Koster (1983), impedance step, gap (with the open end capacitance after Kirschning and
-Jansen) and cross junction from the closed forms collected in the Qucs technical documentation.
-Stripline: exact zero-thickness impedance (Cohn), conductor loss after Pozar. Coaxial line: exact."""
+Jansen) and cross junction from the closed forms collected in the Qucs technical documentation."""
 from __future__ import annotations
 
 import math
@@ -23,12 +27,33 @@ C0 = 299792458.0
 MU0 = 4e-7 * math.pi
 EPS0 = 1.0 / (MU0 * C0 ** 2)
 ETA0 = MU0 * C0
+T_LOSS = 1e-6               # least metal thickness of the conductor loss (m), see loss_factor
 
 
 def surface_resistance(f: float, cond: float) -> float:
     if cond <= 0 or f <= 0:
         return 0.0
     return math.sqrt(math.pi * f * MU0 / cond)
+
+
+# ---- thick metal: conductor loss and side walls ---------------------------------------------------------
+def loss_factor(z_air, t: float, w: float) -> float:
+    """Resistance per metre of a line over the surface resistance (1/m), by Wheeler's incremental inductance rule:
+    the derivative of the external inductance with respect to the metal surfaces. It knows how the current crowds at
+    the edges and that it also flows in the ground planes, unlike Rs / W. ``z_air(n, t)``: impedance of the air
+    filled line of metal thickness t with every metal surface moved n into the metal; w: width of the strip. The
+    factor depends on the cross-section only. The current of an infinitely thin edge has no finite loss, so thinner
+    metal is taken as 1 um thick (about the skin depth of copper at 5 GHz)."""
+    t = max(t, T_LOSS)
+    n = 1e-3 * min(t, w)
+    return max((z_air(n, t) - z_air(0.0, t)) / (n * ETA0), 0.0)
+
+
+def gap_walls(x: float) -> float:
+    """Capacitance per metre, over eps0, that the metal thickness t adds to a gap s between two wide coplanar plates
+    in air, x = t / s: the plate capacitor t / s of the side walls and the field at their corners. A fit to the exact
+    conformal mapping (within 1.5 %); the textbook value 1.4 t / s is right for thin metal (t / s about 0.05)."""
+    return x + 0.04156 * (1 - (1 + 4.948 * x ** 0.8395) ** -1.803) if x > 0 else 0.0
 
 
 # ---- microstrip ---------------------------------------------------------------------------------------
@@ -44,6 +69,7 @@ def _eeff0(u: float, er: float) -> float:
     return (er + 1) / 2 + (er - 1) / 2 * (1 + 10 / u) ** (-a * b)
 
 
+@lru_cache(maxsize=4096)
 def microstrip_static(w: float, h: float, t: float, er: float) -> tuple[float, float]:
     """(Z0, effective permittivity) at low frequency, with the strip thickness t."""
     u = w / h
@@ -60,6 +86,16 @@ def microstrip_static(w: float, h: float, t: float, er: float) -> tuple[float, f
     return z0, ee
 
 
+@lru_cache(maxsize=4096)
+def _microstrip_r(w: float, h: float, t: float) -> float:
+    return loss_factor(lambda n, tm: microstrip_static(w - 2 * n, h + 2 * n, tm - 2 * n, 1.0)[0], t, w)
+
+
+def microstrip_loss(rs: float, z0: float, w: float, h: float, t: float) -> float:
+    """Conductor attenuation (Np/m) of a microstrip line of impedance z0 with the surface resistance rs."""
+    return rs * _microstrip_r(w, h, t) / (2 * z0) if rs else 0.0
+
+
 def microstrip_eeff(f: float, w: float, h: float, er: float, ee0: float) -> float:
     """Effective permittivity over frequency (Kirschning-Jansen)."""
     u = w / h
@@ -72,14 +108,46 @@ def microstrip_eeff(f: float, w: float, h: float, er: float, ee0: float) -> floa
     return er - (er - ee0) / (1 + p)
 
 
+def _f_dispersion(f: float, h: float, er: float) -> float:
+    """Frequency at which the impedance dispersion is taken: the formulas hold up to a height of 0.1 free space
+    wavelengths, and above the cutoff of the first TE mode of the substrate the impedance has no meaning. From there
+    on the impedance stays."""
+    return min(f, 0.1 * C0 / h, C0 / (4 * h * math.sqrt(er - 1))) if er > 1 else f
+
+
+def _z_dispersion(fn: float, u: float, er: float, ee0: float, ee: float) -> tuple[float, float, float]:
+    """(Z0(f) / Z0(0), exponent R17, exponent R8 - 1) of microstrip after Jansen and Kirschning (1983); fn in GHz mm,
+    effective permittivities at low frequency (ee0) and at f (ee). For h up to 0.1 free space wavelengths, W/h from
+    0.1 to 10 and permittivities up to 18."""
+    r4 = 0.016 + (0.0514 * er) ** 4.524
+    r5 = (fn / 28.843) ** 12
+    x6 = (er - 1) ** 6
+    r7 = 1.206 - 0.3144 * math.exp(-0.03891 * er ** 1.4) * (1 - math.exp(-0.267 * u ** 7))
+    r8 = 1.275 * (1 - math.exp(-0.004625 * 4.766 * math.exp(-3.228 * u ** 0.641) * er ** 1.674
+                               * (fn / 18.365) ** 2.745))
+    r9 = (5.086 * r4 * r5 / (0.3838 + 0.386 * r4) * math.exp(-22.2 * u ** 1.92) / (1 + 1.2992 * r5)
+          * x6 / (1 + 10 * x6))
+    r11 = (fn / 19.47) ** 6
+    r11 /= 1 + 0.0962 * r11
+    r12 = 1 / (1 + 0.00245 * u * u)
+    r15 = 0.707 * (0.00044 * er ** 2.136 + 0.0184) * (fn / 12.3) ** 1.097
+    r16 = 1 + 0.0503 * er * er * r11 * (1 - math.exp(-((u / 15) ** 6)))
+    r17 = r7 * (1 - 1.1241 * r12 / r16 * math.exp(-0.026 * fn ** 1.15656 - r15))
+    low = (0.9408 - r9) * ee0 ** (1 + r8) - 0.9603
+    # a line almost in air has no dispersion, and the formula no value there
+    return ((0.9408 * ee ** (1 + r8) - 0.9603) / low) ** r17 if low > 0.02 else 1.0, r17, r8
+
+
 @lru_cache(maxsize=8192)     # pure: a circuit analysis asks for the same values many times
 def microstrip(f: float, w: float, h: float, t: float, er: float, tand: float, cond: float):
     z0s, ee0 = microstrip_static(w, h, t, er)
     ee = microstrip_eeff(f, w, h, er, ee0)
-    z0 = z0s * math.sqrt(ee0 / ee) * (ee - 1) / (ee0 - 1) if ee0 > 1 + 1e-9 else z0s
+    fz = _f_dispersion(f, h, er)
+    ez = ee if fz == f else microstrip_eeff(fz, w, h, er, ee0)
+    z0 = z0s * _z_dispersion(fz * h * 1e-6, w / h, er, ee0, ez)[0]
     beta = 2 * math.pi * f * math.sqrt(ee) / C0
     ad = math.pi * f / C0 * er * (ee - 1) / (math.sqrt(ee) * (er - 1)) * tand if er > 1 else 0.0
-    ac = surface_resistance(f, cond) / (z0 * w)
+    ac = microstrip_loss(surface_resistance(f, cond), z0s, w, h, t)
     return z0, complex(ad + ac, beta)
 
 
@@ -130,33 +198,156 @@ def open_end_extension(w: float, h: float, t: float, er: float) -> float:
     return 0.412 * h * (ee + 0.3) * (u + 0.264) / ((ee - 0.258) * (u + 0.8))
 
 
+def _coupled_thin(w: float, s: float, h: float, er: float) -> tuple[tuple[float, float], tuple[float, float]]:
+    """((Z0e, eeff_e), (Z0o, eeff_o)) of symmetric coupled strips without thickness at low frequency (Kirschning-
+    Jansen 1984), for W/h and S/h from 0.1 to 10."""
+    u, g = w / h, min(max(s / h, 0.01), 50.0)
+    z0, e0 = microstrip_static(w, h, 0.0, er)
+    # effective permittivities
+    v = u * (20 + g * g) / (10 + g * g) + g * math.exp(-g)
+    ee = _eeff0(v, er)
+    ao = 0.7287 * (e0 - (er + 1) / 2) * (1 - math.exp(-0.179 * u))
+    bo = 0.747 * er / (0.15 + er)
+    co = bo - (bo - 0.207) * math.exp(-0.414 * u)
+    do = 0.593 + 0.694 * math.exp(-0.562 * u)
+    eo = ((er + 1) / 2 + ao - e0) * math.exp(-co * g ** do) + e0
+    # impedances
+    q1 = 0.8695 * u ** 0.194
+    q2 = 1 + 0.7519 * g + 0.189 * g ** 2.31
+    q3 = 0.1975 + (16.6 + (8.4 / g) ** 6) ** -0.387 + math.log(g ** 10 / (1 + (g / 3.4) ** 10)) / 241
+    q4 = 2 * q1 / q2 / (math.exp(-g) * u ** q3 + (2 - math.exp(-g)) * u ** -q3)
+    q5 = 1.794 + 1.14 * math.log(1 + 0.638 / (g + 0.517 * g ** 2.43))
+    q6 = 0.2305 + math.log(g ** 10 / (1 + (g / 5.8) ** 10)) / 281.3 + math.log(1 + 0.598 * g ** 1.154) / 5.1
+    q7 = (10 + 190 * g * g) / (1 + 82.3 * g ** 3)
+    q8 = math.exp(-6.5 - 0.95 * math.log(g) - (g / 0.15) ** 5)
+    q9 = math.log(q7) * (q8 + 1 / 16.5)
+    q10 = q4 - q5 / q2 * math.exp(math.log(u) * q6 * u ** -q9)
+    ze, zo = (z0 * math.sqrt(e0 / e) / (1 - z0 / ETA0 * math.sqrt(e0) * q) for e, q in ((ee, q4), (eo, q10)))
+    return (ze, ee), (zo, eo)
+
+
+def _capacitances(z0: float, ee: float) -> tuple[float, float]:
+    """Capacitance per metre with and without the dielectric."""
+    return math.sqrt(ee) / (C0 * z0), 1 / (C0 * z0 * math.sqrt(ee))
+
+
+@lru_cache(maxsize=4096)
+def coupled_microstrip_static(w: float, s: float, h: float, t: float, er: float):
+    """((Z0e, eeff_e), (Z0o, eeff_o)) of symmetric coupled microstrip at low frequency: Kirschning-Jansen, with what
+    the strip thickness t adds to the capacitances. The outer edge of a strip gains as much as one edge of the single
+    strip. The inner edge gains the same for a wide gap; in a narrow one it has hardly any field in the even mode
+    (the square of its share of the fringing capacitance), and the side walls of the gap in the odd mode. A strip
+    wider than 10 h adds what it adds to a single line."""
+    known = min(w, 10 * h)
+    thin = _coupled_thin(known, s, h, er)
+    if t <= 0 and w == known:
+        return thin
+    c0, c0_air = _capacitances(*microstrip_static(w, h, 0.0, er))
+    c1, c1_air = _capacitances(*microstrip_static(w, h, t, er)) if t > 0 else (c0, c0_air)
+    ck, ck_air = _capacitances(*microstrip_static(known, h, 0.0, er)) if w > known else (c0, c0_air)
+    edge, edge_air = (c1 - c0) / 2, (c1_air - c0_air) / 2
+    plate = EPS0 * known / h
+    share = min(max((_capacitances(*thin[0])[1] - plate) / ((ck_air - plate) / 2) - 1, 0.0), 1.0)
+    walls = 2 * EPS0 * gap_walls(t / s)              # to the electric wall in the middle of the gap
+    out = []
+    for mode, inner, inner_air in ((thin[0], share ** 2 * edge, share ** 2 * edge_air),
+                                   (thin[1], math.hypot(edge, walls), math.hypot(edge_air, walls))):
+        c, c_air = _capacitances(*mode)
+        c, c_air = c + c0 - ck + edge + inner, c_air + c0_air - ck_air + edge_air + inner_air
+        out.append((1 / (C0 * math.sqrt(c * c_air)), c / c_air))
+    return out[0], out[1]
+
+
+@lru_cache(maxsize=4096)
+def _coupled_r(w: float, s: float, h: float, t: float) -> tuple[float, float]:
+    return tuple(loss_factor(lambda n, tm: coupled_microstrip_static(
+        w - 2 * n, s + 2 * n, h + 2 * n, tm - 2 * n, 1.0)[mode][0], t, w) for mode in (0, 1))
+
+
+def coupled_microstrip_eeff(f: float, w: float, s: float, h: float, er: float, ee_e: float,
+                            ee_o: float) -> tuple[float, float]:
+    """Even and odd effective permittivity over frequency (Kirschning-Jansen 1984) from the static ones."""
+    u, g = w / h, min(max(s / h, 0.01), 50.0)
+    fn = f * 1e-9 * h * 1e3                       # GHz * mm
+    p1 = 0.27488 + (0.6315 + 0.525 / (1 + 0.0157 * fn) ** 20) * u - 0.065683 * math.exp(-8.7513 * u)
+    p2 = 0.33622 * (1 - math.exp(-0.03442 * er))
+    p3 = 0.0363 * math.exp(-4.6 * u) * (1 - math.exp(-((fn / 38.7) ** 4.97)))
+    p4 = 1 + 2.751 * (1 - math.exp(-((er / 15.916) ** 8)))
+    p5 = 0.334 * math.exp(-3.3 * (er / 15) ** 3) + 0.746
+    p6 = p5 * math.exp(-((fn / 18) ** 0.368))
+    p7 = 1 + 4.069 * p6 * g ** 0.479 * math.exp(-1.347 * g ** 0.595 - 0.17 * g ** 2.5)
+    fe = p1 * p2 * ((p3 * p4 + 0.1844 * p7) * fn) ** 1.5763
+    p8 = 0.7168 * (1 + 1.076 / (1 + 0.0576 * (er - 1)))
+    p9 = p8 - 0.7913 * (1 - math.exp(-((fn / 20) ** 1.424))) * math.atan(2.481 * (er / 8) ** 0.946)
+    p10 = 0.242 * (er - 1) ** 0.55
+    p11 = 0.6366 * (math.exp(-0.3401 * fn) - 1) * math.atan(1.263 * (u / 3) ** 1.629)
+    p12 = p9 + (1 - p9) / (1 + 1.183 * u ** 1.376)
+    p13 = 1.695 * p10 / (0.414 + 1.605 * p10)
+    p14 = 0.8928 + 0.1072 * (1 - math.exp(-0.42 * (fn / 20) ** 3.215))
+    p15 = abs(1 - 0.8928 * (1 + p11) * math.exp(-p13 * g ** 1.092) * p12 / p14)
+    fo = p1 * p2 * ((p3 * p4 + 0.1844) * fn * p15) ** 1.5763
+    return er - (er - ee_e) / (1 + fe), er - (er - ee_o) / (1 + fo)
+
+
+def coupled_microstrip_z(f: float, w: float, s: float, h: float, t: float, er: float) -> tuple[float, float]:
+    """Even and odd impedance over frequency (Kirschning-Jansen 1984) from the static ones and the dispersion of the
+    single line."""
+    (ze0, ee_e0), (zo0, ee_o0) = coupled_microstrip_static(w, s, h, t, er)
+    if er <= 1:
+        return ze0, zo0
+    f = _f_dispersion(f, h, er)
+    ee_o = coupled_microstrip_eeff(f, w, s, h, er, ee_e0, ee_o0)[1]
+    u, g, x = w / h, min(max(s / h, 0.01), 50.0), er - 1
+    fn = f * h * 1e-6                             # GHz * mm
+    z1, e10 = microstrip_static(w, h, t, er)
+    e1 = microstrip_eeff(f, w, h, er, e10)
+    ratio, r17, r8 = _z_dispersion(fn, u, er, e10, e1)
+    # even mode
+    q11 = 0.893 * (1 - 0.3 / (1 + 0.7 * x))
+    q12 = 2.121 * (fn / 20) ** 4.91 / (1 + q11 * (fn / 20) ** 4.91) * math.exp(-2.87 * g) * g ** 0.902
+    q13 = 1 + 0.038 * (er / 8) ** 5.1
+    q14 = 1 + 1.203 * (er / 15) ** 4 / (1 + (er / 15) ** 4)
+    q15 = 1.887 * math.exp(-1.5 * g ** 0.84) * g ** q14 / (
+        1 + 0.41 * (fn / 15) ** 3 * u ** (2 / q13) / (0.125 + u ** (1.626 / q13)))
+    q16 = (1 + 9 / (1 + 0.403 * x * x)) * q15
+    q17 = 0.394 * (1 - math.exp(-1.47 * (u / 7) ** 0.672)) * (1 - math.exp(-4.25 * (fn / 20) ** 1.87))
+    q18 = 0.61 * (1 - math.exp(-2.13 * (u / 8) ** 1.593)) / (1 + 6.544 * g ** 4.17)
+    q19 = 0.21 * g ** 4 / ((1 + 0.18 * g ** 4.9) * (1 + 0.1 * u * u) * (1 + (fn / 24) ** 3))
+    q20 = (0.09 + 1 / (1 + 0.1 * x ** 2.7)) * q19
+    q21 = abs(1 - 42.54 * g ** 0.133 * math.exp(-0.812 * g) * u ** 2.5 / (1 + 0.033 * u ** 2.5))
+    re = (fn / 28.843) ** 12
+    qe = 0.016 + (0.0514 * er * q21) ** 4.524
+    de = (5.086 * qe * re / (0.3838 + 0.386 * qe) * math.exp(-22.2 * u ** 1.92) / (1 + 1.2992 * re)
+          * x ** 6 / (1 + 10 * x ** 6))
+    ce = 1 + r8 - q12 + q16 - q17 + q18 + q20
+    low = (0.9408 - de) * e10 ** ce - 0.9603
+    ze = ze0 * ((0.9408 * e1 ** ce - 0.9603) / low) ** r17 if low > 0.02 else ze0
+    # odd mode
+    z1 *= ratio
+    x12 = (x / 13) ** 12
+    q22 = 0.925 * (fn / (30 - 22.2 * x12 / (1 + 3 * x12) - 15.16 / (1 + 0.196 * x * x))) ** 1.536 / (
+        1 + 0.3 * (fn / 30) ** 1.536)
+    q27 = 0.4 * g ** 0.84 * (1 + 2.5 * x ** 1.5 / (5 + x ** 1.5))
+    q23 = 1 + 0.005 * fn * q27 / ((1 + 0.812 * (fn / 15) ** 1.9) * (1 + 0.025 * u * u))
+    q28 = 0.149 * x ** 3 / (94.5 + 0.038 * x ** 3)
+    q24 = 2.506 * q28 * u ** 0.894 / (3.575 + u ** 0.894) * ((1 + 1.3 * u) * fn / 99.25) ** 4.29
+    q25 = 0.3 * fn * fn / (10 + fn * fn) * (1 + 2.333 * x * x / (5 + x * x))
+    zo = z1 + (zo0 * (ee_o / ee_o0) ** q22 - z1 * q23) / (1 + q24 + (0.46 * g) ** 2.2 * q25)
+    return ze, zo
+
+
 @lru_cache(maxsize=8192)     # pure: a circuit analysis asks for the same values many times
 def coupled_microstrip(f: float, w: float, s: float, h: float, t: float, er: float, tand: float, cond: float):
-    """((Z0e, gamma_e), (Z0o, gamma_o)) of symmetric coupled microstrip (Garg-Bahl, static modes)."""
-    from scipy.special import ellipk
-
-    def caps(eps: float) -> tuple[float, float]:
-        z0, ee = microstrip_static(w, h, t, eps)
-        cp = EPS0 * eps * w / h
-        cf = 0.5 * (math.sqrt(ee) / (C0 * z0) - cp)
-        a = math.exp(-0.1 * math.exp(2.33 - 2.53 * w / h))
-        cf2 = cf / (1 + a * (h / s) * math.tanh(8 * s / h)) * math.sqrt(eps / ee)
-        k = (s / h) / (s / h + 2 * w / h)
-        kp = math.sqrt(1 - k * k)
-        cga = EPS0 * ellipk(kp * kp) / ellipk(k * k)
-        cgd = EPS0 * eps / math.pi * math.log(1 / math.tanh(math.pi * s / (4 * h))) + \
-            0.65 * cf * (0.02 * math.sqrt(eps) / (s / h) + 1 - eps ** -2)
-        return cp + cf + cf2, cp + cf + cga + cgd
-    ce, co = caps(er)
-    ce1, co1 = caps(1.0)
+    """((Z0e, gamma_e), (Z0o, gamma_o)) of symmetric coupled microstrip."""
     rs = surface_resistance(f, cond)
+    static = (_, ee_e), (_, ee_o) = coupled_microstrip_static(w, s, h, t, er)
+    ees = coupled_microstrip_eeff(f, w, s, h, er, ee_e, ee_o) if er > 1 else (ee_e, ee_o)
+    zs = coupled_microstrip_z(f, w, s, h, t, er)
     out = []
-    for c, c1 in ((ce, ce1), (co, co1)):
-        z0 = 1 / (C0 * math.sqrt(c * c1))
-        ee = c / c1
+    for (z_low, _), z0, ee, r in zip(static, zs, ees, _coupled_r(w, s, h, t) if rs else (0.0, 0.0)):
         beta = 2 * math.pi * f * math.sqrt(ee) / C0
         ad = math.pi * f / C0 * er * (ee - 1) / (math.sqrt(ee) * (er - 1)) * tand if er > 1 else 0.0
-        out.append((z0, complex(ad + rs / (z0 * w), beta)))
+        out.append((z0, complex(ad + rs * r / (2 * z_low), beta)))
     return out[0], out[1]
 
 
@@ -168,35 +359,50 @@ def _kk(k: float) -> float:
     return float(ellipk(k * k) / ellipk(1 - k * k))
 
 
+@lru_cache(maxsize=4096)
 def cpw_static(w: float, s: float, h: float, t: float, er: float, backed: bool) -> tuple[float, float]:
     """(Z0, effective permittivity) of a coplanar waveguide at low frequency: centre strip w, gaps s, on a
-    substrate of height h, with a ground plane under the substrate if backed (conformal mapping, thickness
-    correction after Gupta)."""
-    a, b = w / 2, w / 2 + s
-    k0 = a / b
-    r0 = _kk(k0)
-    if backed:
-        r3 = _kk(math.tanh(math.pi * a / (2 * h)) / math.tanh(math.pi * b / (2 * h)))
-        ee = (r0 + er * r3) / (r0 + r3)
-        z0 = 60 * math.pi / math.sqrt(ee) / (r0 + r3)
-    else:
-        r1 = _kk(math.sinh(math.pi * a / (2 * h)) / math.sinh(math.pi * b / (2 * h)))
-        ee = 1 + (er - 1) / 2 * r1 / r0
-        z0 = 30 * math.pi / math.sqrt(ee) / r0
+    substrate of height h, with a ground plane under the substrate if backed. Conformal mapping, the gaps filled
+    with air. The metal thickness t adds the side walls of the gaps (gap_walls); the field at the edges of a strip
+    narrower than its gaps is stronger than between wide plates, by the factor q of the charge at the edges of the
+    thin line. The top grounds of a backed line can only add capacitance to the microstrip of the same strip: with
+    wide gaps it is that microstrip."""
+    k = w / (w + 2 * s)
+    r0 = _kk(k)
+    side = 0.0
     if t > 0:
-        d = 1.25 * t / math.pi * (1 + math.log(4 * math.pi * w / t))
-        ke = min((a + d / 2) / (b - d / 2), 1 - 1e-9)
-        et = ee - 0.7 * (ee - 1) * t / s / (r0 + 0.7 * t / s)
-        z0 = z0 * r0 / _kk(ke) * math.sqrt(ee / et) if backed else 30 * math.pi / math.sqrt(et) / _kk(ke)
-        ee = et
-    return z0, ee
+        from scipy.special import ellipk
+        q = (math.pi / (2 * float(ellipk(1 - k * k)))) ** 2 / k
+        d = s * w / (s + w)
+        side = q * d / s * gap_walls(t / d)
+    x, y = math.pi * w / (4 * h), math.pi * (w + 2 * s) / (4 * h)
+    if backed:
+        r3 = _kk(math.tanh(x) / math.tanh(y))
+        z, e = microstrip_static(w, h, t, er)
+        c_ms = ETA0 * math.sqrt(e) / (2 * z)
+        c, c_air = max(r0 + er * r3 + side, c_ms), max(r0 + r3 + side, c_ms / e)
+    else:
+        c_air = 2 * r0 + side
+        c = c_air + (er - 1) * _kk(math.sinh(x) / math.sinh(y))
+    return ETA0 / (2 * math.sqrt(c * c_air)), c / c_air
+
+
+@lru_cache(maxsize=4096)
+def _cpw_r(w: float, s: float, h: float, t: float, backed: bool) -> float:
+    return loss_factor(lambda n, tm: cpw_static(w - 2 * n, s + 2 * n, h + 2 * n, tm - 2 * n, 1.0, backed)[0], t, w)
+
+
+def cpw_loss(rs: float, z0: float, w: float, s: float, h: float, t: float, backed: bool) -> float:
+    """Conductor attenuation (Np/m) of a coplanar waveguide of impedance z0 with the surface resistance rs: strip,
+    top grounds and, if backed, the ground plane."""
+    return rs * _cpw_r(w, s, h, t, backed) / (2 * z0) if rs else 0.0
 
 
 def cpw(f: float, w: float, s: float, h: float, t: float, er: float, tand: float, cond: float,
         backed: bool = False):
-    """(Z0, gamma) of a coplanar waveguide: dispersion after Frankel, conductor loss after Gupta."""
-    z0, eq = cpw_static(w, s, h, t, er, backed)
-    ee = eq
+    """(Z0, gamma) of a coplanar waveguide: dispersion after Frankel, conductor loss by Wheeler's rule."""
+    zs, eq = cpw_static(w, s, h, t, er, backed)
+    z0, ee = zs, eq
     if f > 0 and er > 1:
         fte = C0 / (4 * h * math.sqrt(er - 1))
         q = math.log10(w / h)
@@ -204,25 +410,10 @@ def cpw(f: float, w: float, s: float, h: float, t: float, er: float, tand: float
         v = 0.43 - 0.86 * q + 0.54 * q * q
         a = 10 ** (u * math.log10(w / s) + v)
         ee = (math.sqrt(eq) + (math.sqrt(er) - math.sqrt(eq)) / (1 + a * (f / fte) ** -1.8)) ** 2
-        z0 = z0 * math.sqrt(eq / ee)
+        z0 = zs * math.sqrt(eq / ee)
     beta = 2 * math.pi * f * math.sqrt(ee) / C0
     ad = math.pi * f / C0 * er * (ee - 1) / (math.sqrt(ee) * (er - 1)) * tand if er > 1 else 0.0
-    return z0, complex(ad + cpw_conductor_loss(f, w, s, t, cond, ee, z0), beta)
-
-
-def cpw_conductor_loss(f: float, w: float, s: float, t: float, cond: float, ee: float, z0: float) -> float:
-    """Conductor attenuation (Np/m) of a coplanar waveguide, strip and both grounds (Gupta)."""
-    rs = surface_resistance(f, cond)
-    if rs == 0:
-        return 0.0
-    a, b = w / 2, w / 2 + s
-    k = a / b
-    t = max(t, 1e-7)
-    from scipy.special import ellipk
-    kk, kp = float(ellipk(k * k)), float(ellipk(1 - k * k))
-    pa = (math.pi + math.log(4 * math.pi * a * (1 - k) / (t * (1 + k)))) / a
-    pb = (math.pi + math.log(4 * math.pi * b * (1 - k) / (t * (1 + k)))) / b
-    return rs * math.sqrt(ee) / (480 * math.pi * kk * kp * (1 - k * k)) * (pa + pb)
+    return z0, complex(ad + cpw_loss(surface_resistance(f, cond), zs, w, s, h, t, backed), beta)
 
 
 @lru_cache(maxsize=8192)     # pure: a circuit analysis asks for the same values many times
@@ -266,21 +457,39 @@ def tee_y(f: float, w1: float, w2: float, w3: float, h: float, t: float, er: flo
 
 
 # ---- stripline and coax -------------------------------------------------------------------------------
+def _wheeler_stripline(w: float, b: float, t: float) -> float:
+    """Z0 in air of a centred strip of thickness t between two ground planes b apart (Wheeler 1978)."""
+    x = min(t / b, 0.9)
+    dw = 0.0
+    if x > 0:
+        m = 2 / (1 + 2 * x / (3 * (1 - x)))
+        dw = x / (math.pi * (1 - x)) * (1 - 0.5 * math.log(
+            (x / (2 - x)) ** 2 + (0.0796 * x / (w / b + 1.1 * x)) ** m))
+    u = 1 / (w / (b * (1 - x)) + dw)                      # (b - t) / effective width
+    g = 8 / math.pi * u
+    return ETA0 / (4 * math.pi) * math.log(1 + 4 / math.pi * u * (g + math.sqrt(g * g + 6.27)))
+
+
+@lru_cache(maxsize=4096)
+def stripline_static(w: float, b: float, t: float, er: float) -> float:
+    """Z0 of a centred strip between two ground planes b apart: the exact result for a strip without thickness
+    (Cohn), lowered by the thickness t as in Wheeler's formula."""
+    k = math.pi * w / (2 * b)
+    thin = ETA0 / (4 * _kk(math.tanh(k)))
+    return thin * _wheeler_stripline(w, b, t) / _wheeler_stripline(w, b, 0.0) / math.sqrt(er)
+
+
+@lru_cache(maxsize=4096)
+def _stripline_r(w: float, b: float, t: float) -> float:
+    return loss_factor(lambda n, tm: stripline_static(w - 2 * n, b + 2 * n, tm - 2 * n, 1.0), t, w)
+
+
 def stripline(f: float, w: float, b: float, t: float, er: float, tand: float, cond: float):
-    from scipy.special import ellipk
-    k = 1 / math.cosh(math.pi * w / (2 * b))
-    kp = math.tanh(math.pi * w / (2 * b))
-    z0 = ETA0 / (4 * math.sqrt(er)) * ellipk(k * k) / ellipk(kp * kp)
+    z0 = stripline_static(w, b, t, er)
     beta = 2 * math.pi * f * math.sqrt(er) / C0
     ad = math.pi * f * math.sqrt(er) / C0 * tand
     rs = surface_resistance(f, cond)
-    tt = min(max(t, 1e-3 * b), 0.5 * b)
-    if math.sqrt(er) * z0 < 120:
-        a = 1 + 2 * w / (b - tt) + (b + tt) / (math.pi * (b - tt)) * math.log((2 * b - tt) / tt)
-        ac = 2.7e-3 * rs * er * z0 / (30 * math.pi * (b - tt)) * a
-    else:
-        bb = 1 + b / (0.5 * w + 0.7 * tt) * (0.5 + 0.414 * tt / w + math.log(4 * math.pi * w / tt) / (2 * math.pi))
-        ac = 0.16 * rs / (z0 * b) * bb
+    ac = rs * _stripline_r(w, b, t) / (2 * z0) if rs else 0.0
     return z0, complex(ad + ac, beta)
 
 

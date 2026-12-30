@@ -95,12 +95,12 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | | Attenuator | Loss, Z0 | matched resistive pi network |
 | | DC Block, DC Feed | | ideal: open at DC and short above / short at DC and open above |
 | Microstrip | Substrate | Er, H, T, TanD, Cond | used by every line that names it in *Subst*; several substrates per schematic are fine |
-| | Microstrip Line | W, L | Hammerstad-Jensen, dispersion after Kirschning-Jansen, conductor and dielectric loss |
+| | Microstrip Line | W, L | Hammerstad-Jensen, dispersion after Kirschning-Jansen, conductor and dielectric loss ([formulas, accuracy and range of all lines](LINE_FORMULAS.md)) |
 | | Microstrip Open Stub, Short Stub | W, L | as the line, open end with its length extension; the short includes the inductance of the via of line width that shorts it |
-| | Coupled Microstrip | W, S, L | symmetric pair, even and odd mode (Garg-Bahl), four pins; a pin connected to nothing is an open end with its fringing capacitance |
+| | Coupled Microstrip | W, S, L | symmetric pair, even and odd mode (Kirschning-Jansen), four pins; a pin connected to nothing is an open end with its fringing capacitance |
 | Discontinuities | Tee, Cross, Corner, Mitered Bend (50 %), Step, Gap | W1..W4, S | closed-form junction models (Hammerstad, Kirschning-Jansen-Koster); the lines attach at their edges |
 | | Rounded Bend | W, Radius | 90 degree circular bend: a line of the arc length of its centre line; the lines attach at the ends of the arc |
-| Other lines | Coplanar Line | W, S, L, Backed | coplanar waveguide, conformal mapping with the thickness correction after Gupta and the dispersion after Frankel; *Backed* adds a ground plane under the substrate |
+| Other lines | Coplanar Line | W, S, L, Backed | coplanar waveguide, conformal mapping with the side walls of the gaps and the dispersion after Frankel; *Backed* adds a ground plane under the substrate |
 | | Via to Ground | D, N, P | N round vias of diameter D in a row at pitch P through the substrate: partial inductances with their images in the ground plane and the mutual coupling, skin-effect resistance of the barrels |
 | | Stripline | W, L | centred strip between two ground planes spaced H |
 | | Coaxial Line | Di, Do, Er, TanD, Cond, L | TEM with dielectric and conductor loss |
@@ -151,7 +151,8 @@ substrate and widths of the schematic, metal thickness included, in a shielded b
 the highest sweep frequency. It gives the dispersion, the impedance and the dielectric loss; the conductor loss
 is added from the surface resistance. The length is applied in the circuit, so changing a length needs no new
 solve. Each cross-section is solved once (about 10 s) and cached next to the project results. Junctions,
-coupled lines and the open-end corrections keep their closed-form models.
+coupled lines and the open-end corrections keep their closed-form models. Sources, accuracy and frequency
+limits of the closed forms are in [LINE_FORMULAS.md](LINE_FORMULAS.md).
 
 ## 3D designs as blocks
 

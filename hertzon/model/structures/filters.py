@@ -232,30 +232,29 @@ def coupled_lines(sub: Substrate, z0e: float, z0o: float, f_ghz: float) -> tuple
     return 1e3 * math.exp(x[0]), 1e3 * math.exp(x[1]), ee
 
 
-def coupled_gap(sub: Substrate, w_mm: float, kc: float, f_ghz: float) -> tuple[float, float]:
-    """Gap (mm) of coupled microstrip of width w_mm with the coupling (Z0e - Z0o) / (Z0e + Z0o) = kc, and the mean
-    effective permittivity."""
+def coupled_modes(sub: Substrate, w_mm: float, s_mm: float, f_ghz: float) -> tuple[float, float, float, float]:
+    """Even and odd mode impedance (ohm) and phase constant (1/mm) of coupled microstrip."""
+    from ...solver.tlines import coupled_microstrip
+    (ze, ge), (zo, go) = coupled_microstrip(f_ghz * 1e9, w_mm * 1e-3, s_mm * 1e-3, sub.h * 1e-3, sub.t * 1e-6, sub.er,
+                                            0.0, sub.sigma)
+    return ze, zo, ge.imag * 1e-3, go.imag * 1e-3
+
+
+def inverter_gap(sub: Substrate, w_mm: float, k: float, f_ghz: float) -> float:
+    """Gap (mm) of coupled microstrip of width w_mm with the impedance inverter (Z0e - Z0o) / 2 = k ohm."""
     from scipy.optimize import brentq
 
-    from ...solver.tlines import coupled_microstrip
-    h, t, f, w = sub.h * 1e-3, sub.t * 1e-6, f_ghz * 1e9, w_mm * 1e-3
-
-    def modes(s):
-        return coupled_microstrip(f, w, s, h, t, sub.er, 0.0, sub.sigma)
-
     def err(ls):
-        (ze, _), (zo, _) = modes(math.exp(ls))
-        return (ze - zo) / (ze + zo) - kc
-    lo, hi = math.log(1e-3 * h), math.log(20 * h)
-    ls = brentq(err, lo, hi) if err(lo) > 0 > err(hi) else (lo if err(lo) <= 0 else hi)
-    (_, ge), (_, go) = modes(math.exp(ls))
-    beta = (ge.imag + go.imag) / 2
-    return 1e3 * math.exp(ls), (beta * C0 / (2 * math.pi * f)) ** 2
+        ze, zo, _, _ = coupled_modes(sub, w_mm, math.exp(ls), f_ghz)
+        return (ze - zo) / 2 - k
+    lo, hi = math.log(1e-3 * sub.h), math.log(20 * sub.h)
+    return math.exp(brentq(err, lo, hi) if err(lo) > 0 > err(hi) else lo if err(lo) <= 0 else hi)
 
 
 class EdgeCoupledBandpass(Structure):
     """Parallel coupled half-wave resonators (Pozar 8.8): N+1 coupled sections of a quarter wavelength with
-    Z0e,o = Z0 (1 +- J Z0 + (J Z0)^2). Symmetric: section k and N+2-k share their variables."""
+    Z0e,o = Z0 (1 +- J Z0 + (J Z0)^2). Symmetric: section k and N+2-k share their variables. The design equations
+    give the width; gaps and lengths come from the exact two-port of a section (see sections)."""
     key = "edge"
     title = "Edge-coupled bandpass"
     category = "filter"
@@ -287,40 +286,76 @@ class EdgeCoupledBandpass(Structure):
         j.append(math.sqrt(math.pi * fbw / (2 * g[n] * g[n + 1])))
         return j
 
+    @staticmethod
+    def sections(spec: dict, sub: Substrate, w: float, lf: float) -> list[tuple[float, float]]:
+        """(gap, length) in mm of the coupled sections up to the middle, all strips of the width w, behind feed lines
+        of the same width and the length lf.
+
+        A coupled section with two open ends is an impedance inverter K = (Z0e - Z0o) / 2 between two series
+        reactances -(Z0e cot(theta_e) + Z0o cot(theta_o)) / 2. They vanish at f0 for the right length, and near it
+        they are pi / 4 (Z0e + Z0o) df / f0: two neighbours are a series resonator of the slope
+        x = pi / 8 (sum of their Z0e + Z0o). With K01^2 = R x1 FBW / (g0 g1) and K^2 = FBW^2 x x' / (g g') this
+        includes what the design equations leave out: the impedance of the sections with one common width, the
+        different velocities of the two modes, and the port behind the mismatched feed line."""
+        from scipy.optimize import brentq
+
+        from ...solver.tlines import microstrip
+        f0, n, fbw = spec["f0"], int(spec["n"]), spec["bw"] / 100
+        g, m = chebyshev_g(n, spec["ripple"]), (n + 2) // 2
+        zl, gamma = microstrip(f0 * 1e9, w * 1e-3, sub.h * 1e-3, sub.t * 1e-6, sub.er, 0.0, sub.sigma)
+        q = 1j * math.tan(gamma.imag * lf * 1e-3)
+        port = zl * (spec["z0"] + zl * q) / (zl + spec["z0"] * q)
+        total, share = [2 * zl] * (n + 1), 0.0          # Z0e + Z0o of every section, (K01 / |port|)^2
+        for _ in range(8):                              # the sums hardly depend on the gaps
+            pairs = [[a, b] for a, b in zip(total, total[1:])]
+            pairs[0][0] *= 1 - share                    # the port side reactance of the outer sections counts
+            pairs[-1][1] *= 1 - share                   # against their resonators
+            x = [math.pi / 8 * sum(p) for p in pairs]
+            ks = [math.sqrt(abs(port) ** 2 / port.real * x[0] * fbw / (g[0] * g[1]))]
+            ks += [fbw * math.sqrt(x[k - 1] * x[k] / (g[k] * g[k + 1])) for k in range(1, m)]
+            gaps = [inverter_gap(sub, w, k, f0) for k in ks]
+            half = [sum(coupled_modes(sub, w, s, f0)[:2]) for s in gaps]
+            total, share = half + half[n - m::-1], (ks[0] / abs(port)) ** 2
+        out = []
+        for k, s in enumerate(gaps):
+            ze, zo, be, bo = coupled_modes(sub, w, s, f0)
+            react = port.imag * share / (1 - share) if k == 0 else 0.0      # cancels what the port adds
+            quarter = math.pi / (be + bo)
+            out.append((s, brentq(lambda y: (ze / math.tan(be * y) + zo / math.tan(bo * y)) / 2 + react,
+                                  0.6 * quarter, 1.4 * quarter)))
+        return out
+
     def synthesis(self, spec: dict, sub: Substrate) -> Synthesis:
         from ...solver.tlines import open_end_extension
         f0, n, z0 = spec["f0"], int(spec["n"]), spec["z0"]
         js = self.inverters(n, spec["ripple"], spec["bw"] / 100)
         syn = Synthesis()
-        m = (n + 2) // 2                                 # sections up to the middle (the others mirror them)
-        zs = [(z0 * (1 + j + j * j), z0 * (1 - j + j * j)) for j in js[:m]]
         # one width for all sections, from the strongest (outer) coupling: with different widths the corner of a
         # wide resonator would touch the end of the narrower line before it (the gap between them is
         # S + (W_k - W_k+1)/2); the coupling of each section is set by its gap
-        w = coupled_lines(sub, *zs[0], f0)[0]
+        w = coupled_lines(sub, z0 * (1 + js[0] + js[0] ** 2), z0 * (1 - js[0] + js[0] ** 2), f0)[0]
         syn.variables.append(Variable("W", w, "width of all resonators"))
-        for k, (ze, zo) in enumerate(zs, 1):
-            s_k, ee = coupled_gap(sub, w, (ze - zo) / (ze + zo), f0)
-            # a quarter wavelength of the mean phase constant, less the open end extension of the free ends
-            lq = C0 / (f0 * 1e9) / math.sqrt(ee) * 1e3 / 4 - 1e3 * open_end_extension(
-                w * 1e-3, sub.h * 1e-3, sub.t * 1e-6, sub.er)
+        # the feed lines have the resonator width: a wider feed would reach past the gap and touch the open end
+        # of the first resonator beside it
+        lf = max(sub.lambda_g(w, f0) / 8, 2 * sub.h)
+        for k, (s_k, length) in enumerate(self.sections(spec, sub, w, lf), 1):
+            ze, zo, _, _ = coupled_modes(sub, w, s_k, f0)
+            # less the open end extension of the free ends
+            lq = length - 1e3 * open_end_extension(w * 1e-3, sub.h * 1e-3, sub.t * 1e-6, sub.er)
             pair = f" and {n + 2 - k}" if n + 2 - k != k else ""
             # the gaps get a wider range: the coupling depends on them steeply and the prototype is narrowband
             syn.variables.append(Variable(f"S{k}", s_k, f"section {k}{pair}: gap, coupling {(ze - zo) / (ze + zo):.3f} "
                                           f"(Z0e/Z0o {ze:.1f}/{zo:.1f} ohm)", lo=max(0.6 * s_k, sub.min_feature),
                                           hi=1.6 * s_k))
-            syn.variables.append(Variable(f"L{k}", lq, f"section {k}: length, a quarter wavelength"))
+            syn.variables.append(Variable(f"L{k}", lq, f"section {k}: length, about a quarter wavelength"))
             if s_k < sub.min_feature:
                 syn.warnings.append(f"S{k} = {s_k:.3f} mm is below the smallest gap: use fewer resonators, a smaller "
                                     "bandwidth or a thinner substrate")
-        # the feed lines have the resonator width: a wider feed would reach past the gap and touch the open end
-        # of the first resonator beside it
-        syn.variables.append(Variable("lf", max(sub.lambda_g(w, f0) / 8, 2 * sub.h), "feed line length (width W)",
-                                      include=False))
+        syn.variables.append(Variable("lf", lf, "feed line length (width W)", include=False))
         syn.note = (f"Chebyshev {spec['ripple']:g} dB, N = {n}: J Z0 = " + ", ".join(f"{j:.3f}" for j in js) +
-                    "; Z0e/Z0o = " + ", ".join(f"{a:.1f}/{b:.1f}" for a, b in zs) + " ohm (the outer sections "
-                    "first), realized with one width and the gap of each section. Each section is a quarter wavelength "
-                    "at f0 of the mean of the even and odd mode, less the open end.")
+                    ". One width for all sections, from the design equations of the outer ones. The gaps and lengths "
+                    "come from the exact two-port of a coupled section with its two open ends: they include the feed "
+                    "lines and the different velocities of the even and odd mode.")
         return syn
 
     def circuit(self, spec: dict, sub: Substrate, syn: Synthesis, name: str):
@@ -377,6 +412,7 @@ class StubBandstop(Structure):
     use = "Block a band of 10 to 40 %, e.g. a transmitter next to a receiver"
     status = AVAILABLE
     optimizer = "Latin Hypercube + Nelder-Mead"     # the passband match has local minima for gradients
+    chain_evaluations = 160                         # the edges of the stopband are met late
     ports = 2
     fields = (
         Field("f0", "Centre frequency", 3.0, "GHz", 0.05, 60),

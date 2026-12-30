@@ -5,10 +5,11 @@ permittivity, the guided wavelength, the losses and the electrical length; or it
 gives a wanted impedance (or cutoff frequency). Nothing is written into the project.
 
 The closed forms are those of the circuit simulator (hertzon.solver.tlines): microstrip, coupled microstrip,
-stripline, coplanar waveguide with and without a ground plane, and coaxial line. Added here:
-rectangular waveguide (TE10, exact; conductor loss after Pozar) and the substrate integrated waveguide (SIW),
-modelled as the dielectric filled waveguide of the effective width after Deslandes and Wu (2006),
-W_eff = W - 1.08 d^2/p + 0.1 d^2/W, valid for p/lambda_c < 0.25, and the rule p <= 2d for low leakage.
+stripline, coplanar waveguide with and without a ground plane, and coaxial line. Added here: rectangular waveguide
+(TE10, exact; conductor loss after Pozar), the substrate integrated waveguide (SIW), modelled as the dielectric
+filled waveguide of the effective width after Deslandes and Wu (2006), W_eff = W - 1.08 d^2/p + 0.1 d^2/W, valid
+for p/lambda_c < 0.25, with the rule p <= 2d for low leakage, and the first higher mode of the lines
+(higher_mode). Sources, accuracy and limits of all formulas: docs/LINE_FORMULAS.md.
 
 All values are SI (metres, hertz, ohm, S/m); the loss is in dB/m."""
 from __future__ import annotations
@@ -51,27 +52,30 @@ TYPES: dict[str, LineType] = {t.name: t for t in (
              (Param("W", "Strip width W", "1.1mm"), Param("H", "Substrate height H", "0.508mm"),
               Param("T", "Metal thickness T", "35um")) + _SUB,
              ("Z0",), ("W", "H"),
-             "Hammerstad-Jensen with strip thickness, dispersion after Kirschning-Jansen."),
+             "Hammerstad-Jensen with strip thickness, dispersion after Kirschning and Jansen. No solder mask."),
     LineType("Coupled microstrip",
              (Param("W", "Strip width W", "1mm"), Param("S", "Gap S", "0.3mm"),
               Param("H", "Substrate height H", "0.508mm"), Param("T", "Metal thickness T", "35um")) + _SUB,
              ("Z0e", "Z0o"), ("W", "S"),
-             "Even and odd modes after Garg-Bahl (static). Differential impedance 2 Z0o, common mode Z0e/2."),
+             "Even and odd modes after Kirschning and Jansen, with the side walls of thick strips. Differential "
+             "impedance 2 Z0o, common mode Z0e/2. Air in the gap, no solder mask."),
     LineType("Stripline",
              (Param("W", "Strip width W", "0.4mm"), Param("B", "Ground spacing B", "1mm"),
               Param("T", "Metal thickness T", "17um")) + _SUB,
              ("Z0",), ("W", "B"),
-             "Centred strip between two ground planes: exact zero thickness impedance (Cohn), loss after Pozar."),
+             "Centred strip between two ground planes: thick strip after Wheeler, exact without thickness (Cohn)."),
     LineType("Coplanar waveguide",
              (Param("W", "Centre strip W", "1mm"), Param("S", "Gap S", "0.2mm"),
               Param("H", "Substrate height H", "0.508mm"), Param("T", "Metal thickness T", "35um")) + _SUB,
              ("Z0",), ("W", "S"),
-             "No ground plane under the substrate. Conformal mapping, dispersion after Frankel."),
+             "No ground plane under the substrate. Conformal mapping with the side walls of the gaps, dispersion "
+             "after Frankel. Air in the gaps, no solder mask."),
     LineType("Grounded coplanar waveguide",
              (Param("W", "Centre strip W", "1mm"), Param("S", "Gap S", "0.2mm"),
               Param("H", "Substrate height H", "0.508mm"), Param("T", "Metal thickness T", "35um")) + _SUB,
              ("Z0",), ("W", "S"),
-             "Ground plane under the substrate (conductor backed). Vias to the top grounds are assumed."),
+             "Ground plane under the substrate (conductor backed), with vias to the top grounds beside the gaps. "
+             "Air in the gaps, no solder mask."),
     LineType("Coaxial line",
              (Param("Di", "Inner diameter", "1.27mm"), Param("Do", "Outer diameter (inside)", "4.11mm"))
              + _SUB, ("Z0",), ("Di", "Do"), "Exact TEM line."),
@@ -118,6 +122,10 @@ def _fmt_f(v: float) -> str:
     return f"{v:.4g} Hz"
 
 
+def _about(f: float) -> str:
+    return "about " + _fmt_f(float(f"{f:.3g}")) if math.isfinite(f) else "none"
+
+
 def _waveguide(f: float, a: float, b: float, er: float, tand: float, cond: float) -> dict:
     """TE10 of a filled rectangular waveguide: cutoffs, beta, wave impedances and attenuation."""
     k = 2 * math.pi * f * math.sqrt(er) / C0
@@ -142,6 +150,60 @@ def _waveguide(f: float, a: float, b: float, er: float, tand: float, cond: float
 def siw_width(w: float, d: float, p: float) -> float:
     """Effective width of the equivalent waveguide (Deslandes and Wu, 2006)."""
     return w - 1.08 * d * d / p + 0.1 * d * d / w
+
+
+# how to move the first higher mode up: what to change, its dimension, what to keep
+SCALE = {"Microstrip": ("thinner substrate", "H", " with the same W/H"),
+         "Coupled microstrip": ("thinner substrate", "H", " with the same W/H and S/H"),
+         "Stripline": ("smaller ground spacing", "B", " with the same W/B"),
+         "Coplanar waveguide": ("thinner substrate", "H", ""),
+         "Grounded coplanar waveguide": ("thinner substrate", "H", " with the same W/H and S/H"),
+         "Coaxial line": ("smaller line", "Do", " with the same Di/Do")}
+
+
+def higher_mode(kind: str, v: dict[str, float]) -> tuple[float, str]:
+    """(cutoff in Hz, name) of the first higher mode of a line, approximately: where the strip is half a wavelength
+    wide in the dielectric (the fringing field counts as 0.4 H on both sides), or where the substrate itself guides
+    a wave. TM0 of a substrate has no cutoff; it counts from where it runs as fast as the line and takes its power."""
+    n = math.sqrt(v["Er"])
+    if kind == "Coaxial line":
+        return C0 / (math.pi * (v["Di"] + v["Do"]) / 2 * n), "TE11"
+    if kind == "Stripline":
+        return min((C0 / (n * (2 * v["W"] + math.pi * v["B"] / 2)), "half a wave across the strip"),
+                   (C0 / (2 * n * v["B"]), "half a wave between the grounds"))
+    h = v["H"]
+    found = []
+    if kind != "Coplanar waveguide":
+        found.append((C0 / (n * (2 * v["W"] + 0.8 * h)), "half a wave across the strip"))
+    if kind == "Grounded coplanar waveguide":           # the top grounds and their vias close the substrate
+        found.append((C0 / (2 * n * h), "half a wave across the substrate"))
+    elif v["Er"] > 1:
+        q = h * math.sqrt(v["Er"] - 1)
+        found += [(C0 / (4 * q), "TE1 wave of the substrate"),
+                  (C0 * math.atan(v["Er"]) / (math.sqrt(2) * math.pi * q), "TM0 wave of the substrate")]
+    return min(found) if found else (math.inf, "")
+
+
+def _limits(kind: str, v: dict[str, float], f: float) -> list[str]:
+    """Warnings: first higher mode and the range of the formulas."""
+    out = []
+    fc, name = higher_mode(kind, v)
+    if f > fc:
+        what, key, keep = SCALE[kind]
+        size = float(f"{0.8 * v[key] * fc / f:.2g}")    # all sizes scale with 1/f; 20 % away from the cutoff
+        out.append(f"Above the first higher mode, {_about(fc)} ({name}): the line carries more than one mode and the "
+                   f"values no longer hold. With a {what} the mode starts higher: {key} of about {_fmt_len(size)} or "
+                   f"less{keep}.")
+    elif kind == "Microstrip" and f * v["H"] > 0.1 * C0:
+        out.append("H is more than a tenth of the wavelength in air: beyond the range of the dispersion formulas.")
+    elif kind == "Coupled microstrip" and f * v["H"] > 25e6:
+        out.append("f times H is more than 25 GHz mm: beyond the range of the dispersion formulas.")
+    depth = 1 / math.sqrt(math.pi * f * TL.MU0 * v["Cond"]) if v["Cond"] > 0 else 0.0
+    if 0 < v.get("T", 0) < depth:
+        out.append(f"T is less than the skin depth ({_fmt_len(depth)}): the loss is higher than shown.")
+    elif 0 < v.get("T", 0) < 3 * depth:
+        out.append(f"T is less than three skin depths ({_fmt_len(3 * depth)}): the loss is less accurate.")
+    return out
 
 
 def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0) -> Result:
@@ -172,6 +234,8 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0) -> Re
                    ("eeff even / odd", f"{eee:.4f} / {eeo:.4f}")]
         beta, alpha = (ge.imag + go.imag) / 2, (ge.real + go.real) / 2
         r.rows.append(("λg, loss, delay", "mean of even and odd mode"))
+        if not all(0.1 <= v[k] / v["H"] <= 10 for k in "WS"):
+            r.warnings.append("W/H or S/H outside 0.1 ... 10: the closed form is less accurate.")
     elif kind == "Stripline":
         if v["T"] >= v["B"]:
             raise ValueError("the strip must be thinner than the ground spacing")
@@ -179,7 +243,6 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0) -> Re
         beta, alpha = g.imag, g.real
         r.values.update(Z0=z0, eeff=v["Er"])
         r.rows += [("Z0", f"{z0:.3f} ohm"), ("Effective permittivity", f"{v['Er']:.4f}")]
-        r.warnings.append("Z0 for zero strip thickness (the thickness only enters the loss).")
     elif kind in ("Coplanar waveguide", "Grounded coplanar waveguide"):
         backed = kind.startswith("Grounded")
         z0, g = TL.cpw(f, v["W"], v["S"], v["H"], v["T"], v["Er"], v["TanD"], v["Cond"], backed)
@@ -193,11 +256,8 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0) -> Re
             raise ValueError("the inner diameter must be smaller than the outer one")
         z0, g = TL.coax(f, v["Di"], v["Do"], v["Er"], v["TanD"], v["Cond"])
         beta, alpha = g.imag, g.real
-        fte11 = C0 / (math.pi * (v["Di"] + v["Do"]) / 2 * math.sqrt(v["Er"]))
-        r.values.update(Z0=z0, eeff=v["Er"], fc_te11=fte11)
-        r.rows += [("Z0", f"{z0:.3f} ohm"), ("TE11 cutoff (approx.)", _fmt_f(fte11))]
-        if f > fte11:
-            r.warnings.append("Above the TE11 cutoff: the line is no longer single mode.")
+        r.values.update(Z0=z0, eeff=v["Er"], fc_te11=higher_mode(kind, v)[0])
+        r.rows.append(("Z0", f"{z0:.3f} ohm"))
     elif kind in ("Rectangular waveguide", "SIW"):
         if kind == "SIW":
             w, d, p = v["W"], v["D"], v["P"]
@@ -241,6 +301,10 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0) -> Re
                 r.warnings.append("p < 1.25 d: the vias nearly touch (hard to manufacture).")
     else:
         raise ValueError(f"unknown line type {kind}")
+    if kind in SCALE:
+        r.values["f_higher"] = higher_mode(kind, v)[0]
+        r.rows.append(("First higher mode", _about(r.values["f_higher"])))
+        r.warnings += _limits(kind, v, f)
     if beta:
         lg = 2 * math.pi / beta
         r.values.update(beta=beta, alpha=alpha, lambda_g=lg)

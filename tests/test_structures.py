@@ -451,6 +451,22 @@ def test_edge_coupled_bandpass_synthesis():
     assert db(s[1, 0, 0]) < -12 and db(s[0, 1, 0]) < -20 and db(s[2, 1, 0]) < -20
 
 
+@pytest.mark.parametrize("values,board", [({}, {}), ({"bw": 10}, {}), ({"n": 2, "bw": 4}, {}), ({"n": 5}, {}),
+                                          ({"z0": 75}, {}), ({"f0": 2.4, "bw": 10}, {"h": 1.6, "er": 4.4}),
+                                          ({"f0": 24}, {"h": 0.127, "er": 2.2, "t": 9})])
+def test_edge_coupled_bandpass_starts_with_the_passband_it_is_asked_for(values, board):
+    """The synthesis counts the feed lines, the common width and the two velocities of a coupled pair: the circuit
+    has the return loss of the prototype (0.1 dB ripple: 16.4 dB) without an optimization."""
+    p, r = _made("edge", values, substrate=ST.Substrate(**board))
+    f0, bw = values.get("f0", 5.0), values.get("bw", 6.0) / 100
+    f = f0 * (1 + bw * np.linspace(-1.5, 1.5, 301))
+    s = _s(p, r.designs[0], f)
+    inside = np.abs(f / f0 - 1) < 0.4 * bw
+    assert db(s[inside, 0, 0]).max() < -15
+    band = f[db(s[:, 1, 0]) > db(s[:, 1, 0]).max() - 3]
+    assert (band[0] + band[-1]) / 2 == pytest.approx(f0, rel=0.1 * bw)
+
+
 def test_open_stub_bandstop_blocks_the_band():
     from hertzon.model.structures.filters import chebyshev_edge
     assert chebyshev_edge(3, 0.1, 20) == pytest.approx(2.63, abs=0.01)
