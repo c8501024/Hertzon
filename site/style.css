@@ -55,12 +55,16 @@ img{max-width:100%;height:auto}
 
 /* the Hertzon window under the hero text, with buttons for further views */
 .gui{margin:0}
-.gui img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid #2a3a58;box-shadow:0 24px 70px rgba(0,0,0,.6);background:#0b1424}
+.gui-strip{display:flex;margin:0;padding:0;list-style:none;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:12px;border:1px solid #2a3a58;box-shadow:0 24px 70px rgba(0,0,0,.6);background:#0b1424}
+.gui-strip::-webkit-scrollbar{display:none}
+.gui-strip:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.gui-strip li{flex:0 0 100%;min-width:0;scroll-snap-align:start}
+.gui img{display:block;width:100%;height:auto;aspect-ratio:16/10}
 .gui figcaption{text-align:center;color:#9fb0c8;font-size:.92rem;margin:14px 0 12px}
 .gui-tabs{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .gui-tabs button{font:inherit;font-size:.9rem;color:#c6cedb;background:rgba(255,255,255,.05);border:1px solid #2f3f5f;border-radius:999px;padding:6px 14px;cursor:pointer}
 .gui-tabs button:hover{color:#fff;border-color:#5b6b85}
-.gui-tabs button[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:#1a1205;font-weight:600}
+.gui-tabs button[aria-current=true]{background:var(--accent);border-color:var(--accent);color:#1a1205;font-weight:600}
 /* recordings of the window (landing page and documentation) */
 .rec{margin:0 0 32px}
 .rec video,.rec img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line);box-shadow:0 18px 50px rgba(5,10,20,.22);background:#0b1424}

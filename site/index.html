@@ -60,19 +60,30 @@ built-in AI chat or with your own AI agent through MCP.</p>
 
 <section class="gui-band"><div class="wrap">
 <figure class="gui" id="gui">
-<img src="gui/gain.webp" alt="The Hertzon window: surface current and 3D gain of a 2.4 GHz antenna on its board" width="1600" height="1000" fetchpriority="high">
+<ul class="gui-strip" tabindex="0" aria-label="Views of the Hertzon window">
+<li><img src="gui/gain.webp" alt="The Hertzon window: Surface current and 3D gain of a 2.4 GHz antenna on its board, solved with the planar MoM" width="1600" height="1000"></li>
+<li><img data-src="gui/fem.webp" alt="The Hertzon window: 3D gain of a patch antenna, solved with the adaptive 3D FEM" width="1600" height="1000"></li>
+<li><img data-src="gui/field.webp" alt="The Hertzon window: Surface current on a hairpin filter" width="1600" height="1000"></li>
+<li><img data-src="gui/sparams.webp" alt="The Hertzon window: S11 of the patch antenna, with the frequencies the sweep has solved" width="1600" height="1000"></li>
+<li><img data-src="gui/schematic.webp" alt="The Hertzon window: A 2.4 GHz low-noise amplifier as a schematic" width="1600" height="1000"></li>
+<li><img data-src="gui/board.webp" alt="The Hertzon window: The same amplifier as a board layout" width="1600" height="1000"></li>
+<li><img data-src="gui/connectors.webp" alt="The Hertzon window: Edge-launch connectors from the library, in full 3D" width="1600" height="1000"></li>
+<li><img data-src="gui/dark.webp" alt="The Hertzon window: The same window in the dark theme" width="1600" height="1000"></li>
+</ul>
 <figcaption>Surface current and 3D gain of a 2.4 GHz antenna on its board, solved with the planar MoM</figcaption>
-<div class="gui-tabs" role="tablist" aria-label="Views of the Hertzon window"><button type="button" role="tab" aria-selected="true" data-src="gui/gain.webp" data-cap="Surface current and 3D gain of a 2.4 GHz antenna on its board, solved with the planar MoM">Current and gain</button><button type="button" role="tab" aria-selected="false" data-src="gui/fem.webp" data-cap="3D gain of a patch antenna, solved with the adaptive 3D FEM">3D FEM</button><button type="button" role="tab" aria-selected="false" data-src="gui/field.webp" data-cap="Surface current on a hairpin filter">Fields</button><button type="button" role="tab" aria-selected="false" data-src="gui/sparams.webp" data-cap="S11 of the patch antenna, with the frequencies the sweep has solved">S-parameters</button><button type="button" role="tab" aria-selected="false" data-src="gui/schematic.webp" data-cap="A 2.4 GHz low-noise amplifier as a schematic">Schematic</button><button type="button" role="tab" aria-selected="false" data-src="gui/board.webp" data-cap="The same amplifier as a board layout">Board</button><button type="button" role="tab" aria-selected="false" data-src="gui/connectors.webp" data-cap="Edge-launch connectors from the library, in full 3D">Connectors</button><button type="button" role="tab" aria-selected="false" data-src="gui/dark.webp" data-cap="The same window in the dark theme">Dark theme</button></div>
+<div class="gui-tabs">
+<button type="button" data-cap="Surface current and 3D gain of a 2.4 GHz antenna on its board, solved with the planar MoM" aria-current="true">Current and gain</button>
+<button type="button" data-cap="3D gain of a patch antenna, solved with the adaptive 3D FEM">3D FEM</button>
+<button type="button" data-cap="Surface current on a hairpin filter">Fields</button>
+<button type="button" data-cap="S11 of the patch antenna, with the frequencies the sweep has solved">S-parameters</button>
+<button type="button" data-cap="A 2.4 GHz low-noise amplifier as a schematic">Schematic</button>
+<button type="button" data-cap="The same amplifier as a board layout">Board</button>
+<button type="button" data-cap="Edge-launch connectors from the library, in full 3D">Connectors</button>
+<button type="button" data-cap="The same window in the dark theme">Dark theme</button>
+</div>
 </figure>
 </div></section>
-<script>
-(function(){
-  var g=document.getElementById("gui"), i=g.querySelector("img"), c=g.querySelector("figcaption"), b=g.querySelectorAll("button");
-  b.forEach(function(x){ x.addEventListener("click", function(){
-    b.forEach(function(y){ y.setAttribute("aria-selected", y===x ? "true" : "false"); });
-    i.src=x.dataset.src; i.alt="The Hertzon window: "+x.dataset.cap; c.textContent=x.dataset.cap; }); });
-})();
-</script>
+<script defer src="gui.js"></script>
 
 <dialog class="tour-dlg" id="tour" aria-label="Hertzon tour video">
 <button class="tour-close" type="button" aria-label="Close">&times;</button>
