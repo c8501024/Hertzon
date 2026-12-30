@@ -5,6 +5,12 @@ the GitHub release notes.
 
 ## Unreleased
 
+### Added
+- **Circuits, surface roughness:** the Substrate part and the Coaxial Line have a field for the RMS roughness of the metal. It
+  increases the conductor loss of all lines on the substrate, closed-form and full-wave, by the same factor as in the
+  Transmission Line Calculator and the 3D solver. A 3D layout made from the circuit takes it over, and a circuit made from a 3D
+  design takes that of the traces.
+
 ### Fixed
 - **Planar MoM on a Mac with Apple Silicon:** an analysis with **As drawn** no longer stops now and then right after its start
   ("OMP: Error #13" in `solver.log`; an optimization then said "The starting design could not be evaluated"). The OpenMP library
@@ -21,9 +27,6 @@ local model is loaded. The 3D FEM and its results are those of 0.5.5.
 - **Transmission Line Calculator, surface roughness:** a field for the RMS roughness of the metal, also in the MCP tool
   `line_calc`. It increases the conductor loss of every line type, of the formulas and of the simulation, by the same factor
   (Hammerstad and Jensen) as in the 3D solver. The default 0 is smooth metal, as before.
-- **Circuits, surface roughness:** the Substrate part and the Coaxial Line have a field for the RMS roughness of the metal. It
-  increases the conductor loss of all lines on the substrate, closed-form and full-wave, by the same factor. A 3D layout made
-  from the circuit takes it over, and so does a circuit made from a 3D design.
 - **AI Chat with Local AI, loading bar:** the chat shows when the model is loaded into memory, with the first message, after an
   analysis and after a pause, and then when it reads the conversation. The bar has a value in GB where the progress can be
   measured; where it cannot (memory of a graphics card), it only moves.

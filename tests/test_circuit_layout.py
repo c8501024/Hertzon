@@ -104,6 +104,18 @@ def test_surface_roughness_goes_to_the_layout_and_back():
         assert sub.props["Roughness"] == "1.8um"
 
 
+@pytest.mark.parametrize("ground", ["0um", "3um"])
+def test_circuit_from_3d_takes_the_roughness_of_the_traces(ground):
+    from hertzon.model import circuit_from_3d as CF
+    p, d = _circuit(P("Port1", 0, 0), _line("MS1", 40, 0, L="10mm"), P("Port2", 80, 0))
+    d.components[0].props["Roughness"] = "1.8um"
+    layout = CL.layout_design(p, d)[0]
+    next(a for a in layout.boundaries if a.name == "Copper_Ground").props["Roughness"] = ground
+    p.designs.append(layout)
+    back, _ = CF.circuit_from_design(p, layout)
+    assert next(c for c in back.components if c.type == "SUBST").props["Roughness"] == "1.8um"
+
+
 def test_layout_errors():
     p, d = _circuit(P("Port1", 0, 0), C("R1", "R", 50, 0, 0, {"R": "50ohm"}), P("Port2", 80, 0))
     with pytest.raises(CL.LayoutError, match="no lines"):
