@@ -1509,7 +1509,8 @@ class CircuitEditor(QWidget):
 
 LABELS = {"Z0": "Impedance Z0", "E": "Electrical length", "F": "at frequency", "Num": "Port number",
           "Er": "Permittivity Er", "H": "Height H", "T": "Metal thickness T", "TanD": "Loss tangent",
-          "Cond": "Conductivity (S/m)", "W": "Width W", "S": "Spacing (gap) S", "L": "Length L", "Di": "Inner diameter",
+          "Cond": "Conductivity (S/m)", "Roughness": "Surface roughness (RMS)", "W": "Width W",
+          "S": "Spacing (gap) S", "L": "Length L", "Di": "Inner diameter",
           "Do": "Outer diameter", "Subst": "Substrate", "Net": "Net name", "Loss": "Attenuation",
           "W1": "Width W1 (main line)", "W2": "Width W2 (main line)", "W3": "Width W3 (branch)", "W4": "Width W4",
           "Backed": "Ground under the substrate", "D": "Via diameter D", "N": "Number of vias N",
