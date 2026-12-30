@@ -65,7 +65,7 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | Del | delete the selected parts and wires (also when the focus is in another panel) |
 | Ctrl+C / Ctrl+V | copy and paste the selected parts with their values and the wires between them |
 | F | fit the schematic into the view |
-| Wheel | zoom about the mouse pointer |
+| Wheel, swipe on a Magic Mouse | zoom about the mouse pointer |
 | Middle drag / Space + drag | pan the schematic |
 | Trackpad (Mac, Linux) | two-finger swipe pans, pinch zooms |
 | Esc | end wire drawing or placing, back to Select |

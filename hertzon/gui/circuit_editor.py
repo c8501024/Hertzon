@@ -24,7 +24,7 @@ from .circuit_thumb import THUMB, design_thumbnail
 from .theme import (GOLD, INK, MODEL_CIRCUIT, MODEL_CIRCUIT_BG, MODEL_ERROR, MODEL_FEM, MODEL_FEM_BG, MODEL_NONE,
                     MODEL_NONE_BG, MUTED)
 from .trees import MIME_DESIGN
-from .view_zoom import pan, pinch_factor, swipe, wheel_factor, zoom
+from .view_zoom import Trackpad, pan, pinch_factor, wheel_factor, zoom
 
 MIME_PART = "application/x-hertzon-part"
 MIME_CIRCUIT = "application/x-hertzon-circuit"          # copied schematic parts on the clipboard
@@ -737,6 +737,7 @@ def _project_files(md) -> list[str]:
 
 
 class SchematicView(QGraphicsView):
+    trackpad = None                     # set once the view exists; events come before
     GRID_PIXELS = 10                    # smallest distance of the grid dots on the screen
     MAX_SCALE = 20.0                    # closest zoom, pixels per drawing unit
 
@@ -747,6 +748,7 @@ class SchematicView(QGraphicsView):
         self.setAcceptDrops(True)
         self.setDragMode(QGraphicsView.RubberBandDrag)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
+        self.trackpad = Trackpad(self.viewport())
         self.setMouseTracking(True)
         self.scale(1.5, 1.5)
         self._pan_from = None               # middle drag or Space + left drag pans the view (#728)
@@ -772,7 +774,7 @@ class SchematicView(QGraphicsView):
         return step
 
     def wheelEvent(self, e) -> None:
-        d = swipe(e)
+        d = self.trackpad.swipe(e)
         if d is None:
             self.zoom(wheel_factor(e))
         else:
@@ -783,6 +785,8 @@ class SchematicView(QGraphicsView):
         zoom(self, f, self.MAX_SCALE)
 
     def viewportEvent(self, e) -> bool:
+        if self.trackpad is not None and self.trackpad.touch(e):
+            return True
         f = pinch_factor(e)
         if f is None:
             return super().viewportEvent(e)

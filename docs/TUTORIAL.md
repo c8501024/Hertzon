@@ -77,11 +77,14 @@ the **Lumped Elements** tab are inserted as a group, and the integration line of
 
 **Navigating.**
 
-| | Mouse | Alternatives |
-|---|---|---|
-| Rotate | Middle button drag | Alt + left drag |
-| Pan | Shift + left drag | Ctrl + middle drag |
-| Zoom | Mouse wheel (at the cursor) | Right drag, Shift + middle drag, Alt + Shift + left drag |
+| | Mouse | Alternatives | Trackpad (Mac, Linux) |
+|---|---|---|---|
+| Rotate | Middle button drag | Alt + left drag | Hold Alt (Option ⌥ on a Mac), press and drag |
+| Pan | Shift + left drag | Ctrl + middle drag | Swipe with two fingers |
+| Zoom | Mouse wheel (at the cursor) | Right drag, Shift + middle drag, Alt + Shift + left drag | Pinch with two fingers (at the cursor) |
+
+A swipe on a Magic Mouse zooms like a mouse wheel. On Windows, a two-finger swipe on a touchpad zooms too, because Windows
+reports it as a mouse wheel.
 
 A plain left drag does not move the view, it draws the selection box. Without a middle button (touchpad), the
 **Rotate** and **Pan** buttons on the Draw tab turn the left mouse button into rotate or pan mode
