@@ -199,6 +199,9 @@
       "avatar_url": "https://avatars.githubusercontent.com/u/42307894?v=4",
       "profile": "https://github.com/mikecat119",
       "contributions": [
+        "code",
+        "test",
+        "doc",
         "bug",
         "ideas",
         "userTesting"
