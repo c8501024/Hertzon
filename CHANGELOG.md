@@ -41,7 +41,7 @@ are those of 0.5.4.
   Line Calculator, in the closed-form lines of circuits and in the Design Wizard: Z0 of coplanar lines with narrow gaps and of
   striplines by up to 25 %, the loss of microstrip up to three times too high, that of grounded coplanar lines up to half too
   low. Compared with a field solution of 40 common lines, Z0 is now within 2 % and the loss within 4 %. Full-wave lines of
-  circuits get their conductor loss from the same formulas. Reported in #913.
+  circuits get their conductor loss from the same formulas. Reported and checked by mikecat119 (#913).
 
 ## 0.5.4 (2026-12-30)
 
