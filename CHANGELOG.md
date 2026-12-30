@@ -3,6 +3,14 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Fixed
+- **Planar MoM on a Mac with Apple Silicon:** an analysis with **As drawn** no longer stops now and then right after its start
+  ("OMP: Error #13" in `solver.log`; an optimization then said "The starting design could not be evaluated"). The OpenMP library
+  inside gmsh has a fault on ARM processors when it meshes with several threads; the mesh of the board is now made with one
+  there. Results are the same. hertzon-mom 0.3.5.
+
 ## 0.5.6 (2026-12-30)
 
 Trackpad and mouse on a Mac work as expected again: a pinch zooms to the point under the mouse and a Magic Mouse zooms instead of
