@@ -442,7 +442,7 @@ simulations: "build a 2.45 GHz patch on FR4 with a lumped port, solve it and giv
 CLI, Antigravity or Codex with your own account, or **Local AI**, an open language model that runs on your computer without an
 account and, once set up, without internet. **Set up local AI…** chooses a model that fits the memory, downloads it and tests it.
 It takes 16 GB of memory for simple tasks, better 32 GB or more, and a Mac with Apple Silicon or a graphics card for quick
-answers. Details: [docs/MCP.md](docs/MCP.md#ai-chat-inside-hertzon-experimental).
+answers. Details: [docs/AI_CHAT.md](docs/AI_CHAT.md).
 
 ### Claude plugin
 

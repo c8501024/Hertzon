@@ -720,7 +720,7 @@ memory are enough for simple tasks, 32 GB or more are better. The model gives it
 pause of ten minutes; when it is loaded again, the chat shows a bar. Answers come quickly on a Mac with Apple Silicon; on Windows and
 Linux they do so only with a graphics card whose memory holds most of the model. Local models are much smaller than those of
 the cloud services and make more mistakes: look at what they built, and at the convergence, before you use a result. More in
-[MCP.md](MCP.md#local-ai-a-model-on-your-own-computer).
+[AI_CHAT.md](AI_CHAT.md#local-ai-a-model-on-your-own-computer).
 
 ---
 
