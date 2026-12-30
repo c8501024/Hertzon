@@ -34,6 +34,7 @@ class Param:
     default: str
     kind: str = "length"        # length | number | conductivity
     tip: str = ""
+    zero: bool = False          # a length that may be 0
 
 
 @dataclass(frozen=True)
@@ -53,9 +54,12 @@ MASK = (Param("Tm", "Thickness", "0um", tip="Thickness of the solder mask on the
         Param("ErM", "Permittivity", "3.5", "number", "Permittivity of the solder mask"),
         Param("TanDM", "Loss tangent", "0.025", "number", "Loss tangent of the solder mask"))
 
+_ROUGH = Param("Rq", "Surface roughness (RMS)", "0um",
+               tip="RMS roughness of all metal surfaces; it increases the conductor loss. 0: smooth", zero=True)
+
 _SUB = (Param("Er", "Permittivity Er", "3.66", "number"),
         Param("TanD", "Loss tangent", "0.0037", "number"),
-        Param("Cond", "Conductivity", "5.8e7", "conductivity", "S/m of the metal (copper 5.8e7)"))
+        Param("Cond", "Conductivity", "5.8e7", "conductivity", "S/m of the metal (copper 5.8e7)"), _ROUGH)
 
 TYPES: dict[str, LineType] = {t.name: t for t in (
     LineType("Microstrip",
@@ -98,7 +102,7 @@ TYPES: dict[str, LineType] = {t.name: t for t in (
     LineType("Rectangular waveguide",
              (Param("A", "Broad wall a", "22.86mm"), Param("Bw", "Narrow wall b", "10.16mm"),
               Param("Er", "Filling Er", "1", "number"), Param("TanD", "Loss tangent", "0", "number"),
-              Param("Cond", "Conductivity", "5.8e7", "conductivity", "S/m of the walls")),
+              Param("Cond", "Conductivity", "5.8e7", "conductivity", "S/m of the walls"), _ROUGH),
              ("fc",), ("A",), "TE10 mode, exact. Impedance is the wave impedance Z_TE and the power-voltage Z_PV.",
              exact="The formulas of the rectangular waveguide are exact."),
     LineType("SIW",
@@ -227,9 +231,15 @@ def _limits(kind: str, v: dict[str, float], f: float) -> list[str]:
     return out
 
 
+def _loss_cond(v: dict[str, float], f: float) -> float:
+    """Conductivity of the smooth metal with the loss of the rough one: every conductor loss is proportional to Rs, and
+    Rs to 1/sqrt(cond)."""
+    return v["Cond"] / TL.roughness_factor(f, v["Cond"], v.get("Rq", 0.0)) ** 2
+
+
 def formulas(kind: str, v: dict[str, float], f: float) -> tuple[tuple[float, complex], ...]:
     """(Z0, gamma) of every mode of a line from the closed forms: one, or even and odd mode of coupled microstrip."""
-    sub = v["Er"], v["TanD"], v["Cond"]
+    sub = v["Er"], v["TanD"], _loss_cond(v, f)
     if kind == "Microstrip":
         return (TL.microstrip(f, v["W"], v["H"], v["T"], *sub),)
     if kind == "Coupled microstrip":
@@ -261,7 +271,7 @@ def simulate(kind: str, v: dict[str, float], f: float, mask: dict[str, float] | 
     items = [XS.XSec(k, v["W"], v.get("S", 0.0), v["B"] if k == "SL" else v["H"], v["T"], v["Er"], v["TanD"], *m)
              for k in kinds]
     tables = XS.solve_at(items, f, python, stop)
-    return tuple(tables[x].at(f, v["Cond"]) for x in items)
+    return tuple(tables[x].at(f, _loss_cond(v, f)) for x in items)
 
 
 def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0,
@@ -332,7 +342,7 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0,
             r.rows.append(("Effective width W_eff", _fmt_len(a)))
         else:
             a, b = v["A"], v["Bw"]
-        wg = _waveguide(f, a, b, v["Er"], v["TanD"], v["Cond"])
+        wg = _waveguide(f, a, b, v["Er"], v["TanD"], _loss_cond(v, f))
         r.values.update(fc=wg["fc10"], fc20=wg["fc20"])
         r.rows += [("TE10 cutoff", _fmt_f(wg["fc10"])), ("TE20 cutoff", _fmt_f(wg["fc20"]))]
         if kind == "Rectangular waveguide":
@@ -373,6 +383,10 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0,
         r.values.update(beta=beta, alpha=alpha, lambda_g=lg)
         r.rows += [("Guided wavelength", _fmt_len(lg)), ("Quarter wave", _fmt_len(lg / 4)),
                    ("Loss", f"{alpha * NP_TO_DB:.4g} dB/m = {alpha * NP_TO_DB / 1000:.4g} dB/mm")]
+        rough = TL.roughness_factor(f, v["Cond"], v.get("Rq", 0.0))
+        if rough > 1:
+            r.values["k_rough"] = rough
+            r.rows.append(("Conductor loss, rough / smooth", f"{rough:.3f}"))
         if length > 0:
             deg = math.degrees(beta * length)
             r.values.update(phase=deg)

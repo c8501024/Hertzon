@@ -36,6 +36,14 @@ def surface_resistance(f: float, cond: float) -> float:
     return math.sqrt(math.pi * f * MU0 / cond)
 
 
+def roughness_factor(f: float, cond: float, rq: float) -> float:
+    """Surface resistance of rough over smooth metal after Hammerstad and Jensen, as in the 3D solver. rq: RMS
+    roughness. A fit to Morgan's calculations; it never exceeds 2."""
+    if cond <= 0 or f <= 0 or rq <= 0:
+        return 1.0
+    return 1 + 2 / math.pi * math.atan(1.4 * rq * rq * math.pi * f * MU0 * cond)
+
+
 # ---- thick metal: conductor loss and side walls ---------------------------------------------------------
 def loss_factor(z_air, t: float, w: float) -> float:
     """Resistance per metre of a line over the surface resistance (1/m), by Wheeler's incremental inductance rule:

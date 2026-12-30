@@ -3,6 +3,13 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Added
+- **Transmission Line Calculator, surface roughness:** a field for the RMS roughness of the metal, also in the MCP tool
+  `line_calc`. It increases the conductor loss of every line type, of the formulas and of the simulation, by the same factor
+  (Hammerstad and Jensen) as in the 3D solver. The default 0 is smooth metal, as before.
+
 ## 0.5.5 (2026-12-30)
 
 The formulas for transmission lines are corrected: impedance with thick metal, conductor loss and the behavior at high
