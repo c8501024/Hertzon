@@ -38,6 +38,7 @@ NAV = [
     ]),
     ("User guide", [
         ("docs/CIRCUIT.md", "Circuit designs"),
+        ("docs/LINE_FORMULAS.md", "Transmission lines"),
         ("docs/WIZARD.md", "Design Wizard"),
         ("docs/CONNECTORS.md", "Edge-launch connectors"),
         ("docs/TUNING.md", "Derivative tuning"),

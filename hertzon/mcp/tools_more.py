@@ -1304,8 +1304,22 @@ def _lc_val(ev, p, x) -> float:
     return ev.value(txt)
 
 
+def _lc_results(r, ln: float) -> dict:
+    import math
+
+    from ..model import line_calc as LC
+    out = {k: {"value": (x if math.isfinite(x) else None), "unit": _LC_UNITS.get(k, "")}
+           for k, x in r.values.items() if isinstance(x, (int, float))}
+    a = r.values.get("alpha")
+    if isinstance(a, (int, float)) and math.isfinite(a):
+        out["loss_db_per_m"] = {"value": a * LC.NP_TO_DB, "unit": "dB/m"}
+        if ln > 0:
+            out["loss_db"] = {"value": a * LC.NP_TO_DB * ln, "unit": "dB"}
+    return out
+
+
 def t_line_calc(args):
-    """Tools > Transmission Line Calculator without the window: analysis, synthesis, length for a phase."""
+    """Tools > Transmission Line Calculator without the window: analysis, simulation, synthesis, length for a phase."""
     import math
 
     from ..model import line_calc as LC
@@ -1328,6 +1342,15 @@ def t_line_calc(args):
         if not f > 0:
             raise ToolError("the frequency must be positive")
         ln = ev.length(str(args["length"])) if args.get("length") not in (None, "") else 0.0
+        mask = None
+        if args.get("solder_mask"):
+            if "H" not in v or not t.simulated:
+                raise ToolError(f"{kind} has no solder mask")
+            given = {"Tm": args["solder_mask"].get("thickness"), "ErM": args["solder_mask"].get("er"),
+                     "TanDM": args["solder_mask"].get("tand")}
+            mask = {p.key: _lc_val(ev, p, p.default if given[p.key] is None else given[p.key]) for p in LC.MASK}
+            if mask["ErM"] < 1:
+                raise ToolError("the permittivity of the solder mask must be at least 1")
     except ToolError:
         raise
     except Exception as e:  # noqa: BLE001 (bad expression)
@@ -1368,16 +1391,22 @@ def t_line_calc(args):
                      for p in t.params}
     if ln > 0:
         out["values"]["length"] = f"{ln * 1e3:.6g} mm"
-    out["results"] = {k: {"value": (x if math.isfinite(x) else None), "unit": _LC_UNITS.get(k, "")}
-                      for k, x in r.values.items() if isinstance(x, (int, float))}
-    a = r.values.get("alpha")
-    if isinstance(a, (int, float)) and math.isfinite(a):
-        out["results"]["loss_db_per_m"] = {"value": a * LC.NP_TO_DB, "unit": "dB/m"}
-        if ln > 0:
-            out["results"]["loss_db"] = {"value": a * LC.NP_TO_DB * ln, "unit": "dB"}
+    out["results"] = _lc_results(r, ln)
     out["rows"] = [{"name": a, "value": b} for a, b in r.rows]
     out["warnings"] = r.warnings
     out["model"] = t.note
+    if args.get("simulate") or mask:
+        from ..solver.xsection import XSecError
+        start = time.time()
+        try:
+            solved = LC.simulate(kind, v, f, mask)
+        except (ValueError, XSecError) as e:
+            raise ToolError(f"No simulation: {e}") from e
+        out["simulated"] = {"results": _lc_results(LC.analyze(kind, v, f, max(ln, 0.0), solved), ln),
+                            "seconds": round(time.time() - start, 1),
+                            "model": "FEM mode solver on the cross-section at the frequency, with the metal thickness"
+                                     + (f" and {mask['Tm'] * 1e6:.4g} um solder mask" if mask and mask["Tm"] > 0 else "")
+                                     + "; conductor loss from the formulas"}
     return out
 
 
@@ -1824,7 +1853,9 @@ TOOLS = [
          "(coupled: Z0e, Z0o, Zdiff), effective permittivity, beta, loss in dB/m, guided wavelength, cutoffs and, "
          "with a length, phase and loss, plus the warnings of the dialog. With target it first sets the "
          "dimension that gives it (e.g. the microstrip width for 50 ohm); with degrees it gives the physical "
-         "length of that electrical length.",
+         "length of that electrical length. The formulas know no solder mask; simulate=true also solves the "
+         "cross-section with the FEM mode solver (microstrip, coupled microstrip, stripline, coplanar; about 5 to 30 s, "
+         "within about 0.5 %), with solder_mask if given: use it to check a formula or for coated lines.",
          _schema({"kind": {"type": "string", "enum": list(_LC_TYPES), "description": "default Microstrip"},
                   "values": {"type": "object", "description": "the cross-section; numbers or expressions "
                              "with units, bare lengths in mm. Missing keys keep the defaults of the dialog. "
@@ -1833,6 +1864,10 @@ TOOLS = [
                                                                              "in GHz (default 1)"},
                   "length": {"type": ["string", "number"], "description": "line length for phase and loss "
                                                                           "(bare: mm)"},
+                  "simulate": {"type": "boolean", "description": "also simulate the cross-section with FEM; the values "
+                                                                 "are in 'simulated' beside those of the formulas"},
+                  "solder_mask": {"type": "object", "description": "solder mask of the simulation: {'thickness': '25um', "
+                                  "'er': 3.5, 'tand': 0.025}, as thick on the laminate as on the copper"},
                   "target": {"type": "object", "description": "synthesis: {'Z0': 50} (ohm), {'fc': '6GHz'} "
                              "for waveguide/SIW, or {'Z0e': 70, 'Z0o': 36} for coupled microstrip (sets W "
                              "and S)"},

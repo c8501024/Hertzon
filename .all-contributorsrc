@@ -192,6 +192,26 @@
         "content",
         "ideas"
       ]
+    },
+    {
+      "login": "mikecat119",
+      "name": "mikecat119",
+      "avatar_url": "https://avatars.githubusercontent.com/u/42307894?v=4",
+      "profile": "https://github.com/mikecat119",
+      "contributions": [
+        "bug",
+        "ideas",
+        "userTesting"
+      ]
+    },
+    {
+      "login": "alekseygerasimov-spec",
+      "name": "alekseygerasimov-spec",
+      "avatar_url": "https://avatars.githubusercontent.com/u/374039604?v=4",
+      "profile": "https://github.com/alekseygerasimov-spec",
+      "contributions": [
+        "bug"
+      ]
     }
   ]
 }

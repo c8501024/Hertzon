@@ -642,7 +642,7 @@ The assistant works step by step with the same building blocks you used above, a
 | Connectors | `list_edge_connectors` (SMA, 2.92 mm, 2.4 mm library), `attach_edge_connector` (a connector with its launch footprint at a lumped port at the board edge), `set_connector_mode` (Ideal, Transition, 3D; flatten, remove, optimize_launch, apply_footprint), `get_connectors` |
 | Files and boards | `export` (Touchstone, STEP, Gerber, EMerge script), `import_pcb` (KiCad, ODB++, Gerber, Excellon, job files), `set_stackup`, `manage_design` (copy, delete), `list_examples`, `open_example` |
 | Where analyses run | `cloud` (this computer, the remote computer or a cloud server per window, also a server of its own per window so that several parts solve in parallel; server types with price per hour) |
-| Line calculator | `line_calc` (Tools > Transmission Line Calculator: Z0, effective permittivity, loss, guided wavelength and cutoffs of microstrip, coupled microstrip, stripline, CPW, grounded CPW, coax, rectangular waveguide and SIW; the width, gap or size for a target Z0, Z0e/Z0o or cutoff; the length of an electrical length; nothing is written to the project) |
+| Line calculator | `line_calc` (Tools > Transmission Line Calculator, [formulas and accuracy](LINE_FORMULAS.md): Z0, effective permittivity, loss, guided wavelength and the first higher mode of microstrip, coupled microstrip, stripline, CPW, grounded CPW, coax, rectangular waveguide and SIW; the width, gap or size for a target Z0, Z0e/Z0o or cutoff; the length of an electrical length; `simulate` also [solves the cross-section with FEM](LINE_FORMULAS.md#simulation-with-fem), with a `solder_mask`; nothing is written to the project) |
 | Many edits at once | `apply_history` (a list of tool steps, checked and applied in one call, all or nothing) and `duplicate` (arrays, rotated and mirrored copies); no tool runs code |
 | Design know-how | `design_guide` (Hertzon's design guides for assistants without the Claude plugin of 5.4; a short version comes by itself with the first answer) |
 | Feedback | `report_issue` (the text of an issue for the Hertzon developers and a link to the prefilled "New issue" page; nothing is sent until the user posts it) |
@@ -1067,14 +1067,14 @@ ribbon button) and a click in the schematic. While a part hangs at the mouse, **
 mirrors it; **Esc** returns to Select.
 
 1. Place a **Microstrip Line** `MS1`. Double-click it: in the **Line calculator** of its dialog enter
-   Z0 `50ohm`, electrical length `90deg` at `2.45GHz` and press **Calculate W and L**: W = 1.079 mm,
-   L = 18.23 mm. Keep W and set L to `10mm` (a feed line). *Now* shows Z0 = 50.0 Ω and εeff of the line
-   while you type.
+   Z0 `50ohm`, electrical length `90deg` at `2.45GHz` and press **Calculate W and L**: W = 1.073 mm,
+   L = 18.24 mm. Keep W and set L to `10mm` (a feed line). *Now* shows Z0 = 50.0 Ω and εeff of the line
+   while you type. (The example `examples/StubFilter.hzn` and the pictures have W = 1.079 mm, 0.2 Ω less.)
 2. Place a **Microstrip Open Stub** `MSO1` to the right of `MS1`, pointing down. In its line calculator use
-   the same values: W = 1.079 mm and L = **18.02 mm**. For an open stub the calculator subtracts the
+   the same values: W = 1.073 mm and L = **18.03 mm**. For an open stub the calculator subtracts the
    length by which the fringing field at the open end lengthens it.
-3. Place `MS2` (W 1.079 mm, L 18.23 mm, the quarter wave between the stubs), a second stub `MSO2` and
-   `MS3` (W 1.079 mm, L 10 mm). Faster: select `MSO1`, **Ctrl+C**, move the mouse to the new place and
+3. Place `MS2` (W 1.073 mm, L 18.24 mm, the quarter wave between the stubs), a second stub `MSO2` and
+   `MS3` (W 1.073 mm, L 10 mm). Faster: select `MSO1`, **Ctrl+C**, move the mouse to the new place and
    **Ctrl+V**: the copy is named `MSO2` and keeps its values and substrate.
 4. Place a **Power Port** at each end (Schematic tab). They are numbered 1 and 2, with 50 Ω.
 5. Press **W** and draw the wires: click on a pin, click the corners, a click on another pin or on a wire ends
@@ -1432,7 +1432,7 @@ frequency more than needed.
    deg would make one route lag by 90 degrees more (the feed of a circularly polarized antenna, for example).
 4. **OK**. Each route that is short of the target gets a meander, a row of U-shaped detours in its longest
    straight piece, first from the electrical length and then corrected on the route's circuit model to within 0.2
-   degrees. In the example the three routes are 157.7 mm long and have 778.37 degrees at 2.45 GHz each.
+   degrees. In the example the three routes are 157.7 mm long and have 778.25 degrees at 2.45 GHz each.
 
 ![Match Phase](tutorial/vna_match_phase_dialog.png)
 *The Match Phase dialog for the three receiver routes: 0 deg for all, equal phase.*
@@ -1450,8 +1450,8 @@ Move a block: its routes turn red and no longer count as connections. Select the
    circuit: the analysis replaces the ideal connections of the schematic by the chain of each route (straight
    pieces as microstrip lines, tapers as five steps, mitered bends as MMBEND, round bends as lines of their arc
    length) and says so in the messages.
-2. The report *Test set paths* shows the paths of the analyzer at 2.45 GHz: SRC to R −3.7 dB, SRC to DUT1
-   −3.9 dB, DUT1 to A −15.0 dB (coupled), DUT2 to B −15.0 dB, DUT2 to TERM2 −0.9 dB.
+2. The report *Test set paths* shows the paths of the analyzer at 2.45 GHz: SRC to R −3.5 dB, SRC to DUT1
+   −3.7 dB, DUT1 to A −14.8 dB (coupled), DUT2 to B −14.8 dB, DUT2 to TERM2 −0.7 dB.
 3. **Create 3D Layout** copies the 3D design of every block into one layout, turned and moved as placed, with
    the routes as copper: the full-wave check of the whole board is one analysis away.
 

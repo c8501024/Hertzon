@@ -58,6 +58,53 @@ def test_siw_effective_width_cutoff_and_rules():
     assert any("p > 2d" in w for w in leaky.warnings)
 
 
+def _line(kind, **values):
+    from hertzon.model.expr import Evaluator
+    ev = Evaluator(model_unit="mm")
+    return {p.key: ev.length(p.default) if p.kind == "length" else ev.value(p.default)
+            for p in LC.TYPES[kind].params} | values
+
+
+def test_first_higher_mode_and_the_substrate_height_below_it():
+    """The cutoffs against the port modes of the 3D FEM: a 50 ohm microstrip on 1.5 mm RO4350B loses its power to
+    the substrate from 21.3 GHz on, the second mode of a grounded coplanar waveguide (W 1 mm, H 0.508 mm) starts at 62.8
+    to 66.2 GHz and the substrate wave of a coplanar waveguide without ground meets the line at 112 to 115 GHz."""
+    for kind, values, fem in (("Microstrip", {"W": 3.2e-3, "H": 1.5e-3}, 21.3e9),
+                              ("Grounded coplanar waveguide", {}, 64.5e9)):
+        assert LC.higher_mode(kind, _line(kind, **values))[0] == pytest.approx(fem, rel=0.04)
+    found = LC.higher_mode("Coplanar waveguide", _line("Coplanar waveguide"))
+    assert found[0] == pytest.approx(90.5e9, rel=1e-3) and found[0] < 112e9
+    # 1.5 mm at 100 GHz: a warning, and the height that is thin enough (with the same W / H)
+    r = LC.analyze("Microstrip", _line("Microstrip", W=3.2e-3, H=1.5e-3), 100e9)
+    assert r.values["f_higher"] == pytest.approx(20.6e9, rel=2e-3)
+    assert ("First higher mode", "about 20.6 GHz") in r.rows
+    assert "H of about 250 um or less with the same W/H" in r.warnings[0]
+    assert not LC.analyze("Microstrip", _line("Microstrip", W=0.25 / 1.5 * 3.2e-3, H=0.25e-3), 100e9).warnings
+    # every line type: no warning below the mode, one above it, and none with the size it asks for
+    for kind, (_, key, _) in LC.SCALE.items():
+        v = _line(kind)
+        fc = LC.higher_mode(kind, v)[0]
+        assert not any("higher mode" in w for w in LC.analyze(kind, v, 0.99 * fc).warnings)
+        text = next(w for w in LC.analyze(kind, v, 3 * fc).warnings if "higher mode" in w)
+        size, unit = text.split(f"{key} of about ")[1].split()[:2]
+        small = float(size) * {"um": 1e-6, "mm": 1e-3}[unit]
+        scaled = {k: x * small / v[key] if k in ("W", "S", "H", "B", "Di", "Do") else x for k, x in v.items()}
+        assert LC.higher_mode(kind, scaled)[0] > 3 * fc
+    air = LC.analyze("Coplanar waveguide", _line("Coplanar waveguide", Er=1.0), 100e9)      # no substrate, no mode
+    assert air.values["f_higher"] == math.inf and ("First higher mode", "none") in air.rows
+
+
+def test_warnings_outside_the_range_of_the_formulas():
+    def warned(kind, f, **values):
+        return " ".join(LC.analyze(kind, _line(kind, **values), f).warnings)
+    assert "tenth of the wavelength" in warned("Microstrip", 40e9, W=0.3e-3, H=1e-3, Er=2.2)
+    assert "25 GHz mm" in warned("Coupled microstrip", 30e9, W=0.3e-3, H=1e-3, Er=2.2)
+    assert "S/H outside" in warned("Coupled microstrip", 1e9, S=0.02e-3)
+    assert "three skin depths" in warned("Microstrip", 10e6)
+    assert "less than the skin depth" in warned("Stripline", 1e6)
+    assert not warned("Microstrip", 10e9) and not warned("Coupled microstrip", 10e9)
+
+
 def test_dialog_analyzes_and_synthesizes():
     from PySide6.QtWidgets import QApplication
     QApplication.instance() or QApplication([])
@@ -74,6 +121,134 @@ def test_dialog_analyzes_and_synthesizes():
     dlg.deg.setText("90deg")
     dlg._length()
     assert dlg.result.values["phase"] == pytest.approx(90, rel=1e-3)
+    width = dlg.fields["W"].text()
     dlg.set_kind("SIW")
     dlg.set_kind("Microstrip")                   # the entries of a type are kept
-    assert dlg.fields["W"].text().startswith("1.1")
+    assert dlg.fields["W"].text() == width != "1.1mm"
+
+
+def _dialog():
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from hertzon.gui.line_calculator import LineCalculatorDialog
+    return LineCalculatorDialog()
+
+
+def _wait(ready, seconds=10):
+    import time
+
+    from PySide6.QtWidgets import QApplication
+    end = time.monotonic() + seconds
+    while not ready() and time.monotonic() < end:
+        QApplication.processEvents()
+        time.sleep(0.01)
+    assert ready()
+
+
+def _texts(dlg, name):
+    from PySide6.QtWidgets import QLabel
+    return [w.text() for w in dlg.findChildren(QLabel, name) if not w.isHidden()]
+
+
+def _fake(monkeypatch, scale=0.95, wait=None):
+    """A simulation that returns the values of the formulas with another impedance."""
+    calls = []
+
+    def simulate(kind, v, f, mask=None, python=None, stop=None):
+        calls.append((kind, v, f, mask))
+        if wait:
+            wait(stop)
+        return tuple((z * scale, g) for z, g in LC.formulas(kind, v, f))
+    monkeypatch.setattr(LC, "simulate", simulate)
+    return calls
+
+
+def test_dialog_simulates_beside_the_formulas(monkeypatch):
+    calls, dlg = _fake(monkeypatch), _dialog()
+    dlg.set_kind("Microstrip")
+    z0 = dlg.result.values["Z0"]
+    assert dlg.simulation is None and not _texts(dlg, "TileSim")
+    dlg.simulate.click()
+    _wait(lambda: dlg.simulation is not None)
+    assert dlg.result.values["Z0"] == z0 and dlg.simulation.values["Z0"] == pytest.approx(0.95 * z0)
+    assert any("(-5.0 %)" in t for t in _texts(dlg, "TileSim"))
+    assert "without solder mask" in dlg.sim_msg.text() and dlg.simulate.text() == "Simulate with FEM"
+    # the values belong to the inputs: another width has none, and the first one again shows its values at once
+    dlg.fields["W"].setText("1mm")
+    assert dlg.simulation is None and not _texts(dlg, "TileSim")
+    dlg.fields["W"].setText("1.1mm")
+    assert dlg.simulation is not None and len(calls) == 1
+    # another length needs no new simulation, Calculate leaves the formulas only
+    dlg.length.setText("30mm")
+    assert dlg.simulation.values["phase"] == pytest.approx(dlg.result.values["phase"])
+    dlg.calculate.click()
+    assert dlg.simulation is None and not _texts(dlg, "TileSim") and not dlg.sim_msg.text()
+    dlg.close()
+
+
+def test_dialog_solder_mask(monkeypatch):
+    calls, dlg = _fake(monkeypatch), _dialog()
+    dlg.set_kind("Grounded coplanar waveguide")
+    dlg.mask["Tm"].setText("25um")
+    assert "do not include the 25 \u00b5m solder mask" in dlg.sim_msg.text()
+    dlg.simulate.click()
+    _wait(lambda: dlg.simulation is not None)
+    assert calls[0][3] == pytest.approx({"Tm": 25e-6, "ErM": 3.5, "TanDM": 0.025})
+    assert "with 25 \u00b5m solder mask" in dlg.sim_msg.text()
+    dlg.mask["ErM"].setText("0.5")
+    assert "at least 1" in dlg.warn.text()
+    dlg.mask["ErM"].setText("3.5")
+    # the same mask for the next line, none for a line inside the laminate; no simulation where a formula is exact
+    dlg.set_kind("Microstrip")
+    assert dlg.mask_values()["Tm"] == pytest.approx(25e-6) and dlg.mask["Tm"].isVisibleTo(dlg)
+    dlg.set_kind("Stripline")
+    assert dlg.mask_values() is None and not dlg.mask["Tm"].isVisibleTo(dlg) and dlg.simulate.isEnabled()
+    for kind in ("Coaxial line", "Rectangular waveguide", "SIW"):
+        dlg.set_kind(kind)
+        assert not dlg.simulate.isEnabled() and dlg.simulate.toolTip() == LC.TYPES[kind].exact
+        with pytest.raises(ValueError):
+            monkeypatch.undo()
+            LC.simulate(kind, dlg.values(), 1e9)
+    dlg.close()
+
+
+def test_dialog_stops_a_simulation(monkeypatch):
+    stopped = []
+
+    def wait(stop):
+        stopped.append(stop.wait(10))
+        raise RuntimeError("stopped")
+    _fake(monkeypatch, wait=wait)
+    dlg = _dialog()
+    dlg.set_kind("Microstrip")
+    for n, end in enumerate((dlg.simulate.click, lambda: dlg.fields["W"].setText("1.3mm"), dlg.close), 1):
+        dlg.simulate.click()                    # the button again, another width, or the window closed
+        assert dlg.simulate.text() == "Stop" and "Simulating" in dlg.sim_msg.text()
+        end()
+        _wait(lambda n=n: len(stopped) == n)
+        assert stopped[-1] and dlg.simulate.text() == "Simulate with FEM" and "failed" not in dlg.sim_msg.text()
+
+
+def test_dialog_simulates_only_where_the_line_has_one_mode():
+    dlg = _dialog()
+    dlg.set_kind("Microstrip")
+    dlg.fields["W"].setText("3.2mm")
+    dlg.fields["H"].setText("1.5mm")
+    dlg.freq.setText("100GHz")
+    dlg.simulate.click()
+    _wait(lambda: dlg.sim_msg.text().startswith("No simulation"))
+    assert "above 1.2 times the first higher mode (about 20" in dlg.sim_msg.text() and dlg.simulation is None
+    assert "H of about" in dlg.warn.text() and dlg.simulate.text() == "Simulate with FEM"
+    dlg.close()
+
+
+def test_dialog_shows_why_a_simulation_failed(monkeypatch):
+    def fail(stop):
+        raise RuntimeError("no mode")
+    _fake(monkeypatch, wait=fail)
+    dlg = _dialog()
+    dlg.simulate.click()
+    _wait(lambda: "failed" in dlg.sim_msg.text())
+    assert "no mode" in dlg.sim_msg.text() and dlg.simulation is None and dlg.result is not None
+    assert dlg.simulate.text() == "Simulate with FEM"
+    dlg.close()
