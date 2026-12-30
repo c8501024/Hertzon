@@ -148,7 +148,56 @@ the centre of the band 0.5 % and its upper edge 1.1 % too high. 3D FEM: 6 adapti
 </div>
 </div></section>
 
-<section class="band alt" id="ai-chat"><div class="wrap">
+<section class="band alt" id="adaptive"><div class="wrap">
+<h2>The mesh and the air box take care of themselves</h2>
+<p class="sub">Two things in 3D FEM usually take experience. In Hertzon both are automatic.</p>
+<div class="split">
+<div>
+<h3 class="mf-h">Adaptive meshing</h3>
+<p>Hertzon solves the model, finds where the field is not accurate enough, refines the mesh only there and solves again. It stops when the
+S&#8209;parameters no longer change by more than the limit you set.</p>
+<p>Nobody told this mesh of a patch antenna where to be fine. After seven passes it has found the edges of the patch and the feed line
+by itself, in 25 seconds on four cores.</p>
+<p><a href="docs/mesher.html">How the refinement works</a></p>
+</div>
+<figure class="passes" id="passes">
+<div class="pass-pics">
+<img data-src="gui/pass1.webp" alt="Pass 1: 2,765 tetrahedra" width="1050" height="619" loading="lazy">
+<img data-src="gui/pass2.webp" alt="Pass 2: 3,533 tetrahedra, S-parameters changed by 0.26" width="1050" height="619" loading="lazy">
+<img data-src="gui/pass3.webp" alt="Pass 3: 4,628 tetrahedra, S-parameters changed by 0.15" width="1050" height="619" loading="lazy">
+<img data-src="gui/pass4.webp" alt="Pass 4: 6,103 tetrahedra, S-parameters changed by 0.046" width="1050" height="619" loading="lazy">
+<img data-src="gui/pass5.webp" alt="Pass 5: 8,033 tetrahedra, S-parameters changed by 0.025" width="1050" height="619" loading="lazy">
+<img data-src="gui/pass6.webp" alt="Pass 6: 10,558 tetrahedra, S-parameters changed by 0.017" width="1050" height="619" loading="lazy">
+<img src="gui/pass7.webp" alt="Pass 7: 13,873 tetrahedra, S-parameters changed by 0.0068" width="1050" height="619" loading="lazy" class="on">
+</div>
+<figcaption>Pass 7: 13,873 tetrahedra, S-parameters changed by 0.0068</figcaption>
+<div class="pass-tabs" role="group" aria-label="Adaptive pass">
+<button type="button" data-cap="Pass 1: 2,765 tetrahedra" aria-label="Pass 1">1</button>
+<button type="button" data-cap="Pass 2: 3,533 tetrahedra, S-parameters changed by 0.26" aria-label="Pass 2">2</button>
+<button type="button" data-cap="Pass 3: 4,628 tetrahedra, S-parameters changed by 0.15" aria-label="Pass 3">3</button>
+<button type="button" data-cap="Pass 4: 6,103 tetrahedra, S-parameters changed by 0.046" aria-label="Pass 4">4</button>
+<button type="button" data-cap="Pass 5: 8,033 tetrahedra, S-parameters changed by 0.025" aria-label="Pass 5">5</button>
+<button type="button" data-cap="Pass 6: 10,558 tetrahedra, S-parameters changed by 0.017" aria-label="Pass 6">6</button>
+<button type="button" data-cap="Pass 7: 13,873 tetrahedra, S-parameters changed by 0.0068" aria-current="true" aria-label="Pass 7">7</button>
+</div>
+</figure>
+</div>
+<div class="split flip" id="auto-open">
+<img src="gui/autoopen.webp" alt="Antenna board in the air box that Auto Open has built, with the mesh on its open boundary" width="1050" height="618" loading="lazy">
+<div>
+<h3 class="mf-h">Auto Open</h3>
+<p>Antennas radiate into open space. Instead of drawing an air box and choosing its boundaries, you choose Auto Open once for the design.</p>
+<ul>
+<li>The air region and its absorbing boundary are built around your model, as a radiation boundary or a PML</li>
+<li>Its size follows from the lowest frequency, and it adapts when you change the frequency or the model</li>
+<li>The surface for far field, gain and efficiency is placed for you, too</li>
+<li>Filters get a tight box of their own with Auto Open - Filter</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="ai-chat"><div class="wrap">
 <h2>Say what you need, and watch it being built</h2>
 <p class="sub">The chat sits inside the Hertzon window. The AI draws the model, starts the solver, reads the results and tunes the design,
 while you watch every step and can step in at any time.</p>
@@ -164,7 +213,7 @@ writing, no web.</p></div>
 <p class="more"><a class="btn line" href="docs/ai-chat.html">How the AI chat works</a> <span>Experimental: check its results as you would check your own.</span></p>
 </div></section>
 
-<section class="band" id="ai"><div class="wrap">
+<section class="band alt" id="ai"><div class="wrap">
 <h2>Your own AI agent works in Hertzon, too</h2>
 <p class="sub">Hertzon is an MCP server (<a href="docs/mcp.html">what is MCP?</a>): every method is also a tool for Claude Code, Codex, VS Code,
 Antigravity and other agents. The AI picks and combines them in the open window; you set the goal, see every step and decide.
@@ -189,7 +238,7 @@ are published. <a href="docs/contributing-skills.html">Contribute</a></p></div>
 The shape of the metal itself is optimized, so that engineer and AI find designs no parametric model contains.</p>
 </div></section>
 
-<section class="band alt"><div class="wrap">
+<section class="band"><div class="wrap">
 <h2>What you can do with it</h2>
 <div class="glance">
 <div class="g"><h3>Antennas and RCS</h3><p>Gain, efficiency, 3D patterns, arrays, plane-wave RCS, symmetry planes.</p></div>
@@ -208,7 +257,7 @@ Every function with its status: <a href="docs/feature-matrix.html">feature overv
 online ranking.</p></div><a class="btn line" href="https://hertzon-bench.pages.dev">See the results</a></div>
 </div></section>
 
-<section class="band"><div class="wrap">
+<section class="band alt"><div class="wrap">
 <h2>From the empty window to the result</h2>
 <p class="sub">Step by step, and every model is in the program under <strong>File &gt; Open Example</strong>. <a href="docs/tutorial.html">All tutorials</a></p>
 <div class="learn">
@@ -224,7 +273,7 @@ online ranking.</p></div><a class="btn line" href="https://hertzon-bench.pages.d
 </div>
 </div></section>
 
-<section class="band alt" id="install"><div class="wrap">
+<section class="band" id="install"><div class="wrap">
 <h2>Windows, macOS and Linux</h2>
 <p class="sub">Take the package for your system from the <a href="https://github.com/c8501024/Hertzon/releases/latest">latest release</a>. It installs for
 your user, brings its own Python and downloads about 1 GB. There are offline packages, too.</p>
@@ -237,7 +286,7 @@ your user, brings its own Python and downloads about 1 GB. There are offline pac
 <p class="sub after">Details and the manual route are in the <a href="https://github.com/c8501024/Hertzon#install">README</a>.</p>
 </div></section>
 
-<section class="band" id="community"><div class="wrap">
+<section class="band alt" id="community"><div class="wrap">
 <h2>Built in the open. Join in</h2>
 <p class="sub">Hertzon is made by Dominik Mair and contributors, and it gets better with every report, idea and example.</p>
 <div class="cards">
