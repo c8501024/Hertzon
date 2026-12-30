@@ -94,7 +94,7 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | | Series RLC, Parallel RLC | R, L, C | R, L and C in series or in parallel |
 | | Attenuator | Loss, Z0 | matched resistive pi network |
 | | DC Block, DC Feed | | ideal: open at DC and short above / short at DC and open above |
-| Microstrip | Substrate | Er, H, T, TanD, Cond | used by every line that names it in *Subst*; several substrates per schematic are fine |
+| Microstrip | Substrate | Er, H, T, TanD, Cond, Roughness | used by every line that names it in *Subst*; several substrates per schematic are fine. *Roughness* is the RMS surface roughness of the metal and raises the conductor loss ([factor](LINE_FORMULAS.md#conductor-loss)); a 3D layout takes it over |
 | | Microstrip Line | W, L | Hammerstad-Jensen, dispersion after Kirschning-Jansen, conductor and dielectric loss ([formulas, accuracy and range of all lines](LINE_FORMULAS.md)) |
 | | Microstrip Open Stub, Short Stub | W, L | as the line, open end with its length extension; the short includes the inductance of the via of line width that shorts it |
 | | Coupled Microstrip | W, S, L | symmetric pair, even and odd mode (Kirschning-Jansen), four pins; a pin connected to nothing is an open end with its fringing capacitance |
@@ -103,7 +103,7 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | Other lines | Coplanar Line | W, S, L, Backed | coplanar waveguide, conformal mapping with the side walls of the gaps and the dispersion after Frankel; *Backed* adds a ground plane under the substrate |
 | | Via to Ground | D, N, P | N round vias of diameter D in a row at pitch P through the substrate: partial inductances with their images in the ground plane and the mutual coupling, skin-effect resistance of the barrels |
 | | Stripline | W, L | centred strip between two ground planes spaced H |
-| | Coaxial Line | Di, Do, Er, TanD, Cond, L | TEM with dielectric and conductor loss |
+| | Coaxial Line | Di, Do, Er, TanD, Cond, Roughness, L | TEM with dielectric and conductor loss |
 | Ideal (TEM) | Ideal Line, Ideal Open Stub, Ideal Short Stub | Z0, E, F | lossless, impedance and electrical length E at frequency F, no substrate |
 | Data | Touchstone | File, Model | N-port from a `.sNp` file, ports against ground (or its circuit model, as a 3D design block) |
 | | 3D Design | Design, Solution, Model | the solved S-parameters of a 3D design of the project, or its circuit model, see [below](#3d-designs-as-blocks) |
@@ -149,7 +149,7 @@ The tooltip of a line shows the same values at the middle of the sweep.
 from their closed-form models to a full-wave solve of their cross-section: the port mode solver runs on the
 substrate and widths of the schematic, metal thickness included, in a shielded box, at eight frequencies up to
 the highest sweep frequency. It gives the dispersion, the impedance and the dielectric loss; the conductor loss
-is added from the surface resistance. The length is applied in the circuit, so changing a length needs no new
+is added from the surface resistance, with the roughness of the substrate part. The length is applied in the circuit, so changing a length needs no new
 solve. Each cross-section is solved once (about 15 to 20 s) and cached next to the project results. Junctions,
 coupled lines and the open-end corrections keep their closed-form models. Sources, accuracy and frequency
 limits of the closed forms are in [LINE_FORMULAS.md](LINE_FORMULAS.md).
