@@ -3,7 +3,16 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
-## Unreleased
+## 0.5.7 (2026-12-30)
+
+Planar MoM no longer stops now and then on a Mac with Apple Silicon. Circuits take the surface roughness of the metal into
+account, and the AI Chat shows all tables as tables. Meshing and the 3D FEM solver are those of 0.5.6.
+
+### Added
+- **Circuits, surface roughness:** the Substrate part and the Coaxial Line have a field for the RMS roughness of the metal. It
+  increases the conductor loss of all lines on the substrate, closed-form and full-wave, by the same factor as in the
+  Transmission Line Calculator and the 3D solver. A 3D layout made from the circuit takes it over, and a circuit made from a 3D
+  design takes that of the traces.
 
 ### Added
 - **Circuits, surface roughness:** the Substrate part and the Coaxial Line have a field for the RMS roughness of the metal. It
