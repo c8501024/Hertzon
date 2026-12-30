@@ -309,7 +309,8 @@ def cache_dir(project_path: str | None) -> Path:
     if project_path:
         p = Path(project_path)
         return p.with_suffix((p.suffix or ".hzn") + "results") / "_LineModels"
-    return Path(tempfile.gettempdir()) / "hertzon_line_models"
+    user = f"_{os.getuid()}" if hasattr(os, "getuid") else ""       # all users of a Linux computer share this folder
+    return Path(tempfile.gettempdir()) / f"hertzon_line_models{user}"
 
 
 def load(xs: XSec, freqs, folder: Path) -> Table | None:

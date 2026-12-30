@@ -229,6 +229,19 @@ def test_dialog_stops_a_simulation(monkeypatch):
         assert stopped[-1] and dlg.simulate.text() == "Simulate with FEM" and "failed" not in dlg.sim_msg.text()
 
 
+def test_dialog_simulates_only_where_the_line_has_one_mode():
+    dlg = _dialog()
+    dlg.set_kind("Microstrip")
+    dlg.fields["W"].setText("3.2mm")
+    dlg.fields["H"].setText("1.5mm")
+    dlg.freq.setText("100GHz")
+    dlg.simulate.click()
+    _wait(lambda: dlg.sim_msg.text().startswith("No simulation"))
+    assert "above 1.2 times the first higher mode (about 20" in dlg.sim_msg.text() and dlg.simulation is None
+    assert "H of about" in dlg.warn.text() and dlg.simulate.text() == "Simulate with FEM"
+    dlg.close()
+
+
 def test_dialog_shows_why_a_simulation_failed(monkeypatch):
     def fail(stop):
         raise RuntimeError("no mode")

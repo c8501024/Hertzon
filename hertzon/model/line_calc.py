@@ -179,6 +179,9 @@ SCALE = {"Microstrip": ("thinner substrate", "H", " with the same W/H"),
          "Coaxial line": ("smaller line", "Do", " with the same Di/Do")}
 
 
+SIMULATED_TO = 1.2          # a simulation goes a little above the first higher mode, which is only known approximately
+
+
 def higher_mode(kind: str, v: dict[str, float]) -> tuple[float, str]:
     """(cutoff in Hz, name) of the first higher mode of a line, approximately: where the strip is half a wavelength
     wide in the dielectric (the fringing field counts as 0.4 H on both sides), or where the substrate itself guides
@@ -250,6 +253,10 @@ def simulate(kind: str, v: dict[str, float], f: float, mask: dict[str, float] | 
         raise ValueError(TYPES[kind].exact)
     if v["T"] >= v.get("B", math.inf):
         raise ValueError("the strip must be thinner than the ground spacing")
+    fc = higher_mode(kind, v)[0]
+    if f > SIMULATED_TO * fc:
+        raise ValueError(f"above {SIMULATED_TO:g} times the first higher mode ({_about(fc)}) the line has no single "
+                         "impedance")
     m = (mask["Tm"], mask["ErM"], mask["TanDM"]) if mask and mask["Tm"] > 0 and kind != "Stripline" else ()
     items = [XS.XSec(k, v["W"], v.get("S", 0.0), v["B"] if k == "SL" else v["H"], v["T"], v["Er"], v["TanD"], *m)
              for k in kinds]

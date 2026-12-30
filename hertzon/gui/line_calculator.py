@@ -496,6 +496,16 @@ QPushButton#Primary:hover {{ background: #b8862a; }}
 """
 
 
+class Column(QWidget):
+    """A column that is never lower than its contents. Wrapped texts, which get higher the narrower they are, do not
+    count in the smallest size of a window: two messages at once would squeeze the values above them."""
+
+    def event(self, e) -> bool:
+        if e.type() in (QEvent.LayoutRequest, QEvent.Resize) and self.layout():
+            self.setMinimumHeight(max(self.layout().minimumHeightForWidth(self.width()), 0))
+        return super().event(e)
+
+
 def _card() -> tuple[QFrame, QVBoxLayout]:
     f = QFrame()
     f.setObjectName("Card")
@@ -533,8 +543,10 @@ def _deviation(value: float, base: float, unit: str) -> str:
     if not base or not math.isfinite(value) or not math.isfinite(base):
         return ""
     if unit == "dB":
-        return f"{20 * math.log10(max(value, 1e-12) / max(base, 1e-12)):+.2f} dB"
-    return f"{100 * (value / base - 1):+.1f} %".replace("-0.0 %", "0.0 %").replace("+0.0 %", "0.0 %")
+        text, zero = f"{20 * math.log10(max(value, 1e-12) / max(base, 1e-12)):+.2f} dB", "0.00 dB"
+    else:
+        text, zero = f"{100 * (value / base - 1):+.1f} %", "0.0 %"
+    return zero if text[1:] == zero else text
 
 
 class LineCalculatorDialog(QDialog):
@@ -572,7 +584,9 @@ class LineCalculatorDialog(QDialog):
             self.types.addItem(it)
         root.addWidget(self.types)
 
-        main = QVBoxLayout()
+        column = Column()
+        main = QVBoxLayout(column)
+        main.setContentsMargins(0, 0, 0, 0)
         main.setSpacing(10)
         self.title = _label("", "Title")
         self.note = _label("", "Note")
@@ -638,7 +652,7 @@ class LineCalculatorDialog(QDialog):
         close.clicked.connect(self.close)
         bottom.addWidget(close)
         main.addLayout(bottom)
-        root.addLayout(main, 1)
+        root.addWidget(column, 1)
 
         self.freq = QLineEdit("10GHz")
         self.length = QLineEdit("10mm")
@@ -939,8 +953,10 @@ class LineCalculatorDialog(QDialog):
             solved, error = None, ""
             try:
                 solved = LC.simulate(kind, v, f, mask, python, job["stop"])
+            except ValueError as e:
+                error = f"No simulation: {e}."
             except Exception as e:  # noqa: BLE001 (shown in the dialog)
-                error = str(e) or type(e).__name__
+                error = f"The simulation failed: {str(e) or type(e).__name__}"
             try:
                 self.simulated.emit(job, solved, error)
             except RuntimeError:            # the dialog is gone
@@ -969,7 +985,7 @@ class LineCalculatorDialog(QDialog):
         self._stop()
         self._analyze()
         if error:
-            self._sim_msg(f"The simulation failed: {error}", True)
+            self._sim_msg(error, True)
 
     def done(self, code: int) -> None:
         self._stop()

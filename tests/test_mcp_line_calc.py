@@ -103,5 +103,7 @@ def test_simulation_with_a_solder_mask(server, monkeypatch):
         res = raw(server, **args)
         assert res.get("isError") and text in res["content"][0]["text"]
     monkeypatch.undo()
-    res = raw(server, kind="Coaxial line", simulate=True)
-    assert res.get("isError") and "exact" in res["content"][0]["text"]
+    for args, text in [({"kind": "Coaxial line"}, "exact"),
+                       ({"kind": "Microstrip", "values": {"H": 1.5}, "frequency": 100}, "no single impedance")]:
+        res = raw(server, simulate=True, **args)
+        assert res.get("isError") and text in res["content"][0]["text"]

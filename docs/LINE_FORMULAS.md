@@ -69,11 +69,12 @@ minutes.
 
 **What it does not do.** The metal of the simulation has no loss: the conductor loss comes from the
 [formula](#conductor-loss), for the simulated impedance; the loss of the laminate and of the mask is simulated. The first
-higher mode and the warnings are those of the formulas. A line that is tiny against the wavelength is solved at a higher
-frequency, where it still behaves the same (f · H · √ε_r = 2 GHz·mm, with strips or gaps narrower than H/10 up to five times
-as high); the small change of ε_eff from there down to your frequency is that of the formulas. A real mask is thinner on the
-edges of the copper than on its top and is often thicker in the gaps, so take its thickness as an estimate. Coaxial line and
-rectangular waveguide have exact formulas, and an SIW has no constant cross-section: there is no simulation for them.
+higher mode and the warnings are those of the formulas; the simulation goes up to 1.2 times that frequency, because further
+up the line has no single impedance. A line that is tiny against the wavelength is solved at a higher frequency, where it
+still behaves the same (f · H · √ε_r = 2 GHz·mm, with strips or gaps narrower than H/10 up to five times as high); the small
+change of ε_eff from there down to your frequency is that of the formulas. A real mask is thinner on the edges of the copper
+than on its top and is often thicker in the gaps, so take its thickness as an estimate. Coaxial line and rectangular waveguide
+have exact formulas, and an SIW has no constant cross-section: there is no simulation for them.
 
 A simulated line is kept in the temporary folder, so the same line is there at once the next time. Nothing is written into the
 project. AI assistants simulate with `simulate` and `solder_mask` of the MCP tool `line_calc`. The full-wave line model of
