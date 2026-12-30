@@ -94,7 +94,7 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | | Series RLC, Parallel RLC | R, L, C | R, L and C in series or in parallel |
 | | Attenuator | Loss, Z0 | matched resistive pi network |
 | | DC Block, DC Feed | | ideal: open at DC and short above / short at DC and open above |
-| Microstrip | Substrate | Er, H, T, TanD, Cond, Roughness | used by every line that names it in *Subst*; several substrates per schematic are fine. *Roughness* is the RMS surface roughness of the metal and raises the conductor loss ([factor](LINE_FORMULAS.md#conductor-loss)); a 3D layout takes it over |
+| Microstrip | Substrate | Er, H, T, TanD, Cond, Roughness | used by every line that names it in *Subst*; several substrates per schematic are fine. *Roughness* is the RMS surface roughness of the metal and raises the conductor loss ([factor](LINE_FORMULAS.md#conductor-loss)); a 3D layout takes it over, and *Create Circuit* reads that of the traces |
 | | Microstrip Line | W, L | Hammerstad-Jensen, dispersion after Kirschning-Jansen, conductor and dielectric loss ([formulas, accuracy and range of all lines](LINE_FORMULAS.md)) |
 | | Microstrip Open Stub, Short Stub | W, L | as the line, open end with its length extension; the short includes the inductance of the via of line width that shorts it |
 | | Coupled Microstrip | W, S, L | symmetric pair, even and odd mode (Kirschning-Jansen), four pins; a pin connected to nothing is an open end with its fringing capacitance |
