@@ -378,9 +378,9 @@ def unload() -> bool:
         return False
 
 
-def loaded(url: str, tag: str) -> bool:
-    """The model is in memory (while it is being loaded the server does not list it)."""
-    with request(url, "/api/ps", timeout=5) as r:
+def loaded(url: str, tag: str, timeout: float = 5) -> bool:
+    """The model is in memory. While it is being loaded the server does not list it, or does not answer (macOS)."""
+    with request(url, "/api/ps", timeout=timeout) as r:
         return any(tag in (m.get("model"), m.get("name")) for m in json.load(r).get("models") or [])
 
 

@@ -107,7 +107,7 @@ def main() -> int:
         panel.send()
         wait(app, lambda: panel.status not in ("working", "solving"), a.minutes, "second answer")
         loading = [s for s in shown if s[0].startswith("Loading")]
-        say(f"loading shown {len(loading)} times, in GB: {[(round(d / 1e9, 1), round(t / 1e9, 1)) for _, d, t in loading]}")
+        say(f"shown: {[(s, round(d / 1e9, 1), round(t / 1e9, 1)) for s, d, t in shown]}")
         assert panel.status != "error" and loading and view._progress is None
 
         import psutil

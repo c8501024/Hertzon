@@ -538,12 +538,12 @@ def _told(monkeypatch, memory, in_memory=lambda: False, seconds=0.4):
     """What Progress tells while the model's process holds memory() bytes of a model of 10 GB."""
     monkeypatch.setattr(agent.Progress, "EVERY", 0.02)
     monkeypatch.setattr(agent.Progress, "PAUSE", 0.1)
-    monkeypatch.setattr(runtime, "running", lambda: "http://x")
-    monkeypatch.setattr(runtime, "loaded", lambda url, tag: in_memory())
+    monkeypatch.setattr(runtime, "loaded", lambda url, tag, timeout=5: in_memory())
     monkeypatch.setattr(runtime, "model_size", lambda url, tag: 10e9)
     monkeypatch.setattr(runtime, "model_memory", memory)
     out = []
     p = agent.Progress(out.append, "m")
+    p.server("http://x")
     time.sleep(seconds)
     p.end()
     p.end()
@@ -566,6 +566,17 @@ def test_progress_without_a_measure_has_no_value(monkeypatch):
 def test_progress_after_loading_and_for_a_fast_answer(monkeypatch):
     assert _told(monkeypatch, lambda: 0.0, lambda: True) == [("reading", 0, 0), ("", None, None)]
     assert _told(monkeypatch, lambda: 0.0, seconds=0) == []
+
+
+def test_loading_is_told_while_the_server_does_not_answer(monkeypatch):
+    asked, free = [], threading.Event()
+
+    def silent():                                                   # not loaded; the next request hangs (macOS)
+        asked.append(1)
+        return len(asked) > 1 and free.wait(5)
+    threading.Timer(0.3, free.set).start()
+    told = _told(monkeypatch, lambda: 0.0, silent, seconds=0.6)
+    assert told == [("loading", 0, 0), ("reading", 0, 0), ("", None, None)] and len(asked) == 2
 
 
 def test_loaded_model_and_its_size(ollama):

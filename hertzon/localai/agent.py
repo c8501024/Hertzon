@@ -252,28 +252,44 @@ class Progress:
     def __init__(self, emit, tag: str):
         self._emit, self.tag = emit, tag
         self._end = threading.Event()
+        self._loaded = threading.Event()
         self._last = None
         self._size = self._top = self._grown = 0.0
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
+    def server(self, url: str) -> None:
+        """The server runs. Call it before the question: while a model is loaded the server may not answer (macOS)."""
+        try:
+            if runtime.loaded(url, self.tag):
+                self._loaded.set()
+                return
+            self._size = runtime.model_size(url, self.tag)
+        except (OSError, ValueError):
+            pass
+        threading.Thread(target=self._wait_loaded, args=(url,), daemon=True).start()
+
+    def _wait_loaded(self, url: str) -> None:
+        while not self._end.wait(self.EVERY):
+            try:
+                if runtime.loaded(url, self.tag, timeout=600):       # answers when it is loaded, at the latest
+                    self._loaded.set()
+                    return
+            except (OSError, ValueError):
+                pass
+
     def _tell(self, state: str, done: float = 0, total: float = 0) -> None:
         now = (state, round(done / 1e8), round(total / 1e8))
-        if now != self._last and not self._end.is_set():
+        if now != self._last:
             self._last = now
             self._emit({"type": "system", "subtype": "local_progress", "state": state, "done": done, "total": total})
 
     def _run(self) -> None:
         while not self._end.wait(self.EVERY):
-            try:
-                url = runtime.running()
-                if url and runtime.loaded(url, self.tag):
-                    self._tell("reading")
-                    continue
-                self._size = self._size or (runtime.model_size(url, self.tag) if url else 0)
+            if self._loaded.is_set():
+                self._tell("reading")
+            else:
                 self._tell("loading", *self._share())
-            except (OSError, ValueError):
-                pass                                    # the server is busy: ask again
 
     def _share(self) -> tuple[float, float]:
         now, mem = time.monotonic(), runtime.model_memory()
@@ -339,6 +355,7 @@ class Agent:
         progress = Progress(self.emit, self.model.tag)
         try:
             self._url = runtime.start(self.owner)
+            progress.server(self._url)
             with runtime.request(self._url, "/api/chat", body, timeout=1200) as r:
                 for line in _lines(r, self.stop):
                     progress.end()
