@@ -51,6 +51,10 @@ def test_signals_setup_and_report(server, board, tmp_path):  # noqa: F811
     assert "added_sweep" not in _call(server, "set_emission_setup", project=board, props={"TableHeight": "1m"})
     r = _call(server, "set_report", project=board, kind="Emission")
     assert r["traces"] == ["EmissionHorizontal", "EmissionVertical", "Limit"] and r["props"]["emission"] == "Emission1"
+    r = _call(server, "set_report", project=board, kind="Emission All Angles")
+    assert r["kind"] == "Emission" and r["traces"] == ["EmissionAllAngles", "Emission", "Limit"]
+    r = _call(server, "set_report", project=board, kind="Emission Angle", props={"freq": "148MHz", "height": "2m"})
+    assert r["props"]["freq"] == "148MHz" and "EmissionAllAngles" in r["traces"]
 
     d = Project.load(board).designs[0]
     assert d.emissions[0].props["Distance"] == "3m" and d.emissions[0].props["TableHeight"] == "1m"
@@ -76,6 +80,9 @@ def test_emission_result(server, tmp_path):  # noqa: F811
     top = out["peaks"][0]
     assert top["polarization"] == "vertical" and top["freq_MHz"] == pytest.approx(147.6, abs=3)
     assert top["margin_dB"] == pytest.approx(15.1, abs=1) and "no proof" in out["meaning"]
+    top = out["peaks_all_angles"][0]                 # straight up, where no antenna of a test site is
+    assert top["elevation_deg"] == 90 and top["freq_MHz"] == pytest.approx(953.6, abs=10)
+    assert top["margin_dB"] == pytest.approx(12.9, abs=1)
 
 
 def test_sources_say_that_signals_are_used(server, board):  # noqa: F811

@@ -826,6 +826,8 @@
       "TableHeight": "0.8m",
       "ScanStart": "1m",
       "ScanStop": "4m",
+      "AngleStep": "",
+      "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
       "LimitPoints": ""
@@ -839,6 +841,8 @@
       "TableHeight": "0.8m",
       "ScanStart": "1m",
       "ScanStop": "4m",
+      "AngleStep": "",
+      "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
       "LimitPoints": ""
@@ -858,6 +862,37 @@
      "props": {
       "emission": "Emission_10m",
       "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "All angles at 10 m",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionAllAngles",
+      "Emission",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_10m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Emission over the turntable angle",
+     "kind": "Emission Angle",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "EmissionAllAngles",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_10m",
+      "freq": "147.6MHz",
       "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
      }
     },
@@ -886,7 +921,11 @@
       "Limit",
       "Margin",
       "AntennaHeight",
-      "Azimuth"
+      "Azimuth",
+      "EmissionAllAngles",
+      "MarginAllAngles",
+      "ElevationAllAngles",
+      "AzimuthAllAngles"
      ],
      "props": {
       "emission": "Emission_10m"
@@ -1785,6 +1824,8 @@
       "TableHeight": "0.8m",
       "ScanStart": "1m",
       "ScanStop": "4m",
+      "AngleStep": "",
+      "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
       "LimitPoints": ""
@@ -1798,6 +1839,8 @@
       "TableHeight": "0.8m",
       "ScanStart": "1m",
       "ScanStop": "4m",
+      "AngleStep": "",
+      "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
       "LimitPoints": ""
@@ -1817,6 +1860,37 @@
      "props": {
       "emission": "Emission_10m",
       "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "All angles at 10 m",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionAllAngles",
+      "Emission",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_10m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Emission over the turntable angle",
+     "kind": "Emission Angle",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "EmissionAllAngles",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_10m",
+      "freq": "147.6MHz",
       "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
      }
     },
@@ -1845,7 +1919,11 @@
       "Limit",
       "Margin",
       "AntennaHeight",
-      "Azimuth"
+      "Azimuth",
+      "EmissionAllAngles",
+      "MarginAllAngles",
+      "ElevationAllAngles",
+      "AzimuthAllAngles"
      ],
      "props": {
       "emission": "Emission_10m"

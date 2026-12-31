@@ -86,9 +86,15 @@ def planar_design() -> Design:
     red = {"xlog": "True", "trace:Limit": '{"color": "#c0392b", "style": "Dashed"}'}
     curves = ["EmissionHorizontal", "EmissionVertical", "Limit"]
     d.reports = [Report("Emission at 10 m", "Emission", "Setup1 : Sweep", list(curves), {"emission": "Emission_10m", **red}),
+                 Report("All angles at 10 m", "Emission", "Setup1 : Sweep", ["EmissionAllAngles", "Emission", "Limit"],
+                        {"emission": "Emission_10m", **red}),
+                 Report("Emission over the turntable angle", "Emission Angle", "Setup1 : Sweep",
+                        ["EmissionHorizontal", "EmissionVertical", "EmissionAllAngles", "Limit"],
+                        {"emission": "Emission_10m", "freq": "147.6MHz", "trace:Limit": red["trace:Limit"]}),
                  Report("Emission at 3 m", "Emission", "Setup1 : Sweep", list(curves), {"emission": "Emission_3m", **red}),
                  Report("Highest peaks at 10 m", "Emission Table", "Setup1 : Sweep",
-                        ["EmissionHorizontal", "EmissionVertical", "Limit", "Margin", "AntennaHeight", "Azimuth"],
+                        ["EmissionHorizontal", "EmissionVertical", "Limit", "Margin", "AntennaHeight", "Azimuth", "EmissionAllAngles",
+                         "MarginAllAngles", "ElevationAllAngles", "AzimuthAllAngles"],
                         {"emission": "Emission_10m"})]
     d.field_plots = [FieldPlot("ComplexMag_Jsurf_Top", "ComplexMag_Jsurf", "Setup1 : LastAdaptive",
                                objects=["GND_Capacitor", "Supply", "SwitchNode", "GND_LowSide"],

@@ -10,6 +10,7 @@ the GitHub release notes.
   against the limit line of EN 55032 or your own. **Edit Sources > Signals** says what the ports are connected to in operation:
   voltages and currents of the switches as trapezoids with ringing or as waveforms from a circuit simulator or oscilloscope, and
   capacitors with R, L and C. **Insert Emission Setup** describes the test site, **Create Emission Report** plots every harmonic
+  as at the test site or in all directions, shows the level over the angle of the turntable for a comparison with a measurement,
   or lists the highest peaks. Field plots and patterns can show the board with these signals. Signals can be changed without a new
   solve. The result is an estimate for the board alone, without cables and enclosure. Example *HalfBridge_Emission*, tutorial
   section 20, [docs/EMISSION.md](docs/EMISSION.md); MCP tools `set_signals` and `set_emission_setup`.

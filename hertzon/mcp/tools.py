@@ -1575,7 +1575,8 @@ REPORT_KINDS = {"Rectangular": "XY Plot", "Smith Chart": "Smith Chart", "Data Ta
                 "Near Field Line": "Near Field", "Monostatic RCS": "Monostatic RCS",
                 "Monostatic RCS Table": "Monostatic RCS Table", "Antenna Parameters": "Antenna Parameters Plot",
                 "Antenna Parameters Table": "Antenna Parameters Table", "Eigenmode Table": "Eigenmode Table",
-                "Emission": "Emission", "Emission Table": "Emission Table"}
+                "Emission": "Emission", "Emission All Angles": "Emission All Angles",
+                "Emission Angle": "Emission over Angle", "Emission Table": "Emission Table"}
 
 
 def _solution(d: Design, sol: str | None, fallback_sweep: bool = True) -> str:
@@ -1614,14 +1615,14 @@ def t_set_report(args):
         prefix = ("Fields Plot" if kind == "Rectangular" else "Fields Table") if fields else REPORT_KINDS[kind]
         name = name or _next_name({x.name for x in d.reports}, prefix)
         sol = _solution(d, args.get("solution"), fallback_sweep=kind != "Eigenmode Table")
-        r = Report(name, kind, sol, [])
+        r = Report(name, "Emission" if kind == "Emission All Angles" else kind, sol, [])
         if fields:
             r.props.update(fields="1", port="1")
         if kind.startswith("Emission"):
             if not d.emissions:
                 raise ToolError("An emission report needs an emission setup (set_emission_setup)")
             from ..gui.reports import emission_report
-            r.traces, extra = emission_report(kind)
+            r.traces, extra = emission_report(r.kind, kind == "Emission All Angles")
             r.props.update(emission=d.emissions[0].name, **extra)
         d.reports.append(r)
     elif args.get("kind") and args["kind"] != r.kind:
@@ -3280,7 +3281,7 @@ TOOLS = [
          "such as 'P1 M2 (TE10-like, beta 72.3 rad/m)', beta, alpha, Zo, symmetry, image=true for mode pictures; and "
          "the stored field excitations), farfield (antenna parameters and pattern cuts; quantity GainTotal, DirTotal, "
          "RealizedGainTotal ...), rcs (monostatic over frequency and bistatic cuts), emission (radiated emission of a board with "
-         "its signals at the test site of an emission setup: the peaks closest to the limit, max_points of them; "
+         "its signals at the test site of an emission setup: the peaks closest to the limit, max_points of them, there and in any direction; "
          "set_signals and set_emission_setup come first). With parametric=...: the "
          "variations and their calculations; with optimization=...: best values, cost and the last evaluations.",
          _schema({"setup": {"type": "string"}, "kind": {"type": "string", "enum": ["summary", "sparameters", "impedance", "efficiency",

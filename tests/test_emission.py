@@ -296,6 +296,60 @@ def test_current_loop_against_its_formula(loop, up):
     assert w[0]["Margin"] == pytest.approx(np.nanmin(r["Margin"]))
 
 
+def test_all_angles_find_what_the_test_site_misses(loop):
+    p, d, st = loop
+    ev = d.evaluator(p)
+    SG.set_(d, _signals({"Gate": dict(Drive="Current", High="1A", RiseTime="2ns", FallTime="2ns", DutyCycle="37")}, "10MHz"))
+    every = []
+    for up in ("+Z", "+X", "-Y"):
+        r = EM.emission(st, d, ev, "Sweep", _site(Up=up))
+        assert np.all(r["EmissionAllAngles"] >= r["Emission"] - 0.01)         # an upper bound for every way to place the board
+        assert r["MarginAllAngles"] == pytest.approx(r["Limit"] - r["EmissionAllAngles"], nan_ok=True)
+        every.append(r["EmissionAllAngles"])
+    assert np.ptp(every, axis=0).max() < 0.1                                  # and the same for all of them
+    # the maximum of a small loop, eta k^2 I A / (4 pi r), twice for the reflection on the floor
+    n = np.round(r["freq"] / 10e6).astype(int)
+    amp = np.abs(SG.harmonics(SG.get(d), "Gate", EV, n))
+    k = 2 * np.pi * r["freq"] / C0
+    want = 20 * np.log10(2 * 376.73 * k ** 2 * 0.02 ** 2 / (4 * np.pi * 10) * amp * 1e6)
+    assert np.max(np.abs(every[0] - want)) < 0.6
+    r = EM.emission(st, d, ev, "Sweep", _site(Site="Free space"))
+    assert np.max(np.abs(every[0] - r["EmissionAllAngles"] - 20 * math.log10(2))) < 0.01
+
+
+def test_level_over_the_angle_and_the_steps_of_a_measurement(loop):
+    p, d, st = loop
+    ev = d.evaluator(p)
+    SG.set_(d, _signals({"Gate": dict(Drive="Current", High="1A", RiseTime="2ns", FallTime="2ns")}, "10MHz"))
+    r = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
+    k = int(np.argmin(abs(r["freq"] - 110e6)))
+    a = r["over_azimuth"](112e6)                                               # the harmonic next to it
+    assert a["freq"] == pytest.approx(110e6) and a["Azimuth"][[0, -1]] == pytest.approx([0, 360])
+    assert a["Emission"].max() == pytest.approx(r["Emission"][k], abs=0.02)
+    assert a["EmissionAllAngles"].max() == pytest.approx(r["EmissionAllAngles"][k], abs=0.02)
+    assert np.all(a["EmissionAllAngles"] >= a["Emission"] - 0.01)
+    # the loop stands: the vertical field follows |cos| of the angle to its plane
+    top = a["Azimuth"][np.argmax(a["EmissionVertical"])]
+    want = a["EmissionVertical"].max() + 20 * np.log10(np.maximum(abs(np.cos(np.radians(a["Azimuth"] - top))), 1e-9))
+    use = want > want.max() - 15
+    assert np.max(np.abs(a["EmissionVertical"] - want)[use]) < 0.4
+    # one antenna height; the highest of all of them is that of the frequency plot
+    levels = [r["over_azimuth"](110e6, h)["Emission"] for h in np.arange(1, 4.01, 0.1)]
+    assert np.max(levels, axis=0) == pytest.approx(a["Emission"], abs=1e-6)
+    # fixed angles and heights of a laboratory: the same values there, nothing in between
+    lab = EM.emission(st, d, ev, "Sweep", _site(Up="+X", AngleStep="45deg", HeightStep="1m"))
+    b = lab["over_azimuth"](110e6, 2.0)
+    assert b["Azimuth"] == pytest.approx(np.arange(0, 360, 45))
+    assert b["EmissionVertical"] == pytest.approx(r["over_azimuth"](110e6, 2.0)["EmissionVertical"][:360:45], abs=0.01, rel=0.005)
+    assert set(np.round(lab["AntennaHeight"], 6)) <= {1, 2, 3, 4} and np.all(lab["Emission"] <= r["Emission"] + 0.01)
+    assert lab["EmissionAllAngles"] == pytest.approx(r["EmissionAllAngles"], abs=1e-3)      # nothing hidden by the steps
+    with pytest.raises(EM.EmissionError, match="turntable step"):
+        EM.emission(st, d, ev, "Sweep", _site(AngleStep="0.1deg"))
+    # the solver of an older project: a setup without the two steps
+    old = {k: v for k, v in _site(Up="+X").items() if k not in ("AngleStep", "HeightStep")}
+    assert EM.emission(st, d, ev, "Sweep", old)["Emission"] == pytest.approx(r["Emission"])
+
+
 def test_harmonics_within_the_bandwidth_add_up(loop):
     p, d, st = loop
     ev = d.evaluator(p)

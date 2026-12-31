@@ -5019,6 +5019,11 @@ class MainWindow(QMainWindow):
     def _plot_at(self, what: str, solution: str, f: float) -> None:
         """At a frequency of an emission report: its 3D pattern on the model, or make it the solution frequency."""
         from . import radiation
+        if what == "angle":
+            tab = self.sender()
+            name = tab.report.props.get("emission", "") if getattr(tab, "report", None) is not None else ""
+            self.create_report("Emission Angle", props={"freq": f"{f / 1e6:.7g}MHz", **({"emission": name} if name else {})})
+            return
         if what == "pattern":
             fp = self._new_pattern(None, None)
             fp.solution = solution
@@ -6098,7 +6103,9 @@ class MainWindow(QMainWindow):
                 ("Rectangular Plot", lambda: self.create_report("Antenna Parameters")),
                 ("Data Table", lambda: self.create_report("Antenna Parameters Table"))], no_far)
         if av.get("emission"):
-            sub("Create Emission Report", [("Rectangular Plot", lambda: self.create_report("Emission")),
+            sub("Create Emission Report", [("As in the Test (Plot)", lambda: self.create_report("Emission")),
+                                           ("All Angles (Plot)", lambda: self.create_report("Emission", props={"angles": "all"})),
+                                           ("Over the Turntable Angle (Plot)", lambda: self.create_report("Emission Angle")),
                                            ("Highest Peaks (Table)", lambda: self.create_report("Emission Table"))], no_port)
         if av.get("rcs"):
             sub("Create Monostatic RCS Report", [("Rectangular Plot", lambda: self.create_report("Monostatic RCS")),
@@ -6153,11 +6160,12 @@ class MainWindow(QMainWindow):
             traces = ["dB(PeakGain)", "dB(PeakRealizedGain)", "dB(PeakDirectivity)"] if kind == "Antenna Parameters" \
                 else ["dB(PeakDirectivity)", "dB(PeakGain)", "dB(PeakRealizedGain)", "RadiationEfficiency",
                       "RadiatedPower", "AcceptedPower", "dB(FrontToBackRatio)", "dB(AxialRatioAtMax)"]
-        elif kind in ("Emission", "Emission Table"):
+        elif kind in ("Emission", "Emission Table", "Emission Angle"):
             from .reports import emission_report, emission_solution_list
             esols = emission_solution_list(self.doc)
             sol = esols[0] if esols else sol
-            traces, extra = emission_report(kind)
+            props = dict(props or {})
+            traces, extra = emission_report(kind, props.pop("angles", "") == "all")
             props = {"emission": self.des.emissions[0].name if self.des.emissions else "", **extra, **(props or {})}
         elif kind == "Eigenmode Table":
             from .reports import eigen_solution_list
@@ -6191,10 +6199,12 @@ class MainWindow(QMainWindow):
                   "Radiation Pattern": "Radiation Pattern", "3D Polar Plot": "3D Polar Plot",
                   "Near Field Line": "Near Field", "Monostatic RCS": "Monostatic RCS",
                   "Monostatic RCS Table": "Monostatic RCS Table", "Antenna Parameters": "Antenna Parameters Plot", "Emission": "Emission",
-                  "Emission Table": "Emission Table",
+                  "Emission Table": "Emission Table", "Emission Angle": "Emission over Angle",
                   "Antenna Parameters Table": "Antenna Parameters Table", "Eigenmode Table": "Eigenmode Table"}[kind]
         if kind == "Radiation Pattern" and (props or {}).get("plot") == "Rectangular":
             prefix = "Far Field Plot"
+        if "EmissionAllAngles" in traces and kind == "Emission":
+            prefix = "Emission All Angles"
         names = {r.name for r in self.des.reports}
         i = 1
         while f"{prefix} {i}" in names:
@@ -7374,8 +7384,12 @@ class MainWindow(QMainWindow):
             m.addAction("Delete", self._delete_project_items)
         elif kind == "emission":
             m.addAction("Properties...", lambda: self._project_activated(data))
-            m.addAction("Create Emission Report > Rectangular Plot",
+            m.addAction("Create Emission Report > As in the Test (Plot)",
                         lambda: self.create_report("Emission", props={"emission": data[1]}))
+            m.addAction("Create Emission Report > All Angles (Plot)",
+                        lambda: self.create_report("Emission", props={"emission": data[1], "angles": "all"}))
+            m.addAction("Create Emission Report > Over the Turntable Angle (Plot)",
+                        lambda: self.create_report("Emission Angle", props={"emission": data[1]}))
             m.addAction("Create Emission Report > Highest Peaks (Table)",
                         lambda: self.create_report("Emission Table", props={"emission": data[1]}))
             m.addAction("Edit Sources (Signals)...", self.edit_sources)

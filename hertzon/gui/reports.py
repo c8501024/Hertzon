@@ -35,7 +35,7 @@ from ..solver.expressions import (network, split_trace, output_variables, _FUNCS
                                   eval_expr, eval_trace, with_pairs)
 
 ANTENNA_KINDS = ("Antenna Parameters", "Antenna Parameters Table")
-EMISSION_KINDS = ("Emission", "Emission Table")       # radiated emission at the harmonics of the signals
+EMISSION_KINDS = ("Emission", "Emission Table", "Emission Angle")     # radiated emission at the harmonics of the signals
 EIGEN_KIND = "Eigenmode Table"        # the eigenfrequencies and Q of an eigenmode solution, one row per mode
 EIGEN_QUANTITIES = ["Freq", "Q"]
 
@@ -289,11 +289,14 @@ def antenna_solution_list(doc) -> list[str]:
     return [x for s in doc.design.setups for x in _antenna_solutions(ResultStore(result_dir(doc, s.name)), s.name)]
 
 
-def emission_report(kind: str) -> tuple[list[str], dict]:
-    """(traces, properties) of a new emission report."""
+def emission_report(kind: str, every: bool = False) -> tuple[list[str], dict]:
+    """(traces, properties) of a new emission report: as at the test site, or (every) with the highest field of all angles."""
     if kind == "Emission Table":
         return [q for q in EMISSION_QUANTITIES if q != "Emission"], {}
-    return ["EmissionHorizontal", "EmissionVertical", "Limit"], {
+    if kind == "Emission Angle":
+        return ["EmissionHorizontal", "EmissionVertical", "EmissionAllAngles", "Limit"], {
+            "trace:Limit": json.dumps({"color": "#c0392b", "style": "Dashed"})}
+    return ["EmissionAllAngles", "Emission", "Limit"] if every else ["EmissionHorizontal", "EmissionVertical", "Limit"], {
         "xlog": "True", "trace:Limit": json.dumps({"color": "#c0392b", "style": "Dashed"})}
 
 
@@ -434,8 +437,9 @@ def load_antenna(doc, solution: str, sphere: str, root=None) -> dict:
 _emissions: dict = {}             # the last emissions computed: a new marker must not take seconds
 
 
-def load_emission(doc, solution: str, name: str, table: bool = False) -> dict:
-    """The emission of a sweep at the place of an emission setup (table: only the highest peaks)."""
+def load_emission(doc, solution: str, name: str, table: bool = False, angle: tuple | None = None) -> dict:
+    """The emission of a sweep at the place of an emission setup (table: only the highest peaks). angle: over the angle of the
+    turntable instead, at (a frequency in Hz or None for the peak closest to the limit, an antenna height in m or None for all)."""
     from ..model import signals as SG
     from ..solver import emission as EM, farfield_post
     setup, _, sol = [x.strip() for x in solution.partition(":")]
@@ -453,11 +457,20 @@ def load_emission(doc, solution: str, name: str, table: bool = False) -> dict:
     if key not in _emissions:
         ev = doc.evaluator()
         r = farfield_post.RUN(f"Computing the emission '{name}'", lambda prog: EM.emission(st, doc.design, ev, sol, es.props, prog))
-        if len(_emissions) > 7:
-            _emissions.pop(next(iter(_emissions)))
         _emissions[key] = r
+        while len(_emissions) > 1 and (len(_emissions) > 8 or sum(x["bytes"] for x in _emissions.values()) > 5e8):
+            _emissions.pop(next(iter(_emissions)))
     r = _emissions[key]
-    rows = [int(np.argmin(abs(r["freq"] - w["freq"]))) for w in EM.worst(r)] if table else slice(None)
+    if angle is not None:
+        a = r["over_azimuth"](angle[0] or EM.worst(r, 1)[0]["freq"], angle[1])
+        return {"freq": a["Azimuth"], "xaxis": "Variable", "xlabel": "Azimuth [deg]", "xunit": "deg", "emission": r, "setup": es, "angle": a,
+                "antenna": {q: a[q] for q in EMISSION_QUANTITIES if q in a}}
+    if table:                               # the peaks of the test site, then those that only another angle shows
+        peaks = EM.worst(r)
+        peaks += [w for w in EM.worst(r, every=True) if all(abs(np.log(w["freq"] / x["freq"])) > np.log(1.1) for x in peaks)]
+        rows = [int(np.argmin(abs(r["freq"] - w["freq"]))) for w in peaks]
+    else:
+        rows = slice(None)
     return {"freq": r["freq"][rows], "antenna": {q: r[q][rows] for q in EMISSION_QUANTITIES}, "emission": r, "setup": es}
 
 
@@ -957,6 +970,17 @@ class ReportWindow(QWidget):
                 self.emission.setCurrentText(report.props["emission"])
             self.emission.currentTextChanged.connect(lambda t: self._set_prop("emission", t))
             form.addRow("Emission setup:", self.emission)
+            if report.kind == "Emission Angle":
+                self.at_freq = QLineEdit(report.props.get("freq", ""))
+                self.at_freq.setPlaceholderText("closest to the limit")
+                self.at_freq.setToolTip("Frequency such as 147.6MHz; the next harmonic of the signals is taken")
+                self.at_height = QLineEdit(report.props.get("height", ""))
+                self.at_height.setPlaceholderText("highest of all heights")
+                self.at_height.setToolTip("Antenna height such as 1.5m; the next height of the emission setup is taken")
+                for w, k, name in ((self.at_freq, "freq", "Frequency:"), (self.at_height, "height", "Antenna height:")):
+                    w.editingFinished.connect(lambda w=w, k=k: w.text().strip() == self.report.props.get(k, "")
+                                              or self._set_prop(k, w.text().strip()))
+                    form.addRow(name, w)
         elif report.kind == EIGEN_KIND:
             self.sol.blockSignals(True)
             self.sol.clear()
@@ -2221,8 +2245,8 @@ class ReportWindow(QWidget):
 
     def _xy_plot(self) -> bool:
         """Line plot over frequency, passes or angle: markers, axis and trace properties."""
-        return self.report.kind in ("Rectangular", "Monostatic RCS", "Antenna Parameters", "Emission", "Radiation Pattern",
-                                    "Near Field Line")
+        return self.report.kind in ("Rectangular", "Monostatic RCS", "Antenna Parameters", "Emission", "Emission Angle",
+                                    "Radiation Pattern", "Near Field Line")
 
     def _polar(self) -> bool:
         """Radiation Pattern on polar axes: markers are angles in deg, the axes work in rad."""
@@ -2259,19 +2283,20 @@ class ReportWindow(QWidget):
             a.toggled.connect(lambda on: self._set_prop("delta", str(on)))
             if self.report.kind == "Radiation Pattern":
                 mk.addAction("Beamwidth / Side Lobes...", self.bandwidth_marker)
-            elif self.report.kind in ("Near Field Line", "Emission"):
+            elif self.report.kind in ("Near Field Line", "Emission", "Emission Angle"):
                 pass                        # no bandwidth over a distance or of a spectrum
             else:
                 mk.addAction("Bandwidth...", self.bandwidth_marker)
             mk.addSeparator()
             mk.addAction("Clear All Markers", self._clear_markers)
         if self.report.kind == "Emission" and ev.xdata is not None and ev.xdata > 0:
-            f = float(ev.xdata) * 1e6
+            f = self.harmonic_at(float(ev.xdata) * 1e6)
             am = m.addMenu(f"At {f / 1e6:.4g} MHz")
             a = am.addAction("3D Radiation Pattern on the Model", lambda: self.plotAt.emit("pattern", self.sol.currentText(), f))
             a.setEnabled(bool(self.doc.design.spheres))
             if not self.doc.design.spheres:
                 a.setText("3D Radiation Pattern on the Model (insert a far field setup first)")
+            am.addAction("Emission over the Angle of the Turntable", lambda: self.plotAt.emit("angle", self.sol.currentText(), f))
             am.addAction("Set as Solution Frequency (for Current and Field Plots)...",
                          lambda: self.plotAt.emit("solve", self.sol.currentText(), f))
         if self.report.kind == "Near Field Line":
@@ -2299,6 +2324,15 @@ class ReportWindow(QWidget):
         if not _templates():
             tm.setEnabled(False)
         m.exec(QCursor.pos())
+
+    def harmonic_at(self, f: float) -> float:
+        """The strongest harmonic within 1 % of a frequency (Hz): neighbours on the screen differ by up to 40 dB."""
+        try:
+            r = self._data()[2]["emission"]
+        except Exception:  # noqa: BLE001 - nothing solved: the frequency as it is
+            return f
+        k = np.flatnonzero(abs(r["freq"] / f - 1) <= 0.01)
+        return float(r["freq"][k[np.argmax(r["Emission"][k])]]) if len(k) else f
 
     def _set_prop(self, k: str, v: str) -> None:
         self.report.props[k] = v
@@ -2585,7 +2619,11 @@ class ReportWindow(QWidget):
                 return cache[key, root]
             if self.report.kind in EMISSION_KINDS:
                 name = self.report.props.get("emission") or (self.doc.design.emissions[0].name if self.doc.design.emissions else "")
-                cache[key, root] = load_emission(self.doc, key, name, self.report.kind == "Emission Table")
+                at = None
+                if self.report.kind == "Emission Angle":
+                    ev, t, h = self.doc.evaluator(), self.report.props.get("freq"), self.report.props.get("height")
+                    at = (ev.freq(t) if t else None, ev.length(h) if h else None)
+                cache[key, root] = load_emission(self.doc, key, name, self.report.kind == "Emission Table", at)
                 return cache[key, root]
             _, _, data = load_solution(self.doc, key, root)
             if data is None:
@@ -2892,6 +2930,12 @@ class ReportWindow(QWidget):
         if self.report.kind == "Emission":              # the zeros between the harmonics are not the subject
             top = max(np.nanmax(c[2]) for c in curves if np.any(np.isfinite(c[2]))) if curves else 60.0
             ax.set_ylim(max(ax.get_ylim()[0], top - 80), top + 6)
+        if self.report.kind == "Emission Angle":
+            from matplotlib.ticker import MultipleLocator
+            top = max(np.nanmax(c[2]) for c in curves if np.any(np.isfinite(c[2]))) if curves else 60.0
+            ax.set_ylim(max(ax.get_ylim()[0], top - 50), ax.get_ylim()[1])
+            ax.set_xlim(0, 360)
+            ax.xaxis.set_major_locator(MultipleLocator(45))
         self._apply_axes(ax, ax2)
         if self.report.kind == "Emission" and p.get("xlog") == "True" and not p.get("xdiv"):      # 30, 50, 100 ... MHz
             from matplotlib.ticker import FixedLocator, FuncFormatter, NullFormatter
@@ -2912,7 +2956,9 @@ class ReportWindow(QWidget):
                 hs, ls = hs + h2, ls + l2
             ax.legend(hs, ls, loc="best", fontsize=8)
         title = f"{self.report.name}   ({self.sol.currentText()})"
-        if var:      # the solved value (dashed) and the slider value (solid) of the variable
+        if "angle" in data:
+            title += f"   at {data['angle']['freq'] / 1e6:.6g} MHz"
+        elif var:      # the solved value (dashed) and the slider value (solid) of the variable
             for a, b in data["warn"]:     # the outer part of the range: lower accuracy (as on the slider)
                 ax.axvspan(min(a, b), max(a, b), color=theme.ink("#b36b00"), alpha=0.07, lw=0)
             ax.axvline(data["x0"], color=theme.ink("#777"), lw=1.0, ls="--", alpha=0.7)
@@ -2935,12 +2981,23 @@ class ReportWindow(QWidget):
         """Conditions and result of an emission report in words."""
         from ..solver import emission as EM
         r, p = data["emission"], data["setup"].props
+        if "angle" in data:
+            a, h = data["angle"], self.report.props.get("height")
+            k = int(np.argmax(a["Emission"]))
+            text = f"{a['freq'] / 1e6:.6g} MHz, {p['Distance']}, {p['Site'].lower()}, " + (
+                f"antenna at {a['AntennaHeight'][0]:.4g} m. " if h else "the highest of all antenna heights. ") + \
+                f"Highest: {a['Emission'][k]:.1f} dBµV/m at {a['Azimuth'][k]:.4g} deg. At 0 deg the {p['Up'][1]} axis points up and " \
+                f"the {dict(X='Y', Y='Z', Z='X')[p['Up'][1]]} axis to the antenna. EmissionAllAngles: the highest over all elevations."
+            return theme.css(text)
         w = EM.worst(r, 1)
         out = f"{p['Distance']}, {p['Site'].lower()}, {len(r['freq'])} harmonics of {1e-3 / r['period']:.5g} kHz. "
         if w and np.isfinite(w[0]["Margin"]):
             w = w[0]
             out += f"Smallest margin to {p['Limit'] if p['Limit'] != 'Custom' else 'the limit'}: {w['Margin']:.1f} dB at " \
                    f"{w['freq'] / 1e6:.5g} MHz, {w['polarization']}, antenna at {w['AntennaHeight']:.1f} m. "
+            w = EM.worst(r, 1, True)[0]
+            out += f"All angles: {w['MarginAllAngles']:.1f} dB at {w['freq'] / 1e6:.5g} MHz, elevation " \
+                   f"{w['ElevationAllAngles']:.0f} deg, azimuth {w['AzimuthAllAngles']:.0f} deg. "
         warn = "".join(f"<br><span style='color:#b36b00'>{n}</span>" for n in r["notes"])
         return theme.css(out + "Estimate for the board alone, no proof of compliance: cables and enclosure are not included." + warn)
 

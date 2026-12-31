@@ -22,7 +22,8 @@ applied to this solution afterwards, so another edge, duty cycle or capacitor ne
    add one from 30 MHz to 1 GHz.
 3. **Analyze**.
 4. **Edit Sources > Signals** (menu Simulation > Excitations): what each port is connected to.
-5. **Results > Create Emission Report**: the plot with the limit line, or the table of the highest peaks.
+5. **Results > Create Emission Report**: the plot as in the test, the plot with all angles, the level over the angle of the
+   turntable, or the table of the highest peaks.
 
 ## Signals
 
@@ -59,10 +60,37 @@ frequency, with effective values. Right-click a peak in the report for the surfa
 - **Margin**, **AntennaHeight** and **Azimuth** as further quantities. Azimuth 0 is the x axis of the board (with *Axis pointing
   up* +Z).
 
+## All angles
+
+The antenna of a test site stands beside the board, so what the board radiates upwards or downwards does not reach it, and a board
+placed on another side may show more. **All Angles (Plot)** adds the trace *EmissionAllAngles* to the level of the test:
+
+- the highest field over all directions of the sphere, up and down included, with the antenna turned for the highest reading;
+- with the ground plane 6 dB more up to 1 GHz, as if the reflection always added fully.
+
+It is therefore never below the level of the test site, however the board is placed. A peak that is close to *Emission* is seen in
+the test. One that is far above is hidden from it. *MarginAllAngles*, *ElevationAllAngles* (90° is straight up) and
+*AzimuthAllAngles* are further quantities, and the table lists the peaks that only another angle shows as well. Directions are
+taken in steps of 10° or finer, depending on the size of the board; this leaves less than 0.2 dB.
+
+## Comparison with a measurement
+
+- **Over the Turntable Angle (Plot)** shows the level of one harmonic while the board turns, for all antenna heights or for the one
+  you enter. Right-click a peak in the frequency plot to open it for this peak. **Export** gives the values as a table.
+- At 0° the x axis of the board points to the antenna (with *Axis pointing up* +Z). The angle grows from the x to the y axis. If
+  your turntable counts the other way, compare with 360° minus the angle.
+- Some laboratories measure at a few fixed angles and heights only. Enter their **Turntable step** and **Antenna height step** in
+  the emission setup and the report has only these. *EmissionAllAngles* still has every direction, so the difference shows what
+  the measurement can miss.
+- Use the same distance, table height and signals as in the measurement, best the waveforms of an oscilloscope. Measure with the
+  peak detector and keep the cables short or filtered, since they are not in the model.
+
 ## Accuracy
 
 - A small loop above a metal floor agrees with the formula within 0.6 dB, a loop in free space within 0.03 dB from 1 to 100 MHz
   and 0.2 dB at 200 MHz.
+- *EmissionAllAngles* of a small loop agrees with the formula within 0.6 dB up to 300 MHz and does not depend on how the board is
+  placed.
 - The example solved with Planar MoM and with 3D FEM at 400, 700 and 1000 MHz: the highest field differs by at most 0.4 dB, the
   S-parameters by at most 0.021.
 - These are the errors of the field calculation. How well the result matches a measurement depends far more on the signals, the

@@ -1849,7 +1849,23 @@ Find the cause by changing the signals; the report follows without a new solve:
 The current in the loop radiates here, not the voltage of the switch node. A capacitor with more inductance makes a resonance with
 the board near 713 MHz.
 
-### 20.4 The current at a peak
+### 20.4 All angles
+
+*All angles at 10 m* compares the level of the test with the highest field in any direction.
+
+![Emission of the half bridge in all directions](tutorial/emission_all_angles.png)
+*Blue above orange: what the antenna of the test site does not see.*
+
+Up to about 200 MHz both are nearly the same, so the test finds the peaks there. Near 953 MHz the board radiates straight up, 3.6 dB
+above the level of the test. With 12.9 dB this is the smallest margin of all directions.
+
+*Emission over the turntable angle* shows 147.6 MHz while the board turns, for a comparison with a measurement. Right-click another
+peak in the frequency plot to see it over the angle.
+
+![Level at 147.6 MHz over the angle](tutorial/emission_angle.png)
+*The vertical field is highest when the short sides of the board face the antenna, at 0° and 180°.*
+
+### 20.5 The current at a peak
 
 *ComplexMag_Jsurf_Top* under Field Overlays shows the current of the harmonic at the solution frequency, 147.6 MHz, because **Use
 the signals for field plots and far fields** is checked. It flows from the capacitor through both switches to the vias at the
@@ -1861,7 +1877,7 @@ ends, and back in the ground below. For another frequency right-click its peak i
 A single harmonic can be nearly zero: with 40 % duty cycle every fifth one is, also that at 150 MHz. Take the frequency of a peak from
 the table, not a round number.
 
-### 20.5 Check with 3D FEM
+### 20.6 Check with 3D FEM
 
 `HalfBridge_FEM` is the same board as a *Modal* design with **Auto Open** and three frequencies. It needs 51,851 tetrahedra and
 86 s. At 400, 700 and 1000 MHz the highest field differs from the planar solution by at most 0.4 dB.

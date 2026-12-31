@@ -583,8 +583,9 @@ def t_set_emission_setup(args):
         if props["Limit"] == "Custom":
             limit_points(props)
         for p in schema.EMISSION:
-            if p.type == "length" and schema.is_visible(p, props) and ev.check(props[p.name]):
-                raise ToolError(f"{p.name}: {ev.check(props[p.name])}")
+            text = str(props[p.name]).strip()
+            if p.type in ("length", "angle") and (text or p.default) and schema.is_visible(p, props) and ev.check(text):
+                raise ToolError(f"{p.name}: {ev.check(text)}")
     except EmissionError as e:
         raise ToolError(str(e)) from None
     if es is None:
@@ -618,14 +619,19 @@ def emission_result(ctx, st, ev, name, label, count: int) -> dict:
         r = EM.emission(st, d, ev, label, es.props, progress=lambda x: progress(int(100 * x), 100))
     except (EM.EmissionError, SignalError) as e:
         raise ToolError(str(e)) from None
-    rows = [{"freq_MHz": _r(w["freq"] / 1e6), "polarization": w["polarization"], "level_dBuV_per_m": _r(w["Emission"], 4),
-             **({"limit_dBuV_per_m": _r(w["Limit"], 4), "margin_dB": _r(w["Margin"], 4)} if np.isfinite(w["Limit"]) else {}),
-             "antenna_height_m": _r(w["AntennaHeight"]), "azimuth_deg": _r(w["Azimuth"])}
-            for w in EM.worst(r, max(1, min(50, count)))]
+    def level(w, more=""):
+        return {"level_dBuV_per_m": _r(w["Emission" + more], 4),
+                **({"limit_dBuV_per_m": _r(w["Limit"], 4), "margin_dB": _r(w["Margin" + more], 4)} if np.isfinite(w["Limit"]) else {})}
+    count = max(1, min(50, count))
+    rows = [{"freq_MHz": _r(w["freq"] / 1e6), "polarization": w["polarization"], **level(w),
+             "antenna_height_m": _r(w["AntennaHeight"]), "azimuth_deg": _r(w["Azimuth"])} for w in EM.worst(r, count)]
+    every = [{"freq_MHz": _r(w["freq"] / 1e6), **level(w, "AllAngles"), "elevation_deg": _r(w["ElevationAllAngles"]),
+              "azimuth_deg": _r(w["AzimuthAllAngles"])} for w in EM.worst(r, count, every=True)]
     return {"emission_setup": es.name, "solution": label, "limit": es.props["Limit"], "distance": es.props["Distance"],
-            "harmonics": len(r["freq"]), "peaks": rows, **({"notes": r["notes"]} if r["notes"] else {}),
+            "harmonics": len(r["freq"]), "peaks": rows, "peaks_all_angles": every, **({"notes": r["notes"]} if r["notes"] else {}),
             "meaning": "Peak level with the bandwidth of the test receiver, highest over antenna height and azimuth; harmonics "
-                       "in one bandwidth are added in phase (upper bound). An estimate for the board alone, no proof of "
+                       "in one bandwidth are added in phase (upper bound). peaks_all_angles: the same for every direction of the whole "
+                       "sphere, any polarization and the floor reflection at its best; shows what the test site misses. An estimate for the board alone, no proof of "
                        "compliance: cables, enclosure and other circuits are not in the model."}
 
 
