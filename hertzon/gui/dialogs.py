@@ -14,7 +14,8 @@ from PySide6.QtWidgets import (QColorDialog, QDialog, QVBoxLayout, QHBoxLayout, 
 
 from ..model import schema
 from ..model.design import Assignment, Setup, Sweep, InfiniteSphere, GeoObject
-from ..model.materials import EMERGE_DISPERSION, EMERGE_LIBRARY, Material, normalize_color
+from ..model.materials import (DISPERSIONS, EMERGE_DISPERSION, EMERGE_LIBRARY, OPTICAL_MODELS, Material,
+                               normalize_color)
 from ..model.validate import validate, CATEGORIES, worst
 from . import theme
 from .doc import object_attributes
@@ -1000,7 +1001,7 @@ class MaterialEditDialog(QDialog):
             self._aniso_rows.append(w)
         # frequency dependence
         self.disp = QComboBox()
-        self.disp.addItems(["None", "Djordjevic-Sarkar", "Debye"])
+        self.disp.addItems(DISPERSIONS)
         if mat.dispersion == EMERGE_DISPERSION and mat.emsutil_key:
             self.disp.addItem(EMERGE_DISPERSION)      # the frequency dependent data of EMerge's library
         self.disp.setCurrentText(mat.dispersion or "None")
@@ -1009,9 +1010,19 @@ class MaterialEditDialog(QDialog):
         self.es = QLineEdit(mat.eps_static)
         self.einf = QLineEdit(mat.eps_infinity)
         self.frel = QLineEdit(mat.relaxation_frequency)
-        self._disp_rows = {"Djordjevic-Sarkar": [self.fm], "Debye": [self.es, self.einf, self.frel]}
+        self.n_opt = QLineEdit(mat.refractive_index)
+        self.k_opt = QLineEdit(mat.extinction)
+        self.sb = QLineEdit(mat.sellmeier_b)
+        self.sc = QLineEdit(mat.sellmeier_c)
+        self.sb.setToolTip("n² = 1 + Σ B·λ² / (λ² − C²), λ in vacuum. As many values as C, separated by commas")
+        self.sc.setToolTip("Resonance wavelengths with their unit, e.g. 68.4043nm, 116.2414nm, 9896.161nm")
+        self.k_opt.setToolTip("k of n − jk; the loss along a plane wave is α = 4πk/λ (power)")
+        self._disp_rows = {"Djordjevic-Sarkar": [self.fm], "Debye": [self.es, self.einf, self.frel],
+                           "Refractive index": [self.n_opt, self.k_opt], "Sellmeier": [self.sb, self.sc, self.k_opt]}
         for lab, w in (("Measurement frequency (er, tan d given there)", self.fm), ("Static permittivity", self.es),
-                       ("Optical permittivity (eps inf)", self.einf), ("Relaxation frequency", self.frel)):
+                       ("Optical permittivity (eps inf)", self.einf), ("Relaxation frequency", self.frel),
+                       ("Refractive index n", self.n_opt), ("Sellmeier B", self.sb), ("Sellmeier C", self.sc),
+                       ("Extinction k", self.k_opt)):
             f.addRow(lab, w)
         self.aniso.toggled.connect(self._update)
         self.disp.currentTextChanged.connect(self._update)
@@ -1033,9 +1044,11 @@ class MaterialEditDialog(QDialog):
     def _update(self, *_) -> None:
         for w in self._aniso_rows:
             self._set_row_visible(w, self.aniso.isChecked())
-        for k, ws in self._disp_rows.items():
-            for w in ws:
-                self._set_row_visible(w, self.disp.currentText() == k)
+        shown = self._disp_rows.get(self.disp.currentText(), [])
+        for w in {id(w): w for ws in self._disp_rows.values() for w in ws}.values():
+            self._set_row_visible(w, any(w is s for s in shown))
+        for w in (self.er, self.tand):              # n and k take their place
+            w.setEnabled(self.disp.currentText() not in OPTICAL_MODELS)
         self.disp.setEnabled(not self.aniso.isChecked())
 
     def result_material(self) -> Material:
@@ -1045,7 +1058,9 @@ class MaterialEditDialog(QDialog):
                         color=normalize_color(self.color.text(), self.mat.color), library="Project", description=self.mat.description,
                         dispersion=self.disp.currentText(), measured_frequency=self.fm.text(),
                         eps_static=self.es.text(), eps_infinity=self.einf.text(),
-                        relaxation_frequency=self.frel.text(), anisotropic=self.aniso.isChecked(),
+                        relaxation_frequency=self.frel.text(), refractive_index=self.n_opt.text(),
+                        extinction=self.k_opt.text() or "0", sellmeier_b=self.sb.text(), sellmeier_c=self.sc.text(),
+                        anisotropic=self.aniso.isChecked(),
                         permittivity_tensor=self.et.text() if self.aniso.isChecked() else "",
                         permeability_tensor=self.ut.text() if self.aniso.isChecked() else "",
                         loss_tangent_tensor=self.tt.text() if self.aniso.isChecked() else "",
@@ -1614,7 +1629,7 @@ class OptionsDialog(QDialog):
         mod = QWidget()
         f = QFormLayout(mod)
         self.units = QComboBox()
-        self.units.addItems(["um", "mm", "cm", "meter", "mil", "in"])
+        self.units.addItems(["nm", "um", "mm", "cm", "meter", "mil", "in"])
         self.units.setCurrentText(s.value("modeler/default_units", "mm"))
         self.edit_new = QCheckBox("Edit properties of new primitives")
         self.edit_new.setChecked(win.edit_new_primitives)

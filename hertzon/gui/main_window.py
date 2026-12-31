@@ -4484,9 +4484,9 @@ class MainWindow(QMainWindow):
             self._save_window_settings()
 
     def set_units(self) -> None:
-        units = ["um", "mm", "cm", "meter", "mil", "in"]
+        units = ["nm", "um", "mm", "cm", "meter", "mil", "in"]
         u, ok = QInputDialog.getItem(self, "Set Model Units", "Select units:", units,
-                                     units.index(self.des.units) if self.des.units in units else 1, False)
+                                     units.index(self.des.units) if self.des.units in units else 2, False)
         if not ok or u == self.des.units:
             return
         rescale = QMessageBox.question(self, "Units", "Rescale the model to the new units?\n"

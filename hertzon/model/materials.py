@@ -52,12 +52,17 @@ class Material:
     pec: bool = False
     library: str = "Project"          # "System" or "Project"
     description: str = ""
-    # frequency dependent models ("None", "Djordjevic-Sarkar", "Debye")
+    # frequency dependent models ("None", "Djordjevic-Sarkar", "Debye") and the optical ones, which replace the
+    # permittivity and loss tangent ("Refractive index", "Sellmeier")
     dispersion: str = "None"
     measured_frequency: str = "1GHz"  # Djordjevic-Sarkar: permittivity / loss tangent given at this frequency
     eps_static: str = "4.6"           # Debye: low frequency permittivity
     eps_infinity: str = "4.2"         # Debye / reference value at high frequency
     relaxation_frequency: str = "1GHz"
+    refractive_index: str = "1.5"     # Refractive index: n, the same at all wavelengths
+    extinction: str = "0"             # both optical models: k of n - jk, alpha = 4 pi k / wavelength
+    sellmeier_b: str = ""             # Sellmeier: n^2 = 1 + sum B_i w^2 / (w^2 - C_i^2), w wavelength in vacuum
+    sellmeier_c: str = ""             # ... with the C_i as lengths ("68.4043nm,116.2414nm,9896.161nm")
     # anisotropic (diagonal tensor) permittivity / permeability / loss tangent, "xx,yy,zz"
     anisotropic: bool = False
     permittivity_tensor: str = ""
@@ -103,6 +108,53 @@ def debye(e_s: float, e_inf: float, f_r: float):
     def eps(f):
         return e_inf + (e_s - e_inf) / complex(1, f / f_r)
     return eps
+
+
+OPTICAL_MODELS = ("Refractive index", "Sellmeier")
+DISPERSIONS = ("None", "Djordjevic-Sarkar", "Debye") + OPTICAL_MODELS
+
+
+def sellmeier(b, c, k: float = 0.0):
+    """Sellmeier equation: n^2 = 1 + sum B_i w^2 / (w^2 - C_i^2) with the vacuum wavelength w and the resonance
+    wavelengths C_i in metres, and a constant extinction k. Returns eps(f) = (n - jk)^2."""
+    b, c = [float(x) for x in b], [float(x) for x in c]
+    if not b or len(b) != len(c):
+        raise ValueError(f"the Sellmeier equation needs as many values B as C, got {len(b)} and {len(c)}")
+
+    def eps(f):
+        w2 = (299792458.0 / f) ** 2
+        n2 = 1 + sum(bi * w2 / (w2 - ci * ci) for bi, ci in zip(b, c))
+        if not n2 > 0:
+            raise ValueError(f"the Sellmeier equation gives no refractive index at {299792458.0 / f * 1e9:.4g} nm")
+        return complex(n2 ** 0.5, -k) ** 2
+    return eps
+
+
+def dispersive_eps(mat: Material, ev):
+    """eps(f) (complex, e^{jwt}) of a material with a frequency dependent or optical model, None for the others
+    (constant permittivity, data of EMerge's library). ev: evaluator of the design (variables)."""
+    def num(text, default="0"):
+        return float(getattr(ev.value(text or default), "real", 0.0))
+    kind = getattr(mat, "dispersion", "None") or "None"
+    if kind == "Djordjevic-Sarkar":
+        return djordjevic_sarkar(num(mat.permittivity, "1"), num(mat.loss_tangent), ev.freq(mat.measured_frequency))
+    if kind == "Debye":
+        return debye(num(mat.eps_static), num(mat.eps_infinity), ev.freq(mat.relaxation_frequency))
+    if kind == "Refractive index":
+        eps = complex(num(mat.refractive_index, "1"), -num(mat.extinction)) ** 2
+        return lambda f: eps
+    if kind == "Sellmeier":
+        b = [num(x) for x in mat.sellmeier_b.split(",") if x.strip()]
+        c = [ev.length(x) for x in mat.sellmeier_c.split(",") if x.strip()]
+        return sellmeier(b, c, num(mat.extinction))
+    return None
+
+
+def _optical(name, b, c, n1550, color, desc):
+    """A material of the system library with a Sellmeier equation; the permittivity is that at 1550 nm (shown in lists,
+    used by solvers without the equation)."""
+    return Material(name=name, permittivity=f"{n1550 ** 2:.5g}", color=color, library="System", description=desc,
+                    dispersion="Sellmeier", sellmeier_b=b, sellmeier_c=c, refractive_index=f"{n1550:g}")
 
 
 def _m(name, er="1", ur="1", cond="0", tand="0", color="#bebebe", pec=False, desc=""):
@@ -187,6 +239,13 @@ SYSTEM_LIBRARY: list[Material] = [
     _m("solder", cond="7000000", color="#b0b0b0"),
     _m("iron", cond="10300000", ur="4000", color="#707070"),
     _m("graphite", cond="70000", color="#303030"),
+    # integrated optics at room temperature, no loss (docs/PHOTONICS.md)
+    _optical("silicon_optical", "10.6684293,0.0030434748,1.54133408", "301.516485nm,1134.75115nm,1104000nm", 3.4777,
+             "#7d7fa6", "Crystalline silicon, 1.36 to 11 um (Salzberg and Villa 1957)"),
+    _optical("silica_optical", "0.6961663,0.4079426,0.8974794", "68.4043nm,116.2414nm,9896.161nm", 1.4440,
+             "#bcd8e8", "Fused silica SiO2, 0.21 to 6.7 um (Malitson 1965)"),
+    _optical("silicon_nitride_optical", "3.0249,40314", "135.3406nm,1239842nm", 1.9963,
+             "#8fbf9f", "Silicon nitride Si3N4, 0.31 to 5.5 um (Luke et al. 2015)"),
 ]
 
 SYSTEM_BY_NAME = {m.name: m for m in SYSTEM_LIBRARY}

@@ -43,6 +43,12 @@ def face_frame(nodes: np.ndarray, tris: np.ndarray) -> dict:
     Pn = np.eye(3) - np.outer(nrm, nrm)
     vals, vecs = np.linalg.eigh(Pn @ M @ Pn)
     u, v = vecs[:, 2], vecs[:, 1]
+    if vals[1] > 0.95 * vals[2]:
+        # a square or round face has no longer axis, only the mesh would choose one: along a global axis
+        g = np.eye(3)[int(np.argmin(np.abs(nrm)))]
+        u = g - nrm * (nrm @ g)
+        u = u / np.linalg.norm(u)
+        v = np.cross(nrm, u)
     u, v = _canonical_axis(u), _canonical_axis(v)
     ext_u = float(np.ptp(np.concatenate([u @ (x - c0[:, None]) for x in (a, b, c)])))
     ext_v = float(np.ptp(np.concatenate([v @ (x - c0[:, None]) for x in (a, b, c)])))
@@ -122,6 +128,13 @@ def rectangular_match(E: np.ndarray, fr: dict) -> tuple[str, float]:
     return best, cbest
 
 
+def polarization(E: np.ndarray, fr: dict) -> tuple[str, float]:
+    """The principal axis of the port face along which more of the transverse E lies, and its part of |E_t|^2."""
+    p = [float(np.sum(np.abs(fr[a] @ E) ** 2 * fr["weights"])) for a in ("u", "v")]
+    i = int(p[1] > p[0])
+    return axis_name(fr["uv"[i]]), p[i] / (sum(p) or 1.0)
+
+
 def describe_mode(E_function, fr: dict, modetype: str, beta: complex) -> dict:
     """Label and symmetry of one port mode (E_function: the mode's E callable in global coordinates)."""
     P = fr["points"]
@@ -141,6 +154,13 @@ def describe_mode(E_function, fr: dict, modetype: str, beta: complex) -> dict:
     out["rect_match"] = {"mode": name, "correlation": round(c, 3)}
     if str(modetype).upper() == "TEM":
         out["short"] = "TEM"
+    elif str(modetype) == "hybrid":
+        # a dielectric waveguide: the polarization tells its modes apart (quasi-TE or quasi-TM to the chip plane)
+        ax, part = polarization(E, fr)
+        out["polarization"] = {"axis": ax, "part": round(part, 3)}
+        out["short"] = f"hybrid, {100 * part:.0f} % E along {ax}"
+        par = [f"{p['parity']} in {a}" for a, p in sym.items() if p["parity"] != "none"]
+        out["short"] += "".join(", " + x for x in par)
     elif name and c >= RECT_LIMIT:
         out["short"] = f"{name}-like"
     else:

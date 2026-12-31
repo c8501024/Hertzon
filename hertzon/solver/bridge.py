@@ -21,14 +21,15 @@ from pathlib import Path
 import numpy as np
 
 from ..model.design import Project, Design, Setup, Assignment, FaceRef
-from ..model.expr import Evaluator
-from ..model.materials import EMERGE_DISPERSION, is_conductor
+from ..model.expr import Evaluator, fmt_optical
+from ..model.materials import EMERGE_DISPERSION, OPTICAL_MODELS, dispersive_eps, is_conductor
 from ..model import schema
 from ..kernel import occ as K
 from . import facematch
 from . import cad_repair
 from . import sparta_setup
 from . import port_modes as PM
+from . import scaling
 from .results import (ResultStore, port_entries, deembed_renormalize, running_status, lumped_deembeds,
                       deembed_lumped_terminals, STOP_REASONS)
 from .sweeps import single_point_warning, sweep_frequencies  # noqa: F401  (re-exported: bridge.sweep_frequencies)
@@ -49,6 +50,8 @@ _PROGRESS = {"file": None, "phase": None, "since": 0.0, "written": 0.0, "text": 
 
 
 def emit(kind: str, **data) -> None:
+    if kind in ("pass", "convergence"):
+        data = scaling.real_json(data)
     line = TAG + json.dumps({"type": kind, **data}, default=float) + "\n"
     with _EMIT_LOCK:
         sys.stdout.write(line)
@@ -247,7 +250,16 @@ class Bridge:
 
     def __post_init__(self):
         self.ev = self.design.evaluator(self.project)
-        self.store = ResultStore(self.out)
+        # an optical model is solved enlarged (scaling.py); the results are stored as those of the real one
+        self.real_ev, s = self.ev, 1.0
+        if type(self) is Bridge:
+            try:
+                s = scaling.choose(self.design, lowest_frequency(self.design, self.setup, self.ev))
+            except Exception:  # noqa: BLE001 - a wrong frequency is reported by the run itself
+                pass
+        scaling.activate(s, plane_wave=self.plane_wave() is not None)
+        self.ev = scaling.evaluator(self.ev, s)
+        self.store = scaling.open_store(self.out)
         _ACTIVE[:] = [self]                          # explain_failure names the objects of a gmsh error by its tag
 
     def _face_owners(self) -> dict:
@@ -376,6 +388,10 @@ class Bridge:
         # SPARTA's thread pool (rayon) reads this when the first solve starts it
         os.environ["RAYON_NUM_THREADS"] = str(threads)
         info(f"Using {threads} core(s)")
+        if scaling.scale() != 1:
+            info(f"Optical model: solved {scaling.scale():g} times enlarged at 1/{scaling.scale():g} of the frequency, "
+                 "which has the same S-parameters and indices (the messages of the mesher show the enlarged model, the "
+                 "results the real one)")
         self.probe()
         self.check_port_backing()
         self.build_model()
@@ -522,7 +538,7 @@ class Bridge:
                 for i, name, mode in cols:
                     if i < len(gamma) and abs(gamma[i].real) > abs(gamma[i].imag):
                         warn(f"Wave port '{name}': mode {mode} is below cutoff at the adaptive frequency "
-                             f"{f / 1e9:.4g} GHz and decays at the port (no power); reduce Number of modes "
+                             f"{scaling.hz(f) / 1e9:.4g} GHz and decays at the port (no power); reduce Number of modes "
                              f"or widen the port if it should propagate")
         except Exception:  # noqa: BLE001
             pass
@@ -547,11 +563,11 @@ class Bridge:
             if has is None and not fc:
                 # its mode analysis fails at every frequency: no sign of a cutoff, the original error stands
                 continue
-            where = (f"its first mode propagates above {fc / 1e9:.4g} GHz" if fc
+            where = (f"its first mode propagates above {scaling.hz(fc) / 1e9:.4g} GHz" if fc
                      else "the port face carries no propagating mode below "
-                          f"{min(fa) * CUTOFF_PROBE_STEP ** CUTOFF_PROBES / 1e9:.4g} GHz")
+                          f"{scaling.hz(min(fa) * CUTOFF_PROBE_STEP ** CUTOFF_PROBES) / 1e9:.4g} GHz")
             out.append(f"Wave port '{q['name']}': no mode propagates at the adaptive frequency "
-                       f"{min(fa) / 1e9:.4g} GHz, {where}. Set the solution frequency above the cutoff; a sweep "
+                       f"{scaling.hz(min(fa)) / 1e9:.4g} GHz, {where}. Set the solution frequency above the cutoff; a sweep "
                        f"may still start below it (the port mode then decays)")
         return out
 
@@ -677,12 +693,16 @@ class Bridge:
         ev = self.ev
         er = ev.value(mat.permittivity)
         ur = ev.value(mat.permeability)
-        cond = ev.value(mat.conductivity)
+        cond = ev.value(mat.conductivity) / scaling.scale()
         tand = ev.value(mat.loss_tangent)
         mtand = ev.value(getattr(mat, "magnetic_loss_tangent", "0") or "0")
         if mtand:
             ur = complex(ur) * complex(1, -mtand)
         disp = getattr(mat, "dispersion", "None") or "None"
+        if disp == EMERGE_DISPERSION and scaling.scale() != 1:
+            warn(f"Material '{mat.name}': the data of EMerge's library end below the optical range; using the values "
+                 "shown")
+            disp = "None"
         if disp == EMERGE_DISPERSION:
             # frequency dependent material of EMerge's library: its own property functions
             from ..model.materials import emerge_object
@@ -705,17 +725,27 @@ class Bridge:
             info(f"Material '{mat.name}': anisotropic er = {e3}, tan d = {t3}, ur = {u3}")
             neff = float(np.sqrt(max(abs(x) for x in e3) * max(abs(complex(x)) for x in u3)))
             return em.Material(er=E, ur=U, cond=cond, color=mat.color, name=mat.name, _neff=neff)
+        if disp in OPTICAL_MODELS:
+            # n and k take the place of permittivity and loss tangent; conductivity and permeability stay
+            optical = dispersive_eps(mat, self.real_ev)
+
+            def fn(f):
+                return optical(scaling.hz(f))
+            f0 = adaptive_frequencies(self.setup, ev)[0]
+            e0 = complex(fn(f0))
+            nk = np.sqrt(e0)
+            info(f"Material '{mat.name}': {disp}, n = {nk.real:.5g}, k = {abs(nk.imag):.3g} at {fmt_optical(scaling.hz(f0))}")
+            if disp == "Sellmeier":
+                from emsutil.material import FreqDependent
+                e0 = FreqDependent(scalar=lambda f, fn=fn: fn(float(f)))
+            return em.Material(er=e0, ur=ur, cond=cond, color=mat.color, name=mat.name)
         if disp in ("Djordjevic-Sarkar", "Debye"):
-            from ..model.materials import djordjevic_sarkar, debye
-            if disp == "Debye":
-                fn = debye(ev.value(mat.eps_static), ev.value(mat.eps_infinity), ev.freq(mat.relaxation_frequency))
-            else:
-                fn = djordjevic_sarkar(er, tand, ev.freq(mat.measured_frequency))
+            fn = dispersive_eps(mat, ev)
             from emsutil.material import FreqDependent
             prop = FreqDependent(scalar=lambda f, fn=fn: fn(float(f)))
             f0 = ev.freq(mat.measured_frequency) if disp != "Debye" else ev.freq(mat.relaxation_frequency)
             e0 = fn(f0)
-            info(f"Material '{mat.name}': {disp} model, er({f0 / 1e9:.4g} GHz) = {e0.real:.4g}, "
+            info(f"Material '{mat.name}': {disp} model, er({scaling.hz(f0) / 1e9:.4g} GHz) = {e0.real:.4g}, "
                  f"tan d = {-e0.imag / e0.real:.4g}")
             return em.Material(er=prop, ur=ur, cond=cond, color=mat.color, name=mat.name)
         return em.Material(er=er, ur=ur, tand=tand, cond=cond, color=mat.color, name=mat.name)
@@ -1084,7 +1114,7 @@ class Bridge:
                 if p.get("UseMaterial", "True") == "True":
                     mat = self.em_material(p.get("Material", "copper"))
                 else:
-                    mat = em.Material(cond=ev.value(p["Conductivity"]), ur=ev.value(p.get("Permeability", "1")),
+                    mat = em.Material(cond=ev.value(p["Conductivity"]) / scaling.scale(), ur=ev.value(p.get("Permeability", "1")),
                                       name=b.name)
                 huray = schema.huray(p, ev)          # (nodule radius, surface ratio), None: Hammerstad-Jensen
                 rough = ev.length(p.get("Roughness", "0") or "0") if huray is None else 0.0
@@ -1176,7 +1206,7 @@ class Bridge:
         else:
             f0 = adaptive_frequencies(self.setup, ev)[0]
             u, theta, phi = PER.scan_from_phases(lattice, delays, f0)
-            info(f"Phase delays at {f0 / 1e9:g} GHz = scan angles theta {theta:.4g} deg, phi {phi:.4g} deg "
+            info(f"Phase delays at {scaling.hz(f0) / 1e9:g} GHz = scan angles theta {theta:.4g} deg, phi {phi:.4g} deg "
                  "(kept for all frequencies)")
         cell = PER.make_cell(pairs)
         # the cell applies its scan angles again to its boundaries and Floquet ports whenever a port is added
@@ -1443,6 +1473,32 @@ class Bridge:
              f"the largest one {self._fmt_line(a, b)}; set the Integration Line of the port to choose another")
         return Line.from_points(a, b, 101)
 
+    def hybrid_port(self, e: Assignment, tags: list[int]) -> bool:
+        """True for a wave port whose modes have both E_z and H_z: several dielectrics on the port face and no two
+        conductors (which would carry a quasi-TEM mode, as in a microstrip or coaxial line)."""
+        import gmsh
+        from .terminals import port_conductors
+        owner = {}
+        for name, g in self.geos.items():
+            if getattr(g, "dim", 0) == 3 and self.design.has_obj(name):
+                owner.update({int(t): self.design.obj(name).material for t in g.tags})
+        filling = set()
+        for t in tags:
+            for v in gmsh.model.getAdjacencies(2, int(t))[0]:
+                name = owner.get(int(v), "")        # "": the region of Auto Open (vacuum)
+                try:
+                    mat = self.project.material(name) if name else None
+                    if mat is not None and is_conductor(mat):
+                        continue
+                    filling.add("free space" if mat is None or mat.name in ("vacuum", "air") else mat.name)
+                except Exception:  # noqa: BLE001
+                    filling.add(name)
+        if len(filling) < 2:
+            return False
+        if self._cond_faces is None:
+            self._cond_faces = self.terminal_conductor_faces()
+        return len(port_conductors(list(tags), self._cond_faces - {int(t) for t in tags})) < 2
+
     def mode_lines(self, e: Assignment, num: int, nmodes: int, zdef: str) -> None:
         """The Integration Lines of modes 2, 3, ... of a wave port (MODE_LINES): EMerge integrates every mode
         along the line of mode 1, so the line impedance of these modes is taken here along their own line
@@ -1474,6 +1530,7 @@ class Bridge:
         PORT_RECORDS.clear()
         PORT_MEDIUM.clear()
         ZWAVE_PORTS.clear()
+        HYBRID_PORTS.clear()
         MODE_LINES.clear()
         term = None
         if self.design.settings.get("SolutionType") == "Terminal" and self.plane_wave() is None:
@@ -1503,6 +1560,12 @@ class Bridge:
                     ZWAVE_PORTS.add(int(num))       # Zo = wave impedance of the mode (wave_impedance)
                 # the solver does not know Zwave: it computes Zpi (no line needed), replaced in the records
                 zdef = {"Zpv": "PV", "Zpi": "PI", "Zvi": "VI", "Zwave": "PI"}[zname]
+                if term is None and scaling.scale() != 1 and self.hybrid_port(e, tags):
+                    HYBRID_PORTS.add(int(num))
+                    if zname == "Zpv" and not p.get("IntegrationLine", "").strip():
+                        ZWAVE_PORTS.add(int(num))       # no two conductors, no voltage: Zo = E_t / H_t
+                    info(f"Wave port '{e.name}': dielectric waveguide (no pair of conductors on the port face), "
+                         "absorbed with the field of its mode")
                 if nmodes > 1:
                     # several modes: every mode is absorbed with its own propagation constant (TE10 and TE01
                     # of a waveguide, even and odd mode of coupled lines), modes solved at every frequency
@@ -1513,6 +1576,12 @@ class Bridge:
                         MULTI_TERMINAL_PORTS = True
                     port = mw.bc.WavePort(sel, num, number_of_modes=nmodes,
                                           modetype=None if mt == "Auto" else mt,
+                                          impedance_definition=zdef)
+                elif int(num) in HYBRID_PORTS:
+                    # an optical waveguide: E_z and H_z of its modes are not small, so one coefficient for the whole
+                    # face (ModalPort) reflects and loses a part of the power (20 % for a silicon strip). The port
+                    # with the full mode profile absorbs the mode exactly
+                    port = mw.bc.WavePort(sel, num, number_of_modes=1, modetype=None if mt == "Auto" else mt,
                                           impedance_definition=zdef)
                 else:
                     port = mw.bc.ModalPort(sel, num, modetype=None if mt == "Auto" else mt,
@@ -2204,7 +2273,7 @@ class Bridge:
             if self.design.spheres:
                 try:        # monostatic RCS over the passes (report solution "AdaptivePasses")
                     from .ffquant import record_rcs_pass
-                    record_rcs_pass(self.store, self.design, step)
+                    record_rcs_pass(ResultStore(self.out), self.design, step)
                 except Exception as ex:  # noqa: BLE001
                     warn(f"Monostatic RCS of pass {step} not stored: {ex}")
             emit("passdata", step=step)
@@ -2329,6 +2398,9 @@ class Bridge:
     def run_tuning(self, spec: dict) -> None:
         """Derivative tuning model of a sweep (hertzon.solver.tuning) on the converged adaptive mesh.
         spec: {"sweep": name, "variables": [names], "points": count}."""
+        if scaling.scale() != 1:
+            raise RuntimeError("Derivative tuning is not available for optical models (above 10 THz) yet; use a "
+                               "parametric sweep")
         from . import tuning
         fa = adaptive_frequencies(self.setup, self.ev)
         resume = load_amr_state(self.out, self.keys["model_key"], fa)
@@ -2425,11 +2497,13 @@ class Bridge:
                     for i, md in enumerate(modes[:len(bc.port_modes)]):
                         out[f"E_{n}_{i + 1}_{k}"] = np.asarray(md.E_function(*xyz), complex).T.astype(np.complex64)
                         out[f"H_{n}_{i + 1}_{k}"] = np.asarray(md.H_function(*xyz), complex).T.astype(np.complex64)
-                        row = {"freq_index": k, "mode": i + 1, "type": str(md.modetype),
+                        row = {"freq_index": k, "mode": i + 1,
+                               "type": "hybrid" if n in HYBRID_PORTS else str(md.modetype),
                                "gamma": [float(np.real(1j * md.beta)), float(np.imag(1j * md.beta))],
                                "zo": float(np.real(_mode_z0(bc, i + 1, md)))}
                         try:
-                            d = PM.describe_mode(md.E_function, fr, str(md.modetype), md.beta)
+                            kind = "hybrid" if n in HYBRID_PORTS else str(md.modetype)
+                            d = PM.describe_mode(md.E_function, fr, kind, scaling.hz(md.beta))
                             row.update(short=d["short"], symmetry=d["symmetry"], rect_match=d["rect_match"],
                                        label=PM.excitation_label(n, i + 1, d))
                         except Exception as e:  # noqa: BLE001
@@ -2622,7 +2696,7 @@ class Bridge:
                 def prog(frac, label=label, base=base, span=span):
                     emit("progress", value=base + span * frac,
                          text=f"Computing field data ({label}): {100 * frac:.0f}%")
-                self.store.save_npz(f"fields_{label}.npz", **fields_from_solution(sol, prog))
+                ResultStore(self.out).save_npz(f"fields_{label}.npz", **fields_from_solution(sol, prog))
                 info(f"Field data '{label}' computed in {time.time() - t:.1f} s")
             except Exception as e:  # noqa: BLE001
                 warn(f"Field data '{label}' not computed ({e}); it is computed when plotted")
@@ -2947,7 +3021,7 @@ class Bridge:
             return
         try:
             from .ffquant import record_antenna_pass
-            record_antenna_pass(self.store, self.design, self.ev, step)
+            record_antenna_pass(ResultStore(self.out), self.design, self.real_ev, step)
         except Exception as ex:  # noqa: BLE001
             warn(f"Antenna parameters of pass {step} not stored: {ex}")
 
@@ -2959,7 +3033,7 @@ class Bridge:
         from .farfield_post import farfield
         for sph in self.design.spheres:
             try:
-                farfield(self.store, self.design, sph.name, label, self.ev)
+                farfield(ResultStore(self.out), self.design, sph.name, label, self.real_ev)
                 info(f"Far field '{sph.name}' computed")
             except Exception as ex:  # noqa: BLE001
                 warn(f"Far field '{sph.name}' failed: {ex}")
@@ -3001,7 +3075,7 @@ class Bridge:
                 mt_pardiso = None
             p = sw.props
             fr = sweep_frequencies(p, ev)
-            one = single_point_warning(p, fr)
+            one = single_point_warning(p, scaling.hz(fr))
             if one:
                 warn(f"Sweep '{sw.name}' {one}")
             for nm, z in self.touchstone_elements:
@@ -3097,7 +3171,7 @@ class Bridge:
         cuts = wave_port_cutoffs(m, f1, f2)
         for fc, labels in cuts:
             info(f"Sweep '{name}': {', '.join(labels)} {'is' if len(labels) == 1 else 'are'} cut off at "
-                 f"{fc / 1e9:.5g} GHz; the frequencies below and above it are interpolated separately")
+                 f"{scaling.hz(fc) / 1e9:.5g} GHz; the frequencies below and above it are interpolated separately")
         bands = split_at(fr, [fc for fc, _ in cuts])
         S_all: dict[float, np.ndarray] = {}
         errs: list[float] = []
@@ -3209,7 +3283,7 @@ class Bridge:
         """Check frequencies of the interpolating sweep: first all from the reduced basis (main thread,
         no factorization), then those the basis cannot reach directly (in parallel when switched on);
         their solutions join the basis."""
-        info(f"Sweep '{name}': evaluating {', '.join(f'{f / 1e9:.6g}' for f in cand)} GHz from the reduced basis")
+        info(f"Sweep '{name}': evaluating {', '.join(f'{scaling.hz(f) / 1e9:.6g}' for f in cand)} GHz from the reduced basis")
         hyb.reduced = hyb.probe = True
         hyb.missed = []
         try:
@@ -3243,7 +3317,7 @@ class Bridge:
         fs = fmin
         for k in range(EIGEN_SEARCHES):
             emit("progress", value=30 + 60 * k / EIGEN_SEARCHES,
-                 text=f"Eigenmode solve, search at {fs / 1e9:.4g} GHz")
+                 text=f"Eigenmode solve, search at {scaling.hz(fs) / 1e9:.4g} GHz")
             data = self.m.mw.eigenmode(search_frequency=fs, nmodes=n)
             for fld in data.field:      # the data set collects the modes of every search
                 f = complex(getattr(fld, "freq", 0))
@@ -3258,8 +3332,8 @@ class Bridge:
             fs = max(fs * EIGEN_STEP, found[min(n, len(found)) - 1].real * 1.01 if found else 0.0)
         else:
             if len(found) < n:
-                warn(f"Eigenmode: {len(found)} of {n} modes found above {fmin / 1e9:.4g} GHz "
-                     f"(searched up to {fs / 1e9:.4g} GHz)")
+                warn(f"Eigenmode: {len(found)} of {n} modes found above {scaling.hz(fmin) / 1e9:.4g} GHz "
+                     f"(searched up to {scaling.hz(fs) / 1e9:.4g} GHz)")
         # lossless: the imaginary part is round-off (of either sign), Q is infinite
         modes = [{"freq": f.real, "Q": f.real / (2 * f.imag) if abs(f.imag) > 1e-12 * f.real else float("inf")}
                  for f in found[:n]]
@@ -3268,7 +3342,7 @@ class Bridge:
         if modes:
             self.save_eigen_fields([fields[f] for f in found[:n]])
         self.step("Eigenmode", t)
-        info("Eigenmodes: " + ", ".join("%.5g GHz" % (x["freq"] / 1e9) for x in modes))
+        info("Eigenmodes: " + ", ".join("%.5g GHz" % (scaling.hz(x["freq"]) / 1e9) for x in modes))
 
     def save_eigen_fields(self, flds: list) -> None:
         """The field of every eigenmode as solution 'LastAdaptive': mode k is frequency index k (its
@@ -4665,7 +4739,7 @@ def tet_statistics(nodes: np.ndarray, tets: np.ndarray) -> dict:
 def _save_pass_results(out: Path, fa: list[float], Ss: list, z0, passes: list, max_ds: float) -> None:
     """After every pass: current LastAdaptive S-parameters and convergence, so reports update during the solve."""
     try:
-        store = ResultStore(out)
+        store = scaling.open_store(out)
         ports = store.read_json("ports.json", []) or []
         S = np.array(Ss)
         z_solver = solver_reference(z0, ports)
@@ -4933,7 +5007,7 @@ class SolveOrder:
             info(self.line(self.groups[0]))
 
     def line(self, group) -> str:
-        fs = ", ".join(f"{f / 1e9:.6g}" for f in group)
+        fs = ", ".join(f"{scaling.hz(f) / 1e9:.6g}" for f in group)
         both = " (at the same time)" if len(group) > 1 else ""
         return f"Sweep '{self.name}': solving {fs} GHz{both}{self.note}"
 
@@ -5103,6 +5177,7 @@ PORT_MEDIUM: list = []                 # (mode type, er ur of the port face) per
 ZWAVE_PORTS: set = set()               # wave ports with the impedance definition Zwave (Zo = wave impedance)
 MODE_LINES: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}   # (port, mode >= 2) -> its voltage line
 TERMINALS = None                       # terminals.Terminals of a Terminal design (set by the Bridge)
+HYBRID_PORTS: set = set()              # wave ports of dielectric (optical) waveguides, without a pair of conductors
 MULTI_TERMINAL_PORTS = False           # a port with several signal conductors is in the model (set by the Bridge)
 DEEMBED: dict[int, float] = {}         # port number -> de-embedding distance (terminal designs)
 
@@ -5255,7 +5330,7 @@ def solved_frequencies_text(name: str, freqs) -> str:
     its interpolation), in GHz, ascending."""
     fs = sorted(float(f) for f in freqs)
     return (f"Sweep '{name}': {len(fs)} adaptively sampled frequenc{'y' if len(fs) == 1 else 'ies'} (GHz): "
-            + ", ".join(f"{f / 1e9:.6g}" for f in fs))
+            + ", ".join(f"{scaling.hz(f) / 1e9:.6g}" for f in fs))
 
 
 def _pass_port_data(row: dict, fa) -> None:
@@ -5544,7 +5619,7 @@ def _install_log_sink() -> None:
             if loading[msg] is None:
                 return
             msg = loading[msg].format(LR.LOADING[-1])
-        if MULTI_TERMINAL_PORTS and any(x in msg for x in no_pair):
+        if (MULTI_TERMINAL_PORTS or HYBRID_PORTS) and any(x in msg for x in no_pair):
             return
         if "needs a voltage integration line" in msg and not told:
             # the impedance definition of the port (Zpv, Zvi) is not what the reports show: tell it once

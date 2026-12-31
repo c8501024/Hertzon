@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QWidget, QTableWidget, QTableWidgetItem, QComboBo
 
 from . import theme
 from ..model.schema import Prop, is_visible
-from ..model.expr import Evaluator, fmt_freq
+from ..model.expr import Evaluator, fmt_optical
 
 
 def evaluate_display(prop: Prop, text: str, ev: Evaluator | None) -> tuple[str, bool]:
@@ -34,7 +34,7 @@ def evaluate_display(prop: Prop, text: str, ev: Evaluator | None) -> tuple[str, 
             pts = ev.points(text)
             return f"{len(pts)} points", True
         if prop.type == "freq":
-            return fmt_freq(ev.freq(text)), True
+            return fmt_optical(ev.freq(text)), True
         if prop.type == "angle":
             import math
             return f"{math.degrees(ev.angle(text)):.6g}deg", True

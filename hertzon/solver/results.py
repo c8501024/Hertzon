@@ -282,6 +282,46 @@ class ResultStore:
                 time.sleep(0.1)
 
 
+def _mode_frequency(data: dict) -> np.ndarray:
+    """The frequency of every row of gamma: that of the solution, or the adaptive one over the passes."""
+    f = np.asarray(data["freq"], float).ravel()
+    return np.full(len(f), float(data["adaptive_freq"])) if data.get("xaxis") == "Pass" else f
+
+
+def effective_index(data: dict) -> np.ndarray:
+    """Effective index of every port mode (frequency x mode), gamma = j k0 n_eff: the real part is beta / k0, the
+    imaginary part -alpha / k0 (negative with loss, like n - jk of a material)."""
+    G = np.atleast_2d(np.asarray(data["gamma"], complex))
+    f = _mode_frequency(data)
+    return np.resize(G, (len(f), G.shape[1])) / (2j * np.pi * f[:, None] / 299792458.0)
+
+
+def group_index(data: dict) -> np.ndarray:
+    """Group index d beta / d k0 of every port mode (frequency x mode), from a spline through the solved frequencies.
+    It contains the dispersion of the materials. NaN with a single frequency: a sweep is needed."""
+    G = np.atleast_2d(np.asarray(data["gamma"], complex))
+    f = _mode_frequency(data)
+    out = np.full((len(f), G.shape[1]), np.nan)
+    if data.get("xaxis") == "Pass" or len(G) != len(f):
+        return out
+    solved = np.asarray(data.get("solved", f), float).ravel()
+    pick = np.array([np.min(np.abs(solved - x)) <= 1e-9 * x for x in f]) if len(solved) else np.zeros(len(f), bool)
+    if pick.sum() < 2:
+        pick[:] = True
+    k = 2 * np.pi * f / 299792458.0
+    kp, first = np.unique(k[pick], return_index=True)
+    if len(kp) < 2:
+        return out
+    from scipy.interpolate import CubicSpline
+    for i in range(G.shape[1]):
+        b = G[pick, i].imag[first]
+        if np.isfinite(b).all():
+            # k0 scaled to about 1: the spline sees no huge numbers
+            out[:, i] = CubicSpline(kp / kp[-1], b / kp[-1], bc_type="natural" if len(kp) == 2 else "not-a-knot")(
+                k / kp[-1], 1)
+    return out
+
+
 def _read_json(p: Path, default=None):
     if not p.exists():
         return default

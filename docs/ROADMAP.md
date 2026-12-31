@@ -217,11 +217,12 @@ Integrated optics at 1550 nm needs wavelengths instead of frequencies, dielectri
 metal, and clean termination of open structures. EMerge's port mode solver already solves 2D eigenvalue
 problems for wave ports and is the natural starting point.
 
-- [ ] **6.1 Optical units and materials (S–M).** µm and nm, wavelength instead of frequency,
-  refractive index n and k, Sellmeier models. *Needs 1.3.*
+- [x] **6.1 Optical units and materials (S–M).** µm and nm, wavelength instead of frequency,
+  refractive index n and k, Sellmeier models ([docs](PHOTONICS.md)). *Needs 1.3.*
 - [ ] **6.2 2D mode solver (L).** n<sub>eff</sub>, group index n<sub>g</sub>, mode profiles, bend
   modes, leakage loss; robust PMLs with complex coordinate stretching at high index contrast. Extend
-  EMerge's port mode solver or use femwell. *Needs 6.1.*
+  EMerge's port mode solver or use femwell. *Needs 6.1.* Done with EMerge's port mode solver: n<sub>eff</sub>,
+  n<sub>g</sub> and mode profiles ([docs](PHOTONICS.md)). Open: bend modes, leakage loss and the PMLs.
 - [ ] **6.3 GDS import with layer stack (M).** gdstk for GDS, gdsfactory for PDK components.
   *Needs 0.3.*
 - [ ] **6.4 3D devices (L).** FEM for compact structures such as ring resonators, couplers and grating

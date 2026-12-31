@@ -6,6 +6,16 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Integrated optics, first step:** dielectric waveguides at optical wavelengths, solved with the 3D FEM
+  ([docs](docs/PHOTONICS.md), example `StripWaveguide.hzn`).
+  - A frequency can be given as a wavelength in vacuum (`1550nm`), also as Start, Stop and Step of a sweep. The model unit can
+    be nm.
+  - Materials have two optical models: refractive index with extinction, and the Sellmeier equation. The library has silicon,
+    silica and silicon nitride for integrated optics.
+  - The effective index `Neff(1)` and the group index `Ng(1)` of the port modes are quantities of the reports and Output
+    Variables. With **Solve Ports Only** a setup is a mode solver for waveguide cross-sections.
+  - Models from 10 THz up are solved 1000 times enlarged at 1/1000 of the frequency, because the CAD kernel takes points closer than
+    0.1 µm for one. The results are those of the real size. Models below 10 THz are solved as before.
 - **3D FEM, Huray surface roughness:** the *Finite Conductivity* boundary has a choice *Roughness model*. *Huray* describes rough
   copper foil by the radius of the nodules on it and their surface relative to the flat area (*Hall-Huray surface ratio*), as
   other field solvers do. Its loss can grow to more than twice that of smooth metal, the limit of the Hammerstad-Jensen model, which

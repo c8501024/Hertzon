@@ -42,7 +42,10 @@ FUNCS = ["dB", "mag", "ang_deg", "ang_rad", "re", "im", "dB10"]
 # Gamma is the propagation constant of the port modes (alpha + j beta, 1/m), next to their impedance Port Zo (the
 # wave impedance of a mode is Zo of a port with the impedance definition Zwave); the reflection coefficient of a
 # port is S(i,i) under S Parameter
-CATEGORIES = ["S Parameter", "Y Parameter", "Z Parameter", "VSWR", "Group Delay", "Port Zo", "Gamma"]
+CATEGORIES = ["S Parameter", "Y Parameter", "Z Parameter", "VSWR", "Group Delay", "Port Zo", "Gamma", "Effective Index",
+              "Group Index"]
+PORT_MODE_CATEGORIES = {"Port Zo": ("zo", "Zo"), "Gamma": ("gamma", "Gamma"), "Effective Index": ("gamma", "Neff"),
+                        "Group Index": ("gamma", "Ng")}
 FF_QUANTITIES = ["GainTotal", "RealizedGainTotal", "DirTotal", "GainTheta", "GainPhi", "GainLHCP", "GainRHCP",
                  "RealizedGainTheta", "RealizedGainPhi", "RealizedGainLHCP", "RealizedGainRHCP",
                  "DirLHCP", "DirRHCP", "rETotal", "rETheta", "rEPhi", "rELHCP", "rERHCP", "AxialRatioValue",
@@ -73,7 +76,7 @@ def ff_trace(tr: str) -> tuple[str, str]:
 
 
 # units of the report quantities (linear); dB of them is "dB", of an area "dBsm"
-_QTY_UNITS = {"S": "", "Y": "S", "Z": "Ω", "VSWR": "", "Zo": "Ω", "Zwave": "Ω", "Gamma": "1/m", "Freq": "Hz", "F": "Hz",
+_QTY_UNITS = {"S": "", "Y": "S", "Z": "Ω", "VSWR": "", "Zo": "Ω", "Zwave": "Ω", "Gamma": "1/m", "Neff": "", "Ng": "", "Freq": "Hz", "F": "Hz",
               "RadiatedPower": "W", "AcceptedPower": "W", "IncidentPower": "W", "MaxU": "W/sr",
               "ThetaAtMax": "deg", "PhiAtMax": "deg", "Energy": "J", "Power": "W", "Pass": ""}
 _QTY_UNITS.update({q: "V/m" if q.endswith("_E") or q.startswith("E_") else "A/m" for q in NF_QUANTITIES})
@@ -128,7 +131,7 @@ def trace_unit(doc, trace: str) -> str | None:
             return None
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             fn, args = node.func.id, node.args
-            if fn in ("S", "Y", "Z", "VSWR", "Zo", "Zwave", "Gamma"):
+            if fn in ("S", "Y", "Z", "VSWR", "Zo", "Zwave", "Gamma", "Neff", "Ng"):
                 return _QTY_UNITS[fn]
             if fn in SR.STATIC_UNITS and fn not in ("Energy", "Power"):
                 return SR.STATIC_UNITS[fn]          # C(T1,T1) [F], R(T2,T2) [Ω], V(Inner) [V] ...
@@ -418,8 +421,8 @@ FAMILY_KINDS = ("Rectangular", "Smith Chart", "Data Table", "Antenna Parameters"
                 "Radiation Pattern", "3D Polar Plot", "Monostatic RCS", "Monostatic RCS Table")
 FF_KINDS = ("Radiation Pattern", "3D Polar Plot")
 # complex quantities: a plot needs a function (mag, dB, re, im, ...), a bare one would silently be its magnitude
-COMPLEX_CATEGORIES = ("S Parameter", "Y Parameter", "Z Parameter", "Port Zo", "Gamma")
-_BARE_COMPLEX = re.compile(r"^(?:S|Y|Z|Zo|Zwave|Gamma)\([^()]+\)$")
+COMPLEX_CATEGORIES = ("S Parameter", "Y Parameter", "Z Parameter", "Port Zo", "Gamma", "Effective Index")
+_BARE_COMPLEX = re.compile(r"^(?:S|Y|Z|Zo|Zwave|Gamma|Neff)\([^()]+\)$")
 
 
 def explicit_magnitude(trace: str) -> str:
@@ -1393,7 +1396,7 @@ class ReportWindow(QWidget):
     def _show_numbering(self, cat: str) -> None:
         """The names behind the numbers (Terminals: 1 = P1_TraceP, ...) under the quantity, and as tool tips of
         the quantities."""
-        rows = [] if cat in ("Equations", "Gamma") or cat in SR.ES_CATEGORIES or cat in SR.DC_CATEGORIES \
+        rows = [] if cat in ("Equations", "Gamma", "Effective Index", "Group Index") or cat in SR.ES_CATEGORIES or cat in SR.DC_CATEGORIES \
             or cat in SR.MS_CATEGORIES \
             else self._s_labels()
         names = {str(i + 1): n for i, (n, _) in enumerate(rows)}
@@ -1449,8 +1452,8 @@ class ReportWindow(QWidget):
             self.qty.addItems(value_names(self.doc, fields=is_fields_report(self.doc, self.report)))
             self.func.setCurrentText("<none>")       # values in their own unit (W, V, J, ...)
             return
-        if cat in ("Port Zo", "Gamma"):
-            key, fn = ("zo", "Zo") if cat == "Port Zo" else ("gamma", "Gamma")
+        if cat in PORT_MODE_CATEGORIES:
+            key, fn = PORT_MODE_CATEGORIES[cat]
             k = self._port_quantity_count(key)
             self.qty.addItems([f"{fn}({i})" for i in range(1, k + 1)])
             return

@@ -27,7 +27,7 @@ EXPERIMENTAL_COLOR = "#e48a1a"
 EXPERIMENTAL_TIP = ("Experimental: this solution type is new. Results are not yet validated as broadly as the "
                     "high-frequency solution types; please check them and report problems.")
 SHOW_AT_STARTUP = "startpage/show_at_startup"
-UNITS = ("um", "mm", "cm", "m", "mil", "in")
+UNITS = ("nm", "um", "mm", "cm", "m", "mil", "in")
 
 ICON_3D = """<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 80'>
 <path d='M8 50 L48 30 L88 50 L48 70 Z' fill='#e9f1fb' stroke='#1d4f91' stroke-width='1.5' stroke-linejoin='round'/>

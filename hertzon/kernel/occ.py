@@ -478,7 +478,7 @@ def equation_curve_points(p: dict, ev: Evaluator) -> np.ndarray:
     for t in np.linspace(t0, t1, n):
         v = {**ev.variables, "_t": repr(float(t))}
         v.setdefault("t", repr(float(t)))
-        e = Evaluator(v, ev.model_unit)
+        e = Evaluator(v, ev.model_unit, ev._scale)
         try:
             if mode == "Cylindrical":
                 r, z = e.length(funcs[0]), e.length(funcs[2])
@@ -843,6 +843,9 @@ def _create(cmd: Command, ctx: BuildContext) -> list[tuple[int, int]]:
                     out = import_stl(path, ev.unit_scale, simplify=simp)
                 else:
                     out = import_cad(path, ev.unit_scale)
+                    enlarged = (ev._scale or {}).get("m", 1.0)
+                    if enlarged != 1 and out and path.lower().endswith((".step", ".stp", ".iges", ".igs")):
+                        _occ().dilate(out, 0, 0, 0, enlarged, enlarged, enlarged)     # solver/scaling.py
             except Exception as e:  # noqa: BLE001
                 raise GeometryError(f"Cannot import '{path}': {e}") from e
             ctx.imports[key] = out
@@ -1880,6 +1883,21 @@ def model_names(design: Design) -> list[str]:
     return [o.name for o in design.live_objects() if o.model]
 
 
+def _too_small(obj, ev) -> str:
+    """Why OpenCASCADE refused a body: it takes points closer than 0.1 um for one."""
+    for cmd in obj.history:
+        for p in schema.GEOMETRY.get(cmd.kind, []):
+            if p.type != "length":
+                continue
+            try:
+                v = abs(ev.length(cmd.props.get(p.name, p.default)))
+            except Exception:  # noqa: BLE001
+                continue
+            if 1e-12 < v <= 1.01e-7:
+                return f" ({p.name} is {v * 1e9:.4g} nm: bodies need more than 100 nm in every direction)"
+    return ""
+
+
 def build_design(design: Design, ev: Evaluator, names: list[str] | None = None,
                  extra_bbox=None, on_progress: Callable[[str], None] | None = None) -> BuildContext:
     """Build live objects into the current gmsh model. Errors are collected per object."""
@@ -1894,7 +1912,7 @@ def build_design(design: Design, ev: Evaluator, names: list[str] | None = None,
         try:
             ctx.built[obj.name] = _build_meshable(obj, ctx)
         except (GeometryError, ExprError, Exception) as e:  # noqa: BLE001
-            ctx.errors[obj.name] = str(e)
+            ctx.errors[obj.name] = str(e) + _too_small(obj, ctx.ev)
     for obj in regions:
         try:
             bb = model_bbox(ctx.built, design) if extra_bbox is None else extra_bbox

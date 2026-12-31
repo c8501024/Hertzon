@@ -38,7 +38,8 @@ JSON numbers and booleans are structural (`version`, `suppressed`, `enabled`, `t
 
 **Materials** (`materials`): `{"name", "permittivity", "permeability", "conductivity", "loss_tangent",
 "magnetic_loss_tangent", "color", "pec", "library", "description", "dispersion", ...}`, see
-`hertzon/model/materials.py`. Only project materials are stored. An object whose material is not in this list uses
+`hertzon/model/materials.py`. With `"dispersion"` `"Refractive index"` or `"Sellmeier"` the optical values
+`refractive_index`, `extinction`, `sellmeier_b` and `sellmeier_c` take the place of permittivity and loss tangent. Only project materials are stored. An object whose material is not in this list uses
 the built-in library material of that name (`copper`, `FR4_epoxy`, `vacuum`, ...).
 
 **A design** has these keys (all of them are written; a file from an older version may lack the newer ones, and
@@ -48,7 +49,7 @@ then the default applies):
 |---|---|
 | `name` | design name, unique in the project |
 | `kind` | `"3d"` (default when missing) or `"circuit"` |
-| `units` | model length unit: `um`, `mm`, `cm`, `m`, `mil`, `in`, ... |
+| `units` | model length unit: `nm`, `um`, `mm`, `cm`, `m`, `mil`, `in`, ... |
 | `settings` | design settings: `SolutionType` (`Modal`, `Terminal`, `Eigenmode`, `Planar MoM`, `Electrostatic`, `DC Conduction`, `Magnetostatic`), auto open region, `MaterialOverride` |
 | `variables` | design variables, name → expression |
 | `objects` | 3D objects with their modelling history (section 2) |

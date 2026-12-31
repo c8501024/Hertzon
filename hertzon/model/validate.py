@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from .design import Project, Design
 from .expr import ExprError
+from .materials import OPTICAL_MODELS, dispersive_eps
 from . import schema
 
 
@@ -202,9 +203,18 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
     live = [o for o in design.live_objects() if o.model]
     if not live:
         add("3D Model", "error", "The model contains no objects")
+    models_checked = set()
     for o in live:
         try:
-            project.material(o.material)
+            mat = project.material(o.material)
+            if o.material not in models_checked:
+                models_checked.add(o.material)
+                try:
+                    fn = dispersive_eps(mat, ev)
+                    if fn is not None and mat.dispersion in OPTICAL_MODELS and design.setups:
+                        fn(ev.freq(design.setups[0].props.get("Frequency", "1550nm")))
+                except Exception as e:  # noqa: BLE001
+                    add("3D Model", "error", f"Material '{o.material}' ({mat.dispersion}): {e}")
         except KeyError:
             add("3D Model", "error", f"'{o.name}': unknown material '{o.material}'")
         for c in o.history:
@@ -468,6 +478,14 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
                     err = ev.check(sw.props.get(p.name, p.default))
                     if err:
                         add("Analysis Setup", "error", f"{s.name}:{sw.name}.{p.name}: {err}")
+            try:
+                from ..solver.sweeps import sweep_frequencies
+                sweep_frequencies(sw.props, ev)
+            except ValueError as e:
+                if "wavelength" in str(e):
+                    add("Analysis Setup", "error", f"{s.name}:{sw.name}: {e}")
+            except Exception:  # noqa: BLE001  (reported above, or by the solver)
+                pass
         # a planar mesh is sized for the highest frequency of the setup and its sweeps
         if not planar and not any(c.level == "error" for c in out if c.category == "Analysis Setup"):
             for msg in sweep_coverage(project, design, s):

@@ -138,13 +138,18 @@ class Evaluator:
                  _scale: dict[str, float] | None = None):
         self.variables = dict(variables or {})
         self.model_unit = model_unit
-        self._scale = _scale            # unit -> extra factor, only for finding the dimension
+        self._scale = _scale            # unit -> extra factor: finding the dimension, enlarged models (scaling.py)
         self._cache: dict[str, tuple[float, bool]] = {}
         self._stack: list[str] = []
 
     @property
     def unit_scale(self) -> float:
-        return LENGTH_UNITS[self.model_unit]
+        return LENGTH_UNITS[self.model_unit] * (self._scale or {}).get("m", 1.0)
+
+    @property
+    def speed(self) -> float:
+        """Factor of the speed of light in the scaled units (1 without a scale)."""
+        return (self._scale or {}).get("m", 1.0) * (self._scale or {}).get("Hz", 1.0)
 
     def _var(self, name: str, allow_complex: bool = False) -> tuple[float, bool]:
         if name in self._cache:
@@ -222,7 +227,8 @@ class Evaluator:
             return None
         out = {}
         for kind, units, f in self._DIM_KINDS:
-            other = Evaluator(self.variables, self.model_unit, {u: f for u in units})
+            own = self._scale or {}
+            other = Evaluator(self.variables, self.model_unit, {**own, **{u: f * own.get(u, 1.0) for u in units}})
             try:
                 v1 = other._eval(text)[0]
             except ExprError:
@@ -266,8 +272,20 @@ class Evaluator:
         return v if u else v * self.unit_scale
 
     def freq(self, text: str) -> float:
+        """Frequency in Hz. Unitless values are in GHz; a length is a wavelength in vacuum (``1550nm``)."""
+        w = self.wavelength(text)
+        if w is not None:
+            return C0 * self.speed / w
         v, u = self._eval(text)
-        return v if u else v * 1e9
+        return v if u else v * 1e9 * (self._scale or {}).get("Hz", 1.0)
+
+    def wavelength(self, text: str) -> float | None:
+        """The wavelength in metres when a frequency is given as one (``1550nm``, ``1.55um``), else None."""
+        v, u = self._eval(text)
+        # no frequency of a model is below 1 Hz, and no wavelength above 1 m is given as a length
+        if not u or not 0 < v < 1 or self.dimension(text) != {"length": 1, "freq": 0}:
+            return None
+        return v
 
     def angle(self, text: str) -> float:
         """Angle in radians. Unitless values are degrees."""
@@ -337,6 +355,8 @@ def split_list(text: str) -> list[str]:
 # points carry float noise of about 1e-16 m from the display mesh and the camera (#688); below this, OpenCASCADE
 # treats two points as the same anyway
 RESOLUTION_M = 1e-7
+C0 = 299792458.0
+OPTICAL_HZ = 1e13           # above it frequencies are shown with their wavelength
 
 
 def clean_length(value_m: float) -> float:
@@ -353,6 +373,14 @@ def clean_point(p):
 def fmt_length(value_m: float, unit: str = "mm") -> str:
     v = value_m / LENGTH_UNITS[unit]
     return f"{v:.6g}{unit}"
+
+
+def fmt_optical(value_hz: float) -> str:
+    """A frequency with its wavelength in vacuum where optics counts in wavelengths (from 10 THz, 30 um):
+    ``193.414THz (1550nm)``, else like fmt_freq."""
+    if value_hz < OPTICAL_HZ:
+        return fmt_freq(value_hz)
+    return f"{fmt_freq(value_hz)} ({C0 / value_hz * 1e9:.6g}nm)"
 
 
 def fmt_freq(value_hz: float) -> str:

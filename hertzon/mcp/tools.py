@@ -24,7 +24,7 @@ from ..model.design import (Project, Design, Command, Assignment, FaceRef, Setup
                             Report, FieldPlot, FieldExpression, Optimization, ParametricSetup, project_from_dict)
 from ..model.expr import LENGTH_UNITS
 from ..solver import sweeps as sweeps_mod
-from ..model.materials import parse_color
+from ..model.materials import OPTICAL_MODELS, parse_color
 from . import live
 from .protocol import Tool, ToolError, Image, max_wait, pause
 
@@ -742,6 +742,10 @@ def t_list_materials(args):
             continue
         d = {"name": m.name, "eps_r": m.permittivity, "mu_r": m.permeability, "sigma": m.conductivity,
              "tan_delta": m.loss_tangent}
+        if m.dispersion in OPTICAL_MODELS:
+            d.update(model=m.dispersion, k=m.extinction)
+            d.update({"n": m.refractive_index} if m.dispersion == "Refractive index" else
+                     {"sellmeier_b": m.sellmeier_b, "sellmeier_c": m.sellmeier_c, "description": m.description})
         if m.pec:
             d["pec"] = True
         if m.library != "System":
@@ -751,7 +755,7 @@ def t_list_materials(args):
 
 
 def t_add_material(args):
-    from ..model.materials import Material
+    from ..model.materials import Material, dispersive_eps
     ctx = load(args)
     name = args["name"]
     fields = {"permittivity": "eps_r", "permeability": "mu_r", "conductivity": "sigma",
@@ -760,6 +764,24 @@ def t_add_material(args):
     for f, a in fields.items():
         if a in args:
             setattr(m, f, _s(args[a]))
+    optical = {"refractive_index": "n", "extinction": "k", "sellmeier_b": "sellmeier_b", "sellmeier_c": "sellmeier_c"}
+    if any(a in args for a in optical.values()):
+        if "n" in args and ("sellmeier_b" in args or "sellmeier_c" in args):
+            raise ToolError("Give either n or the Sellmeier coefficients, not both")
+        for f, a in optical.items():
+            if a in args:
+                setattr(m, f, _s(args[a]))
+        if "n" in args or m.dispersion not in ("Refractive index", "Sellmeier"):
+            m.dispersion = "Refractive index"
+        if "sellmeier_b" in args or "sellmeier_c" in args:
+            m.dispersion = "Sellmeier"
+        try:
+            eps = complex(dispersive_eps(m, ctx.des.evaluator(ctx.proj))(193.4e12))
+        except Exception as e:  # noqa: BLE001
+            raise ToolError(f"Material '{name}': {e}") from e
+        m.permittivity = f"{eps.real:.5g}"          # the value lists and solvers without the model show
+    elif "eps_r" in args and m.dispersion in ("Refractive index", "Sellmeier"):
+        m.dispersion = "None"                       # a permittivity takes the place of n and k
     if "description" in args:
         m.description = args["description"]
     if m not in ctx.proj.materials:
@@ -3063,6 +3085,10 @@ TOOLS = [
          _schema({"name": {"type": "string"}, "eps_r": {"type": "string"}, "mu_r": {"type": "string"},
                   "sigma": {"type": "string", "description": "S/m"}, "tan_delta": {"type": "string"},
                   "tan_delta_m": {"type": "string", "description": "magnetic loss tangent"},
+                  "n": {"type": "string", "description": "optics: refractive index, instead of eps_r and tan_delta"},
+                  "k": {"type": "string", "description": "optics: extinction k of n - jk"},
+                  "sellmeier_b": {"type": "string", "description": "n^2 = 1 + sum B w^2/(w^2 - C^2): B1,B2,..."},
+                  "sellmeier_c": {"type": "string", "description": "resonance wavelengths C1,C2,... with unit (nm)"},
                   "description": {"type": "string"}}, ["name"]), t_add_material),
     Tool("set_design", "Change units, variables (null deletes), design settings (SolutionType, AutoOpen, "
          "AutoOpenBoundary, AutoOpenPadding, DifferentialPairs ...), rename, or add a new design. "
