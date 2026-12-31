@@ -214,6 +214,7 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
         for b, kind, angles in dlg.boxes:
             b.setChecked(kind in ("Emission", "Emission Angle") and angles in ("", "sources"))
         seen.append(dlg)
+        dlg.close()                         # tests of other dialogs look for the one that is visible
         return QDialog.Accepted
     monkeypatch.setattr(T.EmcTestDialog, "exec", choose)
     analyzed = []
