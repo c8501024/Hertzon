@@ -472,7 +472,7 @@ def test_copper_beside_and_around_the_gap(tmp_path):
                                                              '"*.Cu"')),), PAIR, "R1.2: it is a through-hole pad"),
     ((_two(), _track(118, 114.5, 122, 114.5, "VCC", 0.1)), PAIR, "copper of VCC joins the two pads"),
     ((_two(), _track(120, 114.5, 120, 115.5, "RF")), PAIR, "copper of RF in the gap"),  # its net, but not on the pad
-    ((_two(), '(via (at 120 115) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (remove_unused_layers yes) '
+    ((_two(), '(via (at 120 115) (size 1.2) (drill 0.9) (layers "F.Cu" "B.Cu") (remove_unused_layers yes) '
               '(keep_end_layers no) (net 1))'), PAIR, "a plated hole goes through the gap"),
     # copper of pad 2 around a track that joins it to pad 1
     ((_two(), _sig_zone((119.6, 114.3), (122, 114.3), (122, 115.8), (119.6, 115.8)), _track(119, 115, 120, 115, "RF", 0.2)), PAIR,
@@ -507,6 +507,13 @@ def _via_pads(*at):
     # copper of pad 2 in front of other copper
     ((_two(), _sig_zone((119.8, 113.8), (121.5, 113.8), (121.5, 114.6), (121.2, 114.6), (121.2, 114.1), (119.9, 114.1),
                         (119.9, 116), (119.8, 116)), _track(120.25, 114.5, 120.25, 115.5, "VCC", 0.1)), 0.2, 0.95, (119.6, 115), False),
+    # a via of pad 2 between the pads; a track that leaves pad 1 into the gap and turns there
+    ((_two(), '(via (at 120.2 115.05) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 3))'), 1.0, 0.273, (120, 114.57), False),
+    ((_part("R1", 120, 115, _pad(1, -1.55, 0, 1.3, 1.75, "RF"), _pad(2, 1.55, 0, 1.3, 1.75, "SIG")), _track(118.45, 115.02, 119.6, 115.02, "RF", 0.25),
+      _track(119.6, 115.02, 119.72, 115.14, "RF", 0.25), _track(119.72, 115.14, 119.72, 118, "RF", 0.25)), 1.14, 0.767, (120.33, 115.39), True),
+    # a part turned by 45° over the clearance between two areas that is not turned
+    ((_part("R1", 120, 115, _pad(1, -1, 0, 1, 1.2, "RF", angle=45), _pad(2, 1, 0, 1, 1.2, "SIG", angle=45), angle=45), _sig_zone(
+        (120.2, 110), (125, 110), (125, 120), (120.2, 120)), _track(119.3, 113.5, 119.3, 117.5, "RF", 0.8)), 0.4, 0.9, (119.9, 114.9), False),
 ])
 def test_port_beside_the_straight_way(tmp_path, items, length, width, where, trimmed):
     """Copper that leaves less than half of the straight gap free: the port goes where the copper of the two pads comes close,
@@ -534,6 +541,51 @@ def test_port_beside_the_straight_way(tmp_path, items, length, width, where, tri
     touched = [[g for g in top.geoms if g.buffer(2e-7).covers(e)] for e in ends]
     assert all(len(g) == 1 for g in touched) and touched[0][0] is not touched[1][0]
     assert top.intersection(gap).area < 1e-3 * gap.area
+
+
+def _ring(net, *more, w=0.4):
+    """Copper of another net that runs through between the pads and round the part."""
+    at = [(120, 112), (120, 118), (125, 118), (125, 112), (120, 112)]
+    return (*(_track(*a, *b, net, w) for a, b in zip(at, at[1:])), *more)
+
+
+@pytest.mark.parametrize("solid", [False, True])
+def test_port_over_an_area_between_the_pads(tmp_path, solid):
+    """A ground area that runs through under the part: it is left out there, says the report, and stays in one piece."""
+    from shapely import union_all
+    from shapely.geometry import Polygon
+    p = Project()
+    d = p.designs[0]
+    pl = _plan(tmp_path, _two(), *_ring("GND"), ports=[PAIR])
+    if solid:
+        for i in pl.stackup.copper():
+            pl.stackup.layers[i].representation = S.SOLID
+    rep = B.build(p, d, pl)
+    q, r = rep.ports[0], P.place(pl)[0]
+    assert (q["length_mm"], q["width_mm"]) == (pytest.approx(1.0), pytest.approx(1.2))
+    assert sum("copper of GND runs through between the pads and is left out under the part (0.58 mm²)" in t for t in rep.warnings) == 1
+    made = _build(d, p)
+    import gmsh
+    occ = gmsh.model.occ
+    copper = [t for o in made if o.startswith("F_Cu_") for t in made[o]]
+    assert len(copper) == 3 and not rep.ports_not_made                                      # two pads and one piece of ground
+    port = occ.copy(made[q["object"]])
+    left, _ = occ.fragment(port, occ.copy(copper))                                          # it touches the pads only
+    whole = union_all([g for g in pl.copper(pl.copper_files()[1])]).difference(Polygon(r.clear)).area
+    assert sum(occ.getMass(*t) for t in copper) == pytest.approx(whole * (35e-6 if solid else 1), rel=1e-3)
+    assert occ.getMass(*made[q["object"]][0]) == pytest.approx(1.2e-6, rel=1e-3) and left
+    assert Polygon(r.clear).bounds[3] - Polygon(r.clear).bounds[1] == pytest.approx(1.44e-3)     # free beside the port, too
+
+
+@pytest.mark.parametrize("items, why", [
+    ((_two(), _track(120, 112, 120, 118, "VCC")), "copper of VCC in the gap"),                       # a track, it would be cut in two
+    ((_two(), *_ring("GND", _via_pads((120, 115)))), "in the gap"),                                      # a via in it
+    ((_part("R1", 120, 115, _pad(1, -1, 0, 1, 1.2, "RF"), _pad(2, 1, 0, 1, 1.2, "SIG"), _pad(3, 0, 0, 0.5, 1, "GND")), *_ring("GND")),
+     "copper of GND in the gap"),                                                                       # a pad of the part
+])
+def test_copper_between_the_pads_that_has_to_stay(tmp_path, items, why):
+    r = _one(_plan(tmp_path, *items), PAIR)
+    assert why in r.reason and not r.sheet and not r.clear
 
 
 def test_names_of_a_pair(tmp_path):

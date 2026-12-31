@@ -701,6 +701,10 @@ def build(project, des, pl: Plan) -> Report:
         if ends:                                         # the copper ends where these ports begin
             ends = shapely.union_all(ends)
             polys = [q for p in polys for q in (G.polygons_of(p.difference(ends)) if p.intersects(ends) else [p])]
+        for r in placed:                                 # other copper under a part that bridges it
+            if r.clear and not r.reason and r.pad.layer == k:
+                gone, own = Polygon(r.clear), shapely.union(r.pad.shape, r.to.shape)
+                polys = [q for p in polys for q in (G.polygons_of(p.difference(gone)) if p.intersects(gone) and not p.intersects(own) else [p])]
         fixed: list[tuple[Polygon, str]] = []
         polys = _prepare(polys, ox, oy, fixed)
         group = f"{GROUP_PREFIX}{L.name}"
