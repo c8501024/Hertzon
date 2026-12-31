@@ -105,7 +105,12 @@ def test_the_verdict():
     say = lambda a, b=None: emc.verdict(_result(np.array(a, float), np.array(b or a, float)))  # noqa: E731
     assert say([0, 10, 5]) == "Below the limit: 20.0 dB margin, closest at 150 MHz"
     assert "4.0 dB margin, closest at 150 MHz. That is less than the uncertainty of a measurement (6.3 dB)" in say([0, 26, 5])
-    assert say([31, 33, 5]) == "Over the limit: by 3.0 dB at 150 MHz, above the line at 2 frequencies"
+    assert say([31, 33, 5]) == "Over the limit: by 3.0 dB at 150 MHz. Above the line: 50 MHz and 150 MHz"
+    assert say([0, 33, 5]) == "Over the limit: by 3.0 dB at 150 MHz"
+    f = np.arange(30, 1001.0)
+    over = lambda *bands: emc.over_limit({"freq": 1e6 * f, "Margin": np.where(np.any([(f >= a) & (f <= b) for a, b in bands], 0), -1.0, 9.0)})  # noqa: E731
+    assert over((148, 152), (153, 155), (287, 287)) == "148 to 155 MHz and 287 MHz" and over((1, 2)) == ""       # 152 and 153: no gap
+    assert over(*((x, x) for x in range(100, 800, 100))) == "100 MHz, 200 MHz, 300 MHz, 400 MHz, 500 MHz and 2 more places"
     assert say([0, 10, 5], [0, 10, 25]).endswith("Other directions than those measured: 12.0 dB margin at 400 MHz")
     assert say([0, 10, 5], [0, 10, 40]).endswith("Other directions than those measured are over the limit, by 3.0 dB at 400 MHz")
     r = _result(np.zeros(3), np.zeros(3))

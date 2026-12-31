@@ -98,6 +98,15 @@ def emission_report(kind: str, angles: str = "", design=None) -> tuple[list[str]
         "xlog": "True", **limit}
 
 
+def over_limit(r: dict) -> str:
+    """The frequencies where a result (solver.emission.emission) is over the limit line: '50 MHz and 148 to 152 MHz'; '' for none."""
+    f = r["freq"][r["Margin"] < 0] / 1e6
+    parts = np.split(f, np.flatnonzero(f[1:] > 1.02 * f[:-1]) + 1) if len(f) else []        # what is closer than 2 % belongs together
+    words = [f"{x[0]:.4g} MHz" if f"{x[0]:.4g}" == f"{x[-1]:.4g}" else f"{x[0]:.4g} to {x[-1]:.4g} MHz" for x in parts[:5]]
+    words += [f"{len(parts) - 5} more places"] if len(parts) > 5 else []
+    return " and ".join([", ".join(words[:-1]), words[-1]] if words[1:] else words)
+
+
 def verdict(r: dict) -> str:
     """The result of an EMC test (solver.emission.emission) in words."""
     m = r["Margin"]
@@ -106,8 +115,7 @@ def verdict(r: dict) -> str:
     at = lambda i: f"{r['freq'][i] / 1e6:.4g} MHz"  # noqa: E731
     i = int(np.nanargmin(m))
     if m[i] < 0:
-        over = int(np.sum(m < 0))
-        text = f"Over the limit: by {-m[i]:.1f} dB at {at(i)}" + (f", above the line at {over} frequencies" if over > 1 else "")
+        text = f"Over the limit: by {-m[i]:.1f} dB at {at(i)}" + (f". Above the line: {over_limit(r)}" if np.sum(m < 0) > 1 else "")
     else:
         text = f"Below the limit: {m[i]:.1f} dB margin, closest at {at(i)}" + (
             f". That is less than the uncertainty of a measurement ({UNCERTAINTY:g} dB)" if m[i] < UNCERTAINTY else "")

@@ -246,7 +246,7 @@ def emission_result(ctx, st, ev, name, label, count: int) -> dict:
             "verdict": said, "harmonics": r["harmonics"], "peaks": rows, "peaks_all_angles": every,
             **({"notes": r["notes"]} if r["notes"] else {}),
             "meaning": "Peak level with the bandwidth of the test receiver, highest over antenna height and azimuth; harmonics "
-                       "in one bandwidth are added in phase (upper bound). peaks_all_angles: the same for every direction of the whole "
+                       "in one bandwidth are added in phase (upper bound), and dips between them that come from the duty cycle are left out. peaks_all_angles: the same for every direction of the whole "
                        "sphere, any polarization and the floor reflection at its best; shows what the test site misses. sources_percent: what each source "
                        "(ports with the same Group in set_signals, else each driven port) adds to the peak, together 100; a negative one weakens it. "
                        + ALONE}

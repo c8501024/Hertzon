@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QComboBox, QLi
 
 from . import theme
 from ..model.design import Report
-from ..model.emc import UNCERTAINTY, emission_report  # noqa: F401
+from ..model.emc import UNCERTAINTY, emission_report, over_limit  # noqa: F401
 from ..model.schema import limit_name
 from ..post.quantities import (NF_FUNCS, MAGNITUDE_FUNCS, quantity_meta, functions_for, phasor_value,  # noqa: F401
                                migrate_near_report, NF_QUANTITIES, nf_name, QuantityMeta)
@@ -3068,7 +3068,8 @@ class ReportWindow(QWidget):
             m, red = w["Margin"], "<span style='color:#c0392b'>{} by {:.1f} dB</span>"
             out += (red.format(f"Over {line}", -m) if m < 0 else f"Smallest margin to {line}: {m:.1f} dB") + \
                 f" at {w['freq'] / 1e6:.5g} MHz, {w['polarization']}, antenna at {w['AntennaHeight']:.1f} m" + \
-                (f". This is less than the uncertainty of a measurement ({UNCERTAINTY:g} dB). " if 0 <= m < UNCERTAINTY else ". ")
+                (f". Above the line: {over_limit(r)}. " if m < 0 else f". This is less than the uncertainty of a measurement ({UNCERTAINTY:g} dB). "
+                 if m < UNCERTAINTY else ". ")
             w = EM.worst(r, 1, True)[0]
             m = w["MarginAllAngles"]
             out += f"All angles: {red.format('over', -m) if m < 0 else f'{m:.1f} dB'} at {w['freq'] / 1e6:.5g} MHz, elevation " \

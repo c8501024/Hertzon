@@ -157,6 +157,7 @@ def test_a_result_near_or_over_the_limit_is_said(window, monkeypatch):
     assert ": 5.0 dB at 148 MHz" in text(15) and "less than the uncertainty of a measurement (6.3 dB). All angles: 2.0 dB" in text(15)
     over = text(23)
     assert "Over EN 5" in over and " by 3.0 dB</span> at 148 MHz" in over and "over by 6.0 dB</span> at 700 MHz" in over and "uncertainty" not in over
+    assert "Above the line: " in over and "Above the line" not in text(15)
 
 
 def test_setup_dialog_takes_empty_steps(window, monkeypatch):
