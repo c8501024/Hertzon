@@ -234,7 +234,7 @@ def excited_quantities(st, design, ff: dict, label: str, k: int, port: int | Non
     """Far field quantities of the excitation set in Edit Sources: the far fields of the ports superposed
     with their amplitudes. Incident power = sum of the port powers, accepted power = a^H (I - S^H S) a,
     radiated power from the superposed fields on the radiation surface. port: one port with 1 W instead.
-    With active signals (model.signals) the amplitudes are those of the harmonic next to the frequency."""
+    With active signals (model.signals) the amplitudes are those of the harmonic next to the frequency, or of a strong one beside it."""
     from .results import fem_waves
     ports = st.read_json("field_sources.json", None) or st.read_json("ports.json", []) or []
     f = float(ff[f"freq_{k}"][0])

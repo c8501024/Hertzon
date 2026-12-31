@@ -824,7 +824,8 @@ SIGNAL: list[Prop] = [
       help="Time in which the ringing falls to 37 %"),
     P("Spectrum", "choice", "Envelope", choices=("Envelope", "Exact"), visible_if=("Waveform", "Trapezoid"),
       help="Envelope: the upper bound of the spectrum. The one of straight edges has gaps at 1, 2, 3 ... / rise time, and no real edge is "
-           "exactly as long and as straight as the one entered here, so the emission must not rely on a gap. Exact: with the gaps"),
+           "exactly as long and as straight as the one entered here, so the emission must not rely on a gap. The same holds for the harmonics "
+           "that the duty cycle suppresses: the plots show the upper edge. Exact: every harmonic as it is, with all gaps"),
     P("Column", "text", "", label="Waveform column", visible_if=("Waveform", "Data"),
       help="Column of a loaded waveform file, 'file : column'"),
     P("Delay", "float", "0ns", help="Shifts the waveform to later times"),

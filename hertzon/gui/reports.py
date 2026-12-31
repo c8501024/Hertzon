@@ -470,6 +470,7 @@ def load_emission(doc, solution: str, name: str, table: bool = False, angle: tup
     if table:
         shares = [r["shares"](k) for k in rows]
         q.update({EM.group_quantity(n, "Share"): np.array([s[n] for s in shares]) for n in r["groups"]})
+        q = {k: np.round(v, 1) for k, v in q.items()}               # more digits say nothing here
     return {"freq": r["freq"][rows], "antenna": q, "emission": r, "setup": es}
 
 

@@ -218,17 +218,46 @@ class Ports:
         return SG.conditions(self.signals, self.names, self.ev, n, self.T, self.notes)
 
 
+def _beside(P: Ports) -> float:
+    """The range (Hz) in which a harmonic that is weak because of the duty cycle has strong ones at both sides: at 25 % every fourth one is
+    zero, at 10 % every tenth. Dips up to this width are filled in the reports, see _upper."""
+    return max(1e6, min(25, max(5, P.T / SG.shortest_pulse(P.signals, P.names, P.ev, P.T) + 1)) / P.T)
+
+
+def _upper(levels: np.ndarray, width: int) -> np.ndarray:
+    """The upper edge of levels (dB) over the frequency (first axis): over a dip narrower than width values a straight line from one side to the
+    other. Peaks and slopes stay as they are."""
+    from scipy.ndimage import grey_closing
+    if width < 3 or len(levels) < 3:
+        return levels
+    if levels.ndim > 1:
+        return np.stack([_upper(x, width) for x in levels.T], -1)
+
+    def beyond(x: np.ndarray) -> np.ndarray:
+        """What goes on beyond an end, x: the levels from there on. The level of the first top, which fills a dip at the end as well."""
+        top = np.flatnonzero((x[:-1] >= x[1:]) & (np.r_[-np.inf, x[:-2]] <= x[:-1]))
+        return np.full(width, x[top[0]] if top.size else -1e3)
+    x = np.r_[beyond(levels[:width + 1]), levels, beyond(levels[:-width - 2:-1])]
+    row, good = np.arange(len(levels)), grey_closing(x, width)[width:-width] - levels < 1e-6
+    return np.maximum(levels, np.interp(row, row[good], levels[good]))
+
+
 def port_waves(st, design, ev, label: str, f: float, only: str | None = None) -> tuple[dict[int, complex], int]:
     """({port number: wave in sqrt(W)}, harmonic number) of the signals at the frequency f of a solution, with the amplitudes of
-    the harmonic next to f: what field plots and far fields are drawn with. only: the signals of one of the groups, the other ports stay
-    connected."""
+    the harmonic next to f, or of a strong one beside it if this one is nearly zero: what field plots and far fields are drawn with. only: the
+    signals of one of the groups, the other ports stay connected."""
     P = Ports(st, design, ev, label)
-    n = max(1, round(f * P.T))
-    p, q, s = P.harmonic([n])
+    n, far = max(1, round(f * P.T)), math.ceil(_beside(P) * P.T / 2)
+    n = np.arange(max(1, n - far), n + far + 1)
+    p, q, s = P.harmonic(n)
     if only is not None:
         s = s * groups(P.signals, P.names).get(only, np.zeros(len(P.names), bool))
-    a = P.waves([f], (p, q, s))[0][0]
-    return {m: complex(x) for m, x in zip(P.numbers, a)}, n
+    size = n[:, None] * np.abs(s)                           # times n: without the general fall of the spectrum
+    size = (size / np.maximum(size.max(0), 1e-300)).sum(1)
+    k = np.argsort(abs(n - f * P.T), kind="stable")         # the next one first
+    k = k[0] if size[k[0]] >= 0.3 * size.max() else k[size[k] >= 0.9 * size.max()][0]
+    a = P.waves([f], (p[k:k + 1], q[k:k + 1], s[k:k + 1]))[0][0]
+    return {m: complex(x) for m, x in zip(P.numbers, a)}, int(n[k])
 
 
 def harmonic_text(design, ev, n: int) -> str:
@@ -497,8 +526,8 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
         return (heard(rows) @ x.reshape(len(x), -1)).reshape((len(rows),) + x.shape[1:])
 
     def nearest(at: float) -> int:
-        """The harmonic of the band next to a frequency (Hz)."""
-        return first + int(np.argmin(abs(f[first:last + 1] - at)))
+        """The harmonic next to a frequency (Hz) that is not in a dip."""
+        return int(read[strong[np.argmin(abs(f[read] - at))]])
 
     def reading(k: int, r: np.ndarray, which: int = 0, change=None) -> np.ndarray:
         """What the receiver shows (V/m) at the harmonic k: (component, height, azimuth) at the test site, (theta, phi) for all directions."""
@@ -528,11 +557,22 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
         if progress is not None:
             progress(0.6 + 0.4 * b / len(read))
     db = lambda x: 20 * np.log10(np.maximum(x, 1e-15) * 1e6)  # noqa: E731
-    level, every = db(best), db(every)
-    pol = level.argmax(1)
-    row = np.arange(len(read))
-    h, az = np.divmod(where[row, pol], len(turns))
-    th, ph = np.divmod(place, len(site.around))
+    row, fill = np.arange(len(read)), math.ceil(_beside(P) * P.T / (read[1] - read[0] if len(read) > 1 else 1)) | 1
+    if any(p["Waveform"] != "Data" and p["Spectrum"] == "Exact" for p in SG._driven(P.signals).values()):
+        fill = 1
+
+    def outside(depth: np.ndarray) -> np.ndarray:
+        """For every reading the next one that is not in a dip."""
+        good = np.flatnonzero(depth < 1)
+        return good[np.minimum(np.searchsorted(good, row), len(good) - 1)]
+    # every fourth harmonic is zero at 25 %, but no converter keeps its duty cycle that exactly: the upper edge counts, as with the edges
+    raw, raw_every = db(best), db(every)
+    level, every, whole = _upper(raw, fill), _upper(raw_every, fill), _upper(db(whole), fill)
+    alone = {n: _upper(db(x), fill) for n, x in alone.items()}
+    dip, dip_every, pol = level.max(1) - raw.max(1), every - raw_every, level.argmax(1)
+    strong = outside(np.minimum(dip, dip_every))
+    h, az = np.divmod(where[outside(dip), pol], len(turns))
+    th, ph = np.divmod(place[outside(dip_every)], len(site.around))
 
     def over_azimuth(at: float, height: float | None = None) -> dict:
         """The level at every degree of the turntable, at the harmonic next to a frequency (Hz): the highest over the antenna
@@ -563,6 +603,7 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     def shares(k: int) -> dict[str, float]:
         """What every group adds to the highest level at the number k of the result, in percent of it. Together 100; a negative one
         weakens the field of the others. Of every harmonic that the receiver hears there the part in phase with the whole field."""
+        k = strong[k]
         h, a = np.unravel_index(where[k, pol[k]], (len(site.scan), len(turns)))
         ends = bound(read[k], read[k] + 1)
         E = [site.signal(x if at_steps is None else at_steps(x), f[slice(*ends)])[:, pol[k], h, a] for x in fields(*ends, rays, range(len(choices)))]
@@ -585,7 +626,7 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
             "Limit": limit, "Margin": limit - level.max(1), "AntennaHeight": site.scan[h], "Azimuth": np.degrees(turns[az]),
             "EmissionAllAngles": every, "MarginAllAngles": limit - every, "ElevationAllAngles": 90 - np.degrees(site.sphere[th]),
             "AzimuthAllAngles": np.where((th == 0) | (th == len(site.sphere) - 1), 0.0, np.degrees(site.around[ph])), "over_azimuth": over_azimuth,
-            "EmissionFullTurn": db(whole), **{group_quantity(n): db(x) for n, x in alone.items()}, "groups": list(parts), "shares": shares,
+            "EmissionFullTurn": whole, **{group_quantity(n): x for n, x in alone.items()}, "groups": list(parts), "shares": shares,
             "pattern": pattern, "angles": None if site.measured is None else np.degrees(site.measured), "bytes": rays.nbytes + ball.nbytes,
             "Vertical": pol == 1, "period": P.T, "solved": fs, "notes": P.notes}
 

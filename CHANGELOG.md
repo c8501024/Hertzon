@@ -16,9 +16,9 @@ the GitHub release notes.
   *ThreeHalfBridges_Emission*, tutorial section 20, [docs/EMISSION.md](docs/EMISSION.md).
 - **Signals of the ports:** **Edit Sources > Signals** says what the ports are connected to in operation: voltages and currents
   of the switches as trapezoids with ringing, or capacitors with R, L and C. **Load Waveforms...** reads the files of the common
-  oscilloscopes and circuit simulators and measures levels, edges, ringing and noise. Edges count with the upper bound of their spectrum,
-  since the gaps in the spectrum of a straight edge can hide a resonance. Another signal needs no new solve. Field plots and
-  patterns can show the board with these signals.
+  oscilloscopes and circuit simulators and measures levels, edges, ringing and noise. Edges and duty cycle count with the upper bound of their
+  spectrum, since a gap in it can hide a resonance. Another signal needs no new solve. Field plots and patterns can show the board
+  with these signals.
 - **PCB import, Find Power Stage:** finds the half bridges of a KiCad board or an ODB++ job with their supply capacitors and
   shunts, chooses the nets that carry the power and makes the ports with their signals. Example board
   `examples/BuckConverter.kicad_pcb` (**File > Open Example**).

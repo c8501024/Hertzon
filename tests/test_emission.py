@@ -53,6 +53,13 @@ def test_envelope_is_the_upper_bound_of_the_spectrum_and_has_no_gaps(props):
     assert np.max(np.abs(np.diff(a))) < 1 and "SW: exact spectrum" in SG.known(s, 5e-5, 1e9)[0]
 
 
+def test_fast_switching_is_told_to_try_several_values():
+    s = _signals({"SW": dict(Drive="Voltage"), "C": dict(Drive="Passive", C="1uF")}, "2.2MHz")
+    note, = SG.known(s, SG.period(s, EV), 1e9)
+    assert "harmonics lie 2.2 MHz apart" in note and "try several" in note
+    assert SG.known(s, 1 / 900e3, 1e9) == [] == SG.known({**s, "ports": {"C": s["ports"]["C"]}}, SG.period(s, EV), 1e9)
+
+
 def test_voltage_and_current_of_a_half_bridge_keep_their_phase_in_the_envelope():
     """Edges of other lengths around the same moments: the two weaken each other nowhere, as the exact spectra do in every second lobe."""
     s = _signals({"V": dict(Drive="Voltage", High="48V", DutyCycle="40", RiseTime="15ns", FallTime="15ns", Delay="0.9975us"),
@@ -399,7 +406,7 @@ def test_current_loop_against_its_formula(loop, up):
 def test_all_angles_find_what_the_test_site_misses(loop):
     p, d, st = loop
     ev = d.evaluator(p)
-    SG.set_(d, _signals({"Gate": dict(Drive="Current", High="1A", RiseTime="2ns", FallTime="2ns", DutyCycle="37")}, "10MHz"))
+    SG.set_(d, _signals({"Gate": dict(Drive="Current", High="1A", RiseTime="2ns", FallTime="2ns", DutyCycle="37", Spectrum="Exact")}, "10MHz"))
     every = []
     for up in ("+Z", "+X", "-Y"):
         r = EM.emission(st, d, ev, "Sweep", _site(Up=up))
@@ -415,6 +422,47 @@ def test_all_angles_find_what_the_test_site_misses(loop):
     assert np.max(np.abs(every[0] - want)) < 0.6
     r = EM.emission(st, d, ev, "Sweep", _site(Site="Free space"))
     assert np.max(np.abs(every[0] - r["EmissionAllAngles"] - 20 * math.log10(2))) < 0.01
+
+
+def test_upper_edge_fills_dips_only():
+    x = np.array([5, 1, 6, 7, 0, 0, 8, 20, 9, 8, 7, 6, 5, 4, 3, 2.0])
+    want = np.array([5, 5.5, 6, 7, 22 / 3, 23 / 3, 8, 20, 9, 8, 7, 6, 5, 4, 3, 2.0])      # a line over a dip; peaks and slopes stay
+    assert np.allclose(EM._upper(x, 5), want) and np.allclose(EM._upper(x[::-1], 5), want[::-1])
+    assert np.allclose(EM._upper(np.stack([x, -x], 1), 5)[:, 0], want) and np.array_equal(EM._upper(x, 1), x)
+    ramp = np.arange(20.0)
+    assert np.array_equal(EM._upper(ramp, 7), ramp) and np.array_equal(EM._upper(ramp[::-1], 7), ramp[::-1])
+    ramp[::4] = -180
+    assert np.allclose(EM._upper(ramp, 7), [3, 3, 3, *range(3, 20)])              # at the end up to the first top
+
+
+@pytest.mark.parametrize("duty, step", [("25", 0.6), ("40", 0.6), ("10", 2)])
+def test_harmonics_that_the_duty_cycle_suppresses_leave_no_dips(loop, monkeypatch, duty, step):
+    """At 25 % every fourth harmonic is zero: the reports show the upper edge, plots at one of them take a strong one beside it."""
+    p, d, st = loop
+    ev = d.evaluator(p)
+    gate = dict(Drive="Current", High="1A", RiseTime="2ns", FallTime="2ns", DutyCycle=duty)
+    SG.set_(d, _signals({"Gate": gate}, "1MHz"))
+    up = EM.emission(st, d, ev, "Sweep", _site())
+    with monkeypatch.context() as m:
+        m.setattr(EM, "_upper", lambda levels, width: levels)
+        low = EM.emission(st, d, ev, "Sweep", _site())
+    n = np.arange(30, 301)
+    own = np.abs(np.sin(np.pi * n * float(duty) / 100))                        # how strong the duty cycle makes every harmonic
+    for k in ("Emission", "EmissionHorizontal", "EmissionAllAngles", "EmissionFullTurn"):
+        assert low[k].min() < -100 and np.max(np.abs(np.diff(up[k]))) < step   # the lines without the dips
+        assert np.all(up[k] >= low[k] - 1e-9) and up[k].max() == low[k].max() and up[k][own > 0.999] == pytest.approx(low[k][own > 0.999], abs=0.05)
+    assert np.array_equal(up["Margin"], up["Limit"] - up["Emission"]) and np.ptp(up["AntennaHeight"]) < 1.1
+    assert set(up["Azimuth"]) <= set(low["Azimuth"][own > 0.3])                # the angles of strong harmonics
+    a, b = low["over_azimuth"](100e6), up["over_azimuth"](100e6)
+    assert a["freq"] == 100e6 and a["Emission"].max() < -100
+    assert 0 < abs(b["freq"] - 100e6) < 6e6 and b["Emission"].max() == pytest.approx(up["Emission"][up["freq"] == b["freq"]][0], abs=0.1)
+    assert up["pattern"](100e6)["freq"] == b["freq"]
+    w, k = EM.port_waves(st, d, ev, "Sweep", 100e6)
+    assert 0 < abs(k - 100) < 6 and own[k - 30] > 0.8 and abs(w[1]) > 1e-4
+    k = int(n[(own > 0.5) & (n > 100)][0])
+    assert EM.port_waves(st, d, ev, "Sweep", k * 1e6)[1] == k                  # a harmonic that is strong enough itself
+    SG.set_(d, _signals({"Gate": dict(gate, Spectrum="Exact")}, "1MHz"))
+    assert EM.emission(st, d, ev, "Sweep", _site())["Emission"].min() < -100   # exact: every harmonic as it is
 
 
 def test_far_fields_are_calculated_once_for_a_solution(loop, monkeypatch):
@@ -543,7 +591,7 @@ def two(tmp_path_factory):
 
 
 def _drive(d, a, b, **groups):
-    gate = dict(Drive="Current", RiseTime="2ns", FallTime="2ns", DutyCycle="37")
+    gate = dict(Drive="Current", RiseTime="2ns", FallTime="2ns", DutyCycle="37", Spectrum="Exact")
     SG.set_(d, _signals({"P1": dict(gate, High=a, Group=groups.get("P1", "")), "P2": dict(gate, High=b, Group=groups.get("P2", ""))}, "10MHz"))
 
 
@@ -568,9 +616,9 @@ def test_the_parts_of_two_sources_add_up(two):
     assert EM.emission(st, d, ev, "Sweep", _site(Up="+X"))["groups"] == []
     # one source alone: the other port stays connected
     _drive(d, "2A", "1A")
-    w, n = EM.port_waves(st, d, ev, "Sweep", 110e6)
-    w1, w2 = (EM.port_waves(st, d, ev, "Sweep", 110e6, x)[0] for x in ("P1", "P2"))
-    assert n == 11 and all(w1[m] + w2[m] == pytest.approx(w[m]) for m in w)
+    w, n = EM.port_waves(st, d, ev, "Sweep", 120e6)
+    w1, w2 = (EM.port_waves(st, d, ev, "Sweep", 120e6, x)[0] for x in ("P1", "P2"))
+    assert n == 12 and all(w1[m] + w2[m] == pytest.approx(w[m]) for m in w)
 
 
 def test_slow_switching_is_read_like_its_single_edges(two):

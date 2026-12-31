@@ -52,6 +52,8 @@ Ask in one message, and do not make values up. Where the user has none, propose 
 - Ringing raises the emission at its frequency by 10 dB and more, and it does not come out of the solution, since the signals
   are fixed voltages and currents. Ask for its size, frequency and decay: a measured edge or a circuit simulation. Without it
   the result looks too good, and the notes say so.
+- From a switching frequency of 1 MHz up, try three to five duty cycles and frequencies within 5 percent of the given ones and report the
+  worst: the harmonics lie far apart and can miss a narrow resonance by some dB.
 
 ## The verdict
 

@@ -358,7 +358,7 @@ def excitation_text(st, port: int) -> str:
 
 def signal_weights(doc, st, sol: str | None, f: float) -> tuple[dict[int, complex], str] | None:
     """(amplitude of every port in sqrt(W), text for the plot title) while the signals of Edit Sources are active, for the
-    harmonic next to the frequency f of the solution "Setup1 : Sweep"."""
+    harmonic next to the frequency f of the solution "Setup1 : Sweep", or a strong one beside it."""
     from ..model import signals as SG
     if not SG.active(doc.design) or st.read_json("eigenmodes.json"):
         return None

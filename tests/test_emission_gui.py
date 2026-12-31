@@ -137,6 +137,7 @@ def test_all_angles_and_over_the_turntable(window, monkeypatch):
     head, rows = window.report_tabs[window.des.reports[-1].name]._export_rows()
     assert head[-2:] == ["Share_High_side [%]", "Share_Low_side [%]"] and rows[0][-2:] == [80, 20]
     assert round(rows[0][0]) == 148 and 700 in [round(x[0]) for x in rows]
+    assert all(v == round(v, 1) for x in rows for v in x[1:])                  # tenths of a dB and of a percent
 
 
 def test_a_result_near_or_over_the_limit_is_said(window, monkeypatch):

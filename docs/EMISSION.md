@@ -107,7 +107,14 @@ capacitor without a value, a duty cycle of 0.4 instead of 40 percent, or edges w
 rise time: 40, 80, 120 MHz ... for 25 ns. If a resonance of the board falls into such a gap, it looks harmless, and the next transistor with an
 edge of 22.5 ns shows it. No real edge is exactly as straight and as long as the one entered, so the result must not rely on a gap. On a motor
 controller with 25 ns the envelope has 2.4 dB to the limit at a resonance at 287 MHz; the exact spectrum of the edge has 5.9 dB, and with 22.5 ns
-only 1.6 dB. *Exact* keeps the gaps, for a comparison with a calculation or a simulated waveform. Waveforms of a file are always taken as they are.
+only 1.6 dB.
+
+The duty cycle leaves gaps as well: at 50 % every second harmonic is zero, at 25 % every fourth, at 10 % every tenth. No converter keeps its duty
+cycle that exactly, so the plots show the upper edge of the harmonics: a line over dips that are narrower than about 1 MHz or a few harmonics.
+Peaks stay as they are.
+
+*Exact* keeps all gaps, for a comparison with a calculation or a simulated waveform. The edges in the waveforms of a file are always taken as
+they are.
 
 **Ringing**: most half bridges ring after an edge, somewhere between 30 and 300 MHz, from the inductance of the loop and the capacitance of the
 switch that is off. The signals are fixed voltages and currents, so this ringing does not come out of the solution. Enter its size,
@@ -115,9 +122,10 @@ frequency and decay for both switches, from an oscilloscope, a circuit simulatio
 [example board](TUTORIAL.md#207-from-a-board-file) 20 percent at 150 MHz take 10 dB of the margin. Without any ringing the Signals and the
 reports say so.
 
-**Switching frequency**: from 1 kHz up. Below about 20 kHz the reading depends on the edges and hardly on how often they come. For converters above
-1 MHz the harmonics lie far apart, and only one may meet a resonance: try duty cycles and frequencies a few percent beside yours as well.
-At 100 kHz the duty cycle changes the level by about 1 dB.
+**Switching frequency**: from 1 kHz up. Below about 20 kHz the reading depends on the edges and hardly on how often they come. For converters from
+1 MHz up the harmonics lie far apart, and only one or none may meet a narrow resonance: try duty cycles and frequencies a few percent beside yours
+as well, which needs no new solution. On the board of the motor controller they raise the level by up to 2 dB at 1 MHz and 4 dB at 2 MHz, on the
+example board by less than 1 dB. At 100 kHz the duty cycle changes the level by about 1 dB.
 
 ### Waveforms from an oscilloscope
 
@@ -144,7 +152,8 @@ Without a current measurement, use *Current* with a trapezoid: the load current 
 above some 10 MHz then depend on this estimate.
 
 With **Use the signals for field plots and far fields**, these show the board in operation at the harmonic next to their
-frequency, with effective values. Right-click a peak in the report for the surface current or the pattern at its frequency.
+frequency, with effective values. If the duty cycle suppresses this harmonic, a strong one beside it is used, and the title of the plot says
+which. Right-click a peak in the report for the surface current or the pattern at its frequency.
 
 ## What the report shows
 
@@ -198,6 +207,15 @@ The magnetic field over the board needs *Planar MoM* with **Board: As drawn**. K
 triangles. In a 3D FEM design plot *Mag_H* on a cut plane instead.
 
 A right-click on a peak of an emission plot opens all of these at its frequency.
+
+## Comparing two layouts
+
+Copy the design (**Project > Copy Design**), import the new board file into the copy and press **Find Power Stage** there. The new board replaces
+the old one. The signals belong to the names of the ports, so they stay, and so do the setups and the reports. Press **Analyze** and compare the
+tables of both designs.
+
+Small changes can matter. On the [example board](TUTORIAL.md#207-from-a-board-file) a line of 20 mm on the bottom side that cuts the ground under
+the half bridge makes a new resonance near 0.95 GHz, and the margin falls from 20.6 to 0.5 dB.
 
 ## Comparison with a measurement
 

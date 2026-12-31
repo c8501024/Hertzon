@@ -282,6 +282,12 @@ def trapezoid(d: dict, unit: str = "V") -> dict:
     return out
 
 
+def shortest_pulse(signals: dict, names: list[str], ev, T: float) -> float:
+    """The shortest time (s) that a trapezoid of the ports `names` stays at High or at Low, T without any."""
+    on = [_numbers(n, p, ev, T)[4] for n, p in _driven(signals).items() if n in names and p["Waveform"] != "Data"]
+    return min([min(t, T - t) for t in on], default=T)
+
+
 def unit_of(column: str) -> str:
     """A for a column whose name says that it is a current: 'I(R1)', 'CH2 (A)', 'Drain current'; else V."""
     return "A" if re.search(r"(?:[\[(/,]|\bin\s|^)\s*(a|amps?|amperes?)\s*[\])]?\s*$|^i[a-z]?\s*\(|^i[_ ]|\bcurrent\b", column.strip(), re.I) else "V"
@@ -340,6 +346,9 @@ def known(signals: dict, T: float, f_max: float) -> list[str]:
     if exact:
         out.append(f"{', '.join(exact)}: exact spectrum of straight edges. It has gaps at the multiples of 1 / rise time, where a real edge has "
                    "none, so the emission can be higher there: choose the Envelope for the upper bound")
+    if _driven(signals) and 1 / T > 1e6 * (1 - 1e-9):
+        out.append(f"The harmonics lie {1e-6 / T:.3g} MHz apart, so a narrow resonance of the board may lie between two of them. A duty cycle or a "
+                   "switching frequency a few percent beside this one can raise the level by some dB: try several")
     for n, p in _driven(signals).items():
         if p["Waveform"] == "Data":
             f, why = content(*_data(signals, n, p), T)

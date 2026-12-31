@@ -1838,9 +1838,9 @@ Open *Emission at 10 m* under Results. The report evaluates 9701 harmonics in so
 *Horizontal and vertical polarization with the limit of EN 55032 Class B.*
 
 *Highest peaks at 10 m* lists the peaks. The one closest to the limit is 15.5 dBµV/m at 151.4 MHz, vertical, 14.5 dB below the
-line. The next are 22.1 dBµV/m at the end of the band, near 1 GHz, and 14.7 dBµV/m near 32 MHz. The traces are bands because the
-harmonics of a 40 % duty cycle are not equally high; their upper edge counts. *Emission at 3 m* shows the same board at 3 m with the
-limit converted to this distance.
+line. The next are 22.1 dBµV/m at the end of the band, near 1 GHz, and 14.7 dBµV/m near 32 MHz. With a 40 % duty cycle every fifth
+harmonic is zero. The traces are the upper edge of the harmonics, since no converter keeps its duty cycle that exactly. *Emission at 3 m*
+shows the same board at 3 m with the limit converted to this distance.
 
 Find the cause by changing the signals; the report follows without a new solve:
 
@@ -1899,8 +1899,8 @@ ends, and back in the ground below. For another frequency right-click its peak i
 ![Surface current of the half bridge at 151.4 MHz](tutorial/emission_current.png)
 *Effective value in A/m, logarithmic scale.*
 
-A single harmonic can be nearly zero: with 40 % duty cycle every fifth one is, also that at 150 MHz. Take the frequency of a peak from
-the table, not a round number.
+With 40 % duty cycle every fifth harmonic is zero, also that at 150 MHz. A plot at such a frequency uses the strong harmonic beside it, and
+its title says which.
 
 ### 20.6 Three half bridges: which one radiates?
 
