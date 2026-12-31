@@ -156,6 +156,7 @@ def test_emission_result(server, tmp_path):  # noqa: F811
     assert top["polarization"] == "vertical" and top["freq_MHz"] == pytest.approx(151.4, abs=3)
     assert top["margin_dB"] == pytest.approx(14.5, abs=1) and "no proof" in out["meaning"]
     assert sum(top["sources_percent"].values()) == pytest.approx(100, abs=1) and top["sources_percent"]["High_side"] > 60
+    assert all(v == round(v, 1) for v in (top["margin_dB"], top["level_dBuV_per_m"], *top["sources_percent"].values()))
     assert out["verdict"].startswith("Below the limit: 1") and "Other directions" in out["verdict"]
     # emc_test: the test of the project, then another standard on the same solution
     test = _call(server, "emc_test", project=path)

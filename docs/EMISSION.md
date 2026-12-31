@@ -120,7 +120,8 @@ they are.
 switch that is off. The signals are fixed voltages and currents, so this ringing does not come out of the solution. Enter its size,
 frequency and decay for both switches, from an oscilloscope, a circuit simulation or a similar board. On the
 [example board](TUTORIAL.md#207-from-a-board-file) 20 percent at 150 MHz take 10 dB of the margin. Without any ringing the Signals and the
-reports say so.
+reports say so. Above its own frequency the ringing of the trapezoid falls more slowly than a real one, so there it is on the safe side, often by
+10 dB and more. If only that takes the board over the limit, load the waveform and keep it instead of the trapezoid.
 
 **Switching frequency**: from 1 kHz up. Below about 20 kHz the reading depends on the edges and hardly on how often they come. For converters from
 1 MHz up the harmonics lie far apart, and only one or none may meet a narrow resonance: try duty cycles and frequencies a few percent beside yours
@@ -136,6 +137,14 @@ switching frequency is read from it. Hertzon says what it sees: levels, duty cyc
 **Then press Trapezoid from Waveform.** It takes these values over and leaves the noise behind. The noise of an 8-bit oscilloscope looks like
 emission: above 50 to 100 MHz it can lift the harmonics by up to 25 dB. If you keep the samples, the report says from which frequency
 on they are only noise, or that the points are too far apart for fast edges.
+
+The spectrum of the trapezoid covers that of the waveform. An edge that starts fast and ends slowly, or that has a step in it, has more at high
+frequencies than a straight one of the same length: it gets the shorter time that covers it, and the text says so. Some signals are no trapezoid,
+such as the current pulse of a bridge with little load, which charges the capacitances. Then the text says how many dB a trapezoid would miss: keep
+the waveform itself.
+
+The current of a switch in a converter rises while the switch is on, for example from 8 to 12 A, so its two edges have different heights. The trapezoid
+has one height, with which both edges together emit as much: about 10 A here. The text shows the ramp.
 
 Voltages alone are not enough for a half bridge: the current that commutates between the switches makes the magnetic field of the
 loop, and it is often the larger part. Measure both:
@@ -246,7 +255,11 @@ the half bridge makes a new resonance near 0.95 GHz, and the margin falls from 2
   S-parameters by at most 0.021.
 - The magnetic field on the axis of a loop agrees with the formula within 0.5 dB. That of the half bridge agrees with 3D FEM at 1 GHz
   within 10 % 20 mm above and below the board, and within 2 % in the mean 5 mm above it.
-- These are the errors of the field calculation. How well the result matches a measurement depends far more on the signals, the
+- **Trapezoid from Waveform**: the voltages and currents of 13 half bridges simulated in the time domain (24 and 48 V, 2 to 15 A, gate resistors of
+  3 to 100 ohm, loops of 3 to 20 nH, capacitances that depend on the voltage), read as an 8-bit oscilloscope shows them. From 30 to 400 MHz the
+  spectrum of the trapezoid is at most 1 dB below that of the waveform. At the ringing frequency it is 1 to 9 dB above it, at twice that
+  frequency 2 to 29 dB. Currents with a ramp, up to one from 0 to 15 A, are never below it.
+- These are the errors of the calculation. How well the result matches a measurement depends far more on the signals that you enter, the
   parasitic values of the parts and the cables. A comparison with a measured board is still missing.
 - The field is the far field. At 3 m and 30 MHz the antenna is at the edge of the near field, which changes the level by about
   1 dB; the report says so.

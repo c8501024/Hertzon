@@ -225,16 +225,18 @@ def emission_result(ctx, st, ev, name, label, count: int) -> dict:
     except (EM.EmissionError, SignalError) as e:
         raise ToolError(str(e)) from None
 
+    tenths = lambda x: round(float(x), 1) + 0.0  # noqa: E731  (+ 0.0: no -0.0)
+
     def level(w, more=""):
-        return {"level_dBuV_per_m": _r(w["Emission" + more], 4),
-                **({"limit_dBuV_per_m": _r(w["Limit"], 4), "margin_dB": _r(w["Margin" + more], 4)} if np.isfinite(w["Limit"]) else {})}
+        return {"level_dBuV_per_m": tenths(w["Emission" + more]),
+                **({"limit_dBuV_per_m": tenths(w["Limit"]), "margin_dB": tenths(w["Margin" + more])} if np.isfinite(w["Limit"]) else {})}
     count = max(1, min(50, count))
 
     def parts(w):
         if not r["groups"]:
             return {}
         s = r["shares"](int(np.argmin(abs(r["freq"] - w["freq"]))))
-        return {"sources_percent": {n: _r(x, 3) for n, x in s.items()}}
+        return {"sources_percent": {n: tenths(x) for n, x in s.items()}}
     rows = [{"freq_MHz": _r(w["freq"] / 1e6), "polarization": w["polarization"], **level(w),
              "antenna_height_m": _r(w["AntennaHeight"]), "azimuth_deg": _r(w["Azimuth"]), **parts(w)} for w in EM.worst(r, count)]
     every = [{"freq_MHz": _r(w["freq"] / 1e6), **level(w, "AllAngles"), "elevation_deg": _r(w["ElevationAllAngles"]),

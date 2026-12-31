@@ -272,9 +272,10 @@ def trapezoid(d: dict, unit: str = "V") -> dict:
     if "duty" not in d:
         return {}
     ns = lambda x: f"{1e9 * x:.4g}ns"  # noqa: E731
-    zero = 0.01 * (d["high"] - d["low"])
+    zero, rise = 0.01 * (d["high"] - d["low"]), d.get("rise_fast", d["rise"])
     out = {"Waveform": "Trapezoid", **{k: f"{0.0 if abs(d[k.lower()]) < zero else d[k.lower()]:.4g}{unit}" for k in ("Low", "High")},
-           "DutyCycle": f"{d['duty']:.4g}", "RiseTime": ns(d["rise"]), "FallTime": ns(d["fall"]), "Delay": ns(d["start"] % d["period"])}
+           "DutyCycle": f"{d['duty']:.4g}", "RiseTime": ns(rise), "FallTime": ns(d.get("fall_fast", d["fall"])),
+           "Delay": ns((d["start"] + (d["rise"] - rise) / 2) % d["period"])}        # the middle of the edge stays
     if "ring_percent" in d:
         out.update(RingAmplitude=f"{d['ring_percent']:.3g}", RingFrequency=f"{d['ring_frequency'] / 1e6:.4g}MHz", RingDecay=ns(d["ring_decay"]))
     else:
@@ -329,10 +330,17 @@ def describe_text(d: dict, unit: str = "V") -> str:
     """describe in words: '0 to 48 V, duty cycle 40 %, rise 20 ns, fall 35 ns (0 to 100 %), ...'."""
     if "duty" not in d:
         return f"{d['min']:.4g} to {d['max']:.4g} {unit}, no switching between two levels found"
-    text = f"{d['low']:.4g} to {d['high']:.4g} {unit}, duty cycle {d['duty']:.3g} %, rise {1e9 * d['rise']:.3g} ns, fall {1e9 * d['fall']:.3g} ns " \
-           "(0 to 100 %)"
+    ramp = f" (with a ramp from {d['ramp'][0]:.3g} to {d['ramp'][1]:.3g} {unit})" if "ramp" in d else ""
+    text = f"{d['low']:.4g} to {d['high']:.4g} {unit}{ramp}, duty cycle {d['duty']:.3g} %, rise {1e9 * d['rise']:.3g} ns, " \
+           f"fall {1e9 * d['fall']:.3g} ns (0 to 100 %)"
     if "ring_percent" in d:
-        text += f", ringing {d['ring_percent']:.2g} % at {d['ring_frequency'] / 1e6:.3g} MHz, decay {1e9 * d['ring_decay']:.2g} ns"
+        text += f", ringing {d['ring_percent']:.{0 if d['ring_percent'] >= 10 else 1}f} % at {d['ring_frequency'] / 1e6:.3g} MHz, " \
+                f"decay {1e9 * d['ring_decay']:.2g} ns"
+    for key, edge in (("rise_fast", "rising"), ("fall_fast", "falling")):
+        if key in d:
+            text += f". The {edge} edge has more at high frequencies than a straight one, so for the emission it counts as {1e9 * d[key]:.3g} ns"
+    if "missing" in d:
+        text += f". A trapezoid would miss up to {d['missing']:.1f} dB of it near {d['missing_at'] / 1e6:.3g} MHz: keep the waveform itself"
     if min(d["rise"], d["fall"]) < 2.5 * d["edge_step"]:
         text += f". The edges are as short as the distance of the points ({1e9 * d['edge_step']:.3g} ns): in truth they may be faster, " \
                 "measure with a shorter time per division"
@@ -353,9 +361,9 @@ def known(signals: dict, T: float, f_max: float) -> list[str]:
         if p["Waveform"] == "Data":
             f, why = content(*_data(signals, n, p), T)
             if f < f_max:
-                out.append(f"{n}: above about {f / 1e6:.2g} MHz the harmonics of its waveform are the noise of the oscilloscope. The emission "
+                out.append(f"{n}: above about {float(f'{f / 1e6:.2g}'):g} MHz the harmonics of its waveform are the noise of the oscilloscope. The emission "
                            "there is an upper bound; a Trapezoid with the measured edges has no noise" if why == "noise" else
-                           f"{n}: the points of its waveform are too far apart for frequencies above about {f / 1e6:.2g} MHz. Faster edges "
+                           f"{n}: the points of its waveform are too far apart for frequencies above about {float(f'{f / 1e6:.2g}'):g} MHz. Faster edges "
                            "do not show in it, so the emission there may be higher")
     return out
 

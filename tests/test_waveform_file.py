@@ -178,3 +178,106 @@ def test_edges_as_short_as_the_points():
     d = describe(*measured(rise=3e-9, fall=3e-9, ring=0.0, step=4e-9))
     assert "measure with a shorter time per division" in SG.describe_text(d)
     assert "shorter time" not in SG.describe_text(describe(*measured()))
+
+
+# ---- the trapezoid covers the spectrum of what was measured ---------------------------------------------------------
+def half_bridge(on, V=48.0, I=15.0, L=5e-9, loss=12.0, gate=10.0, end=600e-9):
+    """(t -> voltage of the low side, current of the high side) while the high side of a half bridge turns on or off: a gate resistor, the Miller
+    capacitance, output capacitances that depend on the voltage, the inductance of the loop with a resistance beside it for its losses."""
+    from scipy.integrate import solve_ivp
+    soft = lambda x: np.log1p(np.exp(np.clip(x, -60, 60)))  # noqa: E731
+    out, miller = (lambda v: 1.5e-9 / np.sqrt(1 + max(v, 0) / 4)), (lambda v: 0.3e-9 / (1 + max(v, 0) / 2))
+
+    def slope(t, y):
+        coil, high, low, g = y
+        i = coil + (V - high - low) / loss
+        most = 6 * soft((g - 3) / 0.1)                                      # A, 60 A/V above 3 V
+        channel = most * np.tanh(max(high, -1) / (0.005 * most + 1e-9))
+        dhigh = (i - channel) / out(high)
+        drive = 10 * np.clip(t / 5e-9 if on else 1 - t / 5e-9, 0, 1)
+        c = miller(high)
+        return [(V - high - low) / L, dhigh, (i - I + 20 * soft((-low - 0.75) / 0.02)) / out(low), ((drive - g) / gate + c * dhigh) / (2e-9 + c)]
+
+    start = [0, V + 0.8, -0.8, 0] if on else [I, 0.005 * I, V - 0.005 * I, 10]
+    s = solve_ivp(slope, (0, end), start, method="LSODA", rtol=1e-6, atol=1e-7, max_step=1e-9, dense_output=True)
+
+    def at(t):
+        coil, high, low, _ = s.sol(np.clip(t, 0, end))
+        return low, coil + (V - high - low) / loss
+    return at
+
+
+@pytest.mark.parametrize("kw, fast", [(dict(), False), (dict(gate=100.0), True), (dict(I=1.0, gate=47.0), None)])
+def test_the_trapezoid_covers_the_spectrum(kw, fast):
+    """A quick half bridge that rings, a slow one whose edges have a fast part, and one with little load, whose current is one high pulse when the
+    capacitances are charged: voltage and current, also upside down, as an 8-bit oscilloscope with noise shows them. The trapezoid with the measured
+    values is not below the waveform, or the text says by how much."""
+    x = np.arange(0, 3.2 * T, 1e-9)
+    p, up, down = np.mod(x - 1e-6, T), half_bridge(True, **kw), half_bridge(False, **kw)
+    true = np.where(p < 0.35 * T, up(p), down(p - 0.35 * T))
+    f = np.geomspace(30e6, 300e6, 25)
+    for k, y in enumerate((*true, *-true)):
+        noise = np.random.default_rng(2).normal(0, 0.004 * np.ptp(y), len(y))
+        d = describe(x, np.round((y + noise) / (q := 1.4 * np.ptp(y) / 256)) * q)
+        assert d["period"] == pytest.approx(T, rel=1e-3) and min(d["duty"], 100 - d["duty"]) == pytest.approx(36.5, abs=1.5)
+        above, text = levels(x, y, f, props=SG.trapezoid(d)) - levels(x, y, f), SG.describe_text(d)
+        assert above.min() > -1 or above.min() == pytest.approx(-d["missing"], abs=1) and f"miss up to {d['missing']:.1f} dB" in text
+        assert above.max() < 45 and ("missing" in d) == (k % 2 == 1 and fast is None) and (fast is None or ("counts as" in text) == fast)
+
+
+def test_a_fast_part_of_an_edge_counts():
+    """An edge that goes up to 70 % at once and then slowly: its length alone hides what it radiates."""
+    x = np.arange(0, 3.3 * T, 0.5e-9)
+    y = np.interp(np.mod(x, T), [0, 4e-9, 40e-9, 5e-6, 5.03e-6, T], [0, 33.6, 48, 48, 0, 0])
+    y += np.random.default_rng(1).normal(0, 0.1, len(x))
+    d = describe(x, y)
+    p = SG.trapezoid(d)
+    assert d["rise"] > 30e-9 > 8e-9 > d["rise_fast"] > 5e-9 and "fall_fast" not in d
+    assert p["RiseTime"] == f"{1e9 * d['rise_fast']:.4g}ns" and p["FallTime"] == f"{1e9 * d['fall']:.4g}ns"
+    assert float(p["Delay"][:-2]) == pytest.approx(1e9 * ((d["start"] + (d["rise"] - d["rise_fast"]) / 2) % T), abs=0.1)     # the middle stays
+    assert f"rising edge has more at high frequencies than a straight one, so for the emission it counts as {1e9 * d['rise_fast']:.3g} ns" in \
+        SG.describe_text(d)
+    f = np.geomspace(20e6, 120e6, 15)
+    assert (levels(x, y, f, props=p) - levels(x, y, f)).min() > -1
+    assert (levels(x, y, f, props={**p, "RiseTime": f"{d['rise']}s"}) - levels(x, y, f)).min() < -4
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_ringing_that_passes_both_levels(sign):
+    """More than 100 % of ringing after one of the two edges, with noise: still one edge, and its size is right."""
+    x, y = measured(ring=0.0, noise=0.3)
+    d = np.mod(x, T) - 20e-9
+    y = sign * (y + np.where(d > 0, 1.3 * 48 * np.exp(-d / 50e-9) * np.sin(2 * np.pi * 70e6 * d), 0))
+    d = describe(x, y)
+    assert d["period"] == pytest.approx(T, rel=1e-4) and d["duty"] == pytest.approx(40 if sign > 0 else 60, abs=0.2)
+    assert (d["low"], d["high"]) == pytest.approx((0, 48) if sign > 0 else (-48, 0), abs=0.5)
+    assert (d["ring_percent"], d["ring_frequency"], d["ring_decay"]) == pytest.approx((130, 70e6, 50e-9), rel=0.08)
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("first, end", [(8.0, 12.0), (5.0, 15.0), (0.2, 15.0)])
+def test_current_with_the_ramp_of_an_inductor(first, end, sign):
+    """The current of a switch in every converter goes up while the switch is on: its two edges have different heights."""
+    x = np.arange(0, 3.3 * T, 1e-9) - 0.3 * T
+    p = np.mod(x, T)
+    y = np.interp(p, [0, 12e-9, 4e-6, 4.015e-6, T], [0, first, end, 0, 0])
+    for a, size in ((12e-9, 0.3 * first), (4.015e-6, -0.3 * first)):
+        d = np.mod(p - a, T)
+        y += size * np.exp(-d / 25e-9) * np.sin(2 * np.pi * 90e6 * d)
+    y = sign * (y + np.random.default_rng(1).normal(0, 0.03, len(x)))
+    d = describe(x, np.round(y / 0.08) * 0.08)
+    text = SG.describe_text(d, "A")
+    assert d["period"] == pytest.approx(T, rel=1e-3) and f"ramp from {d['ramp'][0]:.3g} to {d['ramp'][1]:.3g} A" in text
+    assert sorted(abs(np.array(d["ramp"]))) == pytest.approx([first, end], abs=0.25) and "missing" not in d
+    assert min(abs(d["low"]), abs(d["high"])) < 0.1 and first < max(abs(d["low"]), abs(d["high"])) < end * 1.01
+    f = np.geomspace(30e6, 100e6, 12)
+    above = levels(x, y, f, props=SG.trapezoid(d, "A")) - levels(x, y, f)
+    assert above.min() > -1 and above.max() < (8 if first > 1 else 12)              # one edge alone has gaps, two of different length fill them
+
+
+def test_long_records_are_quick():
+    from time import perf_counter
+    x, y = measured(period=1e-6, rise=10e-9, fall=12e-9, tau=20e-9, periods=100, noise=0.2)
+    at = perf_counter()
+    d = describe(x, y)
+    assert perf_counter() - at < 1.5 and d["rise"] == pytest.approx(10e-9, rel=0.05)
