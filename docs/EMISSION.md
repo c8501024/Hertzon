@@ -107,7 +107,7 @@ capacitor without a value, or a duty cycle of 0.4 instead of 40 percent.
 rise time: 40, 80, 120 MHz ... for 25 ns. If a resonance of the board falls into such a gap, it looks harmless, and the next transistor with an
 edge of 22.5 ns shows it. No real edge is exactly as straight and as long as the one entered, so the result must not rely on a gap. On a motor
 controller with 25 ns the envelope has 2.4 dB to the limit at a resonance at 287 MHz; the exact spectrum of the edge has 5.9 dB, and with 22.5 ns
-only 1.5 dB. *Exact* keeps the gaps, for a comparison with a calculation or a simulated waveform. Waveforms of a file are always taken as they are.
+only 1.6 dB. *Exact* keeps the gaps, for a comparison with a calculation or a simulated waveform. Waveforms of a file are always taken as they are.
 
 **Switching frequency**: from 1 kHz up. Below about 20 kHz the reading depends on the edges and hardly on how often they come. For converters above
 1 MHz the harmonics lie far apart, and only one may meet a resonance: try duty cycles and frequencies a few percent beside yours as well.
@@ -237,7 +237,9 @@ cores of a server:
 | Buck converter of the example, 52 × 36 mm, 2 layers, nets of the power stage | 6 | 3,922 | 1.2 GB | 6 s |
 | Half bridge of the example, 60 × 40 mm, 2 layers | 3 | 2,399 | below 1 GB | 2 s |
 | Board with leaded parts, 160 × 99 mm, 2 layers, nets of the power stage | 3 | 7,523 | 2 GB | 20 s |
-| Motor controller, 38.5 × 65 mm, 4 full layers, nets of the power stage | 20 | 18,555 | 12 GB | 4 min |
+| Motor controller, 38.5 × 65 mm, 4 full layers, nets of the power stage | 20 | 18,555 | 12 GB | 5 min |
+
+The first report of a solution takes some seconds more, 30 s for the motor controller, and another signal then 9 s.
 
 A computer with 16 GB solves up to about 19,000 unknowns, one with 32 GB 28,000 and one with 64 GB 41,000. Twice the area of the motor
 controller has about 48,000 and does not fit. The message then says so. What helps:

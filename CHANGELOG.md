@@ -42,6 +42,8 @@ the GitHub release notes.
 - **Planar MoM, surface roughness:** Validate and the notes of the solution now say that the planar solver takes the metal as
   smooth when a boundary has a surface roughness (RMS or Huray). It was left out without a message.
 - **Validate and the check before Analyze** are faster for planar boards with many vias, and no longer warn about every via.
+- **Planar MoM, as drawn:** a sweep with many ports and more than a thousand frequencies needs several GB less memory, and its far
+  fields take less time.
 - **MCP:** a call without a required argument says which one is missing, and an argument that a tool does not know is named
   instead of ignored.
 

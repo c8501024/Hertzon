@@ -348,6 +348,7 @@ def test_antenna_at_the_board_edge(tmp_path, monkeypatch):
     from hertzon.solver import farfield_post
     from hertzon.solver.planar import PlanarRun
     from hertzon.solver.results import ResultStore, results_dir
+    monkeypatch.setenv("HERTZON_MCP_MODE", "file")                          # no window that stays open after the test
     p, d = _inverted_f()
     d.setups[0].sweeps[0].props["SaveFarFields"] = "True"
     d.spheres.append(InfiniteSphere("Sphere", schema.defaults(schema.INFINITE_SPHERE)))
