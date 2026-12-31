@@ -665,7 +665,7 @@ can run commands anyway. Details: [MCP.md](MCP.md#security-no-tool-runs-code).
 > better results is ongoing, and the skills change with it.
 
 The tools above let an assistant do every step; the Hertzon plugin for Claude Code tells it what Hertzon
-offers and what to check; the approach stays the assistant's own. It brings four skills, which Claude loads
+offers and what to check; the approach stays the assistant's own. It brings five skills, which Claude loads
 when they fit the request:
 
 | Skill | What it adds |
@@ -673,6 +673,7 @@ when they fit the request:
 | `hf-design-loop` | what Hertzon offers for a design: the Design Wizard (`list_structures`, `create_structure`) and tuning for simple structures, broad batched search for demanding ones, systems of many parts assembled on the board (`board`) with a serial and parallel cloud estimate (`cloud`), coarse setups, convergence reported to the user |
 | `circuit-first` | multi-fidelity for planar circuits: design and optimize in the circuit first (Design Wizard or an own schematic, also for structures Hertzon does not know yet), then check and correct in full wave with a few 3D solves; systems of several parts; active circuits |
 | `antenna-design` | open region, feeds, adaptive frequencies for several bands, far-field efficiency instead of S11 alone, typical tuning knobs |
+| `emc-board` | radiated emission of a power board against an EMC limit: what to ask, board file, switches and signals, the verdict and its limits |
 | `results-check` | mesh convergence, ports, power balance, efficiency split, counter tests, confirmed cause versus hypothesis |
 
 and two commands: `/hertzon:design 2.45 GHz patch on 1.6 mm FR4, S11 below -15 dB` designs from a specification,

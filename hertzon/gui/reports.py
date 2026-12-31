@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QComboBox, QLi
 
 from . import theme
 from ..model.design import Report
+from ..model.emc import emission_report  # noqa: F401
+from ..model.schema import limit_name
 from ..post.quantities import (NF_FUNCS, MAGNITUDE_FUNCS, quantity_meta, functions_for, phasor_value,  # noqa: F401
                                migrate_near_report, NF_QUANTITIES, nf_name, QuantityMeta)
 from ..solver.results import ResultStore, results_dir
@@ -287,24 +289,6 @@ def antenna_solution_list(doc) -> list[str]:
     if not doc.project.path:
         return []
     return [x for s in doc.design.setups for x in _antenna_solutions(ResultStore(result_dir(doc, s.name)), s.name)]
-
-
-def emission_report(kind: str, angles: str = "", design=None) -> tuple[list[str], dict]:
-    """(traces, properties) of a new emission report: as at the test site, with the highest field of all angles (angles "all"),
-    or with the level of every source of the design ("sources")."""
-    from . import emission_view as EV
-    own = [q for q in EV.quantities(design, kind) if q.startswith("Emission_")] if design is not None else []
-    limit = {"trace:Limit": EV.LIMIT_STYLE}
-    if kind == "Emission Table":
-        return [q for q in EMISSION_QUANTITIES if q != "Emission"] + (EV.quantities(design, kind)[len(own):] if own else []), {}
-    if kind == "Emission Pattern":
-        return ["Emission", *own, "Limit"], limit
-    if kind == "Emission Angle":
-        return ["Emission", *own, "Limit"] if angles == "sources" else ["EmissionHorizontal", "EmissionVertical", "EmissionAllAngles", "Limit"], limit
-    if angles == "sources":
-        return ["Emission", *own, "Limit"], {"xlog": "True", **limit}
-    return ["EmissionAllAngles", "Emission", "Limit"] if angles == "all" else ["EmissionHorizontal", "EmissionVertical", "Limit"], {
-        "xlog": "True", "trace:Limit": json.dumps({"color": "#c0392b", "style": "Dashed"})}
 
 
 def emission_solution_list(doc) -> list[str]:
@@ -2558,6 +2542,11 @@ class ReportWindow(QWidget):
         name = self.report.props.get("emission") or (self.doc.design.emissions[0].name if self.doc.design.emissions else "")
         return next((e.props for e in self.doc.design.emissions if e.name == name), {})
 
+    def shown_trace(self, tr: str) -> str:
+        """The name of a trace in the legend: the limit line with its standard and where it applies."""
+        limit = self.setup_of_emission().get("Limit", "None") if tr == "Limit" and self.report.kind.startswith("Emission") else "None"
+        return tr if limit in ("None", "Custom") else f"Limit: {limit_name(limit)}"
+
     def emission_cut(self, cut: str) -> dict:
         """The data of a cut of an emission pattern report."""
         from . import emission_view as EV
@@ -2970,7 +2959,7 @@ class ReportWindow(QWidget):
                 if ax2 is None:
                     ax2 = ax.twinx()
                 target = ax2
-            kw = dict(label=tr + suffix + ("  [Y2]" if stl.get("y2") else ""), linestyle=LS.get(stl.get("style", "Solid"), "-"),
+            kw = dict(label=self.shown_trace(tr) + suffix + ("  [Y2]" if stl.get("y2") else ""), linestyle=LS.get(stl.get("style", "Solid"), "-"),
                       linewidth=float(stl.get("width", 1.5)))
             if stl.get("color"):
                 kw["color"] = stl["color"]
@@ -3075,7 +3064,7 @@ class ReportWindow(QWidget):
             out += f"Measured at {', '.join(f'{x:.4g}' for x in at)} deg only. " if len(at) <= 8 else f"Measured at {len(at)} angles only. "
         if w and np.isfinite(w[0]["Margin"]):
             w = w[0]
-            out += f"Smallest margin to {p['Limit'] if p['Limit'] != 'Custom' else 'the limit'}: {w['Margin']:.1f} dB at " \
+            out += f"Smallest margin to {limit_name(p['Limit']) if p['Limit'] != 'Custom' else 'the limit'}: {w['Margin']:.1f} dB at " \
                    f"{w['freq'] / 1e6:.5g} MHz, {w['polarization']}, antenna at {w['AntennaHeight']:.1f} m. "
             w = EM.worst(r, 1, True)[0]
             out += f"All angles: {w['MarginAllAngles']:.1f} dB at {w['freq'] / 1e6:.5g} MHz, elevation " \

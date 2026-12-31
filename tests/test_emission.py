@@ -154,10 +154,12 @@ def test_port_voltages_and_currents_are_those_of_the_network(tmp_path):
     for k, w in enumerate(2 * np.pi * n * 1e6):
         z = 1j * w * L + 0.01 * np.eye(3)
         zc = 5e-3 + 1j * w * 1e-9 + 1 / (1j * w * 100e-9)
+        # the current of a source flows through the part from plus to minus, so it comes out of the board at plus
+        into = -i2[k]
         # unknown: I1, I3 with V1 = v1 and V3 = -zc I3
-        i1, i3 = np.linalg.solve([[z[0, 0], z[0, 2]], [z[2, 0], z[2, 2] + zc]], [v1[k] - z[0, 1] * i2[k], -z[2, 1] * i2[k]])
-        assert np.allclose(got["I"][k], [i1, i2[k], i3], rtol=1e-6)
-        assert np.allclose(got["V"][k], z @ [i1, i2[k], i3], rtol=1e-6)
+        i1, i3 = np.linalg.solve([[z[0, 0], z[0, 2]], [z[2, 0], z[2, 2] + zc]], [v1[k] - z[0, 1] * into, -z[2, 1] * into])
+        assert np.allclose(got["I"][k], [i1, into, i3], rtol=1e-6)
+        assert np.allclose(got["V"][k], z @ [i1, into, i3], rtol=1e-6)
 
 
 def test_renormalized_ports_give_the_waves_of_the_solver(tmp_path):

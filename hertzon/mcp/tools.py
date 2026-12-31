@@ -45,7 +45,7 @@ networks) come from the Design Wizard: list_structures shows them, create_struct
 design with ports, setup, sweep and optimization, e.g. create_structure(key="patch", spec={"f0": 2.45}). Look there
 before you model by hand; model by hand what it lacks, or start from its design and change it.
 Before you design, tune or judge a design, read the guide that fits with design_guide(topic=...): hf-design-loop,
-antenna-design, circuit-first, results-check. In Claude Code with the Hertzon plugin they are also skills
+antenna-design, circuit-first, emc-board, results-check. In Claude Code with the Hertzon plugin they are also skills
 (hertzon:antenna-design ...).
 
 Workflow (steps 2 to 6 are for models built by hand; create_structure does them)
@@ -84,9 +84,11 @@ Conventions
   automatically (far fields need an Infinite Sphere). Closed problems (waveguides, cavities) have PEC
   walls at the outer faces of the solution region by default.
 - Scattering/RCS: an "Incident Plane Wave" excitation and no ports, AutoOpen on, a far-field sphere.
-- Radiated emission of a power board: a port at the capacitor and at each switch, a sweep from 30 MHz to 1 GHz with
-  far fields (set_emission_setup adds it), set_signals, then get_results(kind="emission"). Planar MoM with Board
-  "As drawn" suits boards. It is an estimate for the board alone, no proof of compliance; say so.
+- EMC, radiated emission of a power board (guide emc-board): read_board shows the half bridges on a board file, and
+  import_pcb(power_stage=true) makes a port at each switch and capacitor. Then emc_test(standard=..., distance=...)
+  adds the analysis and the reports and says what comes next: set_signals (read_waveform reads the file of an
+  oscilloscope), run_simulation, and emc_test() again for the verdict against the limit. An estimate for the board
+  alone, no proof of compliance; say so.
 - Solution frequency: the operating frequency (antennas) or the highest frequency of interest (filters).
   Keep MaximumPasses and MaximumRefinement moderate at first; large models take minutes to hours.
 - Objects consumed by a boolean (Subtract tools ...) disappear from the model but stay in the history.
@@ -722,6 +724,8 @@ def t_get_schema(args):
             d = {"name": p.name, "type": p.type, "default": p.default}
             if p.choices:
                 d["choices"] = list(p.choices)
+                if p.shown:
+                    d["choices_in_words"] = [p.shown[c] for c in p.choices if c in p.shown]
             h = help_for(p, k)
             if h:
                 d["help"] = h
@@ -1615,14 +1619,16 @@ def t_set_report(args):
             raise ToolError("A Fields report is a Rectangular plot or a Data Table")
         prefix = ("Fields Plot" if kind == "Rectangular" else "Fields Table") if fields else REPORT_KINDS[kind]
         name = name or _next_name({x.name for x in d.reports}, prefix)
-        sol = _solution(d, args.get("solution"), fallback_sweep=kind != "Eigenmode Table")
+        from ..model import emission_sweep
+        sol = args.get("solution") or (emission_sweep.solution(d, d.evaluator(ctx.proj)) if kind.startswith("Emission") else "")
+        sol = _solution(d, sol, fallback_sweep=kind != "Eigenmode Table")
         r = Report(name, "Emission" if kind in ("Emission All Angles", "Emission by Source") else kind, sol, [])
         if fields:
             r.props.update(fields="1", port="1")
         if kind.startswith("Emission"):
             if not d.emissions:
                 raise ToolError("An emission report needs an emission setup (set_emission_setup)")
-            from ..gui.reports import emission_report
+            from ..model.emc import emission_report
             r.traces, extra = emission_report(r.kind, {"Emission All Angles": "all", "Emission by Source": "sources"}.get(kind, ""), d)
             r.props.update(emission=d.emissions[0].name, **extra)
         d.reports.append(r)
@@ -1913,7 +1919,7 @@ def t_validate(args):
     ctx = load(args)
     tess, errors = tessellate(ctx.proj, ctx.des, timeout=args.get("timeout_s"))
     sheets = None
-    if not errors:
+    if not errors and not schema.is_planar(ctx.des):     # what a tetrahedral mesh cannot follow, minutes for the copper of a whole board
         from . import geomworker as W
         from .protocol import cancelled
         limit = W.default_timeout() if args.get("timeout_s") is None else float(args["timeout_s"])
@@ -2586,6 +2592,9 @@ def t_get_results(args):
     setup = args.get("setup") or (d.setups[0].name if d.setups else None)
     if setup is None:
         raise ToolError("No setup")
+    if args.get("kind") == "emission" and not args.get("setup"):     # the setup whose sweep has the far fields
+        from .tools_emc import solved
+        setup = (solved(ctx) or (setup,))[0]
     out = _out_dir(ctx, setup)
     st = ResultStore(out)
     sols = st.solutions()
@@ -2728,7 +2737,7 @@ def t_get_results(args):
     if kind == "ports":
         return _port_modes(st, sols, args)
     if kind == "emission":
-        from .tools_post import emission_result
+        from .tools_emc import emission_result
         return emission_result(ctx, st, ev, args.get("emission_setup"), args.get("solution"), int(args.get("max_points", 10)))
     if kind in ("farfield", "rcs"):
         sph = args.get("sphere") or (d.spheres[0].name if d.spheres else None)
@@ -3401,8 +3410,9 @@ TOOLS = [
 
 
 from .guides import TOOLS as _GUIDE_TOOLS  # noqa: E402
+from .tools_emc import TOOLS as _EMC_TOOLS  # noqa: E402
 from .tools_io import TOOLS as _IO_TOOLS  # noqa: E402
 from .tools_more import TOOLS as _MORE_TOOLS  # noqa: E402
 from .tools_post import TOOLS as _POST_TOOLS  # noqa: E402
 
-TOOLS += _GUIDE_TOOLS + _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS
+TOOLS += _GUIDE_TOOLS + _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS + _EMC_TOOLS

@@ -230,17 +230,19 @@ class PropertyGrid(QWidget):
                         opts = list(DYNAMIC_CHOICES[p.name]())
                     except Exception:  # noqa: BLE001
                         pass
-                combo.addItems(opts)
+                text = lambda v, s=(p.shown or {}): s.get(v, v)  # noqa: E731
+                combo.addItems([text(v) for v in opts])
                 if val not in opts:
                     combo.insertItem(0, val)
-                combo.setCurrentText(val)
+                combo.setCurrentText(text(val))
                 combo.setEnabled(not ro)
                 if hasattr(opts, "pick"):              # material choice: its last entry opens the library
                     combo.insertSeparator(combo.count() - 1)
                     combo.currentTextChanged.connect(
                         lambda v, n=p.name, c=combo, old=val, m=opts: self._set_material(n, v, c, old, m))
                 else:
-                    combo.currentTextChanged.connect(lambda v, n=p.name: self._set(n, v, rebuild=True))
+                    stored = {text(v): v for v in opts}
+                    combo.currentTextChanged.connect(lambda v, n=p.name, s=stored: self._set(n, s.get(v, v), rebuild=True))
                 t.setCellWidget(r, 1, combo)
             elif p.type == "color":
                 btn = QPushButton(val)

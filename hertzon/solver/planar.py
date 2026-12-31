@@ -159,15 +159,31 @@ def face_polygon(f: int, tol: float):
             if len(V):
                 P[i] = V[np.argmin(np.linalg.norm(V - P[i], axis=1))]
         lines.append(LineString(P[:, :2]))
-    keep = []
-    for poly in polygonize(unary_union(lines)):
-        try:
-            hits = [gmsh.model.isInside(2, f, [x, y, z]) > 0 for x, y in _inner_points(poly)]
-        except Exception:  # noqa: BLE001
-            hits = [True]
-        if 2 * sum(hits) > len(hits):
-            keep.append(poly)
+    parts = list(polygonize(unary_union(lines)))
+    keep = [p for p, odd in zip(parts, _odd(parts, lines)) if odd]
+    if abs(sum(p.area for p in keep) - gmsh.model.occ.getMass(2, f)) > 0.01 * sum(p.area for p in keep):
+        keep = []                                     # an outline that is not a set of closed loops: ask the kernel, which is slow
+        for poly in parts:
+            try:
+                hits = [gmsh.model.isInside(2, f, [x, y, z]) > 0 for x, y in _inner_points(poly)]
+            except Exception:  # noqa: BLE001
+                hits = [True]
+            if 2 * sum(hits) > len(hits):
+                keep.append(poly)
     return shapely.set_precision(unary_union(keep).buffer(0), SNAP)
+
+
+def _odd(parts, lines) -> list[bool]:
+    """The parts that lie within an odd number of the closed loops which the lines make: the inside of a face with holes."""
+    c = [np.asarray(q.coords) for q in lines]
+    a, b = np.concatenate([q[:-1] for q in c]), np.concatenate([q[1:] for q in c])
+    out = []
+    for p in parts:
+        x, y = p.representative_point().coords[0][:2]
+        cross = (a[:, 1] > y) != (b[:, 1] > y)
+        i, j = a[cross], b[cross]
+        out.append(bool(np.sum(i[:, 0] + (y - i[:, 1]) / (j[:, 1] - i[:, 1]) * (j[:, 0] - i[:, 0]) > x) % 2))
+    return out
 
 
 def join_outlines(polys):
@@ -706,11 +722,14 @@ def finite_board(setup) -> bool:
     return setup.props.get("Board", "Infinite") == "As drawn"
 
 
-def new_board(project, design, frequency: float | None = None) -> tuple[str, str]:
+TOO_LARGE = "as drawn it needs more than"        # begins the reason of new_board that the mesh Coarse may remove
+
+
+def new_board(project, design, frequency: float | None = None, mesh_level: str = "Fast") -> tuple[str, str]:
     """(option Board of a new setup of this design, why it is not "As drawn"). A setup starts with the board as it is drawn
     wherever that can be solved. "Infinite" is for designs that only the infinite board reads (Wave Ports, the outer
     boundary as ground, layers with different outlines) and, at a given frequency, for boards that are too
-    large, such as big arrays."""
+    large, such as big arrays, unless the mesh is Coarse."""
     ev, f = design.evaluator(project), frequency or 1e9
     try:
         model = extract(project, design, ev, f, finite=True)
@@ -722,11 +741,10 @@ def new_board(project, design, frequency: float | None = None) -> tuple[str, str
         return "Infinite", e.reasons()[0]
     except Exception:  # noqa: BLE001 - a geometry that cannot be built yet
         return "As drawn", ""
-    if frequency:
+    if frequency and mesh_level != "Coarse":
         from .planar_board import MOST, too_large
         if too_large(model, f):
-            return "Infinite", f"as drawn it needs more than {MOST} unknowns at {f / 1e9:.4g} GHz, an infinite board is " \
-                               "solved faster"
+            return "Infinite", f"{TOO_LARGE} {MOST} unknowns at {f / 1e9:.4g} GHz, an infinite board is solved faster"
     return "As drawn", ""
 
 
@@ -740,7 +758,7 @@ def add_boards(project, design) -> dict[str, str]:
                 f = design.evaluator(project).freq(s.props["Frequency"])
             except Exception:  # noqa: BLE001 - the frequency is checked with the setup
                 f = None
-            s.props["Board"], out[s.name] = new_board(project, design, f)
+            s.props["Board"], out[s.name] = new_board(project, design, f, s.props.get("MeshLevel", "Fast"))
     return out
 
 

@@ -74,6 +74,32 @@ def classify_overlaps(project: Project, design: Design, overlaps) -> list[Overla
     return out
 
 
+def overlap_candidates(project: Project, design: Design, tess: dict) -> list[str]:
+    """The solids whose overlaps are checked. Not the metal of a planar design: its copper is put together on every layer, and
+    its vias go through the layers of the board."""
+    from .materials import is_conductor
+    out = [o for o in design.live_objects() if o.model and o.history[0].kind != "CreateRegion" and o.name in tess and tess[o.name].dim == 3]
+    if schema.is_planar(design):
+        known = {m: None for m in dict.fromkeys(o.material for o in out)}
+        for m in known:
+            try:
+                known[m] = is_conductor(project.material(m))
+            except KeyError:
+                pass
+        out = [o for o in out if not known[o.material]]
+    return [o.name for o in out]
+
+
+def _harmless(project: Project, design: Design, a: str, b: str) -> bool:
+    """An overlap of these solids changes nothing, or the metal applies there (material override), such as a via in a layer."""
+    from .materials import is_conductor
+    ma, mb = design.obj(a).material, design.obj(b).material
+    try:
+        return ma == mb or schema.material_override(design) and is_conductor(project.material(ma)) != is_conductor(project.material(mb))
+    except KeyError:
+        return False
+
+
 def sheet_messages(design: Design, placement) -> list[str]:
     """Messages for sheets that run through the inside of conductors (kernel.occ.sheet_placement), one per
     sheet, naming the conductors. A sheet through a dielectric (an inner copper layer), on a face of a solid or
@@ -220,13 +246,13 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
         for ov in overlaps:
             add("3D Model", ov.level, ov.message)
     elif tess is not None:
-        solids = [(o.name, tess[o.name]) for o in live if o.name in tess and tess[o.name].dim == 3
-                  and o.history[0].kind != "CreateRegion"]
+        solids = [(n, tess[n]) for n in overlap_candidates(project, design, tess)]
         for i in range(len(solids)):
             for j in range(i + 1, len(solids)):
                 a, ta = solids[i]
                 b, tb = solids[j]
-                if _boxes_overlap(ta.bbox, tb.bbox) and not _contains(ta.bbox, tb.bbox) and not _contains(tb.bbox, ta.bbox):
+                if _boxes_overlap(ta.bbox, tb.bbox) and not _contains(ta.bbox, tb.bbox) and not _contains(tb.bbox, ta.bbox) \
+                        and not _harmless(project, design, a, b):
                     add("3D Model", "warning", f"Objects '{a}' and '{b}' may intersect; partial overlaps of "
                                                "different materials are only allowed for a metal in a dielectric "
                                                "(material override)")
@@ -478,8 +504,9 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
 
     if design.emissions:
         from . import emission_sweep, signals
-        if not emission_sweep.has_sweep(design, ev):
-            add("Radiation", "warning", "Emission setup without a sweep that saves far fields between 30 MHz and 1 GHz")
+        why = emission_sweep.missing(design, ev)
+        if why:
+            add("Radiation", "warning", f"Emission: {why} EMC Test (right click on Results) adds what is needed")
         wrong = signals.check(design, ev)
         if wrong:
             add("Radiation", "warning", f"Emission: {wrong}")

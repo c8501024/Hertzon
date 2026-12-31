@@ -53,6 +53,7 @@ the MCP server (**Register** next to Claude Code), loads from your Hertzon folde
 | Skill `hf-design-loop` | what Hertzon offers for a design: the Design Wizard (`list_structures`, `create_structure`) and tuning for simple structures, broad batched search for demanding ones, systems of many parts assembled on the board (`board`) with a serial and parallel cloud estimate (`cloud`), coarse setups, convergence reported to the user |
 | Skill `circuit-first` | multi-fidelity for planar circuits: design and optimize in the circuit, then check and correct in full wave with a few 3D solves; systems of several parts assembled on the board |
 | Skill `antenna-design` | open region, feeds, adaptive frequencies for several bands, far-field efficiency instead of S11 alone, how to extend a design that meets one band but not the other |
+| Skill `emc-board` | radiated emission of a power board against an EMC limit: what to ask, board file, switches and signals, the verdict and its limits |
 | Skill `results-check` | mesh convergence, ports, power balance, efficiency split, counter tests, confirmed cause versus hypothesis |
 | Commands | `/hertzon:design <specification>` runs the workflow, `/hertzon:verify` checks the open design without changing it |
 | Hertzon pane | every picture Hertzon draws for the assistant (reports, field plots, the 3D view, convergence), as it looks in Hertzon; the line above the prompt shows the adaptive pass of a running analysis |
@@ -63,11 +64,11 @@ issue for the Hertzon developers (`report_issue`) that the user reads and posts,
 
 ### The same guides for every assistant
 
-Assistants without the plugin (Codex, the Claude desktop app, VS Code, Antigravity, Gemini CLI ...) get the same four
+Assistants without the plugin (Codex, the Claude desktop app, VS Code, Antigravity, Gemini CLI ...) get the same five
 guides from the MCP server:
 
-- the tool `design_guide` returns a whole guide (`topic`: `hf-design-loop`, `antenna-design`, `circuit-first` or
-  `results-check`),
+- the tool `design_guide` returns a whole guide (`topic`: `hf-design-loop`, `antenna-design`, `circuit-first`, `emc-board`
+  or `results-check`),
 - a short version with the most important points comes by itself with the answer of the first tool call, so an
   assistant sees it even if it never asks. Later `create_project`, `open_project` and `open_example` answers carry one
   line that points to the tool.
@@ -154,13 +155,17 @@ iterate by hand, and the fewer tokens and the smaller the models it needs:
 - **Derivative tuning**: sensitivities from mesh morphing tell how S-parameters change with each variable
   without solving again.
 - **Circuits and PCBs**: schematics with lumped parts and lines, their 3D layout, 3D designs as blocks, the
-  board with Auto Place, Connect and Match Phase (`board`), and boards imported from Gerber files with their stackup.
+  board with Auto Place, Connect and Match Phase (`board`), and boards imported from KiCad, ODB++ or Gerber files with
+  their stackup, nets and ports (`import_pcb`; `read_board` shows parts and nets before).
 - **Post-processing**: S-parameters, port modes, gain and RCS (`get_results`), Fields Calculator values such as
   the Poynting flux through a face (`evaluate_fields`), the power budget per port and the losses per object
   (`get_power_budget`), Edit Sources (`set_sources`: power and phase per port, so fields and far fields of an
   array are superposed without a new solve), pictures drawn by Hertzon itself (`show_result`),
-  the radiated emission of a power board with its switching signals (`set_signals`, `set_emission_setup`),
   and field animations over phase, frequency or excitation, also as GIF (`animate_field_plot`).
+- **EMC of power boards** (experimental): `import_pcb` with `power_stage=true` finds the half bridges, supply capacitors and
+  shunts of a KiCad or ODB++ board and makes their ports, `set_signals` takes the voltages, currents and edges of the
+  switches (`read_waveform` measures them in the file of an oscilloscope), and `emc_test` sets up the test of a standard
+  and gives the margin to its limit, the peaks, what each source adds and the next step ([EMISSION.md](EMISSION.md)).
 - **Next: topology optimization.** From the author's research on pixelated antennas
   ([Mair & Baumgarten, Sci. Rep. 14, 26664, 2024](https://doi.org/10.1038/s41598-024-77695-x)): instead of
   tuning a few dimensions, the shape of the metal itself is optimized. As an MCP tool it lets an AI agent

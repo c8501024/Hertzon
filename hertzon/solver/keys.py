@@ -109,6 +109,12 @@ def open_region_frequency(project, design, setup) -> float | None:
         return None
 
 
+def outdated(status: dict, project, design, setup) -> bool:
+    """The finished solution with this status.json was made with another model or another setup than there is now."""
+    return status.get("state") == "done" and "model_key" in status and (
+        status["model_key"] != model_key(project, design, setup) or status.get("setup_key", "") != setup_key(setup, design))
+
+
 def setup_key(setup, design=None) -> str:
     """Hash of the setup and its sweeps (a change marks the solution outdated). design: that of the setup."""
     import hashlib

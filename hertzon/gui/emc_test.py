@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QSizePolicy, QVBoxLayout, QWidget)
 
 from ..model import schema
+from ..model.emc import REPORTS, STANDARDS, limit_text, setup_name, sources  # noqa: F401
 from ..solver import emission as EM
 from . import theme
 
@@ -18,33 +19,6 @@ LYING = (("Flat on the table", "+Z"), ("Flat, turned over", "-Z"), ("Standing, +
          ("Standing, +Y up", "+Y"), ("Standing, -Y up", "-Y"))
 TURNS = (("Full turn (as in the standard)", ""), ("4 angles, every 90 deg", "90deg"), ("2 angles, 180 deg apart", "180deg"), ("1 angle", "360deg"))
 OWN = "Own step"
-STANDARDS = {
-    "EN 55032 Class B": "EN 55032 / CISPR 32 Class B: multimedia equipment at home",
-    "EN 55032 Class A": "EN 55032 / CISPR 32 Class A: multimedia equipment, commercial",
-    "EN IEC 61000-6-3": "EN IEC 61000-6-3: generic, residential areas",
-    "EN IEC 61000-6-4": "EN IEC 61000-6-4: generic, industrial areas",
-    "EN 55011 Group 1 Class B": "EN 55011 / CISPR 11 Group 1 Class B: industrial, scientific, medical, residential",
-    "EN 55011 Group 1 Class A": "EN 55011 / CISPR 11 Group 1 Class A, up to 20 kVA",
-    "FCC Part 15 Class B": "FCC Part 15 Class B: digital devices, residential",
-    "FCC Part 15 Class A": "FCC Part 15 Class A: digital devices, commercial",
-    "None": "No limit line"}
-REPORTS = (("Emission", "", "As in the test: horizontal and vertical against the limit"),
-           ("Emission", "all", "All angles: the highest of every direction, nothing hidden"),
-           ("Emission", "sources", "By source: what each of them radiates alone"),
-           ("Emission Angle", "sources", "Over the turntable angle, with the measured angles marked"),
-           ("Emission Pattern", "", "By direction: polar cuts with the limit"),
-           ("Emission Table", "", "Table of the highest peaks, with the share of each source"))
-
-
-def limit_text(props: dict, distance: float) -> str:
-    """The limit line in words: '30 dBµV/m to 230 MHz, 37 to 1000 MHz'."""
-    f = np.r_[np.linspace(30, 1000, 971), np.linspace(1010, 6000, 500)]
-    v = EM.limit_line(props, distance, f * 1e6)
-    parts = []
-    for i in range(len(f)):
-        if np.isfinite(v[i]) and (i + 1 == len(f) or not abs(v[i + 1] - v[i]) < 0.01):
-            parts.append((f[i], v[i]))
-    return ", ".join(f"{y:.3g} dBµV/m to {x:.0f} MHz" if x < 1000 else f"{y:.3g} dBµV/m to {x / 1000:.3g} GHz" for x, y in parts) or "none"
 
 
 class SitePicture(QWidget):
@@ -297,7 +271,6 @@ class EmcTestDialog(QDialog):
         self.limit.setWordWrap(True)
         left.addWidget(self.limit)
         self.boxes: list[tuple[QCheckBox, str, str]] = []
-        from .emission_view import sources
         several = len(sources(doc.design)) > 1
         if new:
             group = QGroupBox("Reports to create")
@@ -309,11 +282,13 @@ class EmcTestDialog(QDialog):
                 gl.addWidget(b)
                 self.boxes.append((b, kind, angles))
             left.addWidget(group)
-        self.sweep = None
-        from ..model.emission_sweep import has_sweep
-        if doc.design.setups and not has_sweep(doc.design, doc.evaluator()):
-            self.sweep = QCheckBox("Add a sweep from 30 MHz to 1 GHz with far fields")
-            self.sweep.setChecked(True)
+        from ..model.emission_sweep import missing
+        from .dialogs import emission_box
+        self.sweep = emission_box(doc)           # what the analysis still needs
+        if self.sweep is not None:
+            why = QLabel(missing(doc.design, doc.evaluator()))
+            why.setWordWrap(True)
+            left.addWidget(why)
             left.addWidget(self.sweep)
         note = QLabel("Computed is the board alone. Cables and the enclosure are not included, so this is an estimate and no proof of "
                       "compliance. All angles stay available whatever is chosen here.")
@@ -377,10 +352,3 @@ class EmcTestDialog(QDialog):
 
     def reports(self) -> list[tuple[str, str]]:
         return [(kind, angles) for b, kind, angles in self.boxes if b.isChecked()]
-
-
-def setup_name(props: dict, taken) -> str:
-    """'EN_55032_Class_B_10m', with a number when there is one already."""
-    import re
-    base = re.sub(r"\W+", "_", f"{props['Limit'] if props['Limit'] != 'None' else 'EMC'} {props['Distance']}").strip("_")
-    return next(n for n in [base, *(f"{base}_{i}" for i in range(2, 999))] if n not in taken)

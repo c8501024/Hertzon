@@ -148,7 +148,7 @@ def test_polar_cuts(window, monkeypatch):
     tab.refresh()
     ax, = tab.fig.axes
     drawn = {x.get_label(): x for x in ax.lines if not x.get_label().startswith("_")}
-    assert np.max(drawn["Emission"].get_ydata()) == pytest.approx(10) and drawn["Limit"].get_ydata()[0] == pytest.approx(20)
+    assert np.max(drawn["Emission"].get_ydata()) == pytest.approx(10) and drawn["Limit: EN 55032 Class B (residential)"].get_ydata()[0] == pytest.approx(20)
     assert np.degrees(drawn["Measured angles"].get_xdata()) == pytest.approx([90])
     curves = {n: (x, y) for n, x, y in tab._export_curves()[1]}
     assert curves["Emission [µV/m]"][1] == pytest.approx(drawn["Emission"].get_ydata()) and len(curves["Measured [µV/m]"][0]) == 1
@@ -169,6 +169,9 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
 
     def choose(dlg):
         dlg.show()
+        texts = [dlg.standard.itemText(i) for i in range(dlg.standard.count())]
+        assert "EN IEC 61000-6-4 (industrial): equipment without its own standard" in texts
+        assert all("(" in x for x in texts[:-1]) and texts[-1] == "No limit line"
         dlg.standard.setCurrentIndex(dlg.standard.findData("FCC Part 15 Class B"))
         assert "Converted" in dlg.limit.text()
         dlg.distance.setCurrentText("3m")
@@ -187,8 +190,11 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
         seen.append(dlg)
         return QDialog.Accepted
     monkeypatch.setattr(T.EmcTestDialog, "exec", choose)
+    analyzed = []
+    monkeypatch.setattr(window, "analyze", analyzed.append)     # offered at the end, the signals are there
     n = len(window.des.reports)
     window.emc_test()
+    assert analyzed == [["Setup1"]] and [s.name for s in window.des.setups] == ["Setup1"]
     es = window.des.emissions[-1]
     assert es.name == "FCC_Part_15_Class_B_3m"
     assert {k: es.props[k] for k in ("Distance", "Up", "AngleStep", "AngleStart", "Limit", "TableHeight")} == {
@@ -218,3 +224,76 @@ def test_plots_of_the_board_in_operation(window, monkeypatch):
     with pytest.raises(ValueError):
         PP.apply(window.doc, fp, "freq", "fast", maps)
     assert SF.reason(window.doc, SF.EMISSION) == ""
+
+
+def test_emc_test_of_a_design_without_setup_and_signals(window, monkeypatch):
+    """A board that was just imported: the test adds the analysis that suits it, opens the signals and offers to analyze."""
+    from PySide6.QtWidgets import QDialog, QMessageBox
+    from hertzon.gui import dialogs as D, emc_test as T
+    from hertzon.model.design import Setup
+    from hertzon.model import schema
+    d = window.des
+    infinite = Setup("Setup1")
+    infinite.props = {**schema.defaults(schema.PLANAR_SETUP), "Board": "Infinite"}
+    d.setups[:], d.reports[:], d.emissions[:] = [infinite], [], []
+    d.settings.pop("Signals")
+    said, opened, analyzed = [], [], []
+
+    def choose(dlg):
+        said.append(dlg.sweep.text())
+        return QDialog.Accepted
+
+    def signals(dlg):
+        opened.append(dlg.tabs.currentWidget() is dlg.signals_tab)
+        return QDialog.Rejected
+    monkeypatch.setattr(T.EmcTestDialog, "exec", choose)
+    monkeypatch.setattr(D.EditSourcesDialog, "exec", signals)
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: said.append(a[2]) or QMessageBox.No))
+    monkeypatch.setattr(window, "analyze", analyzed.append)
+    window.emc_test()
+    assert "Add the setup EMC" in said[0] and "'EMC' is solved" in said[1] and opened == [True] and not analyzed
+    st = d.setups[-1]
+    assert [s.name for s in d.setups] == ["Setup1", "EMC"] and infinite.props["Board"] == "Infinite"
+    assert {k: st.props[k] for k in ("Board", "MeshLevel", "ViaSpacing", "Frequency")} == {
+        "Board": "As drawn", "MeshLevel": "Coarse", "ViaSpacing": "", "Frequency": "1GHz"}
+    assert [r.kind for r in d.reports] == ["Emission", "Emission", "Emission Angle", "Emission Pattern", "Emission Table"]
+    assert {r.solution for r in d.reports} == {"EMC : EMC"}
+
+
+def test_limit_lines_show_where_they_apply(window):
+    """In the lists of the setup dialog and the Properties, with the stored value unchanged."""
+    from PySide6.QtWidgets import QComboBox
+    from hertzon.gui.props import PropertyGrid
+    from hertzon.model import schema
+    changed = []
+    g = PropertyGrid()
+    g.set(schema.EMISSION, dict(window.des.emissions[0].props), window.doc.evaluator())
+    g.changed.connect(lambda *a: changed.append(a))
+    combo = next(c for c in g.findChildren(QComboBox) if c.findText("FCC Part 15 Class A (commercial, industrial)") >= 0)
+    assert combo.currentText() == "EN 55032 Class B (residential)" and combo.findText("Custom") >= 0
+    combo.setCurrentText("EN IEC 61000-6-4 (industrial)")
+    assert g.values["Limit"] == "EN IEC 61000-6-4" and changed
+
+
+def test_trapezoid_from_a_loaded_waveform(window, tmp_path):
+    """The Signals tab: what is in the file of an oscilloscope, up to where it is right, and a trapezoid from it."""
+    from hertzon.gui.dialogs import EditSourcesDialog
+    from hertzon.model import signals as SG
+    t = np.arange(12500) * 2e-9
+    v = 48 * np.interp((t / 1e-5) % 1 * 1e-5, [0, 1e-6, 1.02e-6, 4.995e-6, 5.025e-6, 1e-5], [0, 0, 1, 1, 0, 0])
+    v += np.random.default_rng(1).normal(0, 0.2, len(t))
+    f = tmp_path / "scope.csv"
+    f.write_text("Time (s),CH1 (V)\n" + "".join(f"{a:.9e},{b:.4f}\n" for a, b in zip(t, v)))
+    d = EditSourcesDialog(window, window.des, project=window.doc.project)
+    tab = d.signals_tab
+    tab.table.selectRow(2)
+    assert not tab.take.isEnabled()
+    tab.signals["data"]["scope.csv"] = SG.read_csv(f)
+    tab.signals["ports"]["Low_side"].update(Waveform="Data", Column="scope.csv : CH1 (V)")
+    tab._selected()
+    assert tab.take.isEnabled() and "duty cycle 40 %" in tab.info.text() and "noise" in tab.info.text()
+    tab.take.click()
+    p = tab.signals["ports"]["Low_side"]
+    assert p["Waveform"] == "Trapezoid" and float(p["High"][:-1]) == pytest.approx(48, abs=0.1) and p["Drive"] == "Voltage"
+    assert float(p["RiseTime"][:-2]) == pytest.approx(20, abs=1.5) and "noise" not in tab.info.text() and not tab.take.isEnabled()
+    d.close()

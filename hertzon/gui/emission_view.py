@@ -2,31 +2,15 @@
 folder say about the sources (the ports with the same Group in Edit Sources > Signals)."""
 from __future__ import annotations
 
-import json
-
 import numpy as np
 
+from ..model.emc import LIMIT_STYLE, quantities, sources  # noqa: F401
 from ..solver import emission as EM
 from . import theme
 
 HORIZONTAL, FRONT, SIDE, ALL = "Horizontal", "Vertical at 0 deg", "Vertical at 90 deg", "All three"
 CUTS = (ALL, HORIZONTAL, FRONT, SIDE)
 SCALES = ("µV/m", "dBµV/m")
-LIMIT_STYLE = json.dumps({"color": "#c0392b", "style": "Dashed"})
-
-
-def sources(design) -> list[str]:
-    """The names of the sources of a design that radiate on their own; [] with fewer than two."""
-    from ..model import signals as SG
-    s = SG.get(design)
-    names = list(EM.groups(s, list(s["ports"])))
-    return names if len(names) > 1 else []
-
-
-def quantities(design, kind: str) -> list[str]:
-    """The quantities of an emission report on top of the fixed ones: the level and, in the table, the share of every source."""
-    names = sources(design)
-    return [EM.group_quantity(n) for n in names] + ([EM.group_quantity(n, "Share") for n in names] if kind == "Emission Table" else [])
 
 
 def cuts_of(report) -> list[str]:
@@ -96,7 +80,7 @@ def draw(tab) -> None:
                 for a in x:
                     ax.axvline(np.radians(a), color=theme.ink("#c0392b"), lw=0.7, ls=":")
             else:
-                ax.plot(np.radians(x), y, LS.get(stl.get("style", "Solid"), "-"), label=tr, **kw,
+                ax.plot(np.radians(x), y, LS.get(stl.get("style", "Solid"), "-"), label=tab.shown_trace(tr), **kw,
                         linewidth=float(stl.get("width", 2.4 if tr == "Emission" else 1.4)))
             if tr == "Limit":
                 limit = float(y[0])
@@ -123,7 +107,7 @@ def draw(tab) -> None:
     if rep.props.get("legend", "True") == "True" and axes:
         h, lab = axes[0].get_legend_handles_labels()
         if outside:
-            lab = [f"Limit: {limit:.4g} µV/m, outside" if x == "Limit" else x for x in lab]
+            lab = [f"{x}, {limit:.4g} µV/m, outside" if x.startswith("Limit") else x for x in lab]
         fig.legend(h, lab, loc="lower center", ncols=min(len(h), 6), fontsize=8, frameon=False)
     tab.canvas.draw_idle()
     tab.info.setText(text(data, tab.setup_of_emission()))

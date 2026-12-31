@@ -57,6 +57,7 @@ class SignalsTab(QWidget):
         for n in self.ports:
             s["ports"].setdefault(n, schema.defaults(schema.SIGNAL))
         self.signals = s
+        self._looks: dict = {}                  # what the loaded waveforms look like, see _found
         lay = QVBoxLayout(self)
         note = QLabel(why_not or "What the ports are connected to in operation. The switches of a half bridge are ports: one with the "
                       "voltage, the other with the current of its waveform. The emission report and, if checked, field plots and far "
@@ -81,6 +82,12 @@ class SignalsTab(QWidget):
                         "currents in the others")
         load.clicked.connect(self.load)
         row.addWidget(load)
+        self.take = QPushButton("Trapezoid from Waveform")
+        self.take.setToolTip("The port gets a trapezoid with the levels, the edges and the ringing of its loaded waveform. It has no noise of "
+                             "the oscilloscope, which hides the harmonics of a measured waveform at high frequencies")
+        self.take.clicked.connect(self._trapezoid)
+        self.take.setEnabled(False)
+        row.addWidget(self.take)
         lay.addLayout(row)
         split = QSplitter(Qt.Horizontal)
         self.table = QTableWidget(len(self.ports), 3)
@@ -149,6 +156,25 @@ class SignalsTab(QWidget):
             QTimer.singleShot(0, self._selected)
         self.preview()
 
+    def _found(self, p: dict) -> dict:
+        """What the loaded waveform of a port looks like (waveform_file.describe), {} without one."""
+        name, _, col = p.get("Column", "").partition(SG.SEP)
+        d = self.signals["data"].get(name)
+        if p["Drive"] not in SG.DRIVEN or p["Waveform"] != "Data" or d is None or col not in d["columns"]:
+            return {}
+        if (name, col, id(d)) not in self._looks:
+            self._looks[name, col, id(d)] = SG.describe(SG._apart(np.asarray(d["t"], float)), d["columns"][col])
+        return self._looks[name, col, id(d)]
+
+    def _trapezoid(self) -> None:
+        p = self.signals["ports"][self.port()]
+        found = self._found(p)
+        p.update(SG.trapezoid(found, "A" if p["Drive"] == "Current" else "V"))
+        if not self.freq.text().strip():
+            self.freq.setText(f"{1e-3 * found['frequency']:.6g}kHz")
+        self._fill()
+        self._selected()
+
     def _freq_edited(self) -> None:
         self.signals["Frequency"] = self.freq.text().strip()
         self.preview()
@@ -172,7 +198,7 @@ class SignalsTab(QWidget):
             p.update(Waveform="Data", Column=f"{name}{SG.SEP}{next(iter(d['columns']))}")
         self._fill()
         self._selected()
-        self.info.setText(f"{name}: {len(d['t'])} points, {', '.join(d['columns'])}")
+        self.info.setText(" ".join([f"{name}: {len(d['t'])} points, {', '.join(d['columns'])}.", *(x + "." for x in d["notes"]), self.info.text()]))
 
     # ---- preview -----------------------------------------------------------------------------------------------------
     def preview(self) -> None:
@@ -181,6 +207,7 @@ class SignalsTab(QWidget):
         n = self.port()
         s, text = {**self.signals, "Frequency": self.freq.text().strip()}, ""
         p = s["ports"].get(n)
+        self.take.setEnabled(p is not None and "duty" in self._found(p))
         if p is not None and p["Drive"] in SG.DRIVEN:
             unit = "A" if p["Drive"] == "Current" else "V"
             try:
@@ -205,7 +232,10 @@ class SignalsTab(QWidget):
                     ax.tick_params(labelsize=8)
                     ax.xaxis.label.set_size(8)
                     ax.yaxis.label.set_size(8)
-                text = f"Period {T * scale:.6g} {tu} ({1e-3 / T:.6g} kHz). " + " ".join(notes)
+                found = self._found(p)
+                if found:
+                    notes = [SG.describe_text(found, unit), *SG.known({**s, "ports": {n: p}}, T, 1e9), *notes]
+                text = " ".join([f"Period {T * scale:.6g} {tu} ({1e-3 / T:.6g} kHz).", *(x + "." for x in notes)])
             except Exception as e:  # noqa: BLE001  (shown where the preview would be)
                 self.fig.clear()
                 text = theme.css(f"<span style='color:#c0392b'>{e}</span>")

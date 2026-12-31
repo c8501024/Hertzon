@@ -1,0 +1,107 @@
+"""The EMC test without the window: names of the limit lines, what the analysis needs, the words for the test and its result."""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from hertzon.model import emc, emission_sweep as ES, schema  # noqa: E402
+from hertzon.model.design import Project, Setup  # noqa: E402
+from hertzon.solver.emission import Site  # noqa: E402
+
+
+@pytest.mark.parametrize("text, limit", [
+    ("EN 55032 Class B", "EN 55032 Class B"), ("cispr 32 class a", "EN 55032 Class A"), ("EN55032 B", "EN 55032 Class B"),
+    ("EN 61000-6-4", "EN IEC 61000-6-4"), ("IEC 61000-6-3:2020", "EN IEC 61000-6-3"), ("61000 residential", "EN IEC 61000-6-3"),
+    ("EN IEC 61000-6-4 (industrial)", "EN IEC 61000-6-4"), ("CISPR 11 industrial", "EN 55011 Group 1 Class A"),
+    ("EN 55011 group 1 class B", "EN 55011 Group 1 Class B"), ("FCC part 15 b", "FCC Part 15 Class B"), ("fcc class A", "FCC Part 15 Class A"),
+    ("none", "None"), ("custom", "Custom")])
+def test_a_limit_line_in_other_words(text, limit):
+    assert schema.find_limit(text) == limit
+
+
+@pytest.mark.parametrize("text, says", [
+    ("CISPR 25", "not included"), ("EN 55011 group 2 class A", "not included"), ("EN 55014-1", "not included"),
+    ("EN 55032", r"EN 55032 Class A \(commercial, industrial\); EN 55032 Class B \(residential\)"),
+    ("industrial", "Which limit line"), ("something", "Which limit line"), ("EN 61000-6-4 residential", "contradicts itself")])
+def test_an_unclear_limit_line_is_asked_for(text, says):
+    with pytest.raises(ValueError, match=says):
+        schema.find_limit(text)
+
+
+def test_every_standard_says_where_it_applies():
+    assert set(schema.LIMIT_USE) == set(schema.LIMITS) - {"None", "Custom"} and set(emc.STANDARDS) == set(schema.LIMITS) - {"Custom"}
+    assert all(f"({use})" in emc.STANDARDS[k] for k, use in schema.LIMIT_USE.items())
+    assert schema.limit_name("EN IEC 61000-6-4") == "EN IEC 61000-6-4 (industrial)" and schema.limit_name("None") == "None"
+
+
+def _design(solution="Planar MoM"):
+    p = Project.load(str(ROOT / "examples" / "HalfBridge_Emission.hzn"))
+    d = p.designs[0]
+    d.settings["SolutionType"] = solution
+    d.setups[:] = []
+    return p, d, d.evaluator(p)
+
+
+def test_the_analysis_an_emission_needs():
+    p, d, ev = _design()
+    assert "no solution setup" in ES.missing(d, ev) and ES.solution(d, ev) == ""
+    st, sw = ES.prepare(p, d)
+    assert (st.name, sw.name) == ("EMC", "EMC") and ES.missing(d, ev) == "" and ES.solution(d, ev) == "EMC : EMC"
+    assert st.props["MeshLevel"] == "Coarse" and st.props["ViaSpacing"] == ""
+    # a board without an edge has no emission, also with a sweep that suits
+    st.props["Board"] = "Infinite"
+    assert "without an edge" in ES.missing(d, ev) and ES.setup(d, ev) is None
+    # the setup for S-parameters stays as it is
+    st.sweeps.clear()
+    st.props.update(Board="As drawn", MeshLevel="Fast")
+    assert "far fields" in ES.missing(d, ev)
+    again, _ = ES.prepare(p, d)
+    assert again.name == "EMC1" and st.props["MeshLevel"] == "Fast" and not st.sweeps
+    # many vias are thinned out
+    for k in range(ES.VIAS[0] + 1):
+        d.add_object("CreateCylinder", f"Via{k}", material="copper", Position=f"{k}mm,0,0", Radius="0.1mm", Height="1mm")
+    assert ES.prepare(p, d)[0].props["ViaSpacing"] == ES.VIAS[1]
+
+
+def test_a_fem_design_keeps_its_setup():
+    p, d, ev = _design("Modal")
+    d.setups.append(Setup("Setup1"))
+    assert "Setup1" in ES.what(d)
+    st, sw = ES.prepare(p, d)
+    assert st is d.setups[0] and len(d.setups) == 1 and sw.props["SweepType"] == "Fast" and ES.missing(d, ev) == ""
+
+
+def test_the_test_in_words():
+    _, _, ev = _design()
+    props = {x.name: x.default for x in schema.EMISSION}
+    text = emc.site_text(props, Site(props, ev))
+    assert text == "Antenna 10 m away, 1 to 4 m high, board 0.8 m above a metal floor, +Z axis of the model up, one full turn"
+    props.update(Distance="3m", AngleStep="90deg", AngleStart="45deg", ScanStop="3m", HeightStep="1m", Up="-X")
+    text = emc.site_text(props, Site(props, ev))
+    assert "3 m away, 1 to 3 m high in steps of 1 m" in text and "-X axis" in text and "4 angles (45, 135, 225, 315 deg)" in text
+    props.update(Site="Free space", AngleStep="360deg")
+    assert "in free space, no floor" in (text := emc.site_text(props, Site(props, ev))) and text.endswith("one angle (45 deg)")
+    assert emc.limit_text({"Limit": "EN 55032 Class B"}, 10) == "30 dBµV/m to 230 MHz, 37 dBµV/m to 1 GHz, 39.5 dBµV/m to 3 GHz, 43.5 dBµV/m to 6 GHz"
+    assert emc.setup_name({"Limit": "FCC Part 15 Class B", "Distance": "3m"}, {"FCC_Part_15_Class_B_3m"}) == "FCC_Part_15_Class_B_3m_2"
+
+
+def _result(level, every):
+    f = np.array([50e6, 150e6, 400e6])
+    lim = np.array([30.0, 30.0, 37.0])
+    return {"freq": f, "Margin": lim - level, "MarginAllAngles": lim - every, "Limit": lim}
+
+
+def test_the_verdict():
+    say = lambda a, b=None: emc.verdict(_result(np.array(a, float), np.array(b or a, float)))  # noqa: E731
+    assert say([0, 10, 5]) == "Below the limit: 20.0 dB margin, closest at 150 MHz"
+    assert "4.0 dB margin, closest at 150 MHz. That is less than the uncertainty of a measurement (6.3 dB)" in say([0, 26, 5])
+    assert say([31, 33, 5]) == "Over the limit: by 3.0 dB at 150 MHz, 2 harmonics are above the line"
+    assert say([0, 10, 5], [0, 10, 25]).endswith("Other directions than those measured: 12.0 dB margin at 400 MHz")
+    assert say([0, 10, 5], [0, 10, 40]).endswith("Other directions than those measured are over the limit, by 3.0 dB at 400 MHz")
+    r = _result(np.zeros(3), np.zeros(3))
+    r["Margin"] = r["MarginAllAngles"] = np.full(3, np.nan)
+    assert emc.verdict(r) == "No limit line to compare with"

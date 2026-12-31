@@ -13,24 +13,17 @@ Stored in Design.settings["Signals"] as JSON:
 """
 from __future__ import annotations
 
-import csv
-import io
 import json
 import math
 import re
-from pathlib import Path
 
 import numpy as np
 
 from . import schema
+from .waveform_file import SignalError, content, describe, find_period, read as read_csv  # noqa: F401
 
 DRIVEN = ("Voltage", "Current", "Source")
 SEP = " : "                    # "file : column" of the property Column
-MOST_POINTS = 100_000          # per waveform file kept in a project
-
-
-class SignalError(ValueError):
-    pass
 
 
 # ---- storage --------------------------------------------------------------------------------------------------------
@@ -66,91 +59,10 @@ def active(design) -> bool:
     return bool(s and s["active"])
 
 
-# ---- waveform files -------------------------------------------------------------------------------------------------
-_TIME = {"s": 1.0, "ms": 1e-3, "us": 1e-6, "µs": 1e-6, "μs": 1e-6, "ns": 1e-9, "ps": 1e-12}
-
-
-def _number(text: str, comma: bool) -> float | None:
-    text = text.strip().strip('"')
-    try:
-        return float(text.replace(",", ".") if comma else text)
-    except ValueError:
-        return None
-
-
-def read_csv(source) -> dict:
-    """{"t": [s], "columns": {name: values}} of a text file from a circuit simulator or an oscilloscope: the first column is
-    the time, separated by comma, semicolon, tab or spaces. Lines of text before the numbers are skipped, the last one with
-    as many entries as the numbers names the columns; a time unit in it such as "Time (us)" or "Time [ns]" is used."""
-    text = source if isinstance(source, str) and "\n" in source else Path(source).read_text(encoding="utf-8-sig", errors="replace")
-    lines = [x for x in text.splitlines() if x.strip()]
-    body = lines[len(lines) // 2] if lines else ""
-    sep = next((c for c in (";", "\t", ",") if c in body), None)
-    comma = sep != "," and "," in body                  # 1,5;2,0 has decimal commas
-
-    def cells(line: str) -> list[str]:
-        out = line.split() if sep is None else next(csv.reader(io.StringIO(line), delimiter=sep))
-        while out and not out[-1].strip():
-            out.pop()
-        return [x.strip() for x in out]
-    width = len(cells(body))
-    if width < 2:
-        raise SignalError("No waveform found: the file needs a column with the time and one with the signal")
-    head, rows, skipped = None, [], 0
-    for line in lines:
-        c = cells(line)
-        v = [_number(x, comma) for x in c]
-        if len(c) >= width and None not in v[:width]:
-            rows.append(v[:width])
-        elif rows:
-            skipped += 1
-        elif len(c) == width:
-            head = c
-    if len(rows) < 4 or skipped > 0.01 * len(rows):
-        raise SignalError(f"No waveform found: {len(rows)} lines with {width} numbers, {skipped} lines in between that are not")
-    a = np.array(rows, float)
-    if not np.all(np.isfinite(a)):
-        raise SignalError("The waveforms have values that are not numbers (nan or inf)")
-    names = head or ["Time"] + [f"Column {i + 1}" for i in range(1, width)]
-    unit = re.search(r"[\[(/,]\s*(ms|us|µs|μs|ns|ps|s)\s*[\])]?\s*$", names[0], re.I)
-    t = a[:, 0] * (_TIME[unit.group(1).lower()] if unit else 1.0)
-    if np.any(np.diff(t) < 0):
-        raise SignalError("The first column must be the time, rising from line to line")
-    if len(t) > MOST_POINTS:
-        raise SignalError(f"The file has {len(t)} points; {MOST_POINTS} fit into a project. Export fewer periods or a "
-                          "larger time step (1 ns is enough up to 300 MHz)")
-    cols = {}
-    for i in range(1, width):
-        n = names[i] or f"Column {i + 1}"
-        while n in cols:
-            n += "'"
-        cols[n] = a[:, i].tolist()
-    return {"t": t.tolist(), "columns": cols}
-
-
-def find_period(t: np.ndarray, v: np.ndarray) -> float | None:
-    """The period (s) of a waveform from its rising edges through the middle between its levels, None without a regular one."""
-    lo, hi = np.percentile(v, [2, 98])
-    if hi - lo <= 1e-9 * max(abs(hi), abs(lo), 1e-300):
-        return None
-    mid, band = (hi + lo) / 2, 0.2 * (hi - lo)
-    edges, low = [], v[0] < mid
-    for i in range(1, len(v)):                          # hysteresis: ringing around the middle is one edge
-        if low and v[i] > mid + band:
-            j = i
-            while j > 0 and v[j - 1] > mid:
-                j -= 1
-            d = v[j] - v[j - 1] if j else 0.0
-            edges.append(t[j] if d == 0 else t[j - 1] + (mid - v[j - 1]) / d * (t[j] - t[j - 1]))
-            low = False
-        elif not low and v[i] < mid - band:
-            low = True
-    gaps = np.diff(edges)
-    if len(gaps) == 0:
-        return None
-    T = float(np.median(gaps))
-    good = gaps[abs(gaps - T) < 0.1 * T]
-    return float(good.mean()) if len(good) >= max(1, 0.7 * len(gaps)) else None
+def driven(design) -> bool:
+    """A port has a voltage or a current."""
+    s = get(design)
+    return bool(s and _driven(s))
 
 
 def _apart(t: np.ndarray) -> np.ndarray:
@@ -175,6 +87,18 @@ def _data(signals: dict, port: str, props: dict) -> tuple[np.ndarray, np.ndarray
 
 def _driven(signals: dict) -> dict[str, dict]:
     return {n: p for n, p in signals["ports"].items() if p["Drive"] in DRIVEN}
+
+
+def unfinished(signals: dict) -> dict[str, list[str]]:
+    """The trapezoids without a level or an edge, port: what is missing. After the import of a board only the user knows them."""
+    names = {"High": "the high level", "RiseTime": "the rise time", "FallTime": "the fall time"}
+    return {n: miss for n, p in _driven(signals).items() if p["Waveform"] != "Data" and (miss := [t for k, t in names.items() if not p[k].strip()])}
+
+
+def _ask(missing: dict[str, list[str]], frequency: bool = False) -> str:
+    what = list(dict.fromkeys(t for x in missing.values() for t in x))
+    return (f"Signals: enter {'the switching frequency, and ' if frequency else ''}"
+            f"{' and '.join([', '.join(what[:-1]), what[-1]] if what[1:] else what)} of {', '.join(missing)}")
 
 
 def period(signals: dict, ev) -> float:
@@ -232,6 +156,10 @@ def _points(signals: dict, port: str, props: dict, ev, T: float, start: float, n
         v = v - jump * (t - start) / T
         ring = []
     else:
+        lacks = {k: x for k, x in unfinished(signals).items() if k == port}
+        if lacks:
+            raise SignalError(_ask(lacks))
+
         def num(key):
             x = float(ev.value(props[key] or "0"))
             if not math.isfinite(x):
@@ -306,6 +234,55 @@ def waveform(signals: dict, port: str, ev, points: int = 2001, T: float | None =
     return x, y
 
 
+def trapezoid(d: dict, unit: str = "V") -> dict:
+    """The properties (schema.SIGNAL) of a trapezoid like the waveform that describe found, at the same place in time; {} for one
+    that does not switch between two levels."""
+    if "duty" not in d:
+        return {}
+    ns = lambda x: f"{1e9 * x:.4g}ns"  # noqa: E731
+    zero = 0.01 * (d["high"] - d["low"])
+    out = {"Waveform": "Trapezoid", **{k: f"{0.0 if abs(d[k.lower()]) < zero else d[k.lower()]:.4g}{unit}" for k in ("Low", "High")},
+           "DutyCycle": f"{d['duty']:.4g}", "RiseTime": ns(d["rise"]), "FallTime": ns(d["fall"]), "Delay": ns(d["start"] % d["period"])}
+    if "ring_percent" in d:
+        out.update(RingAmplitude=f"{d['ring_percent']:.3g}", RingFrequency=f"{d['ring_frequency'] / 1e6:.4g}MHz", RingDecay=ns(d["ring_decay"]))
+    else:
+        out["RingAmplitude"] = "0"
+    return out
+
+
+def unit_of(column: str) -> str:
+    """A for a column whose name says that it is a current: 'I(R1)', 'CH2 (A)', 'Drain current'; else V."""
+    return "A" if re.search(r"(?:[\[(/,]|\bin\s|^)\s*(a|amps?|amperes?)\s*[\])]?\s*$|^i[a-z]?\s*\(|^i[_ ]|\bcurrent\b", column.strip(), re.I) else "V"
+
+
+def describe_text(d: dict, unit: str = "V") -> str:
+    """describe in words: '0 to 48 V, duty cycle 40 %, rise 20 ns, fall 35 ns (0 to 100 %), ...'."""
+    if "duty" not in d:
+        return f"{d['min']:.4g} to {d['max']:.4g} {unit}, no switching between two levels found"
+    text = f"{d['low']:.4g} to {d['high']:.4g} {unit}, duty cycle {d['duty']:.3g} %, rise {1e9 * d['rise']:.3g} ns, fall {1e9 * d['fall']:.3g} ns " \
+           "(0 to 100 %)"
+    if "ring_percent" in d:
+        text += f", ringing {d['ring_percent']:.2g} % at {d['ring_frequency'] / 1e6:.3g} MHz, decay {1e9 * d['ring_decay']:.2g} ns"
+    if min(d["rise"], d["fall"]) < 2.5 * d["edge_step"]:
+        text += f". The edges are as short as the distance of the points ({1e9 * d['edge_step']:.3g} ns): in truth they may be faster, " \
+                "measure with a shorter time per division"
+    return text
+
+
+def known(signals: dict, T: float, f_max: float) -> list[str]:
+    """Where the loaded waveforms of the ports say nothing about the frequencies up to f_max, one text each."""
+    out = []
+    for n, p in _driven(signals).items():
+        if p["Waveform"] == "Data":
+            f, why = content(*_data(signals, n, p), T)
+            if f < f_max:
+                out.append(f"{n}: above about {f / 1e6:.2g} MHz the harmonics of its waveform are the noise of the oscilloscope. The emission "
+                           "there is an upper bound; a Trapezoid with the measured edges has no noise" if why == "noise" else
+                           f"{n}: the points of its waveform are too far apart for frequencies above about {f / 1e6:.2g} MHz. Faster edges "
+                           "do not show in it, so the emission there may be higher")
+    return out
+
+
 # ---- what hangs at a port -------------------------------------------------------------------------------------------
 def impedance(props: dict, ev, f) -> np.ndarray:
     """Impedance (ohm) at the frequencies f: R, L and C in series."""
@@ -325,14 +302,15 @@ def impedance(props: dict, ev, f) -> np.ndarray:
 
 def conditions(signals: dict, names: list[str], ev, n, T: float, notes: list | None = None):
     """What the ports `names` are connected to at the harmonics n: arrays (harmonic, port) p, q, s of p V + q I = s with the
-    voltage V and the current I into the design, effective values. Ports without an entry are open."""
+    voltage V and the current I into the design, effective values. Ports without an entry are open. The waveform of a Current is the
+    one through the part, from its plus to its minus like the drain current of a transistor: it leaves the design at the plus."""
     n = np.atleast_1d(np.asarray(n, int))
     p, q, s = (np.zeros((len(n), len(names)), complex) for _ in range(3))
     for k, name in enumerate(names):
         props = signals["ports"].get(name) or schema.defaults(schema.SIGNAL)
         d = props["Drive"]
         if d in ("Open", "Current"):
-            q[:, k] = 1
+            q[:, k] = -1
         else:
             p[:, k] = 1
             if d in ("Source", "Passive"):
@@ -350,9 +328,13 @@ def check(design, ev) -> str | None:
     s = get(design)
     if s is None or not _driven(s):
         return "No port has a signal: Edit Sources > Signals"
+    names = [e.name for e in design.ports()]
+    lacks = {n: x for n, x in unfinished(s).items() if n in names}
+    if lacks:                                            # all at once
+        return _ask(lacks, not s["Frequency"].strip() and all(p["Waveform"] != "Data" for p in _driven(s).values()))
     try:
         T = period(s, ev)
-        conditions(s, [e.name for e in design.ports()], ev, [1], T)
+        conditions(s, names, ev, [1], T)
     except Exception as e:  # noqa: BLE001  (also an expression that cannot be evaluated)
         return str(e)
     return None

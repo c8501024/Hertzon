@@ -1,0 +1,115 @@
+"""The EMC test without the window: the standards and ways to test of Results > EMC Test, the reports it makes and the words for its
+limit line, its test site and its result. For the dialog (gui/emc_test.py), the emission reports and the MCP tools."""
+from __future__ import annotations
+
+import json
+import re
+
+import numpy as np
+
+from ..solver import emission as EM
+from . import schema
+
+STANDARDS = {k: (f"{name} ({schema.LIMIT_USE[k]}): {what}" if what else name) for k, name, what in (
+    ("EN 55032 Class B", "EN 55032 / CISPR 32 Class B", "multimedia equipment"),
+    ("EN 55032 Class A", "EN 55032 / CISPR 32 Class A", "multimedia equipment"),
+    ("EN IEC 61000-6-3", "EN IEC 61000-6-3", "equipment without its own standard"),
+    ("EN IEC 61000-6-4", "EN IEC 61000-6-4", "equipment without its own standard"),
+    ("EN 55011 Group 1 Class B", "EN 55011 / CISPR 11 Group 1 Class B", "scientific, medical and industrial equipment"),
+    ("EN 55011 Group 1 Class A", "EN 55011 / CISPR 11 Group 1 Class A", "scientific, medical and industrial equipment up to 20 kVA"),
+    ("FCC Part 15 Class B", "FCC Part 15 Class B", "digital devices, USA"),
+    ("FCC Part 15 Class A", "FCC Part 15 Class A", "digital devices, USA"),
+    ("None", "No limit line", ""))}
+REPORTS = (("Emission", "", "As in the test: horizontal and vertical against the limit"),
+           ("Emission", "all", "All angles: the highest of every direction, nothing hidden"),
+           ("Emission", "sources", "By source: what each of them radiates alone"),
+           ("Emission Angle", "sources", "Over the turntable angle, with the measured angles marked"),
+           ("Emission Pattern", "", "By direction: polar cuts with the limit"),
+           ("Emission Table", "", "Table of the highest peaks, with the share of each source"))
+LIMIT_STYLE = json.dumps({"color": "#c0392b", "style": "Dashed"})
+UNCERTAINTY = 6.3               # dB, of the field strength from 30 to 1000 MHz measured in a test lab (CISPR 16-4-2)
+
+
+def limit_text(props: dict, distance: float) -> str:
+    """The limit line in words: '30 dBµV/m to 230 MHz, 37 to 1000 MHz'."""
+    f = np.r_[np.linspace(30, 1000, 971), np.linspace(1010, 6000, 500)]
+    v = EM.limit_line(props, distance, f * 1e6)
+    parts = []
+    for i in range(len(f)):
+        if np.isfinite(v[i]) and (i + 1 == len(f) or not abs(v[i + 1] - v[i]) < 0.01):
+            parts.append((f[i], v[i]))
+    return ", ".join(f"{y:.3g} dBµV/m to {x:.0f} MHz" if x < 1000 else f"{y:.3g} dBµV/m to {x / 1000:.3g} GHz" for x, y in parts) or "none"
+
+
+def site_text(props: dict, site: EM.Site) -> str:
+    """The test in words: distance, heights, how the board lies and turns."""
+    far = f"Antenna {site.distance:g} m away"
+    if site.ground:
+        lo, hi = site.scan[0], site.scan[-1]
+        step = f" in steps of {site.scan[1] - lo:.3g} m" if str(props.get("HeightStep") or "").strip() and hi > lo else ""
+        far += (f", {lo:g} to {hi:g} m high{step}" if hi > lo else f", {lo:g} m high") + f", board {site.height:g} m above a metal floor"
+    else:
+        far += " in free space, no floor"
+    n = None if site.measured is None else np.degrees(site.measured)
+    turn = "one full turn" if n is None else f"one angle ({n[0]:.4g} deg)" if len(n) == 1 else \
+        f"{len(n)} angles" + (f" ({', '.join(f'{x:.4g}' for x in n)} deg)" if len(n) <= 8 else "")
+    return f"{far}, {props.get('Up', '+Z')} axis of the model up, {turn}"
+
+
+def setup_name(props: dict, taken) -> str:
+    """'EN_55032_Class_B_10m', with a number when there is one already."""
+    base = re.sub(r"\W+", "_", f"{props['Limit'] if props['Limit'] != 'None' else 'EMC'} {props['Distance']}").strip("_")
+    return next(n for n in [base, *(f"{base}_{i}" for i in range(2, 999))] if n not in taken)
+
+
+def sources(design) -> list[str]:
+    """The names of the sources of a design that radiate on their own; [] with fewer than two."""
+    from . import signals as SG
+    s = SG.get(design)
+    names = list(EM.groups(s, list(s["ports"]))) if s else []
+    return names if len(names) > 1 else []
+
+
+def quantities(design, kind: str) -> list[str]:
+    """The quantities of an emission report on top of the fixed ones: the level and, in the table, the share of every source."""
+    names = sources(design)
+    return [EM.group_quantity(n) for n in names] + ([EM.group_quantity(n, "Share") for n in names] if kind == "Emission Table" else [])
+
+
+def emission_report(kind: str, angles: str = "", design=None) -> tuple[list[str], dict]:
+    """(traces, properties) of a new emission report: as at the test site, with the highest field of all angles (angles "all"),
+    or with the level of every source of the design ("sources")."""
+    more = quantities(design, kind) if design is not None else []
+    own = [q for q in more if q.startswith("Emission_")]
+    limit = {"trace:Limit": LIMIT_STYLE}
+    if kind == "Emission Table":
+        return [q for q in EM.QUANTITIES if q != "Emission"] + more[len(own):], {}
+    if kind == "Emission Pattern":
+        return ["Emission", *own, "Limit"], limit
+    if kind == "Emission Angle":
+        return ["Emission", *own, "Limit"] if angles == "sources" else ["EmissionHorizontal", "EmissionVertical", "EmissionAllAngles", "Limit"], limit
+    if angles == "sources":
+        return ["Emission", *own, "Limit"], {"xlog": "True", **limit}
+    return ["EmissionAllAngles", "Emission", "Limit"] if angles == "all" else ["EmissionHorizontal", "EmissionVertical", "Limit"], {
+        "xlog": "True", **limit}
+
+
+def verdict(r: dict) -> str:
+    """The result of an EMC test (solver.emission.emission) in words."""
+    m = r["Margin"]
+    if not np.any(np.isfinite(m)):
+        return "No limit line to compare with"
+    at = lambda i: f"{r['freq'][i] / 1e6:.4g} MHz"  # noqa: E731
+    i = int(np.nanargmin(m))
+    if m[i] < 0:
+        over = int(np.sum(m < 0))
+        text = f"Over the limit: by {-m[i]:.1f} dB at {at(i)}" + (f", {over} harmonics are above the line" if over > 1 else "")
+    else:
+        text = f"Below the limit: {m[i]:.1f} dB margin, closest at {at(i)}" + (
+            f". That is less than the uncertainty of a measurement ({UNCERTAINTY:g} dB)" if m[i] < UNCERTAINTY else "")
+    every = r["MarginAllAngles"]
+    k = int(np.nanargmin(every))
+    if every[k] < m[i] - 0.5:
+        text += f". Other directions than those measured: {every[k]:.1f} dB margin at {at(k)}" if every[k] >= 0 else \
+            f". Other directions than those measured are over the limit, by {-every[k]:.1f} dB at {at(k)}"
+    return text

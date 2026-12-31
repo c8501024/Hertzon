@@ -33,6 +33,8 @@ REFERENCE = "GND"
 IMPEDANCE = "50ohm"
 TOL = 1e-8                       # m: shorter overlaps of a port edge and copper do not count
 SIDES = ((1, 0), (0, 1), (-1, 0), (0, -1))
+JOINED = "joins the two pads"
+ROWS = 96                        # places at which _beside looks across the gaps between copper
 
 
 @dataclass
@@ -47,6 +49,7 @@ class Pad:
     drilled: bool = False
     tracks: list[LineString] = field(default_factory=list)    # centre lines of its net on its layer that reach it
     id: str = ""                 # J1.1, with #1, #2 ... where a part has several pads of this number
+    value: str = ""              # of the part, as written on the board (10uF/50V)
 
     def local(self, g: BaseGeometry) -> BaseGeometry:
         """g with the middle of the pad as origin and the axes of the pad as axes."""
@@ -101,6 +104,7 @@ class Placed:
     to: Pad | None = None                                 # port between two pads: the other pad, then line goes from it to
     sheet: tuple[tuple[float, float], ...] = ()           # pad across the gap and sheet has the corners of the port
     cut: bool = False                                     # the sheet reaches over copper of the pads (round pads)
+    trim: bool = False                                    # the import cuts the copper back to the sheet
 
     @property
     def width(self) -> float:
@@ -314,7 +318,15 @@ def _facing(a: Pad, b: Pad) -> tuple[int, int] | None:
 
 
 def _across(r: Placed, board: _Board) -> None:
-    """The sheet of a port between two pads, or the reason why there is none."""
+    """The sheet of a port between two pads, or the reason why there is none: straight from pad to pad, else where the copper
+    joined to one of them comes close to that of the other."""
+    _straight(r, board)
+    if r.reason and not r.reason.endswith(JOINED) and _beside(r, board):
+        r.reason = ""
+
+
+def _straight(r: Placed, board: _Board) -> None:
+    """The sheet of a port in the straight gap between two pads that face each other, or the reason why there is none."""
     a, b = r.pad, r.to
     turned = (b.angle - a.angle + 45) % 90 - 45
     side = _facing(a, b) if abs(turned) < 1e-3 else None
@@ -352,7 +364,7 @@ def _across(r: Placed, board: _Board) -> None:
         (joined[at[0]] if at else other).append(g)
         found.append(((a, b)[at[0]].net or (a, b)[at[0]].id if at else m, g))
     if across:
-        r.reason = f"copper of {' and '.join(sorted(across))} joins the two pads"
+        r.reason = f"copper of {' and '.join(sorted(across))} {JOINED}"
         return
     # the ends of the pads count as straight: where they are round the sheet follows them (Placed.cut)
     fa, fb = local(a.shape).bounds[2], local(b.shape).bounds[0]
@@ -390,6 +402,104 @@ def _across(r: Placed, board: _Board) -> None:
     r.line = tuple(file(line).coords)
     x0, v0, x1, v1 = sheet.bounds
     r.sheet = tuple(file(Polygon([(x0, v0), (x0, v1), (x1, v1), (x1, v0)])).exterior.coords)[:4]
+
+
+def _beside(r: Placed, board: _Board) -> bool:
+    """A port where the copper joined to pad a and that joined to pad b face each other over the clearance between them, at the
+    pads or right beside them, such as a pour of ground around the other pad. Ends of the copper that are not straight are cut
+    back to the sheet (Placed.trim). False when there is no such place."""
+    a, b = r.pad, r.to
+    pa, pb = a.outline, a.local(b.shape)
+    u = np.array(shapely.union(pa, pb).bounds)
+    ca, cb = np.array(pa.centroid.coords[0]), np.array(pb.centroid.coords[0])
+    apart = float(np.hypot(*(cb - ca)))
+    edge = min(min(g.bounds[2] - g.bounds[0], g.bounds[3] - g.bounds[1]) for g in (pa, pb))
+    full = min(max(g.bounds[2] - g.bounds[0], g.bounds[3] - g.bounds[1]) for g in (pa, pb))
+    u += np.array([-1, -1, 1, 1]) * max(0.3 * edge, 0.3e-3)
+    zone, own, other = a.file(box(*u)), ([pa], [pb]), []
+    for _, g in board.near(a.layer, zone):
+        at = [k for k, p in enumerate((a, b)) if g.intersects(p.shape)]
+        if len(at) == 2:
+            return False
+        g = a.local(g.intersection(zone))
+        (own[at[0]] if at else other).append(g)
+    own, other = [shapely.union_all(q) for q in own], shapely.union_all(other)
+    metal, best = shapely.union_all([*own, other]), (0.0, None)
+    for turned in (False, True):                                    # rows along x, rows along y
+        flip = (lambda g: shapely.transform(g, lambda c: c[:, ::-1])) if turned else (lambda g: g)
+        x0, y0, x1, y1 = u[[1, 0, 3, 2]] if turned else u
+        ys = np.linspace(y0, y1, ROWS)
+        rows = shapely.linestrings([[(x0, y), (x1, y)] for y in ys])
+        free, at = shapely.get_parts(shapely.difference(rows, flip(metal)), return_index=True)
+        ends = shapely.bounds(free)[:, ::2]
+        left, right = (np.stack([shapely.distance(flip(q), shapely.points(e, ys[at])) < TOL for q in own], 1) for e in ends.T)
+        for k in (0, 1):                                            # from the copper of a to that of b, and back
+            on = np.flatnonzero(left[:, k] & right[:, 1 - k] & (ends[:, 1] - ends[:, 0] > 5e-5))
+            for run in _runs(at[on], ends[on]):
+                y, e = ys[at[on][run]], ends[on][run]
+                score, sheet = _widest(y, e, full, lambda q: float(np.hypot(*(q - ((ca + cb) / 2)[::-1 if turned else 1]))) / apart)
+                if sheet is None or score <= best[0]:
+                    continue
+                g = flip(box(*sheet))
+                sides = [flip(LineString([(x, sheet[1]), (x, sheet[3])])) for x in (sheet[0], sheet[2])][::-1 if k else 1]
+                if g.intersection(other).area < TOL * full and not board.hole_in(a.file(g), a.layer, a.layer) and all(
+                        _reaches(q.difference(g), s, p) for q, s, p in zip(own, sides, (pa, pb))):
+                    best = score, (g, sides)
+    if best[1] is None:
+        return False
+    g, sides = best[1]
+    (p0, p1), (q0, q1) = (np.array(s.coords) for s in sides)       # the ends at pad a and at pad b, both the same way round
+    r.sheet = tuple(a.file(Polygon([p0, p1, q1, q0])).exterior.coords)[:4]
+    r.line = tuple(a.file(LineString([(q0 + q1) / 2, (p0 + p1) / 2])).coords)
+    cut = g.intersection(shapely.union_all(own)).area
+    r.trim = bool(cut > TOL * r.width)
+    long = math.dist(*r.line)
+    r.note = f"copper of the pads' nets comes closer to each other beside the straight way between them, so the port is there " \
+             f"({long * 1e3:.3g} mm long, {r.width * 1e3:.3g} mm wide)" + (
+                 f", and {cut * 1e6:.2g} mm² of copper that reach into it are left out" if cut > 5e-9 else "")
+    return True
+
+
+def _runs(row: np.ndarray, ends: np.ndarray) -> list[list[int]]:
+    """Groups of free pieces of rows that lie over each other in one row after the other."""
+    out: list[list[int]] = []
+    for i in range(len(row)):
+        for q in out:
+            j = q[-1]
+            if row[i] == row[j] + 1 and min(ends[i, 1], ends[j, 1]) - max(ends[i, 0], ends[j, 0]) > TOL:
+                q.append(i)
+                break
+        else:
+            out.append([i])
+    return out
+
+
+def _widest(y: np.ndarray, ends: np.ndarray, full: float, away) -> tuple[float, tuple | None]:
+    """The best rectangle (x0, y0, x1, y1) in a run of rows at y whose free pieces go from ends[:, 0] to ends[:, 1], and how
+    good it is: wide, up to `full`, near the middle of the pads (away) and with ends that are nearly straight."""
+    best, n = (0.0, None), len(y)
+    step = y[1] - y[0] if n > 1 else 0.0
+    for i in range(n):
+        lo, hi = np.minimum.accumulate(ends[i:]), np.maximum.accumulate(ends[i:])
+        for j in range(i + 1, n):
+            w = y[j] - y[i]
+            uneven = (hi[j - i] - lo[j - i]).sum()                 # of both ends together
+            short = (ends[i:j + 1, 1] - ends[i:j + 1, 0]).min()
+            if uneven > max(0.35 * short, 1e-4) or w > full + step:
+                break
+            if w < max(0.15 * full, 2e-4):
+                continue
+            keep = 0.1 * w                                         # away from what ends the gap at the sides
+            x0, x1 = lo[j - i, 0], hi[j - i, 1]
+            score = w / full - 0.4 * away(np.array([(x0 + x1) / 2, (y[i] + y[j]) / 2])) - 0.3 * uneven / (x1 - x0)
+            if score > best[0]:
+                best = score, (x0, y[i] + keep, x1, y[j] - keep)
+    return best
+
+
+def _reaches(metal: BaseGeometry, side: BaseGeometry, pad: BaseGeometry) -> bool:
+    """One piece of the metal has the whole side on its edge and touches the pad."""
+    return any(g.intersects(pad) and g.buffer(1e-6).covers(side) for g in getattr(metal, "geoms", [metal]))
 
 
 def _lane(strip: BaseGeometry, a: BaseGeometry, b: BaseGeometry, other: list[BaseGeometry]) \

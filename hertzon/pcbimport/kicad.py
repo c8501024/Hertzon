@@ -13,6 +13,7 @@ Zones are read as they are filled in the file. A zone that was never filled has 
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -29,6 +30,7 @@ from . import ports as P
 SUFFIX = ".kicad_pcb"
 NM = 1e-9
 NO_NET = "(no net)"
+OLDEST = 20211014                # board format of KiCad 6: older ones name layers, parts and nets in another way
 
 
 class KicadError(ValueError):
@@ -224,6 +226,10 @@ def _document(text: str) -> dict:
     except ImportError:
         raise KicadError("KiCad boards need the package 'kicad-prism-geometry', which is not installed. "
                          "The Gerber and drill files of the board can be imported instead") from None
+    m = re.match(r"\s*\(kicad_pcb\s+\(version\s+(\d+)\)", text)
+    if m and int(m[1]) < OLDEST:
+        raise KicadError("the board was saved by KiCad 5 or older. Open it in KiCad 7 or later, save it there and import that file: "
+                         "from the old format copper would be missing")
     try:
         return materialize(text)
     except ValueError as e:
@@ -282,7 +288,8 @@ def _unfilled(doc: dict, source: dict[int, dict]) -> dict[str, list[str]]:
     return out
 
 
-def _pads(doc: dict, source: dict[int, dict], order: dict[str, int], net_name: dict[str, str], n: int) -> list[P.Pad]:
+def _pads(doc: dict, source: dict[int, dict], order: dict[str, int], net_name: dict[str, str], n: int,
+          parts: dict[str, tuple[str, str]]) -> list[P.Pad]:
     """The numbered copper pads with the tracks of their net that reach them, for ports."""
     footprint = {p["source_uid"]: f["source_uid"] for f in (doc.get("design_facts") or {}).get("footprint_pads", [])
                  for p in f["pads"]}
@@ -315,10 +322,23 @@ def _pads(doc: dict, source: dict[int, dict], order: dict[str, int], net_name: d
         if g.is_empty:
             continue
         near = [lines[i] for i in tree.query(g, predicate="intersects") if line_of[i] == (k, key)]
-        out.append(P.Pad(first[uid, k].get("refdes") or "?", first[uid, k]["pad_number"],
+        ref, value = parts.get(footprint.get(uid, ""), ("", ""))
+        out.append(P.Pad(ref or first[uid, k].get("refdes") or "?", first[uid, k]["pad_number"],
                          net_name.get(key, key) if key else "", k, g, math.degrees(math.atan2(-t["m21"], t["m11"])),
-                         footprint.get(uid, ""), uid in drilled, near))
+                         footprint.get(uid, ""), uid in drilled, near, value=value))
     return P.name_pads(out)
+
+
+def _parts(text: str) -> dict[str, tuple[str, str]]:
+    """Reference and value (C5, 10uF/50V) of the parts by the identity of their footprint. KiCad 7 writes them as text of the
+    footprint, later versions as its properties."""
+    out: dict[str, tuple[str, str]] = {}
+    for block in re.split(r"\(footprint\s", text)[1:]:
+        uid = re.search(r"\((?:uuid|tstamp)\s+\"?([0-9a-fA-F-]+)\"?\)", block)
+        ref, value = (re.search(rf'\((?:property\s+"{a}"|fp_text\s+{a.lower()})\s+"((?:[^"\\]|\\.)*)"', block) for a in ("Reference", "Value"))
+        if uid and ref:
+            out[uid[1]] = ref[1], value[1] if value and value[1] not in ("~", ref[1]) else ""
+    return out
 
 
 def _job(doc: dict, name: str, copper: list[dict]) -> dict:
@@ -382,7 +402,7 @@ def read(text: str, name: str, segments: int = G.DEFAULT_SEGMENTS) -> tuple[list
         img = G.Image(G._clean(shapely.union_all(list(nets.values()))), messages=msgs)
         files.append(SourceFile(f"{name}: {s.get('kicad_layer') or s['key']}", "", COPPER, k,
                                 {1: "Top", len(copper): "Bot"}.get(k, "Inr"), how, img, nets=nets))
-    for p in _pads(doc, source, order, net_name, segments):
+    for p in _pads(doc, source, order, net_name, segments, _parts(text)):
         files[p.layer - 1].pads.append(p)
     for d in doc["diagnostics"]:
         if d["severity"] != "info" and d["code"] != "stackup_absent" and files:

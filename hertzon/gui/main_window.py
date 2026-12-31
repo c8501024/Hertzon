@@ -4843,16 +4843,32 @@ class MainWindow(QMainWindow):
             return new_board(self.doc.project, self.des, frequency)
 
     def _check_board(self, s: Setup) -> None:
-        """Asks for the infinite board where a new setup cannot be solved as drawn, e.g. a large array at the
-        frequency just entered."""
+        """Asks for the infinite board, or the coarse mesh, where a new setup cannot be solved as drawn, e.g. a large array
+        at the frequency just entered."""
+        from ..solver.planar import TOO_LARGE
+        if s.props.get("MeshLevel") == "Coarse":
+            return
         try:
             board, why = self._new_board(self.doc.evaluator().freq(s.props["Frequency"]))
         except Exception:  # noqa: BLE001 - the frequency is checked with the setup
             return
-        if board == "Infinite" and QMessageBox.question(
-                self, "Planar Solution Setup", f"'As drawn' does not suit this board: {why}.\n\nSet Board to 'Infinite'?") \
-                == QMessageBox.Yes:
+        answer = self._ask_board(why, why.startswith(TOO_LARGE)) if board == "Infinite" else ""
+        if answer == "Infinite Board":
             s.props["Board"] = board
+        elif answer == "Coarse Mesh":
+            s.props["MeshLevel"] = "Coarse"
+
+    def _ask_board(self, why: str, coarse: bool) -> str:
+        """The button chosen for a board that does not suit 'As drawn': 'Infinite Board', 'Coarse Mesh' or 'Keep'."""
+        box = QMessageBox(QMessageBox.Question, "Planar Solution Setup", f"'As drawn' does not suit this board: {why}.", parent=self)
+        box.addButton("Infinite Board", QMessageBox.AcceptRole)
+        if coarse:
+            box.addButton("Coarse Mesh", QMessageBox.AcceptRole)
+            box.setInformativeText("Infinite Board: for the S-parameters of a board with a ground under all of it.\n"
+                                   "Coarse Mesh: for the emission, the currents and the inductances of the board as drawn.")
+        box.addButton("Keep", QMessageBox.RejectRole)
+        box.exec()
+        return box.clickedButton().text() if box.clickedButton() is not None else "Keep"
 
     def add_sweep(self, setup_name: str | None = None) -> None:
         if not self.des.setups:
@@ -5053,7 +5069,8 @@ class MainWindow(QMainWindow):
     def emc_test(self, name: str | None = None) -> None:
         """Results > EMC Test: the standard, the distance and the board on the table; makes the emission setup and its reports, or
         changes the setup of that name."""
-        from ..model.emission_sweep import add_sweep
+        from ..model.emission_sweep import prepare
+        from .dialogs import default_solver
         from .emc_test import EmcTestDialog, setup_name
         if not schema.has_signals(self.des) or not self.des.ports():
             QMessageBox.information(self, "EMC Test", "The emission needs a Modal or Planar MoM design with ports.")
@@ -5067,8 +5084,7 @@ class MainWindow(QMainWindow):
             es = EmissionSetup(setup_name(dlg.props, {e.name for e in self.des.emissions}))
             self.des.emissions.append(es)
         es.props = dict(dlg.props)
-        if dlg.sweep is not None and dlg.sweep.isChecked():
-            add_sweep(self.des)
+        added = prepare(self.doc.project, self.des, default_solver())[0] if dlg.sweep is not None and dlg.sweep.isChecked() else None
         self.doc.commit("all", geometry=False)
         made = []
         for kind, angles in dlg.reports():
@@ -5077,12 +5093,26 @@ class MainWindow(QMainWindow):
         self._emission_edited()
         if made:
             self.open_report(made[0])
-        from ..model import signals as SG
-        if not SG.active(self.des):
-            self.msgs.add("warning", "EMC Test: no signals yet. Give the ports their waveforms in Excitations > Edit Sources > Signals")
+        self._emc_steps(added)
+        self._emission_edited()
+
+    def _emc_steps(self, added: Setup | None) -> None:
+        """What is still to do for an EMC test, one after the other: the signals of the ports, then the analysis."""
+        from ..model import emission_sweep, signals as SG
         from .reports import emission_solution_list
-        if not emission_solution_list(self.doc):
-            self.msgs.add("info", "EMC Test: analyze the design, then the reports show the emission")
+        if not SG.driven(self.des):
+            self.edit_sources(signals=True)
+        wrong = SG.check(self.des, self.doc.evaluator())
+        if wrong:
+            self.msgs.add("warning", f"EMC Test: {wrong}")
+        st = added or emission_sweep.setup(self.des, self.doc.evaluator())
+        if st is None or (added is None and emission_solution_list(self.doc)):
+            return
+        if QMessageBox.question(self, "EMC Test", f"The reports show the emission once '{st.name}' is solved. Analyze it now?\n\n"
+                                "The signals can still be changed afterwards, without another solution.") == QMessageBox.Yes:
+            self.analyze([st.name])
+        else:
+            self.msgs.add("info", f"EMC Test: analyze '{st.name}', then the reports show the emission")
 
     def _emission_edited(self) -> None:
         for r in self.des.reports:
@@ -5126,9 +5156,8 @@ class MainWindow(QMainWindow):
     def solid_overlaps(self):
         """Exact check of overlapping model solids (model.validate.Overlap), None if it failed."""
         from ..kernel import occ as K
-        from ..model.validate import classify_overlaps
-        names = [o.name for o in self.des.live_objects() if o.model and o.history[0].kind != "CreateRegion"
-                 and o.name in self.doc.tess and self.doc.tess[o.name].dim == 3]
+        from ..model.validate import classify_overlaps, overlap_candidates
+        names = overlap_candidates(self.doc.project, self.des, self.doc.tess)
         from . import busy
         try:
             boxes = {n: self.doc.tess[n].bbox for n in names}
@@ -5176,7 +5205,10 @@ class MainWindow(QMainWindow):
         return False
 
     def sheet_placement(self):
-        """Sheets through conductors or ending inside solids (kernel.occ.sheet_placement), None if it failed."""
+        """Sheets through conductors or ending inside solids (kernel.occ.sheet_placement), None if it failed or if there is no
+        tetrahedral mesh that they would matter for."""
+        if schema.is_planar(self.des):
+            return None
         from ..kernel import occ as K
         from ..model.materials import is_conductor
         from . import busy
@@ -6250,8 +6282,9 @@ class MainWindow(QMainWindow):
                       "RadiatedPower", "AcceptedPower", "dB(FrontToBackRatio)", "dB(AxialRatioAtMax)"]
         elif kind in ("Emission", "Emission Table", "Emission Angle", "Emission Pattern"):
             from .reports import emission_report, emission_solution_list
+            from ..model import emission_sweep
             esols = emission_solution_list(self.doc)
-            sol = esols[0] if esols else sol
+            sol = esols[0] if esols else emission_sweep.solution(self.des, self.doc.evaluator()) or sol
             props = dict(props or {})
             traces, extra = emission_report(kind, props.pop("angles", ""), self.des)
             props = {"emission": self.des.emissions[0].name if self.des.emissions else "", **extra, **(props or {})}
@@ -6893,8 +6926,8 @@ class MainWindow(QMainWindow):
                 self.anim_bar.close_player()        # its frames show the old shape
             self._draw_field_plot(fp.name, loud=True)
 
-    def edit_sources(self) -> None:
-        """Edit Sources: post-processing magnitudes/phases and the incident wave field type."""
+    def edit_sources(self, _checked: bool = False, signals: bool = False) -> None:
+        """Edit Sources: post-processing magnitudes/phases and the incident wave field type. signals: opens with that tab."""
         from .dialogs import EditSourcesDialog
         from .terminal_dialogs import field_terminal_names
         from ..model import sources as SRC
@@ -6924,6 +6957,8 @@ class MainWindow(QMainWindow):
         from .terminal_dialogs import field_source_labels
         dlg = EditSourcesDialog(self, self.des, on_apply=apply, names=names, labels=field_source_labels(self.doc),
                                 project=self.doc.project)
+        if signals and dlg.signals_tab is not None:
+            dlg.tabs.setCurrentWidget(dlg.signals_tab)
         if dlg.exec() == QDialog.Accepted:
             apply(*dlg.values())
 

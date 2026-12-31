@@ -518,14 +518,9 @@ def edit_sphere(parent, doc, sp: InfiniteSphere) -> bool:
 
 
 def edit_emission(parent, doc, es: EmissionSetup, new: bool = False) -> bool:
-    """The Emission Setup dialog. Without a sweep that has the far fields of the band it offers to add one."""
-    from PySide6.QtWidgets import QCheckBox
-    from ..model.emission_sweep import add_sweep, has_sweep
-    box = None
-    if new and doc.design.setups and not has_sweep(doc.design, doc.evaluator()):
-        box = QCheckBox("Add a sweep from 30 MHz to 1 GHz with far fields")
-        box.setChecked(True)
-        box.setToolTip("The emission is computed from the far fields of a sweep; the design has none over this band yet")
+    """The Emission Setup dialog. Without a sweep that has the far fields of the band it offers to add what is needed."""
+    from ..model.emission_sweep import prepare
+    box = emission_box(doc) if new else None
     dlg = NamedPropsDialog("Emission Setup", es.name, schema.EMISSION, es.props, doc.evaluator(), parent=parent, extra_widget=box,
                            info="Where the radiated emission is evaluated. The signals of the ports are in Excitations > Edit Sources.")
     if dlg.exec() != QDialog.Accepted:
@@ -533,8 +528,27 @@ def edit_emission(parent, doc, es: EmissionSetup, new: bool = False) -> bool:
     es.name = dlg.name or es.name
     es.props = dlg.values
     if box is not None and box.isChecked():
-        add_sweep(doc.design)
+        prepare(doc.project, doc.design, default_solver())
     return True
+
+
+def emission_box(doc):
+    """The box, checked, that offers what an emission needs of the analysis; None where the design has it."""
+    from PySide6.QtWidgets import QCheckBox
+    from ..model import emission_sweep as ES
+    why = ES.missing(doc.design, doc.evaluator())
+    if not why:
+        return None
+    box = QCheckBox(ES.what(doc.design))
+    box.setChecked(True)
+    box.setToolTip(f"{why} The emission is computed from the far fields of a sweep. The other setups stay as they are.")
+    return box
+
+
+def default_solver() -> str:
+    """The matrix solver for new setups in Tools > Options."""
+    from PySide6.QtCore import QSettings
+    return str(QSettings("Hertzon", "Hertzon").value("hpc/default_solver", "Auto"))
 
 
 class SubtractDialog(QDialog):

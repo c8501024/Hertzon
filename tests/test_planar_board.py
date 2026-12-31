@@ -128,7 +128,7 @@ def test_window_gives_new_setups_a_board(monkeypatch):
             setattr(w, name, getattr(mw.MainWindow, name).__get__(w))
         return w
 
-    said, notes, answer = [], [], [mw.QMessageBox.Yes]
+    said, notes, answer = [], [], ["Infinite Board"]
     frequency = ["3GHz"]
 
     def edit(parent, doc, s, note=""):
@@ -137,17 +137,21 @@ def test_window_gives_new_setups_a_board(monkeypatch):
         return True
 
     monkeypatch.setattr(mw, "edit_setup", edit)
-    monkeypatch.setattr(mw.QMessageBox, "question", lambda parent, title, text: said.append(text) or answer[0])
     p, d = _microstrip()
     w = window(p, d)
+    w._ask_board = lambda why, coarse: said.append(why) or (answer[0] if coarse else "Keep")
     w.add_setup()
     assert d.setups[0].props["Board"] == "As drawn" and notes == [""] and said == []
     frequency[0] = "60GHz"                       # too large at the frequency entered: asks
     w.add_setup()
     assert d.setups[1].props["Board"] == "Infinite" and "unknowns at 60 GHz" in said.pop()
-    answer[0] = mw.QMessageBox.No
+    answer[0] = "Keep"
     w.add_setup()
-    assert d.setups[2].props["Board"] == "As drawn" and said.pop()
+    assert d.setups[2].props["Board"] == "As drawn" and d.setups[2].props["MeshLevel"] == "Fast" and said.pop()
+    answer[0] = "Coarse Mesh"
+    w.add_setup()
+    assert d.setups[3].props["Board"] == "As drawn" and d.setups[3].props["MeshLevel"] == "Coarse" and said.pop()
+    d.setups.pop()
     d.add_object("CreateBox", "Upper", material="sub", Position="-W/2,0,h", XSize="W", YSize="L/2", ZSize="h")
     w.add_setup()
     assert d.setups[3].props["Board"] == "Infinite" and "different outlines" in notes[-1] and said == []

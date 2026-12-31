@@ -182,9 +182,9 @@ Details in [CIRCUIT.md](CIRCUIT.md).
 
 ## Extras
 
-* **AI assistants (MCP):** an MCP server with 71 tools for Claude Code, the Claude desktop app, Codex, VS Code and Antigravity
+* **AI assistants (MCP):** an MCP server with 74 tools for Claude Code, the Claude desktop app, Codex, VS Code and Antigravity
   (modelling, solving, results, Fields Calculator values, power budget, optimizers, tuning, circuits, board, cloud
-  targets), plus a **Claude plugin** with four skills, two commands and a results pane ([MCP.md](MCP.md)).
+  targets), plus a **Claude plugin** with five skills, two commands and a results pane ([MCP.md](MCP.md)).
 * **AI Chat in the window (experimental):** Claude Code, Gemini CLI, Antigravity or Codex, or **Local AI**, an open language
   model on your own computer without an account, set up with one button
   ([AI_CHAT.md](AI_CHAT.md#local-ai-a-model-on-your-own-computer)).

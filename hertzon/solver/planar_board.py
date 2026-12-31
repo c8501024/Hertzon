@@ -337,14 +337,17 @@ def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
                        mesh_level=mesh_level.lower(), thickness=model.thickness or THICKNESS)
         out["times"]["mesh"] = time.time() - t
         log(f"Planar mesh: {sum(len(p.t) for p in m.layout.sheets.values())} triangles on the metal ({mesh_level.lower()} mesh)")
-        if (n := m.layout.unknowns()) > MOST:
-            log(f"{n} unknowns on the metal alone: a board of this size with a ground under all of it is solved faster with "
-                "the setup option Board 'Infinite'")
+        for note in getattr(m.layout, "notes", ()):
+            log("Coarse mesh: " + note)
+        if (n := m.layout.unknowns()) > MOST and mesh_level != "Coarse":
+            log(f"{n} unknowns on the metal alone: the Mesh Level Coarse is faster and good for emission, currents and inductances. "
+                "For S-parameters of a board with a ground under all of it, the setup option Board 'Infinite' is")
         t = time.time()
         r = m.sweep(f, z0=z0, power=with_fields, log=log, warn=warn)
     except MemoryError as e:
-        raise PlanarError(f"Out of memory: {e}. Use the mesh Fast, a lower highest frequency, 'Thin out vias' in the setup for a board "
-                          "with many vias, or 'Board' = 'Infinite'") from e
+        better = {"Accurate": "the Mesh Level Fast or Coarse", "Fast": "the Mesh Level Coarse"}.get(mesh_level, "")
+        raise PlanarError(f"Out of memory: {e}. Use {better + ', ' * bool(better)}a lower highest frequency, 'Thin out vias' in the "
+                          "setup for a board with many vias, or 'Board' = 'Infinite'") from e
     except ValueError as e:
         raise PlanarError(str(e)) from e
     out["unknowns"], seconds = int(r.unknowns), time.time() - t

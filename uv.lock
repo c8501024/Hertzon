@@ -1112,7 +1112,7 @@ requires-dist = [
     { name = "fast-simplification", specifier = ">=0.1" },
     { name = "gerbonara", marker = "extra == 'test'" },
     { name = "gmsh", specifier = ">=4.15,<5" },
-    { name = "hertzon-mom", url = "https://github.com/c8501024/hertzon-mom/archive/00fc843cbff6960082e14bb0eabca5fd26ce4049.zip" },
+    { name = "hertzon-mom", url = "https://github.com/c8501024/hertzon-mom/archive/52eeb549b8784e2f419fe355e2510bef7effd0ff.zip" },
     { name = "hfsynpy", specifier = ">=0.1.3" },
     { name = "keyring", specifier = ">=24" },
     { name = "kicad-prism-geometry", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", url = "https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-macosx_11_0_arm64.whl" },
@@ -1136,8 +1136,8 @@ provides-extras = ["test"]
 
 [[package]]
 name = "hertzon-mom"
-version = "0.3.7"
-source = { url = "https://github.com/c8501024/hertzon-mom/archive/00fc843cbff6960082e14bb0eabca5fd26ce4049.zip" }
+version = "0.3.8"
+source = { url = "https://github.com/c8501024/hertzon-mom/archive/52eeb549b8784e2f419fe355e2510bef7effd0ff.zip" }
 dependencies = [
     { name = "gmsh" },
     { name = "numba" },
@@ -1150,7 +1150,7 @@ dependencies = [
     { name = "shapely", version = "2.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "threadpoolctl" },
 ]
-sdist = { hash = "sha256:a065360462092d82cf78bed816b3b8dd57b93bf507bfa090631c351c20d90000" }
+sdist = { hash = "sha256:88385600047d080fb6c2b1c6b19f92e880e2b7b3b0f850ee02a128c904dfa0b7" }
 
 [package.metadata]
 requires-dist = [
