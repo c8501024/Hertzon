@@ -837,8 +837,10 @@ EMISSION: list[Prop] = [
     P("ScanStart", "length", "1m", label="Antenna height from", visible_if=("Site", "Ground plane")),
     P("ScanStop", "length", "4m", label="Antenna height to", visible_if=("Site", "Ground plane")),
     P("AngleStep", "angle", "", label="Turntable step",
-      help="Empty: the board turns in fine steps, so no angle is missed. A step such as 45deg: only these angles count, as in a "
-           "measurement at fixed angles; compare with EmissionAllAngles, which has every direction"),
+      help="Empty: the board turns in fine steps, so no angle is missed. 90deg: only four angles count, 360deg: only one, as in "
+           "a measurement at fixed angles; compare with EmissionAllAngles, which has every direction"),
+    P("AngleStart", "angle", "0deg", label="First turntable angle",
+      help="With a turntable step: the first angle. At 0deg the x axis of the board points to the antenna (axis pointing up +Z)"),
     P("HeightStep", "length", "", label="Antenna height step", visible_if=("Site", "Ground plane"),
       help="Empty: steps of 0.1 m. A step such as 1m: only these heights count"),
     P("Up", "choice", "+Z", label="Axis pointing up", choices=("+Z", "-Z", "+X", "-X", "+Y", "-Y"),

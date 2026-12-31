@@ -2904,7 +2904,7 @@ class ReportWindow(QWidget):
             if stl.get("color"):
                 kw["color"] = stl["color"]
             mk = SYM.get(stl.get("symbol", "None"))
-            if mk is None and (len(xs) < 3 or passes):
+            if mk is None and (len(xs) < 3 or passes or ("angle" in data and len(xs) <= 24 and tr != "Limit")):
                 mk = "o"
             if tuned and root is None:
                 kw["alpha"] = 0.55
@@ -2991,6 +2991,9 @@ class ReportWindow(QWidget):
             return theme.css(text)
         w = EM.worst(r, 1)
         out = f"{p['Distance']}, {p['Site'].lower()}, {len(r['freq'])} harmonics of {1e-3 / r['period']:.5g} kHz. "
+        at = r.get("angles")
+        if at is not None:
+            out += f"Measured at {', '.join(f'{x:.4g}' for x in at)} deg only. " if len(at) <= 8 else f"Measured at {len(at)} angles only. "
         if w and np.isfinite(w[0]["Margin"]):
             w = w[0]
             out += f"Smallest margin to {p['Limit'] if p['Limit'] != 'Custom' else 'the limit'}: {w['Margin']:.1f} dB at " \

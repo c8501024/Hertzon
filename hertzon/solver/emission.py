@@ -233,7 +233,8 @@ class Site:
             turn = math.degrees(ev.angle(text))
             if not 0.5 <= turn <= 360:
                 raise EmissionError("The turntable step must be between 0.5 and 360 degrees")
-            self.azimuth, self.steps = np.radians(np.arange(0, 360 - 1e-6, turn)), True
+            first = math.degrees(ev.angle(str(props.get("AngleStart", "") or "0deg"))) % 360
+            self.azimuth, self.steps = np.radians(np.sort((first + np.arange(0, 360 - 1e-6, turn)) % 360)), True
         dz = self.scan - self.height
         self.r1, self.r2 = np.hypot(self.distance, dz), np.hypot(self.distance, self.scan + self.height)
         th = [np.arccos(dz / self.r1)]
@@ -404,7 +405,8 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     return {"freq": f, "Emission": level.max(1), "EmissionHorizontal": level[:, 0], "EmissionVertical": level[:, 1],
             "Limit": limit, "Margin": limit - level.max(1), "AntennaHeight": site.scan[h], "Azimuth": np.degrees(site.azimuth[az]),
             "EmissionAllAngles": every, "MarginAllAngles": limit - every, "ElevationAllAngles": 90 - np.degrees(site.sphere[th]),
-            "AzimuthAllAngles": np.where((th == 0) | (th == len(site.sphere) - 1), 0.0, np.degrees(site.around[ph])), "over_azimuth": over_azimuth, "bytes": rays.nbytes + ball.nbytes,
+            "AzimuthAllAngles": np.where((th == 0) | (th == len(site.sphere) - 1), 0.0, np.degrees(site.around[ph])), "over_azimuth": over_azimuth,
+            "angles": np.degrees(site.azimuth) if site.steps else None, "bytes": rays.nbytes + ball.nbytes,
             "Vertical": pol == 1, "period": P.T, "solved": fs, "notes": P.notes}
 
 

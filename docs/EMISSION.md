@@ -79,9 +79,10 @@ taken in steps of 10° or finer, depending on the size of the board; this leaves
   you enter. Right-click a peak in the frequency plot to open it for this peak. **Export** gives the values as a table.
 - At 0° the x axis of the board points to the antenna (with *Axis pointing up* +Z). The angle grows from the x to the y axis. If
   your turntable counts the other way, compare with 360° minus the angle.
-- Some laboratories measure at a few fixed angles and heights only. Enter their **Turntable step** and **Antenna height step** in
-  the emission setup and the report has only these. *EmissionAllAngles* still has every direction, so the difference shows what
-  the measurement can miss.
+- Some laboratories measure at one or four fixed angles only and take the highest value. Enter **Turntable step** 360deg for one
+  angle or 90deg for four, with the **First turntable angle**, and the **Antenna height step** if the heights are fixed as well.
+  *Emission* over the frequency then is the highest value of these angles only. *EmissionAllAngles* still has every direction,
+  so **All Angles (Plot)** shows over the frequency what the measurement can miss.
 - Use the same distance, table height and signals as in the measurement, best the waveforms of an oscilloscope. Measure with the
   peak detector and keep the cables short or filtered, since they are not in the model.
 

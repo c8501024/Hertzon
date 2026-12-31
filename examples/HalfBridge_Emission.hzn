@@ -827,6 +827,7 @@
       "ScanStart": "1m",
       "ScanStop": "4m",
       "AngleStep": "",
+      "AngleStart": "0deg",
       "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
@@ -842,6 +843,23 @@
       "ScanStart": "1m",
       "ScanStop": "4m",
       "AngleStep": "",
+      "AngleStart": "0deg",
+      "HeightStep": "",
+      "Up": "+Z",
+      "Limit": "EN 55032 Class B",
+      "LimitPoints": ""
+     }
+    },
+    {
+     "name": "Emission_one_angle",
+     "props": {
+      "Distance": "10m",
+      "Site": "Ground plane",
+      "TableHeight": "0.8m",
+      "ScanStart": "1m",
+      "ScanStop": "4m",
+      "AngleStep": "360deg",
+      "AngleStart": "90deg",
       "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
@@ -876,6 +894,21 @@
      ],
      "props": {
       "emission": "Emission_10m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "One angle against all angles",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionAllAngles",
+      "Emission",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_one_angle",
       "xlog": "True",
       "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
      }
@@ -1825,6 +1858,7 @@
       "ScanStart": "1m",
       "ScanStop": "4m",
       "AngleStep": "",
+      "AngleStart": "0deg",
       "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
@@ -1840,6 +1874,23 @@
       "ScanStart": "1m",
       "ScanStop": "4m",
       "AngleStep": "",
+      "AngleStart": "0deg",
+      "HeightStep": "",
+      "Up": "+Z",
+      "Limit": "EN 55032 Class B",
+      "LimitPoints": ""
+     }
+    },
+    {
+     "name": "Emission_one_angle",
+     "props": {
+      "Distance": "10m",
+      "Site": "Ground plane",
+      "TableHeight": "0.8m",
+      "ScanStart": "1m",
+      "ScanStop": "4m",
+      "AngleStep": "360deg",
+      "AngleStart": "90deg",
       "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
@@ -1874,6 +1925,21 @@
      ],
      "props": {
       "emission": "Emission_10m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "One angle against all angles",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionAllAngles",
+      "Emission",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_one_angle",
       "xlog": "True",
       "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
      }

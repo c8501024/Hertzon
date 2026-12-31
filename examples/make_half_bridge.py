@@ -81,13 +81,16 @@ def planar_design() -> Design:
     d.spheres.append(sph)
     signals.set_(d, {"active": True, "Frequency": "100kHz", "data": {},
                      "ports": {n: {**schema.defaults(schema.SIGNAL), **p} for n, p in SIGNALS.items()}})
-    d.emissions = [EmissionSetup("Emission_10m"), EmissionSetup("Emission_3m")]
+    d.emissions = [EmissionSetup("Emission_10m"), EmissionSetup("Emission_3m"), EmissionSetup("Emission_one_angle")]
     d.emissions[1].props["Distance"] = "3m"
+    d.emissions[2].props.update(AngleStep="360deg", AngleStart="90deg")        # a laboratory that does not turn the board
     red = {"xlog": "True", "trace:Limit": '{"color": "#c0392b", "style": "Dashed"}'}
     curves = ["EmissionHorizontal", "EmissionVertical", "Limit"]
     d.reports = [Report("Emission at 10 m", "Emission", "Setup1 : Sweep", list(curves), {"emission": "Emission_10m", **red}),
                  Report("All angles at 10 m", "Emission", "Setup1 : Sweep", ["EmissionAllAngles", "Emission", "Limit"],
                         {"emission": "Emission_10m", **red}),
+                 Report("One angle against all angles", "Emission", "Setup1 : Sweep", ["EmissionAllAngles", "Emission", "Limit"],
+                        {"emission": "Emission_one_angle", **red}),
                  Report("Emission over the turntable angle", "Emission Angle", "Setup1 : Sweep",
                         ["EmissionHorizontal", "EmissionVertical", "EmissionAllAngles", "Limit"],
                         {"emission": "Emission_10m", "freq": "147.6MHz", "trace:Limit": red["trace:Limit"]}),

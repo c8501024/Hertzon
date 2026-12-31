@@ -1859,6 +1859,22 @@ the board near 713 MHz.
 Up to about 200 MHz both are nearly the same, so the test finds the peaks there. Near 953 MHz the board radiates straight up, 3.6 dB
 above the level of the test. With 12.9 dB this is the smallest margin of all directions.
 
+A laboratory that measures at one angle sees less. In the setup *Emission_one_angle* the **Turntable step** is 360deg and the **First
+turntable angle** 90deg; *One angle against all angles* shows the result over the frequency.
+
+![One angle against all angles](tutorial/emission_one_angle.png)
+*Orange: measured at 90° only. Blue: the highest field of all directions.*
+
+| Measured at 10 m | Smallest margin |
+|---|---|
+| all angles of the turntable | 15.1 dB at 147.6 MHz |
+| four angles from 0° | 15.1 dB at 147.6 MHz |
+| four angles from 45° | 17.6 dB at 147.6 MHz |
+| only 90° | 17.4 dB near 954 MHz |
+| any direction, up and down included | 12.9 dB near 954 MHz |
+
+At 147.6 MHz the reading at 90° is 15 dB lower than the highest one.
+
 *Emission over the turntable angle* shows 147.6 MHz while the board turns, for a comparison with a measurement. Right-click another
 peak in the frequency plot to see it over the angle.
 

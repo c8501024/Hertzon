@@ -343,6 +343,11 @@ def test_level_over_the_angle_and_the_steps_of_a_measurement(loop):
     assert b["EmissionVertical"] == pytest.approx(r["over_azimuth"](110e6, 2.0)["EmissionVertical"][:360:45], abs=0.01, rel=0.005)
     assert set(np.round(lab["AntennaHeight"], 6)) <= {1, 2, 3, 4} and np.all(lab["Emission"] <= r["Emission"] + 0.01)
     assert lab["EmissionAllAngles"] == pytest.approx(r["EmissionAllAngles"], abs=1e-3)      # nothing hidden by the steps
+    four = EM.emission(st, d, ev, "Sweep", _site(Up="+X", AngleStep="90deg", AngleStart="300deg"))
+    assert four["over_azimuth"](110e6)["Azimuth"] == pytest.approx([30, 120, 210, 300])
+    one = EM.emission(st, d, ev, "Sweep", _site(Up="+X", AngleStep="360deg", AngleStart="30deg"))
+    assert np.unique(np.round(one["Azimuth"], 6)) == pytest.approx([30]) and np.all(one["Emission"] <= four["Emission"] + 1e-3)
+    assert one["EmissionVertical"][k] == pytest.approx(a["EmissionVertical"][30], abs=0.01)
     with pytest.raises(EM.EmissionError, match="turntable step"):
         EM.emission(st, d, ev, "Sweep", _site(AngleStep="0.1deg"))
     # the solver of an older project: a setup without the two steps

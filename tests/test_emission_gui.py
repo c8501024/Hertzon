@@ -47,7 +47,7 @@ def test_new_setup_report_and_delete(window):
     r = window.des.reports[-1]
     assert r.kind == "Emission" and r.props["emission"] == "Emission_3m" and r.traces[-1] == "Limit"
     assert r.name in window.report_tabs                     # it opens and says that there is no solution
-    assert names == ["Emission_10m", "Emission_3m"]
+    assert names == ["Emission_10m", "Emission_3m", "Emission_one_angle"]
 
 
 def _solved():
