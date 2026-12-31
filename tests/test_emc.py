@@ -86,6 +86,12 @@ def test_the_test_in_words():
     props.update(Site="Free space", AngleStep="360deg")
     assert "in free space, no floor" in (text := emc.site_text(props, Site(props, ev))) and text.endswith("one angle (45 deg)")
     assert emc.limit_text({"Limit": "EN 55032 Class B"}, 10) == "30 dBµV/m to 230 MHz, 37 dBµV/m to 1 GHz, 39.5 dBµV/m to 3 GHz, 43.5 dBµV/m to 6 GHz"
+    assert emc.limit_text({"Limit": "EN 55011 Group 1 Class B", "Site": "Free space"}, 3) == "42 falling to 35 dBµV/m at 230 MHz, 42 dBµV/m to 1 GHz"
+    own = lambda points: emc.limit_text({"Limit": "Custom", "LimitPoints": points}, 3)  # noqa: E731
+    assert own("30 40; 230 40; 230 47; 1000 47") == "40 dBµV/m to 230 MHz, 47 dBµV/m to 1 GHz"
+    assert own("100 40; 200 40; 300 40; 400 50") == "from 100 MHz: 40 dBµV/m to 300 MHz, 40 rising to 50 dBµV/m at 400 MHz"
+    assert own("; ".join(f"{30 + 10 * i} {40 + i}" for i in range(30))).endswith("48 dBµV/m at 110 MHz, ...")       # not all 29 of them
+    assert emc.limit_text({"Limit": "None"}, 3) == "none"
     assert emc.setup_name({"Limit": "FCC Part 15 Class B", "Distance": "3m"}, {"FCC_Part_15_Class_B_3m"}) == "FCC_Part_15_Class_B_3m_2"
 
 

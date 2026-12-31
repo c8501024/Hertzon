@@ -448,7 +448,23 @@ def test_limits_of_the_other_standards():
     assert line("FCC Part 15 Class A", 10) == pytest.approx([39.08, 43.52, 46.44, 49.54, 49.54], abs=0.01)
     assert line("FCC Part 15 Class B", 10) == pytest.approx(line("FCC Part 15 Class B", 3) - 20 * math.log10(10 / 3))
     assert line("EN IEC 61000-6-3", 10)[:4] == pytest.approx([30, 30, 37, 37]) and line("EN 55011 Group 1 Class A", 3)[2] == 57
+    # the generic standards give 10 m and a formula for the other distances, 20 dB per decade; the others a table with 3 m
+    assert line("EN IEC 61000-6-4", 3) == pytest.approx([50.46, 50.46, 57.46, 57.46, 56], abs=0.01)
     assert set(schema.LIMITS) == set(EM._LIMITS) | {"Custom", "None"}
+
+
+def test_a_site_without_a_floor_has_its_own_limits():
+    """The European standards have lower limits for a fully anechoic room, as the reflection of the floor is missing there."""
+    f = np.array([30e6, math.sqrt(30 * 230) * 1e6, 229.9e6, 230e6, 231e6, 1e9, 2e9])
+    line = lambda name, d, site="Free space": EM.limit_line({"Limit": name, "Site": site}, d, f)  # noqa: E731
+    assert line("EN 55032 Class B", 3) == pytest.approx([42, 38.5, 35, 35, 42, 42, 50], abs=0.01)
+    assert line("EN 55032 Class A", 10)[:6] == pytest.approx([42, 38.5, 35, 35, 42, 42], abs=0.01)
+    assert line("EN IEC 61000-6-4", 3) == pytest.approx([52, 48.5, 45, 45, 52, 52, 56], abs=0.01)
+    assert line("EN 55011 Group 1 Class B", 10)[0] == pytest.approx(42 + 20 * math.log10(0.3))
+    for name in EM._LIMITS:
+        assert bool(EM.floor_missing({"Limit": name, "Site": "Free space"})) == name.startswith("FCC")
+        assert not EM.floor_missing({"Limit": name, "Site": "Ground plane"})
+    assert np.array_equal(line("FCC Part 15 Class A", 3), line("FCC Part 15 Class A", 3, "Ground plane"), equal_nan=True)
 
 
 @pytest.fixture(scope="module")

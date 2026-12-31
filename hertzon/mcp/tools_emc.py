@@ -350,7 +350,7 @@ def t_emc_test(args):
     from ..model import emc, schema
     from ..model import signals as SG
     from ..model.design import EmissionSetup
-    from ..solver.emission import Site
+    from ..solver.emission import Site, floor_missing
     from . import tools as T
     ctx = load(args)
     d = _signal_design(ctx)
@@ -387,6 +387,7 @@ def t_emc_test(args):
     site, wrong = Site(props, ev), SG.check(d, ev)
     done = solved(ctx)
     out = {"emission_setup": es.name, "standard": emc.STANDARDS.get(props["Limit"], props["Limit"]), "limit_line": emc.limit_text(props, site.distance),
+           **({"limit_note": floor_missing(props)} if floor_missing(props) else {}),
            "test": emc.site_text(props, site), "reports": reports, **added}
     if done is not None and not wrong:
         setup, st, label = done
@@ -416,7 +417,7 @@ TOOLS = [
                                       "or the heights in m, e.g. [1]"},
                   "up": {"type": "string", "description": "axis of the model that points up on the table: +Z (default), -Z, +X, -X, +Y, -Y"},
                   "table_height": {"type": ["string", "number"], "description": "m, default 0.8"},
-                  "metal_floor": {"type": "boolean", "description": "default true; false: free space"},
+                  "metal_floor": {"type": "boolean", "description": "default true; false: a fully anechoic room, which has limits of its own in the EN standards"},
                   "limit_points": {"type": "string", "description": "a limit line of your own instead of a standard: MHz and dBuV/m at this distance, "
                                    "e.g. \"30 40; 230 40; 230 47; 1000 47\""},
                   "name": {"type": "string", "description": "of the emission setup; an existing one is changed"},

@@ -32,21 +32,31 @@ UNITS = {"Emission": "dBµV/m", "EmissionHorizontal": "dBµV/m", "EmissionVertic
          "ElevationAllAngles": "deg", "AzimuthAllAngles": "deg", "EmissionFullTurn": "dBµV/m"}
 MOST_HARMONICS = 1_000_000
 READ_STEP = 10e3               # Hz between two readings of the receiver, a twelfth of its bandwidth
-# dBuV/m at a distance in m: ((from, to, value) in MHz ...). Quasi-peak up to 1 GHz, average above, where the average limit is
-# the stricter one
-_ABOVE = {"A": ((1000, 3000, 56), (3000, 6000, 60)), "B": ((1000, 3000, 50), (3000, 6000, 54))}
-_uV = lambda x: 20 * math.log10(x)  # noqa: E731
+# dBuV/m: {(from, to) in MHz: {distance in m: value}}, on a test site with a metal floor. Quasi-peak up to 1 GHz, average above, where
+# the average limit is the stricter one
+_ABOVE = {"A": {(1000, 3000): {3: 56}, (3000, 6000): {3: 60}}, "B": {(1000, 3000): {3: 50}, (3000, 6000): {3: 54}}}
 _LIMITS = {
-    "EN 55032 Class A": {10: ((30, 230, 40), (230, 1000, 47)), 3: ((30, 230, 50), (230, 1000, 57), *_ABOVE["A"])},
-    "EN 55032 Class B": {10: ((30, 230, 30), (230, 1000, 37)), 3: ((30, 230, 40), (230, 1000, 47), *_ABOVE["B"])},
+    "EN 55032 Class A": {(30, 230): {10: 40, 3: 50}, (230, 1000): {10: 47, 3: 57}, **_ABOVE["A"]},
+    "EN 55032 Class B": {(30, 230): {10: 30, 3: 40}, (230, 1000): {10: 37, 3: 47}, **_ABOVE["B"]},
     # industrial equipment up to 20 kVA
-    "EN 55011 Group 1 Class A": {10: ((30, 230, 40), (230, 1000, 47)), 3: ((30, 230, 50), (230, 1000, 57))},
-    "EN 55011 Group 1 Class B": {10: ((30, 230, 30), (230, 1000, 37)), 3: ((30, 230, 40), (230, 1000, 47))},
-    # 47 CFR 15.109 (a) and (b), each at the distance of the rule
-    "FCC Part 15 Class A": {10: ((30, 88, _uV(90)), (88, 216, _uV(150)), (216, 960, _uV(210)), (960, 40000, _uV(300)))},
-    "FCC Part 15 Class B": {3: ((30, 88, _uV(100)), (88, 216, _uV(150)), (216, 960, _uV(200)), (960, 40000, _uV(500)))},
+    "EN 55011 Group 1 Class A": {(30, 230): {10: 40, 3: 50}, (230, 1000): {10: 47, 3: 57}},
+    "EN 55011 Group 1 Class B": {(30, 230): {10: 30, 3: 40}, (230, 1000): {10: 37, 3: 47}},
+    # given at 10 m; for another distance the standard has the formula of limit_line
+    "EN IEC 61000-6-4": {(30, 230): {10: 40}, (230, 1000): {10: 47}, **_ABOVE["A"]},
+    "EN IEC 61000-6-3": {(30, 230): {10: 30}, (230, 1000): {10: 37}, **_ABOVE["B"]},
+    # 47 CFR 15.109 (a) and (b) in uV/m, each at the distance of the rule
+    "FCC Part 15 Class A": {b: {10: 20 * math.log10(v)} for b, v in {(30, 88): 90, (88, 216): 150, (216, 960): 210, (960, 40000): 300}.items()},
+    "FCC Part 15 Class B": {b: {3: 20 * math.log10(v)} for b, v in {(30, 88): 100, (88, 216): 150, (216, 960): 200, (960, 40000): 500}.items()},
 }
-_LIMITS["EN IEC 61000-6-4"], _LIMITS["EN IEC 61000-6-3"] = _LIMITS["EN 55032 Class A"], _LIMITS["EN 55032 Class B"]
+# In a fully anechoic room, without a floor. A pair falls with the logarithm of the frequency from the first to the second value
+_ROOM = {
+    "EN 55032 Class A": {(30, 230): {3: (52, 45), 10: (42, 35)}, (230, 1000): {3: 52, 10: 42}, **_ABOVE["A"]},
+    "EN 55032 Class B": {(30, 230): {3: (42, 35), 10: (32, 25)}, (230, 1000): {3: 42, 10: 32}, **_ABOVE["B"]},
+    "EN 55011 Group 1 Class A": {(30, 230): {3: (52, 45)}, (230, 1000): {3: 52}},
+    "EN 55011 Group 1 Class B": {(30, 230): {3: (42, 35)}, (230, 1000): {3: 42}},
+    "EN IEC 61000-6-4": {(30, 230): {3: (52, 45)}, (230, 1000): {3: 52}, **_ABOVE["A"]},
+    "EN IEC 61000-6-3": {(30, 230): {3: (42, 35)}, (230, 1000): {3: 42}, **_ABOVE["B"]},
+}
 _UP = {"X": (1, 2, 0), "Y": (2, 0, 1), "Z": (0, 1, 2)}      # model axes that become x, y and up on the site
 
 
@@ -54,27 +64,41 @@ class EmissionError(RuntimeError):
     pass
 
 
+def limit_bands(props: dict, distance: float) -> list[tuple[float, float, float, float, float]]:
+    """(from MHz, to MHz, dBuV/m at the start, at the end, the distance in m it is given at) of the limit line of a standard. Between
+    its distances and the one of the setup the limit changes with 20 dB per decade."""
+    kind = props.get("Limit", "None")
+    table = (_ROOM.get(kind) if props.get("Site") == "Free space" else None) or _LIMITS.get(kind, {})
+    out = []
+    for (lo, hi), at in table.items():
+        d = min(at, key=lambda x: abs(math.log(x / distance)))
+        a, b = at[d] if isinstance(at[d], tuple) else (at[d], at[d])
+        far = 20 * math.log10(d / distance)
+        out.append((lo, hi, a + far, b + far, d))
+    return out
+
+
+def floor_missing(props: dict) -> str:
+    """What to say when the test site has no floor and the standard no limits for such a site; '' otherwise."""
+    kind = props.get("Limit", "None")
+    if props.get("Site") != "Free space" or kind in _ROOM or kind not in _LIMITS:
+        return ""
+    return f"{kind} has limits for a test site with a metal floor only. Its reflection adds up to 6 dB to the level, which is missing in free space"
+
+
 def limit_line(props: dict, distance: float, f) -> np.ndarray:
-    """The limit (dBuV/m) at the frequencies f (Hz), nan where there is none. Between the distances of the standard and the
-    one of the setup it changes with 20 dB per decade."""
+    """The limit (dBuV/m) at the frequencies f (Hz), nan where there is none."""
     f = np.atleast_1d(np.asarray(f, float))
     out = np.full(len(f), np.nan)
-    kind = props.get("Limit", "None")
-    if kind == "Custom":
+    if props.get("Limit", "None") == "Custom":
         x, y = limit_points(props)
         inside = (f >= x[0]) & (f <= x[-1])
         # two points at one frequency are a step: the lower value counts there
         out[inside] = np.minimum(np.interp(f[inside] * (1 - 1e-9), x, y), np.interp(f[inside] * (1 + 1e-9), x, y))
         return out
-    table = _LIMITS.get(kind)
-    if table is None:
-        return out
-    near = min(table, key=lambda d: abs(math.log(d / distance)))
-    bands = [(near, *b) for b in table[near]]
-    if near == 10 and 3 in table:                       # above 1 GHz the limits are given at 3 m only
-        bands += [(3, *b) for b in table[3] if b[0] >= 1000]
-    for d, lo, hi, v in reversed(bands):                # reversed: at 230 MHz and 1 GHz the lower limit counts
-        out[(f >= lo * 1e6 * (1 - 1e-9)) & (f <= hi * 1e6 * (1 + 1e-9))] = v + 20 * math.log10(d / distance)
+    for lo, hi, a, b, _ in reversed(limit_bands(props, distance)):       # reversed: 230 MHz and 1 GHz belong to the band below
+        on = (f >= lo * 1e6 * (1 - 1e-9)) & (f <= hi * 1e6 * (1 + 1e-9))
+        out[on] = a + (b - a) * np.log(f[on] / (lo * 1e6)) / math.log(hi / lo)
     return out
 
 
@@ -545,6 +569,8 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     if fs[-1] < 1e9 * (1 - 1e-6) or fs[0] > F_LOW * (1 + 1e-6):
         P.notes.append(f"The sweep covers {fs[0] / 1e6:.4g} to {fs[-1] / 1e6:.4g} MHz, not all of 30 MHz to 1 GHz")
     P.notes += SG.hints(P.signals, P.names, ev, P.T) + SG.known(P.signals, P.T, f[-1])
+    if floor_missing(props):
+        P.notes.append(floor_missing(props))
     # reactive near field of a small source, 1/(kr)^2 against 1: about 1 dB at 3 m and 30 MHz
     kr = 2 * np.pi * f[0] / C0 * site.distance
     if kr < 3:

@@ -88,7 +88,7 @@ class SitePicture(QWidget):
             p.fillRect(QRectF(12, floor, r.width() - 24, 5), QColor(theme.line("#9ca3af")))
             self._text(p, 14, floor + 5 + lh, "Metal floor (reflects up to 1 GHz)", self.soft)
         else:
-            self._text(p, 14, floor + 5 + lh, "Free space: no floor, no reflection", self.soft)
+            self._text(p, 14, floor + 5 + lh, "Fully anechoic room: no floor, no reflection", self.soft)
         # table on the turntable
         wood, dark = QColor("#c99b63"), QColor("#8a6236")
         wide = min(r.width() * 0.17, 130)
@@ -264,7 +264,7 @@ class EmcTestDialog(QDialog):
         form.addRow("Antenna height:", self.antenna)
         self.floor = QComboBox()
         self.floor.addItem("Metal floor (test site)", "Ground plane")
-        self.floor.addItem("None: free space", "Free space")
+        self.floor.addItem("None: fully anechoic room", "Free space")
         self.floor.setCurrentIndex(max(0, self.floor.findData(self.base["Site"])))
         form.addRow("Floor:", self.floor)
         self.limit = QLabel()
@@ -334,7 +334,8 @@ class EmcTestDialog(QDialog):
             site = EM.Site(new, self.doc.evaluator())
             text = limit_text(new, site.distance)
             self.limit.setText(f"Limit at {site.distance:.4g} m: {text}." + (
-                " Converted from the distance of the standard with 20 dB per decade." if self._converted(new["Limit"], site.distance) else ""))
+                " Converted from the distance of the standard with 20 dB per decade." if self._converted(new, site.distance) else "") + (
+                f" {EM.floor_missing(new)}." if EM.floor_missing(new) else ""))
             self.limit.setStyleSheet("")
             self.props = new
             self.picture.show_site(new, site)
@@ -346,9 +347,8 @@ class EmcTestDialog(QDialog):
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(ok)
 
     @staticmethod
-    def _converted(limit: str, distance: float) -> bool:
-        table = EM._LIMITS.get(limit)
-        return table is not None and not any(abs(d - distance) < 1e-6 for d in table)
+    def _converted(props: dict, distance: float) -> bool:
+        return any(lo < 1000 and abs(d - distance) > 1e-6 for lo, _, _, _, d in EM.limit_bands(props, distance))
 
     def reports(self) -> list[tuple[str, str]]:
         return [(kind, angles) for b, kind, angles in self.boxes if b.isChecked()]

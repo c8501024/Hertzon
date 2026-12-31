@@ -31,14 +31,18 @@ UNCERTAINTY = 6.3               # dB, of the field strength from 30 to 1000 MHz 
 
 
 def limit_text(props: dict, distance: float) -> str:
-    """The limit line in words: '30 dBµV/m to 230 MHz, 37 to 1000 MHz'."""
-    f = np.r_[np.linspace(30, 1000, 971), np.linspace(1010, 6000, 500)]
-    v = EM.limit_line(props, distance, f * 1e6)
-    parts = []
-    for i in range(len(f)):
-        if np.isfinite(v[i]) and (i + 1 == len(f) or not abs(v[i + 1] - v[i]) < 0.01):
-            parts.append((f[i], v[i]))
-    return ", ".join(f"{y:.3g} dBµV/m to {x:.0f} MHz" if x < 1000 else f"{y:.3g} dBµV/m to {x / 1000:.3g} GHz" for x, y in parts) or "none"
+    """The limit line in words: '30 dBµV/m to 230 MHz, 37 dBµV/m to 1 GHz', '42 falling to 35 dBµV/m at 230 MHz'."""
+    if props.get("Limit") == "Custom":
+        x, y = EM.limit_points(props)
+        bands = [(a / 1e6, b / 1e6, u, v) for a, b, u, v in zip(x, x[1:], y, y[1:]) if b > a]
+    else:
+        bands = [b[:4] for b in EM.limit_bands(props, distance)]
+    at = lambda x: f"{x:.4g} MHz" if x < 1000 else f"{x / 1000:.3g} GHz"  # noqa: E731
+    parts = [f"{a:.3g} dBµV/m to {at(hi)}" if abs(a - b) < 0.01 else f"{a:.3g} {'falling' if b < a else 'rising'} to {b:.3g} dBµV/m at {at(hi)}"
+             for (_, hi, a, b), after in zip(bands, bands[1:] + [None])
+             if after is None or not (abs(a - b) < 0.01 and abs(after[2] - a) < 0.01 and abs(after[3] - a) < 0.01)]
+    start = f"from {at(bands[0][0])}: " if bands and bands[0][0] > 30.01 else ""
+    return start + ", ".join(parts[:8] + ["..."] * (len(parts) > 8)) or "none"
 
 
 def site_text(props: dict, site: EM.Site) -> str:
@@ -49,7 +53,7 @@ def site_text(props: dict, site: EM.Site) -> str:
         step = f" in steps of {site.scan[1] - lo:.3g} m" if str(props.get("HeightStep") or "").strip() and hi > lo else ""
         far += (f", {lo:g} to {hi:g} m high{step}" if hi > lo else f", {lo:g} m high") + f", board {site.height:g} m above a metal floor"
     else:
-        far += " in free space, no floor"
+        far += " in free space, no floor (fully anechoic room)"
     n = None if site.measured is None else np.degrees(site.measured)
     turn = "one full turn" if n is None else f"one angle ({n[0]:.4g} deg)" if len(n) == 1 else \
         f"{len(n)} angles" + (f" ({', '.join(f'{x:.4g}' for x in n)} deg)" if len(n) <= 8 else "")

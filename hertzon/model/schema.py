@@ -884,7 +884,8 @@ EMISSION: list[Prop] = [
     P("Distance", "length", "10m", help="Antenna to the middle of the board, along the floor"),
     P("Site", "choice", "Ground plane", choices=("Ground plane", "Free space"),
       help="Ground plane: a test site with a metal floor up to 1 GHz, its reflection included; the antenna is moved up and down "
-           "and takes the largest value. Above 1 GHz the floor has absorbers: no reflection"),
+           "and takes the largest value. Above 1 GHz the floor has absorbers: no reflection. Free space: a fully anechoic room, with no "
+           "floor; the European standards have lower limits for it, which are used then"),
     P("TableHeight", "length", "0.8m", label="Height of the board", visible_if=("Site", "Ground plane")),
     P("ScanStart", "length", "1m", label="Antenna height from", visible_if=("Site", "Ground plane")),
     P("ScanStop", "length", "4m", label="Antenna height to", visible_if=("Site", "Ground plane")),

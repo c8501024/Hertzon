@@ -92,7 +92,7 @@ def test_emc_test_from_nothing_to_the_next_step(server, board, tmp_path):  # noq
     assert not Project.load(board).designs[0].emissions         # nothing half made
     out = _call(server, "emc_test", project=board, standard="EN 61000-6-4", distance=3)
     assert out["emission_setup"] == "EN_IEC_61000_6_4_3m" and "(industrial)" in out["standard"]
-    assert out["limit_line"].startswith("50 dBµV/m to 230 MHz, 57 dBµV/m to 1 GHz") and "one full turn" in out["test"]
+    assert out["limit_line"].startswith("50.5 dBµV/m to 230 MHz, 57.5 dBµV/m to 1 GHz") and "one full turn" in out["test"]
     assert len(out["reports"]) == 5 and out["added_setup"]["props"]["MeshLevel"] == "Coarse"
     assert "verdict" not in out and "200 MHz" in out["not_included"]
     assert out["next"][0].startswith("set_signals") and "High_side" in out["next"][0] and 'run_simulation(setup="EMC")' in out["next"][1]
@@ -108,9 +108,11 @@ def test_emc_test_from_nothing_to_the_next_step(server, board, tmp_path):  # noq
     # a standard is measured as it says again, not with the few angles of the last test
     fcc = _call(server, "emc_test", project=board, standard="FCC A", reports=False)
     assert "3 m away, 1 to 4 m high, board" in fcc["test"] and "one full turn" in fcc["test"]
+    assert "limit_note" not in fcc and "metal floor only" in _call(server, "emc_test", project=board, name=fcc["emission_setup"], metal_floor=False)["limit_note"]
     assert _call(server, "delete", project=board, names=[fcc["emission_setup"]])["deleted"]
     changed = _call(server, "emc_test", project=board, name=lab["emission_setup"], up="-x", angles="full", metal_floor=False)
     assert "-X axis" in changed["test"] and "free space" in changed["test"]
+    assert changed["limit_line"].startswith("52 falling to 45 dBµV/m at 230 MHz, 52 dBµV/m to 1 GHz") and "limit_note" not in changed
     assert len(Project.load(board).designs[0].emissions) == 2
     for wrong in ({"angles": "many"}, {"antenna_heights": [1, 2, 4]}, {"distance": "0m"}, {"up": "W"}, {"limit_points": "x"}):
         assert _call(server, "emc_test", True, project=board, **wrong)
