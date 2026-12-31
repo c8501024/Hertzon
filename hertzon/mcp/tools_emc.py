@@ -41,7 +41,8 @@ def _signals_table(d, ev) -> dict:
         out["problem"] = wrong
     else:
         out["period_s"] = _r(SG.period(s, ev))
-        notes = SG.known(s, SG.period(s, ev), 1e9)
+        T = SG.period(s, ev)
+        notes = SG.hints(s, list(rows), ev, T) + SG.known(s, T, 1e9)
         if notes:
             out["notes"] = notes
     return out
@@ -197,6 +198,14 @@ def t_set_emission_setup(args):
     return out
 
 
+def _outdated(ctx, st) -> str:
+    """The setup of this solution when the board or the setup changed since it was analyzed, else ''."""
+    from ..solver.keys import outdated
+    from ..solver.results import run_status
+    return next((s.name for s in ctx.des.setups if _out_dir(ctx, s.name) == st.folder and
+                 outdated(run_status(st.folder), ctx.proj, ctx.des, s)), "")
+
+
 def emission_result(ctx, st, ev, name, label, count: int) -> dict:
     """get_results kind=emission: the peaks closest to the limit."""
     from ..model import emc, schema
@@ -230,8 +239,11 @@ def emission_result(ctx, st, ev, name, label, count: int) -> dict:
              "antenna_height_m": _r(w["AntennaHeight"]), "azimuth_deg": _r(w["Azimuth"]), **parts(w)} for w in EM.worst(r, count)]
     every = [{"freq_MHz": _r(w["freq"] / 1e6), **level(w, "AllAngles"), "elevation_deg": _r(w["ElevationAllAngles"]),
               "azimuth_deg": _r(w["AzimuthAllAngles"])} for w in EM.worst(r, count, every=True)]
+    old, said = _outdated(ctx, st), emc.verdict(r)
+    if old:
+        said = f"OUTDATED, the board before its last change was: {said[0].lower()}{said[1:]}. run_simulation(setup=\"{old}\") analyzes it as it is now"
     return {"emission_setup": es.name, "solution": label, "limit": schema.limit_name(es.props["Limit"]), "distance": es.props["Distance"],
-            "verdict": emc.verdict(r), "harmonics": len(r["freq"]), "peaks": rows, "peaks_all_angles": every,
+            "verdict": said, "harmonics": r["harmonics"], "peaks": rows, "peaks_all_angles": every,
             **({"notes": r["notes"]} if r["notes"] else {}),
             "meaning": "Peak level with the bandwidth of the test receiver, highest over antenna height and azimuth; harmonics "
                        "in one bandwidth are added in phase (upper bound). peaks_all_angles: the same for every direction of the whole "
@@ -309,19 +321,18 @@ def solved(ctx):
 
 def _what_next(ctx, ev, wrong, done) -> list[str]:
     from ..model import emission_sweep as ES
-    from ..solver.keys import outdated
-    from ..solver.results import run_status
     from .tools import _status
-    d, out = ctx.des, []
+    d = ctx.des
+    out = [f"{ES.closed(d)} (set_design)"] if ES.closed(d) else []
     if wrong:
         out.append(f"set_signals: what the ports are connected to in operation, {', '.join(e.name for e in d.ports())}. {wrong}. Ask the user for the "
                    "voltage, the switching frequency and the rise and fall times of the switches, or for an oscilloscope file (read_waveform)")
     st = ES.setup(d, ev)
     if done is not None:
-        s = d.setup(done[0])
-        if outdated(run_status(done[1].folder), ctx.proj, d, s):
-            out.append(f"The design changed since '{s.name}' was analyzed: run_simulation(setup=\"{s.name}\") again, the result above is of the old one")
-        if not wrong:
+        if _outdated(ctx, done[1]):
+            out.append(f"The design changed since '{done[0]}' was analyzed: run_simulation(setup=\"{done[0]}\") again, then emc_test(). The result above "
+                       "is of the board before the change")
+        elif not wrong:
             out.append("Tell the user the verdict and what is not in the model. show_result(what=\"report\", name=...) gives the pictures. Other signals "
                        "(slower edges, less ringing) with set_signals, then emc_test() again: no new analysis. Changes of the board need one")
     elif st is None:
@@ -351,6 +362,8 @@ def t_emc_test(args):
         raise ToolError("Which standard? It follows from the product, the class from where it is used: "
                         + "; ".join(emc.STANDARDS[k] for k in schema.LIMIT_USE) + "; None (no limit line). Ask the user when it is not clear, then "
                         "emc_test(standard=\"EN 55032 Class B\", distance=\"10m\")")
+    if es is None and "Limit" in new:                   # measured as the standards say, not with the few angles of the last test
+        new = {**{p.name: p.default for p in schema.EMISSION if p.name in ("ScanStart", "ScanStop", "HeightStep", "AngleStep", "AngleStart")}, **new}
     props = _emission_props(ctx, new, base.props if base else None)
     if es is None and not name:                         # the same test again, else a new one next to it
         es = next((x for x in d.emissions if x.props == props), None)
@@ -390,8 +403,9 @@ TOOLS = [
          "analysis is done, the same call without arguments gives the verdict: the margin to the limit, the peaks with antenna height, "
          "angle and polarization, what each source adds, and the same for every direction, which a test site misses. Order: a design with "
          "ports at the switches and the capacitors (import_pcb makes them), emc_test, set_signals, run_simulation, emc_test. Another "
-         "standard, distance or number of angles is a new test on the same solution. The standard follows from the product and its use: ask "
-         "the user when it is not clear.",
+         "standard, distance or number of angles is a new test on the same solution. What is not given stays as in the last test; with a "
+         "standard the angles and the antenna heights are those of the standards again. The standard follows from the product and its use: "
+         "ask the user when it is not clear.",
          _schema({"standard": {"type": "string", "description": "e.g. \"EN 55032 Class B\", \"EN 61000-6-4\", \"CISPR 11 industrial\", \"FCC A\"; "
                                "None: no limit line"},
                   "distance": {"type": ["string", "number"], "description": "antenna to board in m, usually 3 or 10 (default 10)"},

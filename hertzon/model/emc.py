@@ -103,7 +103,7 @@ def verdict(r: dict) -> str:
     i = int(np.nanargmin(m))
     if m[i] < 0:
         over = int(np.sum(m < 0))
-        text = f"Over the limit: by {-m[i]:.1f} dB at {at(i)}" + (f", {over} harmonics are above the line" if over > 1 else "")
+        text = f"Over the limit: by {-m[i]:.1f} dB at {at(i)}" + (f", above the line at {over} frequencies" if over > 1 else "")
     else:
         text = f"Below the limit: {m[i]:.1f} dB margin, closest at {at(i)}" + (
             f". That is less than the uncertainty of a measurement ({UNCERTAINTY:g} dB)" if m[i] < UNCERTAINTY else "")

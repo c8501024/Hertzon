@@ -1911,7 +1911,7 @@ slower edges, as with a larger gate resistor. In **Edit Sources > Signals** ever
 ![Emission by half bridge](tutorial/emc_by_source.png)
 *By half bridge: A and B lead, C with its slow edges stays far below.*
 
-*Highest peaks* gives the shares. At the peak closest to the limit, 30.1 dBµV/m at 996.7 MHz, A and B add 43 to 44 % each and C 13 %. So a
+*Highest peaks* gives the shares. At the peak closest to the limit, 30.1 dBµV/m at 996.7 MHz, A and B add 42 to 46 % each and C 12 %. So a
 change at C would not help here.
 
 *Polar cuts* shows the same by direction, and *Magnetic_field_5mm_above* under Field Overlays the magnetic field over the

@@ -507,9 +507,9 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
         why = emission_sweep.missing(design, ev)
         if why:
             add("Radiation", "warning", f"Emission: {why} EMC Test (right click on Results) adds what is needed")
-        wrong = signals.check(design, ev)
-        if wrong:
-            add("Radiation", "warning", f"Emission: {wrong}")
+        for wrong in (emission_sweep.closed(design), signals.check(design, ev)):
+            if wrong:
+                add("Radiation", "warning", f"Emission: {wrong}")
 
     # the installation: an empty metadata folder of an earlier EMerge (an update that could not remove it
     # completely) stopped every solve of 0.4.21 at the start; the solver reads past it now, the setup removes it

@@ -105,12 +105,45 @@ def test_step_in_the_data_is_an_edge_and_an_open_end_is_named():
 
 @pytest.mark.parametrize("props, text", [
     (dict(DutyCycle="99.99", RiseTime="100ns"), "do not fit"), (dict(Waveform="Data"), "choose a waveform"),
-    (dict(RingAmplitude="10", RingDecay="0"), "ringing")])
+    (dict(RingAmplitude="10", RingDecay="0"), "ringing"), (dict(RiseTime="0"), "rise time must be positive"),
+    (dict(FallTime="-5ns"), "fall time must be positive"), (dict(RiseTime="0,5us"), r"P, Rise time.*decimals with a point"),
+    (dict(High="48Volt"), "P, High: Invalid"), (dict(RingAmplitude="much"), "P, Ringing .*much")])
 def test_wrong_signals_are_named(props, text):
     d = Design()
     SG.set_(d, _signals({"P": dict(Drive="Voltage", **props)}))
     with pytest.raises(SG.SignalError, match=text):
         SG.harmonics(SG.get(d), "P", EV, 1)
+
+
+@pytest.mark.parametrize("text, answer", [("100", "100 GHz. Enter it with its unit"), ("fast", "switching frequency: Unknown"), ("-1kHz", "positive"),
+                                          ("", "enter the switching frequency")])
+def test_wrong_switching_frequencies_are_named(text, answer):
+    with pytest.raises(SG.SignalError, match=answer):
+        SG.period(_signals({"P": dict(Drive="Voltage")}, text), EV)
+
+
+def test_percent_may_carry_its_sign():
+    a, b = (_signals({"P": dict(Drive="Voltage", DutyCycle=x, RingAmplitude=y)}) for x, y in (("40", "15"), ("40 %", "15%")))
+    assert np.array_equal(SG.harmonics(a, "P", EV, [1, 700]), SG.harmonics(b, "P", EV, [1, 700]))
+
+
+def _of_two(high="Current", low="Voltage", link="Passive", group="", **more):
+    return _signals({"High": dict(Drive=high, Group=group, **more), "Low": dict(Drive=low, Group=group), "C": dict(Drive=link)})
+
+
+@pytest.mark.parametrize("signals, texts", [
+    (_of_two(), []), (_of_two(high="Source", low="Source", link="Open"), ["Nothing is connected to C"]),
+    (_of_two(high="Voltage"), ["No port has a current"]), (_of_two(high="Voltage", group="A"), ["High, Low: only voltages, which short"]),
+    (_of_two(low="Current"), ["No port has a voltage"]), (_of_two(link="Open"), ["No port holds a capacitor", "Nothing is connected to C"]),
+    (_of_two(DutyCycle="0.4"), ["High: a duty cycle of 0.4 %, 40 ns"])])
+def test_what_looks_like_a_mistake_is_said(signals, texts):
+    said = SG.hints(signals, ["High", "Low", "C"], EV, 1e-5)
+    assert len(said) == len(texts) and all(x.startswith(t) for x, t in zip(said, texts))
+
+
+def test_signals_that_do_not_switch_are_no_low_emission():
+    d = _design(["High", "Low", "C"], _signals({"High": dict(Drive="Current", High="0A"), "Low": dict(Drive="Voltage", Low="5V", High="5V")}))
+    assert "nothing switches" in SG.check(d, EV)
 
 
 def test_only_used_waveforms_are_stored_and_the_project_keeps_them(tmp_path):
@@ -139,6 +172,27 @@ def test_signals_and_emission_setups_leave_solutions_valid_and_follow_variables(
     assert model_key(p, d, d.setups[0]) == key
     rename_in_design(d, lambda x: x.replace("Vbus", "Vdc").replace("fsw", "f0"), "Vbus", "Vdc")
     assert SG.get(d)["ports"]["P"]["High"] == "Vdc/2" and SG.get(d)["Frequency"] == "f0"
+
+
+def test_a_closed_model_has_no_emission():
+    """A 3D FEM design without an open region is said to radiate nothing, before it is analyzed for that."""
+    from hertzon.model import emission_sweep as ES
+    from hertzon.model.validate import validate
+    p = Project()
+    d = p.designs[0]
+    d.settings["AutoOpen"] = "Off"
+    assert "Auto Open" in ES.closed(d) and "Planar MoM" in ES.closed(d)
+    d.emissions.append(EmissionSetup("Emission1"))
+    assert any("closed all around" in c.message for c in validate(p, d))
+    air = Assignment("Rad1", "Radiation", schema.defaults(schema.BOUNDARIES["Radiation"]))
+    d.boundaries.append(air)
+    assert not ES.closed(d)
+    air.enabled = False
+    assert ES.closed(d)
+    d.settings["AutoOpen"] = "Auto Open"
+    assert not ES.closed(d) and not any("closed all around" in c.message for c in validate(p, d))
+    d.settings.update(AutoOpen="Off", SolutionType="Planar MoM")
+    assert not ES.closed(d)
 
 
 # ---- the network ----------------------------------------------------------------------------------------------------
@@ -462,6 +516,24 @@ def test_the_parts_of_two_sources_add_up(two):
     assert n == 11 and all(w1[m] + w2[m] == pytest.approx(w[m]) for m in w)
 
 
+def test_slow_switching_is_read_like_its_single_edges(two):
+    """An inverter with 4 kHz: 30 harmonics in the bandwidth of the receiver. Below 20 kHz the reading depends on the edges, not on how often
+    they come, and the shares are those of all harmonics in it, not of the one in the middle."""
+    p, d, st = two
+    ev = d.evaluator(p)
+    gate = dict(Drive="Current", RiseTime="50ns", FallTime="50ns")
+    r = {}
+    for f in (16e3, 4e3):
+        SG.set_(d, _signals({"P1": dict(gate, High="2A", DutyCycle="37"), "P2": dict(gate, High="1A", DutyCycle="37", Delay=f"{0.41 / f}")}, f"{f}Hz"))
+        r[f] = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
+    a, b = r[16e3], r[4e3]
+    assert b["harmonics"] == 67501 and np.all(np.diff(b["freq"]) == pytest.approx(8e3)) and a["harmonics"] == len(a["freq"])
+    band = (a["freq"] > 31e6) & (a["freq"] < 299e6)
+    assert np.max(np.abs(np.interp(a["freq"][band], b["freq"], b["Emission"]) - a["Emission"][band])) < 1.6
+    parts = np.array([[b["shares"](k)[n] for n in ("P1", "P2")] for k in np.linspace(500, len(b["freq"]) - 500, 12).astype(int)])
+    assert np.allclose(parts.sum(1), 100, atol=0.1) and np.allclose(parts[:, 0], 88, atol=1.5)       # twice the field at other times
+
+
 def test_names_of_sources_stay_apart():
     s = _signals({n: dict(Drive="Voltage") for n in ("SW+", "SW-", "X")} | {"C": dict(Drive="Passive")})
     g = EM.groups(s, ["SW+", "SW-", "X", "C"])
@@ -527,8 +599,14 @@ def test_what_is_missing_is_named(loop, tmp_path):
     SG.set_(d, None)
     with pytest.raises(EM.EmissionError, match="No port has a signal"):
         EM.emission(st, d, ev, "Sweep", _site())
-    SG.set_(d, _signals({"Gate": dict(Drive="Voltage")}, "1GHz"))
+    SG.set_(d, _signals({"Gate": dict(Drive="Voltage", RiseTime="0.1ns", FallTime="0.1ns")}, "1GHz"))
     with pytest.raises(EM.EmissionError, match="No harmonic"):
+        EM.emission(st, d, ev, "Sweep", _site())
+    SG.set_(d, _signals({"Gate": dict(Drive="Voltage")}, "50Hz"))
+    with pytest.raises(EM.EmissionError, match="Enter 1kHz"):
+        EM.emission(st, d, ev, "Sweep", _site())
+    SG.set_(d, _signals({"Gate": dict(Drive="Voltage", High="")}, "50kHz"))
+    with pytest.raises(EM.EmissionError, match="^Edit Sources > Signals: enter the high level of Gate"):
         EM.emission(st, d, ev, "Sweep", _site())
     SG.set_(d, _signals({"Gate": dict(Drive="Voltage")}, "1MHz"))
     with pytest.raises(EM.EmissionError, match="over a band"):

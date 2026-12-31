@@ -97,10 +97,16 @@ def _ask(missing: dict[str, list[str]], frequency: bool = False) -> str:
 
 def period(signals: dict, ev) -> float:
     """The common period (s) of all signals."""
-    if signals["Frequency"].strip():
-        f = ev.freq(signals["Frequency"])
-        if not f > 0:
+    text = signals["Frequency"].strip()
+    if text:
+        try:
+            f = ev.freq(text)
+        except Exception as e:  # noqa: BLE001  (not an expression)
+            raise SignalError(f"Signals, switching frequency: {e}") from e
+        if not 0 < f < math.inf:
             raise SignalError("Signals: the switching frequency must be positive")
+        if f > 1e9:                                     # a number without a unit is in GHz
+            raise SignalError(f"Signals: '{text}' is a switching frequency of {f / 1e9:.4g} GHz. Enter it with its unit, such as 100kHz")
         return 1 / f
     found = {}
     for n, p in _driven(signals).items():
@@ -141,14 +147,11 @@ def _numbers(port: str, props: dict, ev, T: float) -> tuple[float, float, float,
     if lacks:
         raise SignalError(_ask(lacks))
 
-    def num(key):
-        x = float(ev.value(props[key] or "0"))
-        if not math.isfinite(x):
-            raise SignalError(f"Signals, {port}: {key} is not a number")
-        return x
-    lo, hi, duty, tr, tf = (num(k) for k in ("Low", "High", "DutyCycle", "RiseTime", "FallTime"))
+    lo, hi, duty, tr, tf = (_number(port, props, ev, k) for k in ("Low", "High", "DutyCycle", "RiseTime", "FallTime"))
     duty = duty / 100
-    tr, tf = max(tr, 1e-9 * T), max(tf, 1e-9 * T)
+    if not (tr > 0 and tf > 0):
+        raise SignalError(f"Signals, {port}: the {'rise' if not tr > 0 else 'fall'} time must be positive. Without it the edge would have all "
+                          "frequencies; enter what the data sheet or the oscilloscope says")
     if not 0 < duty < 1 or duty * T < (tr + tf) / 2 or (1 - duty) * T < (tr + tf) / 2:
         raise SignalError(f"Signals, {port}: the edges do not fit into the period (duty cycle {100 * duty:g} %, period "
                           f"{1e6 * T:.4g} us)")
@@ -174,17 +177,22 @@ def _points(signals: dict, port: str, props: dict, ev, T: float, start: float, n
         off = tr / 2 + on - tf / 2
         t = _apart(np.array([0, tr, off, off + tf, T]))
         v = np.array([lo, hi, hi, lo, lo])
-        amp = _ring_part(props, ev, port) * (hi - lo)
+        amp = _number(port, props, ev, "RingAmplitude") / 100 * (hi - lo)
         ring = [(tr, amp), (off + tf, -amp)] if amp else []
-    d = float(ev.value(props["Delay"] or "0"))
+    d = _number(port, props, ev, "Delay")
     return t + d, v, [(x + d, a) for x, a in ring]
 
 
-def _ring_part(props: dict, ev, port: str) -> float:
-    """The amplitude of the ringing as a part of the step."""
-    x = float(ev.value(props["RingAmplitude"] or "0")) / 100
+def _number(port: str, props: dict, ev, key: str) -> float:
+    """The value of a property of a signal; percent may carry their sign."""
+    text = str(props[key] or "0").strip()
+    label = next(p.label or p.name for p in schema.SIGNAL if p.name == key)
+    try:
+        x = float(ev.value(text.rstrip("% ") if key in ("DutyCycle", "RingAmplitude") else text))
+    except Exception as e:  # noqa: BLE001  (not an expression)
+        raise SignalError(f"Signals, {port}, {label}: {e}") from e
     if not math.isfinite(x):
-        raise SignalError(f"Signals, {port}: RingAmplitude is not a number")
+        raise SignalError(f"Signals, {port}, {label}: not a number")
     return x
 
 
@@ -233,11 +241,11 @@ def _envelope(port: str, props: dict, ev, w: np.ndarray, T: float) -> np.ndarray
     length t, sin(x) / x with x = w t / 2, has gaps at 1 / t, 2 / t, ...: its bound is min(1, 1 / x). The ringing adds to it by its
     magnitude. So the edges of all ports have the phase of their time only, as if each had its own smooth shape around its middle."""
     lo, hi, tr, tf, on = _numbers(port, props, ev, T)
-    bound = _ring_part(props, ev, port)
+    bound = _number(port, props, ev, "RingAmplitude") / 100
     if bound:
         wr, s = _ring(props, ev, port)
         bound = abs(bound) * w * wr / np.abs((s + 1j * w) ** 2 + wr * wr)
-    middle = tr / 2 + float(ev.value(props["Delay"] or "0"))
+    middle = tr / 2 + _number(port, props, ev, "Delay")
     return (hi - lo) / (1j * w) * sum(sign * (np.minimum(1, 2 / (w * t)) + bound) * np.exp(-1j * w * x)
                                       for sign, t, x in ((1, tr, middle), (-1, tf, middle + on)))
 
@@ -277,6 +285,35 @@ def trapezoid(d: dict, unit: str = "V") -> dict:
 def unit_of(column: str) -> str:
     """A for a column whose name says that it is a current: 'I(R1)', 'CH2 (A)', 'Drain current'; else V."""
     return "A" if re.search(r"(?:[\[(/,]|\bin\s|^)\s*(a|amps?|amperes?)\s*[\])]?\s*$|^i[a-z]?\s*\(|^i[_ ]|\bcurrent\b", column.strip(), re.I) else "V"
+
+
+def hints(signals: dict, names: list[str], ev, T: float) -> list[str]:
+    """What looks like a mistake in the signals of the ports `names`, in words."""
+    out, driven = [], {n: p for n, p in _driven(signals).items() if n in names}
+    parts: dict[str, list[str]] = {}
+    for n, p in driven.items():
+        parts.setdefault(p["Group"].strip() or n, []).append(n)
+    kinds = {p["Drive"] for p in driven.values()}
+    lost = "The current that commutates between two switches makes the magnetic field of their loop, often the larger part of the emission: one " \
+           "of them gets its voltage, the other its current"
+    twice = [", ".join(x) for x in parts.values() if x[1:] and {driven[n]["Drive"] for n in x} == {"Voltage"}]
+    if twice:
+        out.append(f"{'; '.join(twice)}: only voltages, which short the loop between the switches. {lost}")
+    elif kinds == {"Voltage"}:
+        out.append(f"No port has a current. {lost}")
+    if kinds == {"Current"}:
+        out.append("No port has a voltage: the electric field of the switching node is missing")
+    if "Current" in kinds and not any(p["Drive"] in ("Passive", "Source") for n, p in signals["ports"].items() if n in names):
+        out.append("No port holds a capacitor (Passive): the current of the loop has no short way back")
+    for n, p in driven.items():
+        if p["Waveform"] != "Data":
+            on = _numbers(n, p, ev, T)[4]
+            if not 0.01 * T <= on <= 0.99 * T:
+                out.append(f"{n}: a duty cycle of {100 * on / T:.3g} %, {1e9 * min(on, T - on):.3g} ns in a period. The unit is percent: 40, not 0.4")
+    off = [n for n in names if (signals["ports"].get(n) or {}).get("Drive", "Open") == "Open"]
+    if off:
+        out.append(f"Nothing is connected to {', '.join(off)}")
+    return out
 
 
 def describe_text(d: dict, unit: str = "V") -> str:
@@ -363,6 +400,9 @@ def check(design, ev) -> str | None:
     try:
         T = period(s, ev)
         conditions(s, names, ev, [1], T)
+        still = [n for n, p in _driven(s).items() if n in names and np.ptp(waveform(s, n, ev, 201, T)[1]) == 0]
     except Exception as e:  # noqa: BLE001  (also an expression that cannot be evaluated)
         return str(e)
+    if len(still) == sum(n in names for n in _driven(s)):
+        return f"Signals: nothing switches, the low and the high level of {', '.join(still)} are the same"
     return None

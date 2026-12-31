@@ -120,7 +120,8 @@ def _compiled(text: str, scale: tuple) -> tuple:
     refs: list[str] = []
     for node in ast.walk(tree):
         if not isinstance(node, _ALLOWED_NODES):
-            raise ExprError(f"Unsupported syntax in '{text}'")
+            raise ExprError(f"Unsupported syntax in '{text}'" + (
+                ". Write decimals with a point" if re.fullmatch(r"\s*[-+]?\d+,\d+\s*[^\W\d]*\s*", text) else ""))
         if isinstance(node, ast.Name) and node.id not in _FUNCS and node.id not in _CONSTS and node.id not in refs:
             refs.append(node.id)
     return compile(tree, "<expr>", "eval"), tuple(refs), has_unit

@@ -814,7 +814,7 @@ def t_set_design(args):
         d.notes = args["notes"]
     boards = _add_boards(ctx) if args.get("settings") else {}
     commit(ctx, "design settings")
-    return {"design": d.name, "units": d.units, "settings": d.settings, "variables": d.variables,
+    return {"design": d.name, "units": d.units, "settings": _settings(d), "variables": d.variables,
             "project_variables": p.variables, **({"board": boards} if boards else {}),
             **({"variable_errors": bad} if bad else {})}
 

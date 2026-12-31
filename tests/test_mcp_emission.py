@@ -63,6 +63,7 @@ def test_signals_setup_and_report(server, board, tmp_path):  # noqa: F811
     # the overview lists the setup, not the points of the waveform
     out = _call(server, "get_project", project=board)
     assert out["emission_setups"][0]["name"] == "Emission1" and len(json.dumps(out["settings"])) < 3000
+    assert len(json.dumps(_call(server, "set_design", project=board, variables={"spare": "1mm"})["settings"])) < 3000
     assert "far fields" in _call(server, "get_results", True, project=board, kind="emission")
     r = _call(server, "set_report", project=board, kind="Emission Pattern")
     assert r["traces"][0] == "Emission" and r["traces"][-1] == "Limit"
@@ -104,6 +105,10 @@ def test_emc_test_from_nothing_to_the_next_step(server, board, tmp_path):  # noq
     lab = _call(server, "emc_test", project=board, angles=4, antenna_heights=[1, 2, 3], first_angle=45, reports=False)
     assert lab["emission_setup"] == "EN_IEC_61000_6_4_3m_2" and lab["reports"] == []
     assert "4 angles (45, 135, 225, 315 deg)" in lab["test"] and "1 to 3 m high in steps of 1 m" in lab["test"]
+    # a standard is measured as it says again, not with the few angles of the last test
+    fcc = _call(server, "emc_test", project=board, standard="FCC A", reports=False)
+    assert "3 m away, 1 to 4 m high, board" in fcc["test"] and "one full turn" in fcc["test"]
+    assert _call(server, "delete", project=board, names=[fcc["emission_setup"]])["deleted"]
     changed = _call(server, "emc_test", project=board, name=lab["emission_setup"], up="-x", angles="full", metal_floor=False)
     assert "-X axis" in changed["test"] and "free space" in changed["test"]
     assert len(Project.load(board).designs[0].emissions) == 2
@@ -123,7 +128,8 @@ def test_waveform_file_to_signals(server, board, tmp_path):  # noqa: F811
     assert v["signal"]["Drive"] == "Voltage" and i["signal"]["Drive"] == "Current" and "duty cycle 40 %" in v["looks_like"]
     out = _call(server, "set_signals", project=board, frequency="100kHz", ports={"Low_side": v["signal"], "High_side": i["signal"]})
     low = out["ports"]["Low_side"]
-    assert low["High"].endswith("V") and float(low["High"][:-1]) == pytest.approx(48, abs=0.1) and "notes" not in out
+    assert low["High"].endswith("V") and float(low["High"][:-1]) == pytest.approx(48, abs=0.1)
+    assert not any("noise" in x for x in out["notes"]) and any(x.startswith("No port holds a capacitor") for x in out["notes"])
     assert float(low["RiseTime"][:-2]) == pytest.approx(20, abs=1.5) and float(low["FallTime"][:-2]) == pytest.approx(30, abs=1.5)
     # the waveform itself: set_signals says from which frequency on it is noise
     out = _call(server, "set_signals", project=board, files=["scope.csv"], ports={"Low_side": {"Waveform": "Data", "Column": v["column"]}})
@@ -160,7 +166,8 @@ def test_emission_result(server, tmp_path):  # noqa: F811
     q.designs[0].variables = {**q.designs[0].variables, "unused": "1mm"}
     q.designs[0].setups[0].props["Frequency"] = "900MHz"
     q.save(path)
-    assert "design changed" in _call(server, "emc_test", project=path)["next"][0]
+    old = _call(server, "emc_test", project=path)
+    assert "design changed" in old["next"][0] and len(old["next"]) == 1 and old["verdict"].startswith("OUTDATED")
     top = out["peaks_all_angles"][0]                 # straight up, where no antenna of a test site is
     assert top["elevation_deg"] == 90 and top["freq_MHz"] == pytest.approx(999, abs=10)
     assert top["margin_dB"] == pytest.approx(11.2, abs=1)

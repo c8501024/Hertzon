@@ -5102,9 +5102,9 @@ class MainWindow(QMainWindow):
         from .reports import emission_solution_list
         if SG.check(self.des, self.doc.evaluator()):         # no signals yet, or the levels and edges of the switches of an imported board
             self.edit_sources(signals=True)
-        wrong = SG.check(self.des, self.doc.evaluator())
-        if wrong:
-            self.msgs.add("warning", f"EMC Test: {wrong}")
+        for wrong in (SG.check(self.des, self.doc.evaluator()), emission_sweep.closed(self.des)):
+            if wrong:
+                self.msgs.add("warning", f"EMC Test: {wrong}")
         st = added or emission_sweep.setup(self.des, self.doc.evaluator())
         if st is None or (added is None and emission_solution_list(self.doc)):
             return

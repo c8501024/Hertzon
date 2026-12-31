@@ -99,7 +99,7 @@ def test_the_verdict():
     say = lambda a, b=None: emc.verdict(_result(np.array(a, float), np.array(b or a, float)))  # noqa: E731
     assert say([0, 10, 5]) == "Below the limit: 20.0 dB margin, closest at 150 MHz"
     assert "4.0 dB margin, closest at 150 MHz. That is less than the uncertainty of a measurement (6.3 dB)" in say([0, 26, 5])
-    assert say([31, 33, 5]) == "Over the limit: by 3.0 dB at 150 MHz, 2 harmonics are above the line"
+    assert say([31, 33, 5]) == "Over the limit: by 3.0 dB at 150 MHz, above the line at 2 frequencies"
     assert say([0, 10, 5], [0, 10, 25]).endswith("Other directions than those measured: 12.0 dB margin at 400 MHz")
     assert say([0, 10, 5], [0, 10, 40]).endswith("Other directions than those measured are over the limit, by 3.0 dB at 400 MHz")
     r = _result(np.zeros(3), np.zeros(3))

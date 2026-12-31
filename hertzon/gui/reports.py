@@ -3058,7 +3058,7 @@ class ReportWindow(QWidget):
                 text += f" At the {len(at)} measured angle{'s' * (len(at) > 1)} (dots): {np.interp(at, a['Azimuth'], a['Emission']).max():.1f} dBµV/m."
             return theme.css(text)
         w = EM.worst(r, 1)
-        out = f"{p['Distance']}, {p['Site'].lower()}, {len(r['freq'])} harmonics of {1e-3 / r['period']:.5g} kHz. "
+        out = f"{p['Distance']}, {p['Site'].lower()}, {r.get('harmonics', len(r['freq']))} harmonics of {1e-3 / r['period']:.5g} kHz. "
         at = r.get("angles")
         if at is not None:
             out += f"Measured at {', '.join(f'{x:.4g}' for x in at)} deg only. " if len(at) <= 8 else f"Measured at {len(at)} angles only. "

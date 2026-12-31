@@ -257,5 +257,9 @@ class SignalsTab(QWidget):
                 text = theme.css(f"<span style='color:#c0392b'>{str(e).rstrip('.')}.</span>")
         if len(self.selected()) > 1:
             text = f"{text} A change applies to all {len(self.selected())} selected ports.".strip()
-        self.info.setText(text)
+        try:
+            warn = SG.hints(s, self.ports, self.ev, SG.period(s, self.ev))
+        except Exception:  # noqa: BLE001  (something is missing: shown at its port)
+            warn = []
+        self.info.setText(text + theme.css("".join(f"<br><span style='color:#b36b00'>{x}.</span>" for x in warn)))
         self.canvas.draw_idle()

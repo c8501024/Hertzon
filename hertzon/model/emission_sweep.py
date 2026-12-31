@@ -32,6 +32,14 @@ def infinite(st) -> bool:
     return "Board" in st.props and st.props["Board"] != "As drawn"
 
 
+def closed(design) -> str:
+    """Why a 3D FEM design radiates nothing whatever is analyzed; '' for one with an open region and for a planar board."""
+    if schema.is_planar(design) or design.settings.get("AutoOpen", "Off") != "Off" or any(
+            b.kind in ("Radiation", "PML") and b.enabled for b in design.boundaries):
+        return ""
+    return "The model is closed all around, so nothing is radiated: turn on Auto Open in the Design Settings, or make it a Planar MoM design if it is a board"
+
+
 def setup(design, ev):
     """The first setup with a sweep that an emission report can use, None without one."""
     return next((st for st, _ in _sweeps(design, ev) if not infinite(st)), None)
