@@ -342,7 +342,7 @@ def test_odd_records_get_an_answer():
     assert trapezoids > 40
 
 
-def test_long_records_are_quick():
+def test_long_records_are_quick(no_collection):
     from time import perf_counter
     x, y = measured(period=1e-6, rise=10e-9, fall=12e-9, tau=20e-9, periods=100, noise=0.2)
     at = perf_counter()

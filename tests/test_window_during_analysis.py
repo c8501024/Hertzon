@@ -138,7 +138,7 @@ def test_the_end_of_the_analysis_draws_at_once(monkeypatch):
 
 
 # ---- #658: a busy solver log --------------------------------------------------------------------------------------------
-def test_a_flood_of_debug_lines_is_cheap_and_complete_up_to_the_limit(app):
+def test_a_flood_of_debug_lines_is_cheap_and_complete_up_to_the_limit(app, no_collection):
     from hertzon.gui.panels import MessageManager
     m = MessageManager()
     m.show_debug = True
