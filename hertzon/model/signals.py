@@ -329,20 +329,22 @@ def hints(signals: dict, names: list[str], ev, T: float) -> list[str]:
 def describe_text(d: dict, unit: str = "V") -> str:
     """describe in words: '0 to 48 V, duty cycle 40 %, rise 20 ns, fall 35 ns (0 to 100 %), ...'."""
     if "duty" not in d:
-        return f"{d['min']:.4g} to {d['max']:.4g} {unit}, no switching between two levels found"
-    ramp = f" (with a ramp from {d['ramp'][0]:.3g} to {d['ramp'][1]:.3g} {unit})" if "ramp" in d else ""
-    text = f"{d['low']:.4g} to {d['high']:.4g} {unit}{ramp}, duty cycle {d['duty']:.3g} %, rise {1e9 * d['rise']:.3g} ns, " \
-           f"fall {1e9 * d['fall']:.3g} ns (0 to 100 %)"
+        return f"{d['min']:.4g} to {d['max']:.4g} {unit}, no regular switching between two levels found. The file needs more than one whole period"
+    num = lambda x, digits=3: f"{float(f'{x:.{digits}g}'):g}"  # noqa: E731  (1200, not 1.2e+03)
+    level = lambda x: num(0.0 if abs(x) < 0.003 * (d["high"] - d["low"]) else x)  # noqa: E731
+    goes = [f"the {name} level goes from {level(d[key][0])} to {level(d[key][1])} {unit}" for key, name in
+            (("low_goes", "lower"), ("high_goes", "upper")) if key in d]
+    text = f"{level(d['low'])} to {level(d['high'])} {unit}" + (f" ({', '.join(goes)})" if goes else "") + \
+           f", duty cycle {num(d['duty'])} %, rise {num(1e9 * d['rise'])} ns, fall {num(1e9 * d['fall'])} ns (0 to 100 %)"
     if "ring_percent" in d:
-        text += f", ringing {d['ring_percent']:.{0 if d['ring_percent'] >= 10 else 1}f} % at {d['ring_frequency'] / 1e6:.3g} MHz, " \
-                f"decay {1e9 * d['ring_decay']:.2g} ns"
+        text += f", ringing {num(d['ring_percent'], 2)} % at {num(d['ring_frequency'] / 1e6)} MHz, decay {num(1e9 * d['ring_decay'], 2)} ns"
     for key, edge in (("rise_fast", "rising"), ("fall_fast", "falling")):
         if key in d:
-            text += f". The {edge} edge has more at high frequencies than a straight one, so for the emission it counts as {1e9 * d[key]:.3g} ns"
+            text += f". The {edge} edge has more at high frequencies than a straight one, so for the emission it counts as {num(1e9 * d[key])} ns"
     if "missing" in d:
-        text += f". A trapezoid would miss up to {d['missing']:.1f} dB of it near {d['missing_at'] / 1e6:.3g} MHz: keep the waveform itself"
+        text += f". A trapezoid would miss up to {d['missing']:.1f} dB of it near {num(d['missing_at'] / 1e6)} MHz: keep the waveform itself"
     if min(d["rise"], d["fall"]) < 2.5 * d["edge_step"]:
-        text += f". The edges are as short as the distance of the points ({1e9 * d['edge_step']:.3g} ns): in truth they may be faster, " \
+        text += f". The edges are as short as the distance of the points ({num(1e9 * d['edge_step'])} ns): in truth they may be faster, " \
                 "measure with a shorter time per division"
     return text
 

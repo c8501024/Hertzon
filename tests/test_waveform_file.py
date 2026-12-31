@@ -127,10 +127,19 @@ def test_describe(kw):
         assert d["ring_frequency"] == pytest.approx(want["fr"], rel=0.01) and d["ring_decay"] == pytest.approx(want["tau"], rel=0.08)
 
 
+@pytest.mark.parametrize("kw", [dict(rise=54.3e-9, fall=34.4e-9, ring=0.9, fr=65e6, tau=53e-9, duty=0.104, step=0.4e-9, bits=7),
+                                dict(rise=6.4e-9, fall=58.5e-9, ring=0.5, fr=70e6, tau=20e-9, duty=0.85, step=0.4e-9, bits=7),
+                                dict(rise=39.8e-9, fall=36e-9, ring=0.9, fr=42.4e6, tau=55e-9, duty=0.75, step=0.4e-9, noise=0.024, bits=6)])
+def test_the_steps_of_the_converter_are_no_fast_edge(kw):
+    d = describe(*measured(**kw))
+    assert "rise_fast" not in d and "fall_fast" not in d and "missing" not in d
+    assert d["rise"] == pytest.approx(kw["rise"], rel=0.03) and d["fall"] == pytest.approx(kw["fall"], rel=0.03)
+
+
 def test_without_a_period():
     d = describe(np.linspace(0, 1e-6, 500), np.linspace(0, 5, 500))
     assert "period" not in d and d["max"] == 5 and SG.trapezoid(d) == {}
-    assert "no switching" in SG.describe_text(d)
+    assert "no regular switching" in SG.describe_text(d)
     assert "period" not in describe(np.linspace(0, 1e-6, 500), np.ones(500))
 
 
@@ -266,9 +275,9 @@ def test_current_with_the_ramp_of_an_inductor(first, end, sign):
         y += size * np.exp(-d / 25e-9) * np.sin(2 * np.pi * 90e6 * d)
     y = sign * (y + np.random.default_rng(1).normal(0, 0.03, len(x)))
     d = describe(x, np.round(y / 0.08) * 0.08)
-    text = SG.describe_text(d, "A")
-    assert d["period"] == pytest.approx(T, rel=1e-3) and f"ramp from {d['ramp'][0]:.3g} to {d['ramp'][1]:.3g} A" in text
-    assert sorted(abs(np.array(d["ramp"]))) == pytest.approx([first, end], abs=0.25) and "missing" not in d
+    goes = d["high_goes" if sign > 0 else "low_goes"]
+    assert d["period"] == pytest.approx(T, rel=1e-3) and goes == pytest.approx((sign * first, sign * end), abs=0.3) and "missing" not in d
+    assert f"the {'upper' if sign > 0 else 'lower'} level goes from " in SG.describe_text(d, "A")
     assert min(abs(d["low"]), abs(d["high"])) < 0.1 and first < max(abs(d["low"]), abs(d["high"])) < end * 1.01
     f = np.geomspace(30e6, 100e6, 12)
     above = levels(x, y, f, props=SG.trapezoid(d, "A")) - levels(x, y, f)
@@ -281,3 +290,42 @@ def test_long_records_are_quick():
     at = perf_counter()
     d = describe(x, y)
     assert perf_counter() - at < 1.5 and d["rise"] == pytest.approx(10e-9, rel=0.05)
+
+
+def light_load(x, period=5e-6, duty=0.15, Vin=48.0, Vout=12.0, coil=10e-6, C=400e-12, Q=6.0):
+    """Voltage at the switches of a converter with little load: the current stops before the end of the period, and the node rings about the output
+    voltage until the next one. (waveform, voltage before the rising edge)"""
+    p, on = np.mod(x, period), duty * period
+    empty, w = on * Vin / Vout, 1 / np.sqrt(coil * C)
+    free = lambda q: Vout * (1 - np.exp(-w * q / 2 / Q) * np.cos(w * q))  # noqa: E731
+    last = free(period - empty)
+    y = np.interp(p, [0, 8e-9, on, on + 10e-9, empty, period], [last, Vin, Vin, -0.4, -0.4, 0]) * (p < empty) + free(np.maximum(p - empty, 0)) * (p >= empty)
+    d = np.maximum(p - 8e-9, 0)
+    return y + 0.3 * (Vin - last) * np.exp(-d / 20e-9) * np.sin(2 * np.pi * 120e6 * d) * (p < on), last
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("kw, periods", [({}, 3.3), (dict(Q=15.0, duty=0.05), 5.0), (dict(Vout=24.0, duty=0.3, Q=10.0), 2.4), (dict(Vout=5.0, duty=0.05), 1.5),
+                                         (dict(period=2e-6, coil=2e-6, Q=10.0), 8.0)])
+def test_a_converter_with_little_load(kw, periods, sign):
+    """The slow ringing of the switch node is no switching: the period is that of the edges, and their heights are right."""
+    period = kw.get("period", 5e-6)
+    x = np.arange(-0.3 * period, (periods - 0.3) * period, 1e-9)
+    y, last = light_load(x, **kw)
+    d = describe(x, sign * np.round((y + np.random.default_rng(4).normal(0, 0.25, len(x))) / 0.26) * 0.26)
+    assert d["period"] == pytest.approx(period, rel=1e-3)
+    duty = 100 * kw.get("duty", 0.15)
+    assert d["duty"] == pytest.approx(duty if sign > 0 else 100 - duty, abs=0.4) and (d["ring_frequency"], d["ring_decay"]) == pytest.approx((120e6, 20e-9), rel=0.15)
+    level, change = ("low_goes", "the lower level goes from -0.") if sign > 0 else ("high_goes", "the upper level goes from 0.")
+    assert d[level] == pytest.approx((-0.4 * sign, last * sign), abs=3) and change in SG.describe_text(d)
+    f = np.geomspace(30e6, 300e6, 15)
+    clean = np.arange(-0.05 * period, 1.25 * period, 0.5e-9)
+    above = levels(x, y, f, period, SG.trapezoid(d)) - levels(clean, light_load(clean, **kw)[0], f, period)
+    assert above.min() > -1 and above.max() < 15
+
+
+def test_a_simulator_writes_few_points_where_nothing_happens():
+    x = np.concatenate([np.array([0, 20e-9, 4e-6, 4.035e-6]) + k * T for k in range(3)])
+    d = describe(x, np.tile([0, 48, 48, 0], 3))
+    assert (d["period"], d["rise"], d["fall"], d["edge_step"]) == pytest.approx((T, 20e-9, 35e-9, 27.5e-9), rel=0.01)
+    assert SG.describe_text(d).startswith("0 to 48 V, duty cycle 40.1 %, rise 20 ns, fall 35 ns (0 to 100 %)")

@@ -126,7 +126,8 @@ reports say so. Above its own frequency the ringing of the trapezoid falls more 
 **Switching frequency**: from 1 kHz up. Below about 20 kHz the reading depends on the edges and hardly on how often they come. For converters from
 1 MHz up the harmonics lie far apart, and only one or none may meet a narrow resonance: try duty cycles and frequencies a few percent beside yours
 as well, which needs no new solution. On the board of the motor controller they raise the level by up to 2 dB at 1 MHz and 4 dB at 2 MHz, on the
-example board by less than 1 dB. At 100 kHz the duty cycle changes the level by about 1 dB.
+example board by less than 1 dB. At 100 kHz the duty cycle changes the level by about 1 dB. A clock that varies on purpose (spread spectrum) counts
+with its mean frequency; a receiver usually shows less of it.
 
 ### Waveforms from an oscilloscope
 
@@ -144,7 +145,11 @@ such as the current pulse of a bridge with little load, which charges the capaci
 the waveform itself.
 
 The current of a switch in a converter rises while the switch is on, for example from 8 to 12 A, so its two edges have different heights. The trapezoid
-has one height, with which both edges together emit as much: about 10 A here. The text shows the ramp.
+has one height, with which both edges together emit as much: about 10 A here. The text says from where to where the level goes.
+
+With little load the current of a converter stops in every period, and the switch node then rings slowly until the next one, at some hundred kilohertz
+to some megahertz. The switching frequency comes from the fast edges, not from this ringing. The lower level of the trapezoid then lies between the
+voltages after the falling and before the rising edge.
 
 Voltages alone are not enough for a half bridge: the current that commutates between the switches makes the magnetic field of the
 loop, and it is often the larger part. Measure both:
@@ -258,7 +263,7 @@ the half bridge makes a new resonance near 0.95 GHz, and the margin falls from 2
 - **Trapezoid from Waveform**: the voltages and currents of 13 half bridges simulated in the time domain (24 and 48 V, 2 to 15 A, gate resistors of
   3 to 100 ohm, loops of 3 to 20 nH, capacitances that depend on the voltage), read as an 8-bit oscilloscope shows them. From 30 to 400 MHz the
   spectrum of the trapezoid is at most 1 dB below that of the waveform. At the ringing frequency it is 1 to 9 dB above it, at twice that
-  frequency 2 to 29 dB. Currents with a ramp, up to one from 0 to 15 A, are never below it.
+  frequency 2 to 29 dB. For currents with a ramp, up to one from 0 to 15 A, it is at most 0.1 dB below.
 - These are the errors of the calculation. How well the result matches a measurement depends far more on the signals that you enter, the
   parasitic values of the parts and the cables. A comparison with a measured board is still missing.
 - The field is the far field. At 3 m and 30 MHz the antenna is at the edge of the near field, which changes the level by about
