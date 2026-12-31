@@ -3,6 +3,19 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Added
+- **Radiated emission of power boards (experimental):** the field of a switching converter at 10 m, 3 m or any other distance
+  against the limit line of EN 55032 or your own. **Edit Sources > Signals** says what the ports are connected to in operation:
+  voltages and currents of the switches as trapezoids with ringing or as waveforms from a circuit simulator or oscilloscope, and
+  capacitors with R, L and C. **Insert Emission Setup** describes the test site, **Create Emission Report** plots every harmonic
+  or lists the highest peaks. Field plots and patterns can show the board with these signals. Signals can be changed without a new
+  solve. The result is an estimate for the board alone, without cables and enclosure. Example *HalfBridge_Emission*, tutorial
+  section 20, [docs/EMISSION.md](docs/EMISSION.md); MCP tools `set_signals` and `set_emission_setup`.
+- **Planar MoM, boards with many vias:** the setup option **Thin out vias closer than** solves only one of the vias that connect
+  the same copper areas within a distance. It is off by default.
+
 ## 0.5.7 (2026-12-30)
 
 Planar MoM no longer stops now and then on a Mac with Apple Silicon. Circuits take the surface roughness of the metal into

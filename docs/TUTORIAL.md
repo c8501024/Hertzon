@@ -35,6 +35,8 @@ This guide walks through complete simulations step by step:
   and gain in seconds, tuning with sliders, the same model in 3D FEM)
 * [19. An antenna at the board edge with Planar MoM](#19-an-antenna-at-the-board-edge-with-planar-mom) (a small board as it is
   drawn: match, gain and efficiency over the frequency in one second, checked with 3D FEM)
+* [20. Radiated emission of a half bridge](#20-radiated-emission-of-a-half-bridge) (switching signals at the ports of a power
+  board, the field at 10 m against the limit line, the current at a peak)
 
 and shows how to let an AI assistant do the same work for you through
 [Hertzon's MCP server](#5-let-an-ai-assistant-build-and-run-it-mcp), how to
@@ -636,8 +638,8 @@ The assistant works step by step with the same building blocks you used above, a
 | Settings and materials | `set_design` (units, variables, solution type, Auto Open), `list_materials`, `add_material`, `get_schema` |
 | Geometry | `add_object`, `import_geometry`, `modify_object`, `add_operation` (subtract, unite, ...), `duplicate` (along a line, around an axis, mirror), `apply_history` (many edits in one call, all or nothing), `delete`, `get_geometry` (faces with index, centre, normal; edges and vertices for Fillet/Chamfer), `set_coordinate_system` |
 | Boundaries and ports | `assign`, `modify_assignment` (boundaries, wave/lumped ports, plane waves, mesh operations) |
-| Analysis | `set_setup` (also `ConvergePortZo` and `PortZoTolerance`, see 2.3), `set_sweep`, `set_far_field_sphere`, `validate`, `run_simulation`, `get_status`, `abort_simulation` |
-| Results | `get_results` (S-parameters, impedances, gain, RCS, convergence, the modes of every wave port with label, beta and Zo), `evaluate_fields` (Fields Calculator values on the saved fields: Poynting flux through a sheet, face, cut plane or closed surface, integrals, maxima, point values), `get_power_budget` (per port accepted, reflected, transmitted, radiated and lost power, and the losses per object and material), `set_sources` (Edit Sources: power and phase per port for the field plots, far fields and reports, no new solve), `show_result` (a report, a field plot, the 3D view or the convergence table as a picture drawn by Hertzon, as shown in the window), `animate_field_plot` (a field plot animated in the window over phase, frequency or excitation, also saved as a GIF as shown), `render_image` (a picture of the model), `set_report` (`open=true` shows it in the window), `set_field_plot`, `set_equation` (Fields Calculator) |
+| Analysis | `set_setup` (also `ConvergePortZo` and `PortZoTolerance`, see 2.3), `set_sweep`, `set_far_field_sphere`, `set_emission_setup`, `validate`, `run_simulation`, `get_status`, `abort_simulation` |
+| Results | `get_results` (S-parameters, impedances, gain, RCS, convergence, the modes of every wave port with label, beta and Zo, radiated emission), `evaluate_fields` (Fields Calculator values on the saved fields: Poynting flux through a sheet, face, cut plane or closed surface, integrals, maxima, point values), `get_power_budget` (per port accepted, reflected, transmitted, radiated and lost power, and the losses per object and material), `set_sources` (Edit Sources: power and phase per port for the field plots, far fields and reports, no new solve), `set_signals` (what the ports of a power board are connected to in operation), `show_result` (a report, a field plot, the 3D view or the convergence table as a picture drawn by Hertzon, as shown in the window), `animate_field_plot` (a field plot animated in the window over phase, frequency or excitation, also saved as a GIF as shown), `render_image` (a picture of the model), `set_report` (`open=true` shows it in the window), `set_field_plot`, `set_equation` (Fields Calculator) |
 | Parametric and optimization | `set_parametric`, `set_optimization` (Conjugate Gradient, Latin Hypercube + Nelder-Mead, Derivative Trust Region or Space Mapping), run and read with `run_simulation`, `get_status`, `get_results`; `apply_optimization` takes the best result over into the design |
 | Derivative tuning | `compute_tuning` (tuning model of up to 6 variables on the solved mesh), `get_tuning` (S-parameters at other variable values without solving) |
 | Design Wizard | `list_structures` (every structure with the fields of its specification, what it builds and how it is optimized) and `create_structure` (Tools > Design Wizard, also the rectangular patch, the hairpin filter and the hairpin diplexer): complete designs with setup, sweep and optimization |
@@ -1791,9 +1793,84 @@ in the same way.
 
 ---
 
+## 20. Radiated emission of a half bridge
+
+**Goal:** the field of a switching power board at 10 m against the limit line of EN 55032 Class B, and the current that causes the
+highest peak. The finished project is `examples/HalfBridge_Emission.hzn` (**File > Open Example > HalfBridge_Emission**).
+[EMISSION.md](EMISSION.md) describes the method and its limits. The feature is experimental, and the result is an estimate for the
+board alone: cables and enclosure are not in the model.
+
+### 20.1 The board
+
+`HalfBridge_MoM` is a *Planar MoM* design: FR4 of 60 × 40 mm, 1.6 mm thick, with a ground on the bottom. On top are four copper
+areas in one row: ground, supply, switch node, ground. Sixteen vias connect the two outer ones with the ground below. Three gaps
+of 0.5 mm separate the areas, and each has a **Lumped Port** where a part sits: `C_link` for the DC link capacitor, `High_side`
+and `Low_side` for the two switches.
+
+**Setup1** has **Board: As drawn** and a sweep from 30 MHz to 1 GHz in steps of 10 MHz with **Save far fields (all
+frequencies)**. In a design of your own **Simulation > Radiation > Insert Emission Setup...** offers to add this sweep.
+
+**Analyze** `HalfBridge_MoM`. With 9328 unknowns it takes 15 s on 4 cores.
+
+### 20.2 The signals
+
+**Results > Edit Sources > Signals** says what the ports are connected to:
+
+* `Low_side`: *Voltage*, 0 to 48 V at 100 kHz with 40 % duty cycle, 5 ns rise and 8 ns fall time and a ringing of 15 % at 150 MHz.
+* `High_side`: *Current*, 0 to 20 A with edges of 10 ns.
+* `C_link`: *Passive*, 1 µF with 5 mΩ and 0.8 nH in series.
+
+![The signals of the half bridge](tutorial/emission_signals.png)
+*Below the table: one period of the selected port and its spectrum. The ringing is the step near 150 MHz.*
+
+**Load Waveforms...** takes the voltages and currents from a circuit simulator or an oscilloscope instead. The signals are
+applied to the finished solution, so changing them needs no new analysis.
+
+### 20.3 The emission report
+
+Open *Emission at 10 m* under Results. The report evaluates 9701 harmonics in some seconds.
+
+![Emission of the half bridge at 10 m](tutorial/emission_report.png)
+*Horizontal and vertical polarization with the limit of EN 55032 Class B.*
+
+*Highest peaks at 10 m* lists the peaks. The one closest to the limit is 14.9 dBµV/m at 147.6 MHz, vertical, 15.1 dB below the
+line. The next are 14.2 dBµV/m near 48 MHz and 20.5 dBµV/m near 953 MHz. The dips at the multiples of 100 MHz come from the
+10 ns edges of the current. *Emission at 3 m* shows the same board at 3 m with the limit converted to this distance.
+
+Find the cause by changing the signals; the report follows without a new solve:
+
+| Change | Closest to the limit |
+|---|---|
+| none | 147.6 MHz, margin 15.1 dB |
+| no current (`High_side` 0 A) | 149.8 MHz, margin 30 dB |
+| current edges of 20 ns | 74.6 MHz, margin 21.4 dB |
+| capacitor with 5 nH instead of 0.8 nH | 713 MHz, margin 4.2 dB |
+
+The current in the loop radiates here, not the voltage of the switch node. A capacitor with more inductance makes a resonance with
+the board near 713 MHz.
+
+### 20.4 The current at a peak
+
+*ComplexMag_Jsurf_Top* under Field Overlays shows the current of the harmonic at the solution frequency, 147.6 MHz, because **Use
+the signals for field plots and far fields** is checked. It flows from the capacitor through both switches to the vias at the
+ends, and back in the ground below. For another frequency right-click its peak in the report.
+
+![Surface current of the half bridge at 147.6 MHz](tutorial/emission_current.png)
+*Effective value in A/m, logarithmic scale.*
+
+A single harmonic can be nearly zero: with 40 % duty cycle every fifth one is, also that at 150 MHz. Take the frequency of a peak from
+the table, not a round number.
+
+### 20.5 Check with 3D FEM
+
+`HalfBridge_FEM` is the same board as a *Modal* design with **Auto Open** and three frequencies. It needs 51,851 tetrahedra and
+86 s. At 400, 700 and 1000 MHz the highest field differs from the planar solution by at most 0.4 dB.
+
+---
+
 ## Where to go next
 
-* `examples/` has twenty-three finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the FEM designs all with hzAURA
+* `examples/` has twenty-five finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the emission of a half bridge, the FEM designs all with hzAURA
   and curved elements; most open with their reports and field plots. See the table in the
   [README](../README.md#examples).
 * [CIRCUIT.md](CIRCUIT.md) is the reference of circuit designs: every part, the analyses, nonlinear devices,

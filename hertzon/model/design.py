@@ -171,6 +171,13 @@ class InfiniteSphere:
 
 
 @dataclass
+class EmissionSetup:
+    """The place where the radiated emission is evaluated: distance, floor, antenna heights, limit line."""
+    name: str
+    props: dict[str, str] = field(default_factory=lambda: schema.defaults(schema.EMISSION))
+
+
+@dataclass
 class CoordSys:
     name: str
     kind: str = "Relative"          # "Relative" or "Face" (Relative CS / Face CS)
@@ -257,6 +264,7 @@ class Design:
     mesh_ops: list[Assignment] = field(default_factory=list)
     setups: list[Setup] = field(default_factory=list)
     spheres: list[InfiniteSphere] = field(default_factory=list)
+    emissions: list[EmissionSetup] = field(default_factory=list)
     reports: list[Report] = field(default_factory=list)
     field_plots: list[FieldPlot] = field(default_factory=list)
     coord_systems: list[CoordSys] = field(default_factory=list)
@@ -506,6 +514,10 @@ def design_from_dict(d: dict) -> Design:
         sp = InfiniteSphere(s["name"])
         sp.props.update(s.get("props", {}))
         des.spheres.append(sp)
+    for s in d.get("emissions", []):
+        em = EmissionSetup(s["name"])
+        em.props.update(s.get("props", {}))
+        des.emissions.append(em)
     des.reports = [Report(**r) for r in d.get("reports", [])]
     from ..post.quantities import migrate_near_report
     for r in des.reports:          # removed functions of old Near Field Line reports (envelope, inst)

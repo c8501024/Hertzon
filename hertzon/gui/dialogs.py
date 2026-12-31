@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QColorDialog, QDialog, QVBoxLayout, QHBoxLayout, 
                                QApplication)
 
 from ..model import schema
-from ..model.design import Assignment, Setup, Sweep, InfiniteSphere, GeoObject
+from ..model.design import Assignment, EmissionSetup, Setup, Sweep, InfiniteSphere, GeoObject
 from ..model.materials import EMERGE_DISPERSION, EMERGE_LIBRARY, Material, normalize_color
 from ..model.validate import validate, CATEGORIES, worst
 from . import theme
@@ -514,6 +514,26 @@ def edit_sphere(parent, doc, sp: InfiniteSphere) -> bool:
         return False
     sp.name = dlg.name or sp.name
     sp.props = dlg.values
+    return True
+
+
+def edit_emission(parent, doc, es: EmissionSetup, new: bool = False) -> bool:
+    """The Emission Setup dialog. Without a sweep that has the far fields of the band it offers to add one."""
+    from PySide6.QtWidgets import QCheckBox
+    from ..model.emission_sweep import add_sweep, has_sweep
+    box = None
+    if new and doc.design.setups and not has_sweep(doc.design, doc.evaluator()):
+        box = QCheckBox("Add a sweep from 30 MHz to 1 GHz with far fields")
+        box.setChecked(True)
+        box.setToolTip("The emission is computed from the far fields of a sweep; the design has none over this band yet")
+    dlg = NamedPropsDialog("Emission Setup", es.name, schema.EMISSION, es.props, doc.evaluator(), parent=parent, extra_widget=box,
+                           info="Where the radiated emission is evaluated. The signals of the ports are in Excitations > Edit Sources.")
+    if dlg.exec() != QDialog.Accepted:
+        return False
+    es.name = dlg.name or es.name
+    es.props = dlg.values
+    if box is not None and box.isChecked():
+        add_sweep(doc.design)
     return True
 
 
@@ -2420,8 +2440,12 @@ class EditSourcesDialog(QDialog):
         from ..model import sources as SRC
         self.design, self.project = design, project
         self.setWindowTitle("Edit Sources")
-        self.resize(560, 320)
-        lay = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        outer.addWidget(self.tabs)
+        page = QWidget()
+        self.tabs.addTab(page, "Power and Phase")
+        lay = QVBoxLayout(page)
         # names: the terminals of a solved terminal design (its fields are stored per terminal), or the modes
         # of wave ports with several modes (fields stored per port mode)
         cur = SRC.get(design, names) or SRC.defaults(design, names)
@@ -2490,7 +2514,23 @@ class EditSourcesDialog(QDialog):
             bb.button(QDialogButtonBox.Apply).clicked.connect(lambda: on_apply(*self.values()))
         else:
             bb.button(QDialogButtonBox.Apply).hide()
-        lay.addWidget(bb)
+        outer.addWidget(bb)
+        self.signals_tab = None
+        if ports and schema.has_signals(design):
+            from .signals_tab import SignalsTab
+            self.signals_tab = SignalsTab(design, design.evaluator(project), self, "" if not names else
+                                          "Signals need ports with one mode each and a Modal or Planar MoM solution.")
+            self.tabs.addTab(self.signals_tab, "Signals")
+            if self.signals_tab.active.isChecked():
+                self.tabs.setCurrentIndex(1)
+            self.resize(860, 640)
+        else:
+            self.tabs.tabBar().hide()
+            self.resize(560, 320)
+
+    def signals(self) -> dict | None:
+        """The entries of the Signals tab (model.signals), None without any."""
+        return self.signals_tab.value() if self.signals_tab is not None else None
 
     def values(self) -> tuple[dict, str]:
         return ({n: {"mag": self.mag[n].value(), "phase": self.ph[n].value()} for n in self.names},

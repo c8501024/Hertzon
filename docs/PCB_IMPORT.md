@@ -86,7 +86,8 @@ second pad to the first. It needs no reference net.
 * **No port** is made, and the report says so, for: through-hole pads, pads of different parts or on different layers, two pads on
   one net, pads that do not face each other or are turned against each other, copper that joins the two pads, a plated
   hole in the gap, and a gap with less than half of its width free.
-* *Planar MoM* does not take these ports, it needs a ground plane below the port.
+* *Planar MoM* takes these ports with the setup option *Board: As drawn* and the copper as sheets. With *Board: Infinite* it
+  needs a ground plane below the port.
 
 The import makes no air region: add one before the solve, so that the ports lie inside the model.
 

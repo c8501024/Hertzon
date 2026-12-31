@@ -1,0 +1,324 @@
+"""Signals at the ports and the radiated emission: Fourier series, networks, test site, limits, and a loop against its formula."""
+import json
+import math
+
+import numpy as np
+import pytest
+
+from hertzon.model import schema, signals as SG
+from hertzon.model.design import Assignment, Design, EmissionSetup, Project, Setup, Sweep, project_from_dict
+from hertzon.model.expr import Evaluator
+from hertzon.solver import emission as EM
+from hertzon.solver.results import ResultStore
+
+EV = Evaluator()
+C0 = 299792458.0
+
+
+def _signals(ports, frequency="100kHz", data=None):
+    return {"active": True, "Frequency": frequency, "data": data or {},
+            "ports": {n: {**schema.defaults(schema.SIGNAL), **p} for n, p in ports.items()}}
+
+
+def _site(**props):
+    return {**schema.defaults(schema.EMISSION), **props}
+
+
+# ---- waveforms ------------------------------------------------------------------------------------------------------
+def test_trapezoid_has_the_harmonics_of_the_formula():
+    s = _signals({"SW": dict(Drive="Voltage", High="48V", DutyCycle="30", RiseTime="20ns", FallTime="20ns")})
+    n = np.array([1, 2, 7, 50, 333, 2000, 9999])
+    T, tau, tr, A = 1e-5, 0.3e-5, 20e-9, 48
+    want = 2 * A * tau / T * np.abs(np.sinc(n * tau / T) * np.sinc(n * tr / T)) / math.sqrt(2)
+    assert np.abs(SG.harmonics(s, "SW", EV, n)) == pytest.approx(want, rel=1e-6, abs=1e-9)
+
+
+def test_harmonics_rebuild_the_waveform_with_ringing_and_delay():
+    s = _signals({"SW": dict(Drive="Voltage", Low="-5V", High="400V", DutyCycle="40", RiseTime="100ns", FallTime="300ns", Delay="1.3us",
+                             RingAmplitude="20", RingFrequency="5MHz", RingDecay="400ns")})
+    n = np.arange(1, 4000)
+    c = SG.harmonics(s, "SW", EV, n)
+    t, v = SG.waveform(s, "SW", EV, 5001)
+    back = math.sqrt(2) * np.real(np.exp(2j * np.pi * np.outer(t, n) / 1e-5) @ c)
+    assert np.max(np.abs(back - (v - np.trapezoid(v, t) / 1e-5))) < 1.0       # of a step of 405 V
+
+
+def test_csv_of_a_simulator_and_an_oscilloscope(tmp_path):
+    t = np.arange(0, 5.05e-6, 5e-9)
+    v = np.where(np.mod(t, 1e-6) < 0.3e-6, 12.0, 0.0)
+    a = tmp_path / "sim.csv"
+    a.write_text("time\tV(sw)\tI(L1)\n" + "".join(f"{x:.9e}\t{y}\t{-y / 4}\n" for x, y in zip(t, v)))
+    b = tmp_path / "scope.csv"
+    b.write_text("Model;ABC\nDate;1.1.2026\nTime (us);CH1\n" + "".join(f"{x * 1e6:.6f};{y}\n".replace(".", ",") for x, y in zip(t, v)))
+    x, y = SG.read_csv(a), SG.read_csv(b)
+    assert list(x["columns"]) == ["V(sw)", "I(L1)"] and list(y["columns"]) == ["CH1"]
+    assert np.allclose(x["t"], y["t"]) and x["columns"]["V(sw)"] == y["columns"]["CH1"]
+    assert SG.find_period(np.array(x["t"]), v) == pytest.approx(1e-6, rel=1e-3)
+    s = _signals({"SW": dict(Drive="Voltage", Waveform="Data", Column="sim.csv : V(sw)")}, "", {"sim.csv": x})
+    assert SG.period(s, EV) == pytest.approx(1e-6, rel=1e-3)
+    ideal = _signals({"SW": dict(Drive="Voltage", High="12V", DutyCycle="30", RiseTime="5ns", FallTime="5ns")}, "1MHz")
+    n = np.arange(1, 60)
+    assert np.abs(SG.harmonics(s, "SW", EV, n)) == pytest.approx(np.abs(SG.harmonics(ideal, "SW", EV, n)), abs=0.02)
+    with pytest.raises(SG.SignalError, match="time"):
+        SG.read_csv("t,v\n1,1\n0,2\n3,3\n4,4\n5,5\n")
+    with pytest.raises(SG.SignalError):
+        SG.read_csv("no numbers\nat all\n")
+
+
+def test_step_in_the_data_is_an_edge_and_an_open_end_is_named():
+    d = {"t": [0, 1e-6, 1e-6, 2e-6, 2e-6], "columns": {"v": [0, 0, 1, 1, 0]}}
+    s = _signals({"P": dict(Drive="Voltage", Waveform="Data", Column="f : v")}, "500kHz", {"f": d})
+    assert abs(SG.harmonics(s, "P", EV, 1)[0]) == pytest.approx(2 / math.pi / math.sqrt(2), rel=1e-5)
+    notes = []
+    d["columns"]["v"] = [0, 0, 1, 1, 0.5]
+    SG.harmonics(s, "P", EV, 1, notes=notes)
+    assert "does not end its period" in notes[0]
+
+
+@pytest.mark.parametrize("props, text", [
+    (dict(DutyCycle="99.99", RiseTime="100ns"), "do not fit"), (dict(Waveform="Data"), "choose a waveform"),
+    (dict(RingAmplitude="10", RingDecay="0"), "ringing")])
+def test_wrong_signals_are_named(props, text):
+    d = Design()
+    SG.set_(d, _signals({"P": dict(Drive="Voltage", **props)}))
+    with pytest.raises(SG.SignalError, match=text):
+        SG.harmonics(SG.get(d), "P", EV, 1)
+
+
+def test_only_used_waveforms_are_stored_and_the_project_keeps_them(tmp_path):
+    p = Project()
+    d = p.designs[0]
+    data = {"a.csv": {"t": [0, 1], "columns": {"x": [0, 1], "y": [1, 2]}}, "b.csv": {"t": [0, 1], "columns": {"z": [0, 1]}}}
+    SG.set_(d, _signals({"P": dict(Drive="Current", Waveform="Data", Column="a.csv : y")}, data=data))
+    d.emissions.append(EmissionSetup("Emission1"))
+    d.emissions[0].props["Distance"] = "3m"
+    q = project_from_dict(json.loads(json.dumps(p.to_dict()))).designs[0]
+    assert SG.get(q)["data"] == {"a.csv": {"t": [0, 1], "columns": {"y": [1, 2]}}}
+    assert SG.active(q) and q.emissions[0].props["Distance"] == "3m"
+    SG.set_(q, None)
+    assert SG.get(q) is None and "Signals" not in q.settings
+
+
+def test_signals_and_emission_setups_leave_solutions_valid_and_follow_variables():
+    from hertzon.model.varrename import rename_in_design
+    from hertzon.solver.keys import model_key
+    p = Project()
+    d = p.designs[0]
+    d.setups.append(Setup("Setup1"))
+    key = model_key(p, d, d.setups[0])
+    SG.set_(d, _signals({"P": dict(Drive="Voltage", High="Vbus/2")}, "fsw"))
+    d.emissions.append(EmissionSetup("Emission1"))
+    assert model_key(p, d, d.setups[0]) == key
+    rename_in_design(d, lambda x: x.replace("Vbus", "Vdc").replace("fsw", "f0"), "Vbus", "Vdc")
+    assert SG.get(d)["ports"]["P"]["High"] == "Vdc/2" and SG.get(d)["Frequency"] == "f0"
+
+
+# ---- the network ----------------------------------------------------------------------------------------------------
+def _store(tmp_path, f, S, names, z0=50.0, **more):
+    st = ResultStore(tmp_path / "Setup1")
+    st.folder.mkdir(parents=True, exist_ok=True)
+    ports = [{"name": n, "number": i + 1, "kind": "Lumped Port"} for i, n in enumerate(names)]
+    np.savez(st.folder / "sparams_Sweep.npz", freq=f, S=S, z0=np.full((len(f), len(names)), z0, complex), solved=f,
+             ports=json.dumps(ports), **more)
+    st.write_json("ports.json", ports)
+    return st
+
+
+def _design(names, signals):
+    d = Design()
+    for i, n in enumerate(names):
+        d.excitations.append(Assignment(n, "Lumped Port", {**schema.defaults(schema.EXCITATIONS["Lumped Port"]),
+                                                           "PortNumber": str(i + 1)}))
+    SG.set_(d, signals)
+    return d
+
+
+def _s_of_z(Z, z0):
+    n = Z.shape[-1]
+    return np.array([(z / z0 - np.eye(n)) @ np.linalg.inv(z / z0 + np.eye(n)) for z in Z])
+
+
+def test_port_voltages_and_currents_are_those_of_the_network(tmp_path):
+    # three ports on coupled inductors: a voltage, a current and a capacitor with its resistance and inductance
+    f = np.linspace(1e6, 100e6, 100)
+    L = np.array([[20, 6, 3], [6, 15, 4], [3, 4, 12]]) * 1e-9
+    Z = 2j * np.pi * f[:, None, None] * L + 0.01 * np.eye(3)
+    s = _signals({"V": dict(Drive="Voltage", High="48V"), "I": dict(Drive="Current", High="10A", DutyCycle="20"),
+                  "C": dict(Drive="Passive", R="5mOhm", L="1nH", C="100nF")}, "1MHz")
+    names = ["V", "I", "C"]
+    st, d = _store(tmp_path, f, _s_of_z(Z, 50.0), names), _design(names, s)
+    got = EM.port_spectrum(st, d, EV, "Sweep")
+    n = np.arange(1, 101)
+    assert np.allclose(got["freq"], n * 1e6)
+    v1, i2 = SG.harmonics(s, "V", EV, n), SG.harmonics(s, "I", EV, n)
+    for k, w in enumerate(2 * np.pi * n * 1e6):
+        z = 1j * w * L + 0.01 * np.eye(3)
+        zc = 5e-3 + 1j * w * 1e-9 + 1 / (1j * w * 100e-9)
+        # unknown: I1, I3 with V1 = v1 and V3 = -zc I3
+        i1, i3 = np.linalg.solve([[z[0, 0], z[0, 2]], [z[2, 0], z[2, 2] + zc]], [v1[k] - z[0, 1] * i2[k], -z[2, 1] * i2[k]])
+        assert np.allclose(got["I"][k], [i1, i2[k], i3], rtol=1e-6)
+        assert np.allclose(got["V"][k], z @ [i1, i2[k], i3], rtol=1e-6)
+
+
+def test_renormalized_ports_give_the_waves_of_the_solver(tmp_path):
+    f = np.linspace(1e6, 10e6, 10)
+    Z = np.array([[30 + 5j, 10], [10, 80 - 20j]]) * np.ones((10, 1, 1))
+    s = _signals({"A": dict(Drive="Source", High="10V", R="20ohm"), "B": dict(Drive="Passive", R="75ohm")}, "1MHz")
+    a = EM.Ports(_store(tmp_path / "a", f, _s_of_z(Z, 50.0), "AB"), _design("AB", s), EV, "Sweep")
+    b = EM.Ports(_store(tmp_path / "b", f, _s_of_z(Z, 10.0), "AB", 10.0, z0_solver=np.full((10, 2), 50.0)), _design("AB", s), EV, "Sweep")
+    wa, wb = (P.waves(f, P.harmonic(np.arange(1, 11))) for P in (a, b))
+    assert np.allclose(wa[1], wb[1]) and np.allclose(wa[2], wb[2]) and not np.allclose(wa[0], wb[0])
+
+
+def test_a_current_into_an_open_port_is_refused(tmp_path):
+    f = np.linspace(1e6, 10e6, 10)
+    s = _signals({"A": dict(Drive="Current")}, "1MHz")
+    P = EM.Ports(_store(tmp_path, f, np.ones((10, 1, 1), complex), "A"), _design("A", s), EV, "Sweep")
+    with pytest.raises(EM.EmissionError, match="contradict"):
+        P.waves(f, P.harmonic(np.arange(1, 11)))
+
+
+# ---- the test site --------------------------------------------------------------------------------------------------
+def _dipole(p, r, k):
+    """E (peak) of a short current element p (A m) at the origin, at r, all terms (near field included)."""
+    R = np.linalg.norm(r)
+    n = r / R
+    x = 1j * k * R
+    far = np.cross(np.cross(n, p), n) * -1j * k * 376.730313668 / (4 * np.pi * R)
+    near = (3 * n * (n @ p) - p) * 376.730313668 / (4 * np.pi * R ** 2) * (1 + 1 / x)
+    return (far + near) * np.exp(-x)
+
+
+@pytest.mark.parametrize("p", [(1.0, 0, 0), (0, 0, 1.0), (0.4, -0.3, 0.8)])
+@pytest.mark.parametrize("f", [30e6, 100e6, 400e6, 1e9])
+def test_dipole_over_the_metal_floor(p, f):
+    p, k = np.array(p), 2 * np.pi * f / C0
+    site = EM.Site(_site(), EV)
+    T, F = np.meshgrid(site.theta, site.azimuth, indexing="ij")
+    n = np.stack([np.sin(T) * np.cos(F), np.sin(T) * np.sin(F), np.cos(T)])
+    E = -1j * k * 376.730313668 / (4 * np.pi) * (p[:, None, None] - n * np.einsum("i,iab->ab", p, n))
+    got = site.field(site.rays(E, f)[None], np.array([f]))[0].max((1, 2))
+    best = np.zeros(2)
+    image = p * [-1, -1, 1]
+    for h in site.scan:
+        for az in site.azimuth:
+            d = np.array([10 * np.cos(az), 10 * np.sin(az), h])
+            e = _dipole(p, d - [0, 0, 0.8], k) + _dipole(image, d + [0, 0, 0.8], k)
+            best = np.maximum(best, [abs(e[1] * np.cos(az) - e[0] * np.sin(az)), abs(e[2])])
+    for a, b in zip(got * math.sqrt(2), best):
+        if b > 0.05 * best.max():
+            assert abs(20 * np.log10(a / b)) < 0.5
+
+
+def test_axis_that_points_up_turns_the_board():
+    for up in ("+Z", "-Z", "+X", "-X", "+Y", "-Y"):
+        R = EM.Site(_site(Up=up), EV).R
+        assert np.linalg.det(R) == pytest.approx(1) and np.allclose(R.T @ R, np.eye(3))
+        assert R["XYZ".index(up[1]), 2] == (1 if up[0] == "+" else -1)
+
+
+def test_limits():
+    f = np.array([29e6, 30e6, 230e6, 231e6, 1e9, 1.1e9])
+    line = lambda kind, d: EM.limit_line({"Limit": kind}, d, f)  # noqa: E731
+    assert line("EN 55032 Class B", 10)[:5] == pytest.approx([np.nan, 30, 30, 37, 37], nan_ok=True)
+    assert line("EN 55032 Class A", 3) == pytest.approx([np.nan, 50, 50, 57, 57, 56], nan_ok=True)
+    assert line("EN 55032 Class A", 10)[5] == pytest.approx(56 + 20 * math.log10(0.3))
+    assert line("EN 55032 Class A", 30)[1] == pytest.approx(40 - 20 * math.log10(3))
+    assert np.all(np.isnan(line("None", 10)))
+    c = {"Limit": "Custom", "LimitPoints": "30 40; 230 40; 230 47; 1000 47"}
+    assert EM.limit_line(c, 7, f)[:5] == pytest.approx([np.nan, 40, 40, 47, 47], nan_ok=True)
+    with pytest.raises(EM.EmissionError, match="Limit points"):
+        EM.limit_line({**c, "LimitPoints": "30"}, 10, f)
+
+
+# ---- a solved design ------------------------------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def loop(tmp_path_factory):
+    """A square copper loop, 20 mm wide, on a thin board, solved with Planar MoM."""
+    pytest.importorskip("hertzon_mom")
+    from hertzon.model.design import Command
+    from hertzon.solver.planar import PlanarRun
+    from hertzon.solver.results import results_dir
+    p = Project()
+    d = p.designs[0]
+    d.settings["SolutionType"] = "Planar MoM"
+    from hertzon.model.materials import Material
+    p.materials.append(Material(name="foam", permittivity="1.05", loss_tangent="0"))
+    d.add_object("CreateBox", "Board", material="foam", Position="-15mm,-15mm,0", XSize="30mm", YSize="30mm", ZSize="0.5mm")
+    for n, x, y, w, h in (("Loop", -10.5, -10.5, 21, 21), ("Hole", -9.5, -9.5, 19, 19), ("Slot", 9.5, -0.5, 1, 1), ("Port", 9.5, -0.5, 1, 1)):
+        d.add_object("CreateRectangle", n, Position=f"{x}mm,{y}mm,0.5mm", Axis="Z", XSize=f"{w}mm", YSize=f"{h}mm")
+    d.obj("Loop").history.append(Command.new("Subtract", Tools="Hole,Slot", KeepOriginals="False"))
+    d.obj("Hole").consumed_by = d.obj("Slot").consumed_by = "Loop"
+    d.boundaries.append(Assignment("Cu", "Finite Conductivity", {**schema.defaults(schema.BOUNDARIES["Finite Conductivity"]),
+                                   "UseThickness": "True", "Thickness": "35um", "TwoSided": "True"}, objects=["Loop"]))
+    d.excitations.append(Assignment("Gate", "Lumped Port", {**schema.defaults(schema.EXCITATIONS["Lumped Port"]), "PortNumber": "1",
+                                    "IntegrationLine": "10mm,-0.5mm,0.5mm;10mm,0.5mm,0.5mm"}, objects=["Port"]))
+    st = Setup("Setup1", props=schema.defaults(schema.PLANAR_SETUP))
+    st.props.update(Frequency="100MHz", Board="As drawn")
+    sw = Sweep("Sweep")
+    sw.props.update(Distribution="Linear Count", Start="30MHz", Stop="300MHz", Count="28", SaveFarFields="True")
+    st.sweeps.append(sw)
+    d.setups.append(st)
+    path = tmp_path_factory.mktemp("loop") / "loop.hzn"
+    p.save(path)
+    out = results_dir(path, d.name, "Setup1")
+    out.mkdir(parents=True)
+    PlanarRun(p, d, st, out).run()
+    return p, d, ResultStore(out)
+
+
+@pytest.mark.parametrize("up", ["+Z", "+X"])
+def test_current_loop_against_its_formula(loop, up):
+    p, d, st = loop
+    SG.set_(d, _signals({"Gate": dict(Drive="Current", High="1A", RiseTime="2ns", FallTime="2ns")}, "10MHz"))
+    r = EM.emission(st, d, d.evaluator(p), "Sweep", _site(Up=up))
+    assert not [n for n in r["notes"] if "points there" in n]
+    n = np.round(r["freq"] / 10e6).astype(int)
+    assert list(n) == list(range(3, 31))
+    amp = np.abs(SG.harmonics(SG.get(d), "Gate", EV, n))
+    odd = n % 2 == 1                     # the even harmonics of a 50 % duty cycle are zero
+    site = EM.Site(_site(), EV)
+    k = 2 * np.pi * r["freq"] / C0
+    want = np.zeros(len(n))
+    for h in site.scan:                  # magnetic dipole m = I A: E = eta k^2 m sin(angle) / (4 pi r) at right angles to m
+        r1, r2 = math.hypot(10, h - 0.8), math.hypot(10, h + 0.8)
+        path = [np.exp(-1j * k * x) / x for x in (r1, r2)]
+        if up == "+Z":                   # flat on the table: horizontal field
+            e = 10 / r1 * path[0] - 10 / r2 * path[1]
+        else:                            # standing: vertical field in the plane of the loop
+            e = 10 / r1 * path[0] + 10 / r2 * path[1]
+        want = np.maximum(want, np.abs(e))
+    want = 20 * np.log10(376.73 * k ** 2 * 0.02 ** 2 / (4 * np.pi) * want * np.maximum(amp, 1e-12) * 1e6)
+    got = r["EmissionHorizontal" if up == "+Z" else "EmissionVertical"]
+    assert np.max(np.abs((got - want)[odd])) < 0.6
+    assert np.all(r["Margin"] == pytest.approx(r["Limit"] - r["Emission"]))
+    w = EM.worst(r)
+    assert w[0]["Margin"] == pytest.approx(np.nanmin(r["Margin"]))
+
+
+def test_harmonics_within_the_bandwidth_add_up(loop):
+    p, d, st = loop
+    ev = d.evaluator(p)
+    # the same edges ten times as often: with 20 kHz seven or more harmonics are in 120 kHz
+    level = {}
+    for f in ("20kHz", "400kHz"):
+        SG.set_(d, _signals({"Gate": dict(Drive="Current", High="1A", DutyCycle="31", RiseTime="5ns", FallTime="5ns")}, f))
+        r = EM.emission(st, d, ev, "Sweep", _site())
+        level[f] = np.max(r["Emission"][r["freq"] < 60e6])
+    # amplitude of a line ~ 1/T, their number in the bandwidth ~ T: filter weight sum_n 2^-(n 20/60)^2 = 6.4
+    # lines, |sin(pi n 0.31)| of the two edges on average 2 / pi
+    assert level["20kHz"] - level["400kHz"] == pytest.approx(20 * math.log10(6.39 * 2 / math.pi * 20 / 400), abs=1.0)
+
+
+def test_what_is_missing_is_named(loop, tmp_path):
+    p, d, st = loop
+    ev = d.evaluator(p)
+    SG.set_(d, None)
+    with pytest.raises(EM.EmissionError, match="No port has a signal"):
+        EM.emission(st, d, ev, "Sweep", _site())
+    SG.set_(d, _signals({"Gate": dict(Drive="Voltage")}, "1GHz"))
+    with pytest.raises(EM.EmissionError, match="No harmonic"):
+        EM.emission(st, d, ev, "Sweep", _site())
+    SG.set_(d, _signals({"Gate": dict(Drive="Voltage")}, "1MHz"))
+    with pytest.raises(EM.EmissionError, match="over a band"):
+        EM.emission(st, d, ev, "LastAdaptive", _site())

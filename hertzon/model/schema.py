@@ -796,6 +796,54 @@ INFINITE_SPHERE: list[Prop] = [
     P("ThetaStart", "angle", "0deg"), P("ThetaStop", "angle", "180deg"), P("ThetaStep", "angle", "10deg"),
 ]
 
+# What a port is connected to in operation (Edit Sources > Signals, model/signals.py)
+SIGNAL: list[Prop] = [
+    P("Drive", "choice", "Open", label="Connected to", choices=("Open", "Voltage", "Current", "Source", "Passive"),
+      help="Voltage or Current: the waveform is the voltage over the port, or the current into the design, whatever is around it "
+           "(the measured or simulated waveform of a switch). Source: a voltage source with R, L and C in series. Passive: only R, "
+           "L and C in series, such as a capacitor. Open: nothing"),
+    P("Waveform", "choice", "Trapezoid", choices=("Trapezoid", "Data")),
+    P("Low", "float", "0V", visible_if=("Waveform", "Trapezoid")), P("High", "float", "48V", visible_if=("Waveform", "Trapezoid")),
+    P("DutyCycle", "float", "50", label="Duty cycle (%)", visible_if=("Waveform", "Trapezoid"),
+      help="Time between the middles of the rising and the falling edge, in percent of the period"),
+    P("RiseTime", "float", "10ns", label="Rise time (0 to 100 %)", visible_if=("Waveform", "Trapezoid")),
+    P("FallTime", "float", "10ns", label="Fall time (0 to 100 %)", visible_if=("Waveform", "Trapezoid")),
+    P("RingAmplitude", "float", "0", label="Ringing (% of the step)", visible_if=("Waveform", "Trapezoid"),
+      help="A decaying oscillation after both edges; 0: none"),
+    P("RingFrequency", "freq", "150MHz", label="Ringing frequency", visible_if=("Waveform", "Trapezoid")),
+    P("RingDecay", "float", "20ns", label="Ringing decay time", visible_if=("Waveform", "Trapezoid"),
+      help="Time in which the ringing falls to 37 %"),
+    P("Column", "text", "", label="Waveform column", visible_if=("Waveform", "Data"),
+      help="Column of a loaded waveform file, 'file : column'"),
+    P("Delay", "float", "0ns", help="Shifts the waveform to later times"),
+    P("R", "float", "", help="Resistance in series; empty: none"),
+    P("L", "float", "", help="Inductance in series; empty: none"),
+    P("C", "float", "", help="Capacitance in series; empty: none (a short circuit at this place)"),
+]
+
+
+def has_signals(design) -> bool:
+    """The ports can carry signals: a driven full-wave solution, not one of terminals, modes of a cavity or static fields."""
+    return design.kind == "3d" and design.settings.get("SolutionType", "Modal") in ("Modal", "Planar MoM")
+
+
+LIMITS = ("EN 55032 Class A", "EN 55032 Class B", "Custom", "None")
+EMISSION: list[Prop] = [
+    P("Distance", "length", "10m", help="Antenna to the middle of the board, along the floor"),
+    P("Site", "choice", "Ground plane", choices=("Ground plane", "Free space"),
+      help="Ground plane: a test site with a metal floor up to 1 GHz, its reflection included; the antenna is moved up and down "
+           "and takes the largest value. Above 1 GHz the floor has absorbers: no reflection"),
+    P("TableHeight", "length", "0.8m", label="Height of the board", visible_if=("Site", "Ground plane")),
+    P("ScanStart", "length", "1m", label="Antenna height from", visible_if=("Site", "Ground plane")),
+    P("ScanStop", "length", "4m", label="Antenna height to", visible_if=("Site", "Ground plane")),
+    P("Up", "choice", "+Z", label="Axis pointing up", choices=("+Z", "-Z", "+X", "-X", "+Y", "-Y"),
+      help="Orientation of the board on the table: the model axis that points up"),
+    P("Limit", "choice", "EN 55032 Class B", label="Limit line", choices=LIMITS,
+      help="EN 55032 Class A is also the limit of EN IEC 61000-6-4 up to 1 GHz. Custom: the points in Limit points"),
+    P("LimitPoints", "text", "", label="Limit points", visible_if=("Limit", "Custom"),
+      help="Frequency in MHz and field in dBuV/m at this distance, for example '30 40; 230 40; 230 47; 1000 47'"),
+]
+
 SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Planar MoM", "Electrostatic")
 STATIC_TYPES = ("Electrostatic", "DC Conduction", "Magnetostatic")
 # Planar layered boards solved with the 2.5D method of moments (hertzon-mom, hertzon/solver/planar.py)
@@ -916,6 +964,10 @@ PLANAR_SETUP: list[Prop] = [
     P("MeshLevel", "choice", "Fast", label="Mesh", choices=("Fast", "Accurate"),
       help="Fast: cells of about a third of the narrowest line. Accurate: finer cells along narrow gaps between "
            "lines (coupled lines, filters), about twice the unknowns"),
+    P("ViaSpacing", "length", "", label="Thin out vias closer than", visible_if=("Board", "As drawn"),
+      help="Large boards with hundreds of vias need much memory (about 230 unknowns per via on four layers). With a distance, of "
+           "vias closer to each other than this that connect the same two copper areas only one is solved; the log says how many. "
+           "Empty: every via as drawn"),
     P("SaveFields", "bool", "False", label="E and H fields",
       help="Also compute E and H in and above the board at the solution frequency for Plot Fields (Mag_E, "
            "Vector_H ...), with Board 'Infinite' only. Takes extra time and memory for every port; the surface current is "

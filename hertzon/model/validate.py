@@ -476,6 +476,14 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
     elif design.spheres:
         add("Radiation", "ok", f"{len(design.spheres)} far field setup(s)")
 
+    if design.emissions:
+        from . import emission_sweep, signals
+        if not emission_sweep.has_sweep(design, ev):
+            add("Radiation", "warning", "Emission setup without a sweep that saves far fields between 30 MHz and 1 GHz")
+        wrong = signals.check(design, ev)
+        if wrong:
+            add("Radiation", "warning", f"Emission: {wrong}")
+
     # the installation: an empty metadata folder of an earlier EMerge (an update that could not remove it
     # completely) stopped every solve of 0.4.21 at the start; the solver reads past it now, the setup removes it
     from .. import pkgmeta

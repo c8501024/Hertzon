@@ -58,6 +58,7 @@ class PropertiesPanel(QWidget):
 
     edited = Signal(str)          # what changed ("model", "boundaries", ...)
     plotEdited = Signal(str, str)     # a plot under Field Overlays: its name before, its name now
+    emissionEdited = Signal()
     sphereEdited = Signal(str)        # a far field setup: its patterns on the model follow
     patternRequested = Signal(str)    # show the 3D pattern of this far field setup on the model
 
@@ -332,6 +333,23 @@ class PropertiesPanel(QWidget):
         self.tabs.setCurrentIndex(1)
         self.title.setText(name)
         self._plots_shown = self._plot_state()
+
+    def show_emission(self, name: str) -> None:
+        """An emission setup: distance, test site and limit line."""
+        self.clear()
+        es = next((x for x in self.doc.design.emissions if x.name == name), None)
+        if es is None:
+            return
+        self.target = ("emission", name)
+
+        def ch(k, v):
+            self.doc.checkpoint()
+            next(x for x in self.doc.design.emissions if x.name == name).props[k] = v
+            self.doc.commit("radiation", geometry=False)
+            self.emissionEdited.emit()
+        self._grid("General", schema.EMISSION, dict(es.props), ch)
+        self.tabs.setCurrentIndex(1)
+        self.title.setText(name)
 
     def _plot(self, name: str):
         return next((p for p in self.doc.design.field_plots if p.name == name), None)

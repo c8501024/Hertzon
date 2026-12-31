@@ -29,11 +29,13 @@ from ..solver.ffquant import monostatic_rcs, farfield_quantities, antenna_parame
 from ..solver.ffquant import ANTENNA_QUANTITIES, ANTENNA_POWER, ANTENNA_PASSES, antenna_series, antenna_pass_series
 from ..solver.ffquant import antenna_values
 from ..solver.ffquant import RCS_PASSES, rcs_pass_series
+from ..solver.emission import QUANTITIES as EMISSION_QUANTITIES, UNITS as EMISSION_UNITS
 from ..solver import static_results as SR
 from ..solver.expressions import (network, split_trace, output_variables, _FUNCS, _ast_eval,  # noqa: F401
                                   eval_expr, eval_trace, with_pairs)
 
 ANTENNA_KINDS = ("Antenna Parameters", "Antenna Parameters Table")
+EMISSION_KINDS = ("Emission", "Emission Table")       # radiated emission at the harmonics of the signals
 EIGEN_KIND = "Eigenmode Table"        # the eigenfrequencies and Q of an eigenmode solution, one row per mode
 EIGEN_QUANTITIES = ["Freq", "Q"]
 
@@ -75,7 +77,7 @@ def ff_trace(tr: str) -> tuple[str, str]:
 # units of the report quantities (linear); dB of them is "dB", of an area "dBsm"
 _QTY_UNITS = {"S": "", "Y": "S", "Z": "Ω", "VSWR": "", "Zo": "Ω", "Zwave": "Ω", "Gamma": "1/m", "Freq": "Hz", "F": "Hz",
               "RadiatedPower": "W", "AcceptedPower": "W", "IncidentPower": "W", "MaxU": "W/sr",
-              "ThetaAtMax": "deg", "PhiAtMax": "deg", "Energy": "J", "Power": "W", "Pass": ""}
+              "ThetaAtMax": "deg", "PhiAtMax": "deg", **EMISSION_UNITS, "Energy": "J", "Power": "W", "Pass": ""}
 _QTY_UNITS.update({q: "V/m" if q.endswith("_E") or q.startswith("E_") else "A/m" for q in NF_QUANTITIES})
 _PREFIX_UNITS = (("rE", "V"), ("NearE", "V/m"), ("NearH", "A/m"), ("BistaticRCS", "m²"), ("MonostaticRCS", "m²"))
 
@@ -287,6 +289,19 @@ def antenna_solution_list(doc) -> list[str]:
     return [x for s in doc.design.setups for x in _antenna_solutions(ResultStore(result_dir(doc, s.name)), s.name)]
 
 
+def emission_report(kind: str) -> tuple[list[str], dict]:
+    """(traces, properties) of a new emission report."""
+    if kind == "Emission Table":
+        return [q for q in EMISSION_QUANTITIES if q != "Emission"], {}
+    return ["EmissionHorizontal", "EmissionVertical", "Limit"], {
+        "xlog": "True", "trace:Limit": json.dumps({"color": "#c0392b", "style": "Dashed"})}
+
+
+def emission_solution_list(doc) -> list[str]:
+    """The sweeps with far fields."""
+    return [s for s in ff_solution_list(doc) if not s.endswith("LastAdaptive")]
+
+
 def ff_solution_list(doc) -> list[str]:
     """Solutions with stored far field surface fields (LastAdaptive and the sweeps that saved fields)."""
     if not doc.project.path:
@@ -361,6 +376,8 @@ def report_solution_list(doc, kind: str) -> list[str]:
         return eigen_solution_list(doc)
     if kind in ANTENNA_KINDS:
         return antenna_solution_list(doc)
+    if kind in EMISSION_KINDS:
+        return emission_solution_list(doc)
     if kind.startswith("Monostatic RCS"):
         return rcs_solution_list(doc)
     if kind in ("Radiation Pattern", "3D Polar Plot"):
@@ -412,6 +429,36 @@ def load_antenna(doc, solution: str, sphere: str, root=None) -> dict:
         return {"freq": x, "xaxis": "Pass", "solved": x, "antenna": vals}
     f, vals = antenna_series(st, doc.design, sphere, sol, doc.evaluator())
     return {"freq": f, "solved": f, "antenna": vals}
+
+
+_emissions: dict = {}             # the last emissions computed: a new marker must not take seconds
+
+
+def load_emission(doc, solution: str, name: str, table: bool = False) -> dict:
+    """The emission of a sweep at the place of an emission setup (table: only the highest peaks)."""
+    from ..model import signals as SG
+    from ..solver import emission as EM, farfield_post
+    setup, _, sol = [x.strip() for x in solution.partition(":")]
+    es = next((e for e in doc.design.emissions if e.name == name), None)
+    if es is None:
+        raise RuntimeError("Insert an emission setup first (Radiation > Insert Emission Setup)")
+    if not doc.project.path or not sol:
+        raise RuntimeError("Analyze a sweep with 'Save far fields (all frequencies)' first, for example from 30 MHz to 1 GHz")
+    st = ResultStore(result_dir(doc, setup))
+    key = [str(st.folder), sol, json.dumps([es.props, SG.get(doc.design), doc.design.variables, doc.project.variables], sort_keys=True)]
+    for n in (f"huygens_{sol}.npz", f"sparams_{sol}.npz"):
+        p = st.folder / n
+        key.append((p.stat().st_mtime_ns, p.stat().st_size) if p.exists() else None)
+    key = tuple(key)
+    if key not in _emissions:
+        ev = doc.evaluator()
+        r = farfield_post.RUN(f"Computing the emission '{name}'", lambda prog: EM.emission(st, doc.design, ev, sol, es.props, prog))
+        if len(_emissions) > 7:
+            _emissions.pop(next(iter(_emissions)))
+        _emissions[key] = r
+    r = _emissions[key]
+    rows = [int(np.argmin(abs(r["freq"] - w["freq"]))) for w in EM.worst(r)] if table else slice(None)
+    return {"freq": r["freq"][rows], "antenna": {q: r[q][rows] for q in EMISSION_QUANTITIES}, "emission": r, "setup": es}
 
 
 FAMILY_KINDS = ("Rectangular", "Smith Chart", "Data Table", "Antenna Parameters", "Antenna Parameters Table",
@@ -477,6 +524,8 @@ def x_axis(data: dict) -> tuple[np.ndarray, str, float]:
         return data["freq"], "Pass", 1.0
     if data.get("xaxis") == "Variable":
         return data["freq"], data["xlabel"], 1.0
+    if "emission" in data:                  # as test reports show it
+        return data["freq"] / 1e6, "Freq [MHz]", 1e-6
     if "static" in data:                    # a static solution: one value, no frequency
         return data["freq"], "DC", 1.0
     return data["freq"] / 1e9, "Freq [GHz]", 1e-9
@@ -774,13 +823,14 @@ class ReportWindow(QWidget):
     """One report (tab in the main area) with a trace editor on the left."""
 
     changed = Signal()
+    plotAt = Signal(str, str, float)        # emission report: "pattern" or "solve", solution, frequency in Hz
 
     def __init__(self, doc, report: Report, parent=None):
         super().__init__(parent)
         self.doc = doc
         self.report = report
         if report.kind not in ("Smith Chart", "Radiation Pattern", "3D Polar Plot", "Near Field Line", EIGEN_KIND) \
-                + ANTENNA_KINDS and not report.kind.startswith("Monostatic RCS"):
+                + ANTENNA_KINDS + EMISSION_KINDS and not report.kind.startswith("Monostatic RCS"):
             report.traces[:] = [explicit_magnitude(t) for t in report.traces]
         self._hidden: frozenset = frozenset()     # parts left out while a picture is saved
         self._has_solved = False
@@ -892,6 +942,21 @@ class ReportWindow(QWidget):
             form.addRow("Far field setup:", self.sphere)
             if self._family():
                 self._fill_solutions()
+        elif report.kind in EMISSION_KINDS:
+            self.sol.blockSignals(True)
+            self.sol.clear()
+            self.sol.addItems(emission_solution_list(doc) or [report.solution])
+            self.sol.setCurrentText(report.solution)
+            self.sol.blockSignals(False)
+            self.cat.addItems(["Emission"])
+            self.qty.addItems(EMISSION_QUANTITIES)
+            self.func.addItems(["<none>"])
+            self.emission = QComboBox()
+            self.emission.addItems([e.name for e in doc.design.emissions])
+            if report.props.get("emission"):
+                self.emission.setCurrentText(report.props["emission"])
+            self.emission.currentTextChanged.connect(lambda t: self._set_prop("emission", t))
+            form.addRow("Emission setup:", self.emission)
         elif report.kind == EIGEN_KIND:
             self.sol.blockSignals(True)
             self.sol.clear()
@@ -1079,7 +1144,7 @@ class ReportWindow(QWidget):
         split.addWidget(scroll)
         right = QWidget()
         rl = QVBoxLayout(right)
-        if report.kind in ("Data Table", "Monostatic RCS Table", "Antenna Parameters Table", EIGEN_KIND):
+        if report.kind in ("Data Table", "Monostatic RCS Table", "Antenna Parameters Table", "Emission Table", EIGEN_KIND):
             self.table = QTableWidget()
             from .columns import FitColumns
             self._columns = FitColumns(self.table)          # fitted to the values, the user can drag them
@@ -1409,7 +1474,7 @@ class ReportWindow(QWidget):
 
     def _fill_qty(self, *_):
         if self.report.kind in ("Radiation Pattern", "3D Polar Plot", "Near Field Line", EIGEN_KIND) + ANTENNA_KINDS \
-                or self.report.kind.startswith("Monostatic RCS"):
+                + EMISSION_KINDS or self.report.kind.startswith("Monostatic RCS"):
             return
         self.qty.clear()
         try:
@@ -2156,7 +2221,7 @@ class ReportWindow(QWidget):
 
     def _xy_plot(self) -> bool:
         """Line plot over frequency, passes or angle: markers, axis and trace properties."""
-        return self.report.kind in ("Rectangular", "Monostatic RCS", "Antenna Parameters", "Radiation Pattern",
+        return self.report.kind in ("Rectangular", "Monostatic RCS", "Antenna Parameters", "Emission", "Radiation Pattern",
                                     "Near Field Line")
 
     def _polar(self) -> bool:
@@ -2194,12 +2259,21 @@ class ReportWindow(QWidget):
             a.toggled.connect(lambda on: self._set_prop("delta", str(on)))
             if self.report.kind == "Radiation Pattern":
                 mk.addAction("Beamwidth / Side Lobes...", self.bandwidth_marker)
-            elif self.report.kind == "Near Field Line":
-                pass                        # no bandwidth over a distance
+            elif self.report.kind in ("Near Field Line", "Emission"):
+                pass                        # no bandwidth over a distance or of a spectrum
             else:
                 mk.addAction("Bandwidth...", self.bandwidth_marker)
             mk.addSeparator()
             mk.addAction("Clear All Markers", self._clear_markers)
+        if self.report.kind == "Emission" and ev.xdata is not None and ev.xdata > 0:
+            f = float(ev.xdata) * 1e6
+            am = m.addMenu(f"At {f / 1e6:.4g} MHz")
+            a = am.addAction("3D Radiation Pattern on the Model", lambda: self.plotAt.emit("pattern", self.sol.currentText(), f))
+            a.setEnabled(bool(self.doc.design.spheres))
+            if not self.doc.design.spheres:
+                a.setText("3D Radiation Pattern on the Model (insert a far field setup first)")
+            am.addAction("Set as Solution Frequency (for Current and Field Plots)...",
+                         lambda: self.plotAt.emit("solve", self.sol.currentText(), f))
         if self.report.kind == "Near Field Line":
             if ev.xdata is not None:
                 m.addAction("Skin Depth from Here (Exponential Fit)", lambda x=float(ev.xdata): self.skin_depth(x))
@@ -2355,7 +2429,7 @@ class ReportWindow(QWidget):
                         raise
                     continue
                 curves.append((with_unit(self.doc, tr) + suffix, xs, y))
-        if kind not in ("Data Table", "Antenna Parameters Table"):
+        if kind not in ("Data Table", "Antenna Parameters Table", "Emission Table"):
             xlabel = p.get("xlabel") or xlabel
         return xlabel, curves
 
@@ -2432,6 +2506,12 @@ class ReportWindow(QWidget):
             return self._field_trace(expr, sol, root)
         data = self._sol_data(sol, root)
         xs, _, _ = x_axis(data)
+        if self.report.kind == "Emission" and expr == "Limit":       # with its steps, not only at the harmonics
+            from ..solver import emission as EM
+            f = np.unique(np.r_[np.geomspace(xs[0] * 1e6, xs[-1] * 1e6, 1001), 230e6, 230.001e6, 1e9, 1.000001e9])
+            f = f[(f >= xs[0] * 1e6) & (f <= xs[-1] * 1e6)]
+            es = data["setup"]
+            return f / 1e6, EM.limit_line(es.props, self.doc.evaluator().length(es.props["Distance"]), f)
         v = eval_expr(data, expr, self._outvars())
         return xs, (np.abs(v) if np.iscomplexobj(v) else v.astype(float))
 
@@ -2503,6 +2583,10 @@ class ReportWindow(QWidget):
             if self.report.kind in ANTENNA_KINDS:
                 cache[key, root] = load_antenna(self.doc, key, self._sphere_name(), root)
                 return cache[key, root]
+            if self.report.kind in EMISSION_KINDS:
+                name = self.report.props.get("emission") or (self.doc.design.emissions[0].name if self.doc.design.emissions else "")
+                cache[key, root] = load_emission(self.doc, key, name, self.report.kind == "Emission Table")
+                return cache[key, root]
             _, _, data = load_solution(self.doc, key, root)
             if data is None:
                 raise RuntimeError(f"No solution data for '{key}'")
@@ -2558,7 +2642,7 @@ class ReportWindow(QWidget):
             self._draw_near()
         elif self.report.kind == EIGEN_KIND:
             self._draw_eigen()
-        elif self.report.kind in ("Data Table", "Antenna Parameters Table"):
+        elif self.report.kind in ("Data Table", "Antenna Parameters Table", "Emission Table"):
             self._draw_table()
         elif self.report.kind == "Smith Chart":
             self._draw_smith()
@@ -2638,7 +2722,7 @@ class ReportWindow(QWidget):
     def _data(self):
         if not self.doc.project.path:
             raise RuntimeError("Save and analyze the project first")
-        if self.report.kind in ANTENNA_KINDS:
+        if self.report.kind in ANTENNA_KINDS + EMISSION_KINDS:
             from ..solver.results import _safe
             setup, _, sol = [x.strip() for x in self.sol.currentText().partition(":")]
             root = self._variations()[0][1] if self._family() else None
@@ -2746,7 +2830,7 @@ class ReportWindow(QWidget):
         xs0, xlabel, scale = x_axis(data)
         passes = data.get("xaxis") == "Pass"
         var = data.get("xaxis") == "Variable"
-        unit = "" if passes else " GHz"
+        unit = "" if passes else " MHz" if "emission" in data else " GHz"
         if var:
             unit = f" {data['xunit']}" if data["xunit"] else ""
         LS = {"Solid": "-", "Dashed": "--", "Dotted": ":", "Dash-Dot": "-."}
@@ -2805,7 +2889,15 @@ class ReportWindow(QWidget):
             for a in (ax, ax2):
                 if a is not None:
                     flat_ylim(a, [c[2] for c in curves if c[3] is a])
+        if self.report.kind == "Emission":              # the zeros between the harmonics are not the subject
+            top = max(np.nanmax(c[2]) for c in curves if np.any(np.isfinite(c[2]))) if curves else 60.0
+            ax.set_ylim(max(ax.get_ylim()[0], top - 80), top + 6)
         self._apply_axes(ax, ax2)
+        if self.report.kind == "Emission" and p.get("xlog") == "True" and not p.get("xdiv"):      # 30, 50, 100 ... MHz
+            from matplotlib.ticker import FixedLocator, FuncFormatter, NullFormatter
+            ax.xaxis.set_major_locator(FixedLocator([30, 50, 100, 200, 300, 500, 1000, 2000, 3000, 6000]))
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+            ax.xaxis.set_minor_formatter(NullFormatter())
         ax.set_xlabel(p.get("xlabel") or xlabel)
         y1 = [t for t in self.report.traces if not self._style(t).get("y2")]
         y2 = [t for t in self.report.traces if self._style(t).get("y2")]
@@ -2833,8 +2925,24 @@ class ReportWindow(QWidget):
         what = ("tuning model; dashed line: solved value, solid line: slider value, shaded: lower accuracy. "
                 if var else
                 f"{len(solved) if solved is not None else 0} solved. ")
+        if "emission" in data:
+            self.info.setText(self._emission_text(data))
+            return
         self.info.setText(f"{len(data['freq'])} points, {what}"
                           "Double-click: marker. Right-click: markers, axes, traces, copy, templates.")
+
+    def _emission_text(self, data: dict) -> str:
+        """Conditions and result of an emission report in words."""
+        from ..solver import emission as EM
+        r, p = data["emission"], data["setup"].props
+        w = EM.worst(r, 1)
+        out = f"{p['Distance']}, {p['Site'].lower()}, {len(r['freq'])} harmonics of {1e-3 / r['period']:.5g} kHz. "
+        if w and np.isfinite(w[0]["Margin"]):
+            w = w[0]
+            out += f"Smallest margin to {p['Limit'] if p['Limit'] != 'Custom' else 'the limit'}: {w['Margin']:.1f} dB at " \
+                   f"{w['freq'] / 1e6:.5g} MHz, {w['polarization']}, antenna at {w['AntennaHeight']:.1f} m. "
+        warn = "".join(f"<br><span style='color:#b36b00'>{n}</span>" for n in r["notes"])
+        return theme.css(out + "Estimate for the board alone, no proof of compliance: cables and enclosure are not included." + warn)
 
     def _apply_axes(self, ax, ax2) -> None:
         p = self.report.props
@@ -3248,6 +3356,8 @@ class ReportWindow(QWidget):
             self.table.setItem(r, 0, QTableWidgetItem(f"{f[r]:.6g}"))
             for c, (_, y) in enumerate(cols):
                 self.table.setItem(r, c + 1, QTableWidgetItem(f"{y[r]:.6g}"))
+        if "emission" in data:
+            self.info.setText(self._emission_text(data))
 
     def _ff(self, root=None):
         """Far field quantities of the report solution at the chosen frequency (cached until refresh); root:
@@ -3273,7 +3383,7 @@ class ReportWindow(QWidget):
             (freqs[0][0] if freqs else 0)
         self._fill_ff_freq(freqs, k)
         from ..solver.ffquant import excited_quantities
-        q = excited_quantities(st, self.doc.design, ff, label, k)
+        q = excited_quantities(st, self.doc.design, ff, label, k, ev=self.doc.evaluator())
         q["_freq"] = float(ff[f"freq_{k}"][0])
         cache["ff", root] = q
         return q

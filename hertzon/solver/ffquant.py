@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..model import signals as SG
+
 ETA0 = 376.730313668
 
 
@@ -228,10 +230,11 @@ def excitation_weights(design, ports: list) -> dict[int, complex] | None:
     return w
 
 
-def excited_quantities(st, design, ff: dict, label: str, k: int, port: int | None = None) -> dict:
+def excited_quantities(st, design, ff: dict, label: str, k: int, port: int | None = None, ev=None) -> dict:
     """Far field quantities of the excitation set in Edit Sources: the far fields of the ports superposed
     with their amplitudes. Incident power = sum of the port powers, accepted power = a^H (I - S^H S) a,
-    radiated power from the superposed fields on the radiation surface. port: one port with 1 W instead."""
+    radiated power from the superposed fields on the radiation surface. port: one port with 1 W instead.
+    With active signals (model.signals) the amplitudes are those of the harmonic next to the frequency."""
     from .results import fem_waves
     ports = st.read_json("field_sources.json", None) or st.read_json("ports.json", []) or []
     f = float(ff[f"freq_{k}"][0])
@@ -242,7 +245,15 @@ def excited_quantities(st, design, ff: dict, label: str, k: int, port: int | Non
         i = int(np.argmin(np.abs(np.asarray(sp["freq"], float) - f)))
         if abs(float(sp["freq"][i]) - f) <= 1e-6 * max(f, 1.0):
             S = np.asarray(sp["S"][i])
-    w = None if port is not None else excitation_weights(design, ports)
+    note = None
+    if port is None and design is not None and SG.active(design) and \
+            not any(p.get("kind") == "Incident Plane Wave" for p in ports):
+        from .emission import harmonic_text, port_waves
+        ev = design.evaluator(None) if ev is None else ev
+        w, n = port_waves(st, design, ev, label, f)
+        note = harmonic_text(design, ev, n)
+    else:
+        w = None if port is not None else excitation_weights(design, ports)
     nums = [int(p["number"]) for p in ports]
     if w is None and S is not None and sp.get("z0_solver") is not None and S.shape[0] == len(nums):
         # renormalized ports: 1 W in the reference impedance of the port, the others terminated in theirs,
@@ -276,7 +287,10 @@ def excited_quantities(st, design, ff: dict, label: str, k: int, port: int | Non
         prad = float(sum(abs(w[n]) ** 2 * float(ff.get(f"Prad_{k}_{n}", [0.0])[0]) for n in w))
     one = {key: ff[key] for key in ("theta", "phi", "E0") if key in ff}
     one.update({f"E_{k}_0": E, f"Prad_{k}_0": np.array([prad]), f"freq_{k}": ff[f"freq_{k}"]})
-    return farfield_quantities(one, 0, k, None, pin=pin, pacc=pacc, ploss=loss_power(st, label, f, w))
+    q = farfield_quantities(one, 0, k, None, pin=pin, pacc=pacc, ploss=loss_power(st, label, f, w))
+    if note:
+        q["_signals"] = note
+    return q
 
 
 def loss_power(st, label: str, f: float, w: dict[int, complex]) -> float | None:
@@ -314,7 +328,7 @@ def antenna_series(st, design, sphere: str, label: str, ev=None) -> tuple[np.nda
     port = _first_port(ff)
     ks = sorted({int(k.split("_")[1]) for k in ff if k.startswith("E_") and k.endswith(f"_{port}")})
     f = np.array([float(ff[f"freq_{k}"][0]) for k in ks])
-    rows = [antenna_values(excited_quantities(st, design, ff, label, k)) for k in ks]
+    rows = [antenna_values(excited_quantities(st, design, ff, label, k, ev=ev)) for k in ks]
     o = np.argsort(f)
     return f[o], {n: np.array([rows[i][n] for i in o], float) for n in ANTENNA_QUANTITIES}
 
@@ -330,7 +344,7 @@ def record_antenna_pass(st, design, ev, step: int) -> None:
             continue
         port = _first_port(ff)
         ks = sorted({int(k.split("_")[1]) for k in ff if k.startswith("E_") and k.endswith(f"_{port}")})
-        vals = [antenna_values(excited_quantities(st, design, ff, "LastAdaptive", k)) for k in ks]
+        vals = [antenna_values(excited_quantities(st, design, ff, "LastAdaptive", k, ev=ev)) for k in ks]
         rows = [r for r in data.get(sph.name, []) if r.get("pass", 0) < step]     # a new run restarts
         rows.append({"pass": int(step), "freq": [float(ff[f"freq_{k}"][0]) for k in ks], "values": vals})
         data[sph.name] = rows

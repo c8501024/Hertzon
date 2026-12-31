@@ -43,14 +43,14 @@ def model_key(project, design, setup) -> str:
 
     from ..model.schema import is_planar
     d = asdict(design)
-    for k in ("reports", "field_plots", "spheres", "notes", "name", "setups", "optimetrics", "parametrics"):
+    for k in ("reports", "field_plots", "spheres", "emissions", "notes", "name", "setups", "optimetrics", "parametrics"):
         d.pop(k, None)
     # equations of the Fields Calculator are post-processing (and left out, the keys of solutions of 0.2.3 and
     # earlier stay valid)
     d.pop("field_exprs", None)
     d.pop("field_funcs", None)
     if isinstance(d.get("settings"), dict):
-        d["settings"] = {k: v for k, v in d["settings"].items() if k not in ("OutputVariables", "Sources", "FieldType",
+        d["settings"] = {k: v for k, v in d["settings"].items() if k not in ("OutputVariables", "Sources", "Signals", "FieldType",
                                                                        "DifferentialPairs")}
     objs = []
     for o in d.get("objects", []):
@@ -119,6 +119,8 @@ def setup_key(setup, design=None) -> str:
     d.pop("name", None)
     d["props"] = _legacy_values(d.get("props", {}))
     d.get("props", {}).pop("SaveFields", None)
+    if d["props"].get("ViaSpacing", "") == "":
+        d["props"].pop("ViaSpacing", None)     # empty is the state of setups saved before the option existed
     if d["props"].get("Board") == "Infinite" or design is not None and not is_planar(design):
         d["props"].pop("Board", None)          # Infinite is the state of setups saved before the option existed
     for sw in d.get("sweeps", []):

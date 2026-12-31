@@ -263,6 +263,37 @@ class BoardExtractor(Extractor):
                 "interface": i}
 
 
+def thin_vias(model: PlanarModel, spacing: float) -> None:
+    """Of vias closer to each other than `spacing` that connect the same two copper areas only one stays: the one nearest to
+    the middle of the group. Vias that carry the same current side by side cost unknowns and change little."""
+    from shapely.geometry import Point
+    from shapely.strtree import STRtree
+    trees = {i: (STRtree(ps), ps) for i, ps in ((i, _polys(m)) for i, m in model.metal.items())}
+
+    def area(i, v):
+        tree, _ = trees.get(i, (None, None))
+        hit = tree.query(Point(v["x"], v["y"]), predicate="intersects") if tree is not None else []
+        return int(hit[0]) if len(hit) else None
+    groups: dict = {}
+    for k, v in enumerate(model.vias):
+        ends = tuple(sorted((i, area(i, v)) for i in (v["from"], v["to"])))
+        # a via without copper at an end stays as it is
+        groups.setdefault(ends if all(a is not None for _, a in ends) else k, []).append(k)
+    keep = []
+    for ks in groups.values():
+        xy = np.array([[model.vias[k]["x"], model.vias[k]["y"]] for k in ks])
+        left = list(np.lexsort((xy[:, 1], xy[:, 0])))
+        while left:
+            near = [j for j in left if np.hypot(*(xy[j] - xy[left[0]])) < spacing * (1 - 1e-9)]
+            keep.append(ks[near[int(np.argmin(np.hypot(*(xy[near] - xy[near].mean(0)).T)))]])
+            left = [j for j in left if j not in near]
+    n = len(model.vias)
+    if len(keep) < n:
+        model.vias = [model.vias[k] for k in sorted(keep)]
+        model.notes.append(f"{n} vias thinned out to {len(keep)}: of vias closer than {spacing * 1e3:g} mm that connect the same "
+                           "copper areas one is solved (setup option)")
+
+
 def board_geometry(model: PlanarModel) -> dict:
     """The geometry dictionary of hertzon_mom.BoardModel."""
     from shapely.geometry import mapping
@@ -312,7 +343,8 @@ def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
         t = time.time()
         r = m.sweep(f, z0=z0, power=with_fields, log=log, warn=warn)
     except MemoryError as e:
-        raise PlanarError(f"Out of memory: {e}. Use the mesh Fast, a lower highest frequency, or 'Board' = 'Infinite'") from e
+        raise PlanarError(f"Out of memory: {e}. Use the mesh Fast, a lower highest frequency, 'Thin out vias' in the setup for a board "
+                          "with many vias, or 'Board' = 'Infinite'") from e
     except ValueError as e:
         raise PlanarError(str(e)) from e
     out["unknowns"], seconds = int(r.unknowns), time.time() - t
@@ -355,7 +387,7 @@ def save_sources(store, label: str, model: PlanarModel, r, ks) -> None:
     """huygens_<label>.npz: what radiates at the frequencies number ks of a result for 1 W into each port, for
     sphere_fields: the arrays of BoardSweep.sources and the powers."""
     ks = np.unique(ks)
-    ho = {"planar": np.array([1]), "board": np.array([model.z[0]]), "stamp": np.array([int(time.time() * 1000) % 2 ** 31]),
+    ho = {"planar": np.array([1]), "board": np.array([model.z[0]]), "outline": np.array(model.outline), "stamp": np.array([int(time.time() * 1000) % 2 ** 31]),
           "numbers": np.array([int(p["number"]) for p in model.ports])}
     blocks = []
     for i, src in enumerate(r.sources(ks)):

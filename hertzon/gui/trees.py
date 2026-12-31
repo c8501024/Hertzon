@@ -306,6 +306,8 @@ class ProjectTree(QTreeWidget):
             g.setHidden(static)          # an electrostatic field has no far field
             for sp in des.spheres:
                 self._item(g, sp.name, ("sphere", sp.name))
+            for es in des.emissions:
+                self._item(g, es.name, ("emission", es.name))
         defs = self._item(root, "Definitions", ("group", "Definitions"))
         self._item(defs, f"Materials ({len(proj.materials)} project)", ("materials",))
         self._item(defs, f"Project Variables ({len(proj.variables)})", ("projvars",))

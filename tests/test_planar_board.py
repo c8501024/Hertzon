@@ -430,3 +430,27 @@ def test_install_check(capsys):
     from hertzon.solver.planar_tune import check
     assert check(str(EXAMPLES / "Microstrip.hzn")) == 0
     assert "board as drawn" in capsys.readouterr().out
+
+
+def test_vias_side_by_side_are_thinned_out_on_request():
+    from shapely.geometry import box
+    from hertzon.solver.keys import setup_key
+    from hertzon.solver.planar import PlanarModel, via_spacing
+    from hertzon.solver.planar_board import thin_vias
+    left, right = box(0, 0, 10e-3, 10e-3), box(10.1e-3, 0, 20e-3, 10e-3)          # two nets on top over one ground
+    m = PlanarModel(z=[0, 1e-3], layers=[], planes=[], metal={0: box(0, 0, 20e-3, 10e-3), 1: left.union(right)})
+    m.vias = [{"x": x * 1e-3, "y": y * 1e-3, "r": 2e-4, "n": 8, "from": 1, "to": 0, "name": f"v{x}{y}"}
+              for x in (1, 2, 3, 9.8, 10.4, 19) for y in (4, 5, 6)]
+    thin_vias(m, 2.5e-3)
+    xy = [(round(v["x"] * 1e3, 1), round(v["y"] * 1e3, 1)) for v in m.vias]
+    assert len(xy) < 9 and (19, 5) in xy
+    assert any(9 < x < 10 for x, _ in xy) and any(10 < x < 11 for x, _ in xy)     # near each other, not the same net
+    assert "18 vias thinned out" in m.notes[-1]
+    p, d = _inverted_f()
+    st = d.setups[0]
+    key = setup_key(st, d)
+    assert via_spacing(st, d.evaluator(p)) == 0
+    st.props["ViaSpacing"] = "3mm"
+    assert via_spacing(st, d.evaluator(p)) == pytest.approx(3e-3) and setup_key(st, d) != key
+    st.props.pop("ViaSpacing")
+    assert setup_key(st, d) == key

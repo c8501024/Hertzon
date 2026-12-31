@@ -159,6 +159,7 @@ iterate by hand, and the fewer tokens and the smaller the models it needs:
   the Poynting flux through a face (`evaluate_fields`), the power budget per port and the losses per object
   (`get_power_budget`), Edit Sources (`set_sources`: power and phase per port, so fields and far fields of an
   array are superposed without a new solve), pictures drawn by Hertzon itself (`show_result`),
+  the radiated emission of a power board with its switching signals (`set_signals`, `set_emission_setup`),
   and field animations over phase, frequency or excitation, also as GIF (`animate_field_plot`).
 - **Next: topology optimization.** From the author's research on pixelated antennas
   ([Mair & Baumgarten, Sci. Rep. 14, 26664, 2024](https://doi.org/10.1038/s41598-024-77695-x)): instead of

@@ -165,12 +165,14 @@ gain and efficiency over 201 frequencies, and the same model for 3D FEM
 - **Ground**: the metal as it is drawn, on any face, also with slots, or none. The space around the board is open on all sides, with or
   without Auto Open, so a ground on the bottom must be drawn.
 - **Vias**: conductor cylinders from one face of a layer to another. A via connects all metal it touches on its way; draw a
-  hole around it where it shall pass through a plane.
+  hole around it where it shall pass through a plane. For boards with very many vias the setup option *Thin out vias closer than*
+  solves only one of the vias that connect the same two copper areas within this distance (empty, the default: every via).
 - **Ports**: Lumped Ports with a real impedance, either a vertical sheet from a ground to a line above or below it, or a flat
   sheet across a gap in the metal of one face, as inverted-F antennas on one face need it. No feed line is added outside the port.
 - **Results**: S-parameters, surface currents of all faces, and the far field in all directions, also below the board.
   With *Save far fields (all frequencies)* in a sweep, gain and efficiency over frequency. The log says where the
-  power goes: radiated, lost in the metal, lost in the substrate, reflected. E and H fields in the volume are not
+  power goes: radiated, lost in the metal, lost in the substrate, reflected. With switching signals at the ports, the radiated
+  emission against a limit line ([EMISSION.md](EMISSION.md)). E and H fields in the volume are not
   available.
 - **Accuracy**: compared with fine 3D FEM meshes, resonances within about 0.3 % and the radiation efficiency within 2 points
   on the [boards tested](#small-boards-as-drawn). The conductor loss of microstrip lines is within about 10 % of the exact value.

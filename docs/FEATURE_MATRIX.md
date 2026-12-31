@@ -175,13 +175,14 @@ Details in [CIRCUIT.md](CIRCUIT.md).
 | Diplexer design: Tools > Design Wizard > Hairpin diplexer / triplexer (two hairpin filters on a T-junction, per-channel masks and isolation, the diplexer as a circuit and a space mapping optimization with it as the fast model) | ✔ |
 | Antenna design toolkit: Tools > Design Wizard > Rectangular patch (frequency and substrate in; transmission line model, inset feed, setup, sweep, far-field sphere and optimization of length and inset on the return loss at the design frequency, on the adaptive solution, with the Derivative Trust Region) | ✔ |
 | Fields calculator: named equations of E, H, J, Js, S and the network data (S, Y, Z, VSWR), typeset formula editor, units | ✔ Results > Calculator (Equations tab); integrals over lines, faces, volumes and cut planes, flux, circulation, max/min/avg, point values, curl, div, grad, cylindrical and spherical components, on the solver's elements; library of loss, energy, Q, voltage, current and power; import/export ([tutorial](TUTORIAL.md#8-your-own-quantities-with-equations)) |
+| Radiated emission of power boards | ◐ experimental: Results > Edit Sources > Signals (voltages, currents, R-L-C at the ports, waveforms from CSV), Simulation > Radiation > Insert Emission Setup, Results > Create Emission Report (3 m, 10 m or any distance over a metal floor, limit lines EN 55032 or own); the board alone, no cables ([EMISSION.md](EMISSION.md)) |
 | Fields report (values computed from the fields over frequency) | ✔ Results > Create Fields Report (Rectangular Plot, Data Table); frequencies with saved fields |
 | Solve with HPC / distributed | ◐ (threads per solve, parallel sweep points) |
 | Solve on another computer / in the cloud | ◐ experimental: computer in the local network (remote service, pairing code) or a cloud server created per session (Hetzner Cloud; Amazon Web Services, Google Cloud, Microsoft Azure untested); **Solve on** in the status bar ([REMOTE.md](REMOTE.md)) |
 
 ## Extras
 
-* **AI assistants (MCP):** an MCP server with 68 tools for Claude Code, the Claude desktop app, Codex, VS Code and Antigravity
+* **AI assistants (MCP):** an MCP server with 71 tools for Claude Code, the Claude desktop app, Codex, VS Code and Antigravity
   (modelling, solving, results, Fields Calculator values, power budget, optimizers, tuning, circuits, board, cloud
   targets), plus a **Claude plugin** with four skills, two commands and a results pane ([MCP.md](MCP.md)).
 * **AI Chat in the window (experimental):** Claude Code, Gemini CLI, Antigravity or Codex, or **Local AI**, an open language

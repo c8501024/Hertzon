@@ -744,9 +744,15 @@ def add_boards(project, design) -> dict[str, str]:
     return out
 
 
-def extract(project, design, ev, frequency: float, log=None, finite: bool = False) -> PlanarModel:
+def via_spacing(setup, ev) -> float:
+    """Setup option "Thin out vias closer than" in m, 0 without it."""
+    text = str(setup.props.get("ViaSpacing", "") or "").strip()
+    return ev.length(text) if text and finite_board(setup) else 0.0
+
+
+def extract(project, design, ev, frequency: float, log=None, finite: bool = False, spacing: float = 0.0) -> PlanarModel:
     """Build the design into a scratch gmsh model and read it as a layered board. finite: a board that ends at its
-    outline (finite_board of the setup)."""
+    outline (finite_board of the setup); spacing: its vias are thinned out to this distance (via_spacing)."""
     import gmsh
     from ..kernel import occ as K
     if finite:
@@ -764,7 +770,11 @@ def extract(project, design, ev, frequency: float, log=None, finite: bool = Fals
         ctx = K.build_design(design, ev, names=K.model_names(design))
         if ctx.errors:
             raise PlanarError("; ".join(f"Geometry error in '{n}': {e}" for n, e in ctx.errors.items()))
-        return Reader(project, design, ev, ctx.built, frequency, log=log).run()
+        model = Reader(project, design, ev, ctx.built, frequency, log=log).run()
+        if finite and spacing > 0:
+            from .planar_board import thin_vias
+            thin_vias(model, spacing)
+        return model
     finally:
         gmsh.model.remove()
         if current:
@@ -1067,7 +1077,7 @@ class PlanarRun:
         t = time.time()
         f0, sweeps = planar_frequencies(self.setup, self.ev, self.only_sweep(keys["model_key"]))
         finite = finite_board(self.setup)
-        model = extract(self.project, self.design, self.ev, f0, finite=finite)
+        model = extract(self.project, self.design, self.ev, f0, finite=finite, spacing=via_spacing(self.setup, self.ev))
         for n in model.notes:
             info(n)
         info(f"Planar model: {len(model.layers)} layer(s), metal on {len(model.metal)} interface(s), "
