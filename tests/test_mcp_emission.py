@@ -62,6 +62,12 @@ def test_signals_setup_and_report(server, board, tmp_path):  # noqa: F811
     out = _call(server, "get_project", project=board)
     assert out["emission_setups"][0]["name"] == "Emission1" and len(json.dumps(out["settings"])) < 3000
     assert "far fields" in _call(server, "get_results", True, project=board, kind="emission")
+    r = _call(server, "set_report", project=board, kind="Emission Pattern")
+    assert r["traces"][0] == "Emission" and r["traces"][-1] == "Limit"
+    assert _call(server, "set_report", project=board, kind="Emission by Source")["kind"] == "Emission"
+    out = _call(server, "set_field_plot", project=board, quantity="EmissionPattern", attributes={"freq": "148MHz", "scale": 1})
+    assert out["props"]["emission"] == "Emission1" and out["props"]["scale"] == "1"
+    assert "height" in _call(server, "set_field_plot", True, project=board, quantity="NearMagneticField", attributes={"height": "-1mm"})
     assert _call(server, "delete", project=board, names=["Emission1"])["deleted"] == ["Emission1"]
     assert _call(server, "set_signals", project=board, reset=True)["problem"]
 
@@ -80,6 +86,7 @@ def test_emission_result(server, tmp_path):  # noqa: F811
     top = out["peaks"][0]
     assert top["polarization"] == "vertical" and top["freq_MHz"] == pytest.approx(147.6, abs=3)
     assert top["margin_dB"] == pytest.approx(15.1, abs=1) and "no proof" in out["meaning"]
+    assert sum(top["sources_percent"].values()) == pytest.approx(100, abs=1) and top["sources_percent"]["High_side"] > 60
     top = out["peaks_all_angles"][0]                 # straight up, where no antenna of a test site is
     assert top["elevation_deg"] == 90 and top["freq_MHz"] == pytest.approx(953.6, abs=10)
     assert top["margin_dB"] == pytest.approx(12.9, abs=1)

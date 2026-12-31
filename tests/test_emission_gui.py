@@ -63,11 +63,18 @@ def _solved():
         asked.append((at, height))
         a = np.arange(361.0)
         v = 10 + 20 * np.log10(np.maximum(abs(np.cos(np.radians(a))), 1e-4))
-        return {"freq": at, "Azimuth": a, "EmissionHorizontal": v - 5, "EmissionVertical": v, "Emission": v, "Limit": n[:361] + 30,
+        return {"freq": at, "measured": np.array([90.0]), "EmissionFullTurn": v, "Azimuth": a, "EmissionHorizontal": v - 5, "EmissionVertical": v, "Emission": v, "Limit": n[:361] + 30,
                 "Margin": 30 - v, "EmissionAllAngles": n[:361] + 11, "AntennaHeight": n[:361] + (height or 1)}
+
+    def pattern(at):
+        t, p = np.meshgrid(np.radians(np.arange(181)), np.radians(np.arange(361)), indexing="ij")
+        v = 1e-5 * np.sqrt(np.cos(t) ** 2 + (np.sin(t) * np.cos(p)) ** 2)
+        return {"freq": at, "all": v, "parts": {"High_side": 0.8 * v, "Low_side": 0.2 * v}, "R": np.eye(3), "limit": 2e-5}
     return {"freq": f, "Emission": level, "EmissionHorizontal": level - 5, "EmissionVertical": level, "Limit": lim,
             "Margin": lim - level, "AntennaHeight": n + 1, "Azimuth": n, "EmissionAllAngles": every, "MarginAllAngles": lim - every,
-            "ElevationAllAngles": n + 90, "AzimuthAllAngles": n, "over_azimuth": over, "bytes": 1, "Vertical": n == 0,
+            "ElevationAllAngles": n + 90, "AzimuthAllAngles": n, "over_azimuth": over, "bytes": 1,
+            "EmissionFullTurn": level, "groups": ["High_side", "Low_side"], "shares": lambda k: {"High_side": 80.0, "Low_side": 20.0},
+            "Emission_High_side": level - 1, "Emission_Low_side": level - 9, "pattern": pattern, "Vertical": n == 0,
             "period": 1e-6, "solved": f[::10], "notes": []}, asked
 
 
@@ -102,6 +109,7 @@ def test_all_angles_and_over_the_turntable(window, monkeypatch):
     # the table: the peaks of the test site and the one that only another angle shows
     window.create_report("Emission Table")
     head, rows = window.report_tabs[window.des.reports[-1].name]._export_rows()
+    assert head[-2:] == ["Share_High_side [%]", "Share_Low_side [%]"] and rows[0][-2:] == [80, 20]
     assert round(rows[0][0]) == 148 and 700 in [round(x[0]) for x in rows]
 
 
@@ -122,3 +130,91 @@ def test_setup_dialog_takes_empty_steps(window, monkeypatch):
     assert es.props["AngleStep"] == es.props["HeightStep"] == ""
     es.props["AngleStep"] = "45deg"
     assert D.edit_emission(window, window.doc, es) and es.props["AngleStep"] == "45deg" and not said
+
+
+def test_polar_cuts(window, monkeypatch):
+    """The report by direction: three cuts with the limit, one cut with the measured angle, the exported curves as drawn."""
+    from hertzon.gui import reports as R
+    from hertzon.solver import emission as EM
+    result, _ = _solved()
+    monkeypatch.setattr(EM, "emission", lambda *a, **k: result)
+    monkeypatch.setattr(R, "_emissions", {})
+    window.create_report("Emission Pattern", props={"freq": "148MHz"})
+    r = window.des.reports[-1]
+    tab = window.report_tabs[r.name]
+    assert [a.get_title() for a in tab.fig.axes] == ["Horizontal", "Vertical at 0 deg", "Vertical at 90 deg"]
+    assert "20 µV/m" in tab.info.text() and "148 MHz" in tab.info.text()
+    r.props["cut"] = "Horizontal"
+    tab.refresh()
+    ax, = tab.fig.axes
+    drawn = {x.get_label(): x for x in ax.lines if not x.get_label().startswith("_")}
+    assert np.max(drawn["Emission"].get_ydata()) == pytest.approx(10) and drawn["Limit"].get_ydata()[0] == pytest.approx(20)
+    assert np.degrees(drawn["Measured angles"].get_xdata()) == pytest.approx([90])
+    curves = {n: (x, y) for n, x, y in tab._export_curves()[1]}
+    assert curves["Emission [µV/m]"][1] == pytest.approx(drawn["Emission"].get_ydata()) and len(curves["Measured [µV/m]"][0]) == 1
+    r.props["scale"] = "dBµV/m"
+    tab.refresh()
+    assert np.max(tab.cut_curves("Horizontal")[0][2]) == pytest.approx(20)
+    assert "+X" in [t.get_text() for t in tab.fig.axes[0].get_xticklabels()][0]
+
+
+def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
+    """Right click on Results > EMC Test: the picture follows the choices, OK makes the emission setup and the reports."""
+    from PySide6.QtWidgets import QDialog, QMenu
+    from hertzon.gui import emc_test as T
+    m = QMenu()
+    window._fill_report_menu(m)
+    assert m.actions()[0].text() == "EMC Test..."
+    seen = []
+
+    def choose(dlg):
+        dlg.show()
+        dlg.standard.setCurrentIndex(dlg.standard.findData("FCC Part 15 Class B"))
+        assert "Converted" in dlg.limit.text()
+        dlg.distance.setCurrentText("3m")
+        assert "Converted" not in dlg.limit.text() and "40 dBµV/m to 88 MHz" in dlg.limit.text()
+        dlg.distance.setCurrentText("three")
+        assert not dlg.buttons.button(dlg.buttons.StandardButton.Ok).isEnabled()
+        dlg.distance.setCurrentText("3m")
+        before = dlg.picture.grab().toImage()
+        dlg.up.setCurrentIndex(dlg.up.findData("+X"))
+        dlg.turn.setCurrentIndex(dlg.turn.findData("90deg"))
+        dlg.first.setText("45deg")
+        assert dlg.picture.grab().toImage() != before
+        assert np.degrees(dlg.picture.site.measured) == pytest.approx([45, 135, 225, 315])
+        for b, kind, angles in dlg.boxes:
+            b.setChecked(kind in ("Emission", "Emission Angle") and angles in ("", "sources"))
+        seen.append(dlg)
+        return QDialog.Accepted
+    monkeypatch.setattr(T.EmcTestDialog, "exec", choose)
+    n = len(window.des.reports)
+    window.emc_test()
+    es = window.des.emissions[-1]
+    assert es.name == "FCC_Part_15_Class_B_3m"
+    assert {k: es.props[k] for k in ("Distance", "Up", "AngleStep", "AngleStart", "Limit", "TableHeight")} == {
+        "Distance": "3m", "Up": "+X", "AngleStep": "90deg", "AngleStart": "45deg", "Limit": "FCC Part 15 Class B", "TableHeight": "0.8m"}
+    made = window.des.reports[n:]
+    assert [r.kind for r in made] == ["Emission", "Emission", "Emission Angle"] and all(r.props["emission"] == es.name for r in made)
+    assert made[1].traces == ["Emission", "Emission_High_side", "Emission_Low_side", "Limit"]
+    window.doc.undo()
+    assert es.name not in [e.name for e in window.des.emissions]
+
+
+def test_plots_of_the_board_in_operation(window, monkeypatch):
+    """EmissionPattern and NearMagneticField: settings in Properties, a wrong value is refused, no plot without a solution."""
+    from hertzon.gui import plot_props as PP, site_fields as SF
+    from PySide6.QtWidgets import QMessageBox
+    said = []
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: said.append(a[2])))
+    window.plot_site_field("NearMagneticField", ask=False)
+    assert "Analyze" in said[0]
+    window.plot_site_field("EmissionPattern", ask=False, freq="148MHz")
+    fp = window.des.field_plots[-1]
+    props, vals, maps = PP.rows(window.doc, fp)
+    assert vals["emission"] == "Emission_10m" and vals["freq"] == "148MHz"
+    assert next(p for p in props if p.name == "source").choices == ("All", "High_side", "Low_side")
+    PP.apply(window.doc, fp, "scale", "2", maps)
+    assert fp.props["scale"] == "2"
+    with pytest.raises(ValueError):
+        PP.apply(window.doc, fp, "freq", "fast", maps)
+    assert SF.reason(window.doc, SF.EMISSION) == ""

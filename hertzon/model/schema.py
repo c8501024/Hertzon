@@ -816,6 +816,9 @@ SIGNAL: list[Prop] = [
     P("Column", "text", "", label="Waveform column", visible_if=("Waveform", "Data"),
       help="Column of a loaded waveform file, 'file : column'"),
     P("Delay", "float", "0ns", help="Shifts the waveform to later times"),
+    P("Group", "text", "", label="Belongs to",
+      help="Ports with the same name here count as one source, such as the switches of one half bridge. The emission reports show how "
+           "much each source radiates. Empty: the port alone"),
     P("R", "float", "", help="Resistance in series; empty: none"),
     P("L", "float", "", help="Inductance in series; empty: none"),
     P("C", "float", "", help="Capacitance in series; empty: none (a short circuit at this place)"),
@@ -827,7 +830,8 @@ def has_signals(design) -> bool:
     return design.kind == "3d" and design.settings.get("SolutionType", "Modal") in ("Modal", "Planar MoM")
 
 
-LIMITS = ("EN 55032 Class A", "EN 55032 Class B", "Custom", "None")
+LIMITS = ("EN 55032 Class A", "EN 55032 Class B", "EN 55011 Group 1 Class A", "EN 55011 Group 1 Class B", "EN IEC 61000-6-4",
+          "EN IEC 61000-6-3", "FCC Part 15 Class A", "FCC Part 15 Class B", "Custom", "None")
 EMISSION: list[Prop] = [
     P("Distance", "length", "10m", help="Antenna to the middle of the board, along the floor"),
     P("Site", "choice", "Ground plane", choices=("Ground plane", "Free space"),
@@ -846,7 +850,9 @@ EMISSION: list[Prop] = [
     P("Up", "choice", "+Z", label="Axis pointing up", choices=("+Z", "-Z", "+X", "-X", "+Y", "-Y"),
       help="Orientation of the board on the table: the model axis that points up"),
     P("Limit", "choice", "EN 55032 Class B", label="Limit line", choices=LIMITS,
-      help="EN 55032 Class A is also the limit of EN IEC 61000-6-4 up to 1 GHz. Custom: the points in Limit points"),
+      help="EN 55032: multimedia equipment. EN 55011: industrial, scientific and medical equipment, Class A up to 20 kVA. "
+           "EN IEC 61000-6-4 and -6-3: industrial and residential areas. FCC Part 15: digital devices in the USA. Class A is for "
+           "commercial, Class B for residential use. Custom: the points in Limit points"),
     P("LimitPoints", "text", "", label="Limit points", visible_if=("Limit", "Custom"),
       help="Frequency in MHz and field in dBuV/m at this distance, for example '30 40; 230 40; 230 47; 1000 47'"),
 ]

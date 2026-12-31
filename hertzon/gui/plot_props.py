@@ -8,6 +8,7 @@ from ..model import schema
 from ..model.schema import P
 from . import fields as F
 from . import radiation as R
+from . import site_fields as SF
 
 PLANES = ("XY", "YZ", "XZ")
 
@@ -64,6 +65,12 @@ def rows(doc, fp) -> tuple[list, dict[str, str], dict[str, dict]]:
                 ("range", "Dynamic range [dB]", "The pattern is drawn down to this many dB below its maximum"),
                 ("scale", "Size [x model size]", "Radius of the maximum over the diagonal of the model")):
             add(key, "text", label, fp.props.get(key) or R.DEFAULTS[key], help=tip)
+        return props, vals, maps
+    if fp.quantity in SF.KINDS:
+        add("PlotSolution", "choice", "Solution", fp.solution, _with(SF.solutions(doc, fp.quantity), fp.solution))
+        for p in SF.fields_of(doc, fp):
+            props.append(p)
+            vals[p.name] = fp.props.get(p.name, p.default)
         return props, vals, maps
     if fp.quantity == "Mesh":
         add("Quality", "choice", "Element quality", fp.props.get("Quality", "None"), tuple(F.MESH_QUALITY))
@@ -124,6 +131,8 @@ def apply(doc, fp, key: str, text: str, maps: dict[str, dict]) -> None:
         if not name or any(p.name == name for p in doc.design.field_plots if p.name != fp.name):
             raise ValueError(f"A plot named '{name}' already exists" if name else "The plot needs a name")
         fp.name = name
+    elif fp.quantity in SF.KINDS and key != "PlotSolution":
+        fp.props[key] = SF.check(doc, key, text)
     elif key == "PlotQuantity":
         if fp.quantity == "RadiationField":
             fp.props["trace"] = text
@@ -161,6 +170,9 @@ def apply(doc, fp, key: str, text: str, maps: dict[str, dict]) -> None:
 
 def _set_solution(doc, fp, solution: str) -> None:
     """Another solution: the plot stays at the nearest frequency it has, and at its excitation if it has that."""
+    if fp.quantity in SF.KINDS:
+        fp.solution = solution
+        return
     if fp.quantity == "RadiationField":
         sphere = fp.props.get("sphere", "")
         old, new = R.frequencies(doc, fp.solution, sphere), R.frequencies(doc, solution, sphere)

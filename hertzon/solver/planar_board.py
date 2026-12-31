@@ -408,9 +408,8 @@ def save_sources(store, label: str, model: PlanarModel, r, ks) -> None:
     store.save_npz(f"huygens_{label}.npz", **ho)
 
 
-def sphere_fields(huy: dict, res: dict, shape: tuple, Tg: np.ndarray, Pg: np.ndarray, R=None) -> dict:
-    """planar.sphere_fields of a board as drawn: the field in all directions, all frequencies at once."""
-    from hertzon_mom.board import C0, far_fields
+def _blocks(huy: dict) -> list[dict]:
+    """The sources in huygens_<label>.npz as BoardSweep.sources gives them."""
     blocks = []
     for names in json.loads(str(huy["blocks"][0])):
         block = {}
@@ -422,6 +421,24 @@ def sphere_fields(huy: dict, res: dict, shape: tuple, Tg: np.ndarray, Pg: np.nda
             else:
                 block[n] = huy[x[0]]
         blocks.append(block)
+    return blocks
+
+
+def board_thickness(huy: dict) -> float:
+    return float(sum(np.sum(np.atleast_1d(huy[a])) for a in json.loads(str(huy["blocks"][0]))[0]["h"]))
+
+
+def near_magnetic_field(huy: dict, f: float, points: np.ndarray) -> np.ndarray:
+    """H (A/m, peak values; point, component, port) for 1 W into each port, at points in m with z from the lower face of
+    the board, at a stored frequency."""
+    from hertzon_mom.boardnear import magnetic_field
+    return magnetic_field(_blocks(huy), f, points)
+
+
+def sphere_fields(huy: dict, res: dict, shape: tuple, Tg: np.ndarray, Pg: np.ndarray, R=None) -> dict:
+    """planar.sphere_fields of a board as drawn: the field in all directions, all frequencies at once."""
+    from hertzon_mom.board import C0, far_fields
+    blocks = _blocks(huy)
     Et, Ep = far_fields(blocks, Tg, Pg)
     ct, st, cp, sp = np.cos(Tg), np.sin(Tg), np.cos(Pg), np.sin(Pg)
     for k in range(len(Et)):

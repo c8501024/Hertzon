@@ -48,7 +48,7 @@ def calc_expression(doc, quantity: str) -> str | None:
         return quantity[1:]
     if quantity in QUANTITIES or quantity in STATIC_QUANTITIES or quantity in DC_QUANTITIES or \
             quantity in MS_QUANTITIES or \
-            quantity in ("Mesh", "RadiationField"):
+            quantity in ("Mesh", "RadiationField", "EmissionPattern", "NearMagneticField"):
         return None
     for e in getattr(getattr(doc, "design", None), "field_exprs", None) or []:
         if e.name == quantity:

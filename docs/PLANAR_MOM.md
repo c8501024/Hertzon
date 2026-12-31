@@ -172,8 +172,8 @@ gain and efficiency over 201 frequencies, and the same model for 3D FEM
 - **Results**: S-parameters, surface currents of all faces, and the far field in all directions, also below the board.
   With *Save far fields (all frequencies)* in a sweep, gain and efficiency over frequency. The log says where the
   power goes: radiated, lost in the metal, lost in the substrate, reflected. With switching signals at the ports, the radiated
-  emission against a limit line ([EMISSION.md](EMISSION.md)). E and H fields in the volume are not
-  available.
+  emission against a limit line and the magnetic field over or under the board ([EMISSION.md](EMISSION.md)). E and H fields
+  inside the board are not available.
 - **Accuracy**: compared with fine 3D FEM meshes, resonances within about 0.3 % and the radiation efficiency within 2 points
   on the [boards tested](#small-boards-as-drawn). The conductor loss of microstrip lines is within about 10 % of the exact value.
   Where two ground planes both end at the edge of the board, the resonances of the space between them come out up to 0.8 %

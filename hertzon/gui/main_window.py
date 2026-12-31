@@ -890,6 +890,9 @@ class MainWindow(QMainWindow):
         g.small("Emission", "farfield", self.add_emission,
                 tip="Insert Emission Setup (experimental): radiated emission of a board in operation at 3 m or 10 m against a limit "
                     "line. The signals of the ports are in Edit Sources")
+        g.small("EMC Test", "farfield", self.emc_test,
+                tip="EMC Test (experimental): the standard, 3 m or 10 m and how the board lies on the table, with a picture of the "
+                    "test site; makes the emission setup and its reports")
         g = pg.group("Circuit")
         hf_rb.append(g)
         g.large("Create Circuit", "design", self.circuit_from_3d,
@@ -3711,7 +3714,7 @@ class MainWindow(QMainWindow):
                     lst.remove(a)
                     self.msgs.add("warning", f"'{a.name}' removed (its geometry was deleted)")
         for p in list(self.des.field_plots):
-            if p.plane or p.quantity == "RadiationField" or not (p.objects or p.faces):
+            if p.plane or p.quantity in ("RadiationField", "EmissionPattern", "NearMagneticField") or not (p.objects or p.faces):
                 continue
             p.objects = [o for o in p.objects if o not in objs]
             p.faces = [f for f in p.faces if f.obj not in objs]
@@ -4936,6 +4939,42 @@ class MainWindow(QMainWindow):
                          props={"sphere": sphere, "trace": quantity or radiation.default_trace(self.des),
                                 **radiation.DEFAULTS})
 
+    def plot_site_field(self, kind: str, solution: str = "", ask: bool = True, **props) -> None:
+        """A plot of a board in operation on the model: the emission in all directions, or the magnetic field over the board."""
+        from . import site_fields as SF
+        why = SF.reason(self.doc, kind)
+        if why:
+            QMessageBox.information(self, "Plot", why)
+            return
+        names = {p.name for p in self.des.field_plots}
+        sols = SF.solutions(self.doc, kind)
+        fp = FieldPlot(next(f"{kind}{i}" for i in range(1, 999) if f"{kind}{i}" not in names), kind,
+                       solution or next((s for s in sols if not s.endswith("LastAdaptive")), sols[0] if sols else ""),
+                       props={**SF.default(self.doc, kind), **props})
+        if ask and not SF.edit_dialog(self, self.doc, fp, "Plot the Emission in 3D" if kind == SF.EMISSION else "Plot the Magnetic Field over the Board"):
+            return
+        self.doc.checkpoint()
+        self.des.field_plots.append(fp)
+        self.doc.commit("fields", geometry=False)
+        self.show_field_plot(fp.name)
+
+    def _modify_site_field(self, name: str) -> bool:
+        """The settings of such a plot; False: the plot is another one."""
+        from . import site_fields as SF
+        fp = next((p for p in self.des.field_plots if p.name == name and p.quantity in SF.KINDS), None)
+        if fp is None:
+            return False
+        new = copy.deepcopy(fp)
+        if SF.edit_dialog(self, self.doc, new, f"Modify {fp.name}"):
+            self.doc.checkpoint()
+            self.view.remove_overlay(fp.name)
+            if new.name in {p.name for p in self.des.field_plots if p is not fp}:
+                new.name = fp.name
+            fp.name, fp.solution, fp.props = new.name, new.solution, new.props
+            self.doc.commit("fields", geometry=False)
+            self.show_field_plot(fp.name)
+        return True
+
     def _pattern_requested(self, sphere: str) -> None:
         """Properties of a far field setup > Show on the model."""
         from . import radiation
@@ -5011,6 +5050,40 @@ class MainWindow(QMainWindow):
             self.doc.undo_stack.append(snapshot)
             self.doc.commit("all", geometry=False)
 
+    def emc_test(self, name: str | None = None) -> None:
+        """Results > EMC Test: the standard, the distance and the board on the table; makes the emission setup and its reports, or
+        changes the setup of that name."""
+        from ..model.emission_sweep import add_sweep
+        from .emc_test import EmcTestDialog, setup_name
+        if not schema.has_signals(self.des) or not self.des.ports():
+            QMessageBox.information(self, "EMC Test", "The emission needs a Modal or Planar MoM design with ports.")
+            return
+        es = next((e for e in self.des.emissions if e.name == name), None)
+        dlg = EmcTestDialog(self, self.doc, es.props if es is not None else None, new=es is None)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        self.doc.checkpoint()
+        if es is None:
+            es = EmissionSetup(setup_name(dlg.props, {e.name for e in self.des.emissions}))
+            self.des.emissions.append(es)
+        es.props = dict(dlg.props)
+        if dlg.sweep is not None and dlg.sweep.isChecked():
+            add_sweep(self.des)
+        self.doc.commit("all", geometry=False)
+        made = []
+        for kind, angles in dlg.reports():
+            self.create_report(kind, quiet=True, props={"emission": es.name, **({"angles": angles} if angles else {})})
+            made.append(self.des.reports[-1].name)
+        self._emission_edited()
+        if made:
+            self.open_report(made[0])
+        from ..model import signals as SG
+        if not SG.active(self.des):
+            self.msgs.add("warning", "EMC Test: no signals yet. Give the ports their waveforms in Excitations > Edit Sources > Signals")
+        from .reports import emission_solution_list
+        if not emission_solution_list(self.doc):
+            self.msgs.add("info", "EMC Test: analyze the design, then the reports show the emission")
+
     def _emission_edited(self) -> None:
         for r in self.des.reports:
             if r.kind.startswith("Emission") and r.name in self.report_tabs:
@@ -5019,10 +5092,16 @@ class MainWindow(QMainWindow):
     def _plot_at(self, what: str, solution: str, f: float) -> None:
         """At a frequency of an emission report: its 3D pattern on the model, or make it the solution frequency."""
         from . import radiation
-        if what == "angle":
+        if what == "near":
+            self.plot_site_field("NearMagneticField", solution, ask=False, freq=f"{f / 1e6:.7g}MHz")
+            return
+        if what in ("angle", "cuts", "emission3d"):
             tab = self.sender()
             name = tab.report.props.get("emission", "") if getattr(tab, "report", None) is not None else ""
-            self.create_report("Emission Angle", props={"freq": f"{f / 1e6:.7g}MHz", **({"emission": name} if name else {})})
+            if what == "emission3d":
+                self.plot_site_field("EmissionPattern", solution, ask=False, freq=f"{f / 1e6:.7g}MHz", **({"emission": name} if name else {}))
+                return
+            self.create_report("Emission Angle" if what == "angle" else "Emission Pattern", props={"freq": f"{f / 1e6:.7g}MHz", **({"emission": name} if name else {})})
             return
         if what == "pattern":
             fp = self._new_pattern(None, None)
@@ -6102,11 +6181,20 @@ class MainWindow(QMainWindow):
             sub("Create Antenna Parameters Report", [
                 ("Rectangular Plot", lambda: self.create_report("Antenna Parameters")),
                 ("Data Table", lambda: self.create_report("Antenna Parameters Table"))], no_far)
+        if av and self.des.ports() and schema.has_signals(self.des):
+            a = QAction("EMC Test...", m)
+            a.setToolTip("Choose the standard, the measuring distance and how the board lies on the table; the reports follow")
+            a.triggered.connect(lambda *_: self.emc_test())
+            items.insert(0, a)
         if av.get("emission"):
             sub("Create Emission Report", [("As in the Test (Plot)", lambda: self.create_report("Emission")),
                                            ("All Angles (Plot)", lambda: self.create_report("Emission", props={"angles": "all"})),
+                                           ("By Source (Plot)", lambda: self.create_report("Emission", props={"angles": "sources"})),
                                            ("Over the Turntable Angle (Plot)", lambda: self.create_report("Emission Angle")),
+                                           ("By Direction (Polar Plot)", lambda: self.create_report("Emission Pattern")),
                                            ("Highest Peaks (Table)", lambda: self.create_report("Emission Table"))], no_port)
+            sub("Plot on the Model", [("Emission in All Directions (3D)...", lambda: self.plot_site_field("EmissionPattern")),
+                                      ("Magnetic Field over the Board...", lambda: self.plot_site_field("NearMagneticField"))], no_port)
         if av.get("rcs"):
             sub("Create Monostatic RCS Report", [("Rectangular Plot", lambda: self.create_report("Monostatic RCS")),
                                                  ("Data Table", lambda: self.create_report("Monostatic RCS Table"))])
@@ -6160,12 +6248,12 @@ class MainWindow(QMainWindow):
             traces = ["dB(PeakGain)", "dB(PeakRealizedGain)", "dB(PeakDirectivity)"] if kind == "Antenna Parameters" \
                 else ["dB(PeakDirectivity)", "dB(PeakGain)", "dB(PeakRealizedGain)", "RadiationEfficiency",
                       "RadiatedPower", "AcceptedPower", "dB(FrontToBackRatio)", "dB(AxialRatioAtMax)"]
-        elif kind in ("Emission", "Emission Table", "Emission Angle"):
+        elif kind in ("Emission", "Emission Table", "Emission Angle", "Emission Pattern"):
             from .reports import emission_report, emission_solution_list
             esols = emission_solution_list(self.doc)
             sol = esols[0] if esols else sol
             props = dict(props or {})
-            traces, extra = emission_report(kind, props.pop("angles", "") == "all")
+            traces, extra = emission_report(kind, props.pop("angles", ""), self.des)
             props = {"emission": self.des.emissions[0].name if self.des.emissions else "", **extra, **(props or {})}
         elif kind == "Eigenmode Table":
             from .reports import eigen_solution_list
@@ -6199,12 +6287,14 @@ class MainWindow(QMainWindow):
                   "Radiation Pattern": "Radiation Pattern", "3D Polar Plot": "3D Polar Plot",
                   "Near Field Line": "Near Field", "Monostatic RCS": "Monostatic RCS",
                   "Monostatic RCS Table": "Monostatic RCS Table", "Antenna Parameters": "Antenna Parameters Plot", "Emission": "Emission",
-                  "Emission Table": "Emission Table", "Emission Angle": "Emission over Angle",
+                  "Emission Table": "Emission Table", "Emission Angle": "Emission over Angle", "Emission Pattern": "Emission Pattern",
                   "Antenna Parameters Table": "Antenna Parameters Table", "Eigenmode Table": "Eigenmode Table"}[kind]
         if kind == "Radiation Pattern" and (props or {}).get("plot") == "Rectangular":
             prefix = "Far Field Plot"
         if "EmissionAllAngles" in traces and kind == "Emission":
             prefix = "Emission All Angles"
+        elif "Emission" in traces and kind == "Emission":
+            prefix = "Emission by Source"
         names = {r.name for r in self.des.reports}
         i = 1
         while f"{prefix} {i}" in names:
@@ -6575,6 +6665,8 @@ class MainWindow(QMainWindow):
         if rf is not None:
             self._modify_radiation(rf)
             return
+        if self._modify_site_field(name):
+            return
         from .fieldplot_dialogs import FieldPlotDialog
         fp = next((p for p in self.des.field_plots if p.name == name), None)
         if fp is None:
@@ -6620,6 +6712,8 @@ class MainWindow(QMainWindow):
         rf = next((p for p in self.des.field_plots if p.name == name and p.quantity == "RadiationField"), None)
         if rf is not None:
             self._modify_radiation(rf)
+            return
+        if self._modify_site_field(name):
             return
         from .fieldplot_dialogs import PlotAttributesDialog
         if not any(p.name == name for p in self.des.field_plots):
@@ -6675,7 +6769,7 @@ class MainWindow(QMainWindow):
         self.hint.setText(info)
         # Animate acts on the selected plot; with none selected on a field plot rather than a radiation pattern
         kind = {p.name: p.quantity for p in self.des.field_plots}
-        plots = [n for n in reversed(shown or names) if n in self.view.overlay_actors and kind[n] != "Mesh"]
+        plots = [n for n in reversed(shown or names) if n in self.view.overlay_actors and kind[n] not in ("Mesh", "EmissionPattern", "NearMagneticField")]
         if not shown:
             plots.sort(key=lambda n: kind[n] == "RadiationField")
         if plots:
@@ -6736,6 +6830,17 @@ class MainWindow(QMainWindow):
             try:
                 from .radiation import overlay
                 meshes, info = overlay(self.doc, fp)
+            except Exception as e:  # noqa: BLE001
+                if loud:
+                    self.msgs.add("error", f"{name}: {e}")
+                return False
+            self.view.set_overlay(name, meshes)
+            self._overlay_info[name] = info
+            return True
+        if fp.quantity in ("EmissionPattern", "NearMagneticField"):
+            from . import site_fields
+            try:
+                meshes, info = self.run_post(f"Field plot '{name}'", lambda _p: site_fields.overlay(self.doc, fp))
             except Exception as e:  # noqa: BLE001
                 if loud:
                     self.msgs.add("error", f"{name}: {e}")
@@ -6879,7 +6984,7 @@ class MainWindow(QMainWindow):
         on = [p for p in self.des.field_plots if p.name in self.view.overlay_actors or p is fp]
         patterns = [p for p in on if p.quantity == "RadiationField"
                     and len(radiation.frequencies(self.doc, p.solution, p.props.get("sphere", ""))) > 1]
-        plots = [p for p in on if p.quantity not in ("Mesh", "RadiationField")]
+        plots = [p for p in on if p.quantity not in ("Mesh", "RadiationField", "EmissionPattern", "NearMagneticField")]
         if fp.quantity == "RadiationField":
             freqs = [f for _, f in radiation.frequencies(self.doc, fp.solution, fp.props.get("sphere", ""))]
             plots = [p for p in plots if len(F.solution_frequencies(self.doc, p.solution)) > 1]
@@ -7371,7 +7476,7 @@ class MainWindow(QMainWindow):
             m.addAction("Modify...", lambda: self.modify_field_plot(data[1]))
             m.addAction("Modify Attributes...", lambda: self.field_plot_attributes(data[1]))
             m.addSeparator()
-            if not any(p.name == data[1] and p.quantity == "Mesh" for p in self.des.field_plots):
+            if not any(p.name == data[1] and p.quantity in ("Mesh", "EmissionPattern", "NearMagneticField") for p in self.des.field_plots):
                 m.addAction("Animate", lambda: (setattr(self, "anim_plot", data[1]), self.toggle_animation()))
             m.addAction("Hide", lambda: self.hide_overlay(data[1]))
             m.addAction("Delete", self._delete_project_items)
@@ -7384,10 +7489,15 @@ class MainWindow(QMainWindow):
             m.addAction("Delete", self._delete_project_items)
         elif kind == "emission":
             m.addAction("Properties...", lambda: self._project_activated(data))
+            m.addAction("EMC Test (Picture)...", lambda: self.emc_test(data[1]))
             m.addAction("Create Emission Report > As in the Test (Plot)",
                         lambda: self.create_report("Emission", props={"emission": data[1]}))
             m.addAction("Create Emission Report > All Angles (Plot)",
                         lambda: self.create_report("Emission", props={"emission": data[1], "angles": "all"}))
+            m.addAction("Create Emission Report > By Source (Plot)",
+                        lambda: self.create_report("Emission", props={"emission": data[1], "angles": "sources"}))
+            m.addAction("Create Emission Report > By Direction (Polar Plot)",
+                        lambda: self.create_report("Emission Pattern", props={"emission": data[1]}))
             m.addAction("Create Emission Report > Over the Turntable Angle (Plot)",
                         lambda: self.create_report("Emission Angle", props={"emission": data[1]}))
             m.addAction("Create Emission Report > Highest Peaks (Table)",

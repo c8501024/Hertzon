@@ -17,6 +17,7 @@ An estimate for the board alone: cables, enclosure and the parts themselves radi
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 
@@ -25,17 +26,26 @@ from ..model import signals as SG
 C0 = 299792458.0
 F_LOW = 30e6                   # radiated emission is measured from here on
 QUANTITIES = ("Emission", "EmissionHorizontal", "EmissionVertical", "Limit", "Margin", "AntennaHeight", "Azimuth", "EmissionAllAngles",
-              "MarginAllAngles", "ElevationAllAngles", "AzimuthAllAngles")
+              "MarginAllAngles", "ElevationAllAngles", "AzimuthAllAngles", "EmissionFullTurn")
 UNITS = {"Emission": "dBµV/m", "EmissionHorizontal": "dBµV/m", "EmissionVertical": "dBµV/m", "Limit": "dBµV/m",
          "Margin": "dB", "AntennaHeight": "m", "Azimuth": "deg", "EmissionAllAngles": "dBµV/m", "MarginAllAngles": "dB",
-         "ElevationAllAngles": "deg", "AzimuthAllAngles": "deg"}
+         "ElevationAllAngles": "deg", "AzimuthAllAngles": "deg", "EmissionFullTurn": "dBµV/m"}
 MOST_HARMONICS = 200_000
 # dBuV/m at a distance in m: ((from, to, value) in MHz ...). Quasi-peak up to 1 GHz, average above, where the average limit is
 # the stricter one
+_ABOVE = {"A": ((1000, 3000, 56), (3000, 6000, 60)), "B": ((1000, 3000, 50), (3000, 6000, 54))}
+_uV = lambda x: 20 * math.log10(x)  # noqa: E731
 _LIMITS = {
-    "EN 55032 Class A": {10: ((30, 230, 40), (230, 1000, 47)), 3: ((30, 230, 50), (230, 1000, 57), (1000, 3000, 56), (3000, 6000, 60))},
-    "EN 55032 Class B": {10: ((30, 230, 30), (230, 1000, 37)), 3: ((30, 230, 40), (230, 1000, 47), (1000, 3000, 50), (3000, 6000, 54))},
+    "EN 55032 Class A": {10: ((30, 230, 40), (230, 1000, 47)), 3: ((30, 230, 50), (230, 1000, 57), *_ABOVE["A"])},
+    "EN 55032 Class B": {10: ((30, 230, 30), (230, 1000, 37)), 3: ((30, 230, 40), (230, 1000, 47), *_ABOVE["B"])},
+    # industrial equipment up to 20 kVA
+    "EN 55011 Group 1 Class A": {10: ((30, 230, 40), (230, 1000, 47)), 3: ((30, 230, 50), (230, 1000, 57))},
+    "EN 55011 Group 1 Class B": {10: ((30, 230, 30), (230, 1000, 37)), 3: ((30, 230, 40), (230, 1000, 47))},
+    # 47 CFR 15.109 (a) and (b), each at the distance of the rule
+    "FCC Part 15 Class A": {10: ((30, 88, _uV(90)), (88, 216, _uV(150)), (216, 960, _uV(210)), (960, 40000, _uV(300)))},
+    "FCC Part 15 Class B": {3: ((30, 88, _uV(100)), (88, 216, _uV(150)), (216, 960, _uV(200)), (960, 40000, _uV(500)))},
 }
+_LIMITS["EN IEC 61000-6-4"], _LIMITS["EN IEC 61000-6-3"] = _LIMITS["EN 55032 Class A"], _LIMITS["EN 55032 Class B"]
 _UP = {"X": (1, 2, 0), "Y": (2, 0, 1), "Z": (0, 1, 2)}      # model axes that become x, y and up on the site
 
 
@@ -58,9 +68,9 @@ def limit_line(props: dict, distance: float, f) -> np.ndarray:
     table = _LIMITS.get(kind)
     if table is None:
         return out
-    near = 3 if distance < 5.5 else 10                  # nearer to 3 m on a logarithmic scale
+    near = min(table, key=lambda d: abs(math.log(d / distance)))
     bands = [(near, *b) for b in table[near]]
-    if near == 10:                                      # above 1 GHz the limits are given at 3 m only
+    if near == 10 and 3 in table:                       # above 1 GHz the limits are given at 3 m only
         bands += [(3, *b) for b in table[3] if b[0] >= 1000]
     for d, lo, hi, v in reversed(bands):                # reversed: at 230 MHz and 1 GHz the lower limit counts
         out[(f >= lo * 1e6 * (1 - 1e-9)) & (f <= hi * 1e6 * (1 + 1e-9))] = v + 20 * math.log10(d / distance)
@@ -156,12 +166,16 @@ class Ports:
         return SG.conditions(self.signals, self.names, self.ev, n, self.T, self.notes)
 
 
-def port_waves(st, design, ev, label: str, f: float) -> tuple[dict[int, complex], int]:
+def port_waves(st, design, ev, label: str, f: float, only: str | None = None) -> tuple[dict[int, complex], int]:
     """({port number: wave in sqrt(W)}, harmonic number) of the signals at the frequency f of a solution, with the amplitudes of
-    the harmonic next to f: what field plots and far fields are drawn with."""
+    the harmonic next to f: what field plots and far fields are drawn with. only: the signals of one of the groups, the other ports stay
+    connected."""
     P = Ports(st, design, ev, label)
     n = max(1, round(f * P.T))
-    a = P.waves([f], P.harmonic([n]))[0][0]
+    p, q, s = P.harmonic([n])
+    if only is not None:
+        s = s * groups(P.signals, P.names).get(only, np.zeros(len(P.names), bool))
+    a = P.waves([f], (p, q, s))[0][0]
     return {m: complex(x) for m, x in zip(P.numbers, a)}, n
 
 
@@ -226,15 +240,14 @@ class Site:
         fine = max(36, min(360, 2 * math.ceil(180 / step)))
         self.around = np.radians(np.linspace(0, 360, fine, endpoint=False))
         self.sphere = np.radians(np.linspace(0, 180, fine // 2 + 1))
-        self.azimuth = self.around
-        self.steps = False                              # only the angles of the measurement
+        self.measured = None                            # the angles of the measurement, None: the whole turn
         text = str(props.get("AngleStep", "") or "").strip()
         if text:                                        # the angles of the measurement only
             turn = math.degrees(ev.angle(text))
             if not 0.5 <= turn <= 360:
                 raise EmissionError("The turntable step must be between 0.5 and 360 degrees")
             first = math.degrees(ev.angle(str(props.get("AngleStart", "") or "0deg"))) % 360
-            self.azimuth, self.steps = np.radians(np.sort((first + np.arange(0, 360 - 1e-6, turn)) % 360)), True
+            self.measured = np.radians(np.sort((first + np.arange(0, 360 - 1e-6, turn)) % 360))
         dz = self.scan - self.height
         self.r1, self.r2 = np.hypot(self.distance, dz), np.hypot(self.distance, self.scan + self.height)
         th = [np.arccos(dz / self.r1)]
@@ -246,7 +259,7 @@ class Site:
     def rays(self, E: np.ndarray, f: float) -> np.ndarray:
         """(ray, component, height, azimuth) from the far field E (3, theta, azimuth): horizontal and vertical field that
         the direct and the reflected ray bring to the antenna, 1/r included, the phase of their paths left out."""
-        cp, sp = np.cos(self.azimuth), np.sin(self.azimuth)
+        cp, sp = np.cos(self.around), np.sin(self.around)
         st, ct = np.sin(self.theta)[:, None], np.cos(self.theta)[:, None]
         shift = np.exp(-2j * np.pi * f / C0 * (st * (cp * self.center[0] + sp * self.center[1]) + ct * self.center[2]))
         out = np.stack([(E[1] * cp - E[0] * sp) * shift, E[2] * shift])            # (component, theta, azimuth)
@@ -273,19 +286,55 @@ class Site:
 
     def field(self, rays: np.ndarray, f: np.ndarray) -> np.ndarray:
         """|E| (V/m, effective value) at the antenna: (frequency, component, height, azimuth)."""
+        return np.abs(self.signal(rays, f)) / math.sqrt(2)
+
+    def signal(self, rays: np.ndarray, f: np.ndarray) -> np.ndarray:
+        """The complex field at the antenna (peak value), both rays together."""
         E = rays[:, 0]
         if self.ground:
             path = np.exp(-2j * np.pi * f[:, None] / C0 * (self.r2 - self.r1))
             path[f > 1e9 * (1 + 1e-9)] = 0              # absorbers on the floor
             E = E + rays[:, 1] * path[:, None, :, None]
-        return np.abs(E) / math.sqrt(2)
+        return E
 
 
-def _each_degree(x: np.ndarray) -> np.ndarray:
-    """Fields at equal steps around the full circle (last axis), at 0, 1 ... 360 degrees: their Fourier series."""
+DEGREES = np.radians(np.arange(361.0))
+
+
+def _turned(x: np.ndarray, angles=DEGREES) -> np.ndarray:
+    """Fields at equal steps around the full circle (last axis), at other angles (rad): their Fourier series."""
     n = x.shape[-1]
     c = np.fft.fft(x, axis=-1) / n
-    return c @ np.exp(1j * np.radians(np.outer(np.fft.fftfreq(n, 1 / n), np.arange(361))))
+    return c @ np.exp(1j * np.outer(np.fft.fftfreq(n, 1 / n), angles))
+
+
+def _sphere(waves: np.ndarray) -> np.ndarray:
+    """The waves (..., component, theta, phi) of Site.waves at every degree of theta (0 to 180) and phi (0 to 360)."""
+    half = waves.shape[-1] // 2
+    # over the pole theta goes on at the other side, where both unit vectors point the other way
+    circle = np.concatenate([waves, -np.roll(waves, half, -1)[..., -2:0:-1, :]], -2)
+    return _turned(_turned(circle.swapaxes(-1, -2))[..., :181].swapaxes(-1, -2))
+
+
+def groups(signals: dict, names: list[str]) -> dict[str, np.ndarray]:
+    """What radiates on its own: {name: which of the ports `names`}, the driven ports with the same Group together."""
+    out: dict[str, np.ndarray] = {}
+    for k, n in enumerate(names):
+        p = signals["ports"].get(n)
+        if p and p.get("Drive") in SG.DRIVEN:
+            out.setdefault(str(p.get("Group") or "").strip() or n, np.zeros(len(names), bool))[k] = True
+    seen: dict[str, np.ndarray] = {}
+    for n, m in out.items():                            # "SW+" and "SW-" have the same name in a report
+        i, new = 2, n
+        while group_quantity(new) in map(group_quantity, seen):
+            new, i = f"{n} {i}", i + 1
+        seen[new] = m
+    return seen
+
+
+def group_quantity(group: str, what: str = "Emission") -> str:
+    """The name of a group in a report: Emission_A (its level alone) and Share_A (its part of the level of all)."""
+    return f"{what}_{re.sub(r'[^0-9A-Za-z]+', '_', group)}"
 
 
 def _extent(huy: dict) -> tuple[np.ndarray, float]:
@@ -328,7 +377,7 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     n = _numbers(P, F_LOW)
     f = n / P.T
     say = lambda a, b: None if progress is None else lambda x: progress(a + (b - a) * x)  # noqa: E731
-    ff = far_field_grid(huy, site.theta, site.azimuth, site.R, progress=say(0, 0.4))
+    ff = far_field_grid(huy, site.theta, site.around, site.R, progress=say(0, 0.4))
     rays = np.array([[site.rays(ff[f"E_{k}_{m}"], x) for m in P.numbers] for k, x in ks], np.complex64)   # (freq, port, ray, comp, h, az)
     ff = far_field_grid(huy, site.sphere, site.around, site.R, progress=say(0.4, 0.6))
     ball = np.array([[site.waves(ff[f"E_{k}_{m}"], x) for m in P.numbers] for k, x in ks], np.complex64)  # (freq, port, comp, theta, phi)
@@ -339,31 +388,51 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     reach = [int(w * 1.75 * P.T) for w in (60e3, 500e3)]
     reach = max(reach) if f[-1] > 1e9 * (1 + 1e-9) else reach[0]
 
-    def reading(a: int, b: int, smooth: bool = False) -> tuple[np.ndarray, np.ndarray]:
+    parts = groups(P.signals, P.names)
+    if len(parts) < 2:
+        parts = {}
+
+    def reading(a: int, b: int, only=None, change=(None, None), sphere: bool = True) -> list[np.ndarray]:
         """What the receiver shows (V/m) at the harmonics a to b: (harmonic, component, height, azimuth) at the test site and
-        (harmonic, theta, phi) for all directions. smooth: at every degree of azimuth."""
+        (harmonic, theta, phi) for all directions. only: the ports whose signals count, the others stay connected with
+        nothing from them. change: applied to the fields at the antenna and on the sphere before their size is taken."""
         i0, i1 = max(0, a - reach), min(len(f), b + reach)
         g = f[i0:i1]
-        w = P.waves(g, (p[i0:i1], q[i0:i1], s[i0:i1]))[1]
+        w = P.waves(g, (p[i0:i1], q[i0:i1], s[i0:i1] if only is None else s[i0:i1] * only))[1]
         # the spline is linear in the fields: its weights for the solved frequencies times the waves at the ports
         W = _interpolate(fs, np.eye(len(fs)), g)
-        W = np.where(abs(W) > 1e-9, W, 0)               # those of far frequencies only cost time (denormal numbers)
+        near = np.flatnonzero(abs(W).max(0) > 1e-7)     # those of far frequencies only cost time
+        near = slice(near[0], near[-1] + 1)
+        W = np.where(abs(W[:, near]) > 1e-9, W[:, near], 0)
         W = (W[:, :, None] * w[:, None, :]).reshape(len(g), -1).astype(np.complex64)
-        E = [(W @ r.reshape(W.shape[1], -1)).reshape((len(g),) + r.shape[2:]) for r in (rays, ball)]
-        if smooth:
-            E = [_each_degree(x) for x in E]
-        E = [site.field(E[0], g), site.any_field(E[1], g)]
+        E = [(W @ r[near].reshape(W.shape[1], -1)).reshape((len(g),) + r.shape[2:]) for r in ((rays, ball) if sphere else (rays,))]
+        E = [x if y is None else y(x).astype(np.complex64) for x, y in zip(E, change)]
+        E = [size(x, g) for x, size in zip(E, (site.field, site.any_field))]
         apart = abs(np.arange(a, b)[:, None] - np.arange(i0, i1)) / P.T               # the filter around each harmonic
         K = np.where((apart <= 1.75 * wide[a:b, None]), 2.0 ** -((apart / wide[a:b, None]) ** 2), 0.0).astype(np.float32)
-        out = [(K @ x.reshape(len(g), -1)).reshape((b - a,) + x.shape[1:]) for x in E]
-        return out[0], out[1]
+        return [(K @ x.reshape(len(g), -1)).reshape((b - a,) + x.shape[1:]) for x in E]
 
-    best, every = np.zeros((len(f), 2)), np.zeros(len(f))
+    def one(k: int, only=None) -> np.ndarray:
+        """The complex field at the antenna at the harmonic k alone: (component, height, azimuth)."""
+        W = _interpolate(fs, np.eye(len(fs)), f[k:k + 1])[0]
+        w = P.waves(f[k:k + 1], (p[k:k + 1], q[k:k + 1], s[k:k + 1] if only is None else s[k:k + 1] * only))[1][0]
+        E = np.einsum("fp...,f,p->...", rays, W, w)[None]
+        return site.signal(E if site.measured is None else _turned(E, site.measured), f[k:k + 1])[0]
+
+    at_steps = None if site.measured is None else lambda x: _turned(x, site.measured)
+    turns = site.around if site.measured is None else site.measured
+    best, every, whole = np.zeros((len(f), 2)), np.zeros(len(f)), np.zeros(len(f))
+    alone = {n: np.zeros(len(f)) for n in parts}
     where, place = np.zeros((len(f), 2), int), np.zeros(len(f), int)
     step = max(32, int(4e6 / (rays[0].size + ball[0].size + 1)))
     for a in range(0, len(f), step):
         b = min(len(f), a + step)
         tot, around = reading(a, b)
+        whole[a:b] = tot.reshape(b - a, -1).max(-1)
+        if at_steps is not None:
+            tot = reading(a, b, None, (at_steps, None), False)[0]
+        for n, m in parts.items():
+            alone[n][a:b] = reading(a, b, m, (at_steps, None), False)[0].reshape(b - a, -1).max(-1)
         flat = tot.reshape(b - a, 2, -1)
         where[a:b], best[a:b] = flat.argmax(-1), flat.max(-1)
         flat = around.reshape(b - a, -1)
@@ -374,25 +443,42 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     level, every = db(best), db(every)
     pol = level.argmax(1)
     row = np.arange(len(f))
-    h, az = np.divmod(where[row, pol], len(site.azimuth))
+    h, az = np.divmod(where[row, pol], len(turns))
     th, ph = np.divmod(place, len(site.around))
 
     def over_azimuth(at: float, height: float | None = None) -> dict:
-        """The level while the board turns, at the harmonic next to a frequency (Hz): the highest over the antenna heights or at
-        one of them (m); for all directions the highest over the elevation."""
+        """The level at every degree of the turntable, at the harmonic next to a frequency (Hz): the highest over the antenna
+        heights or at one of them (m); for all directions the highest over the elevation. measured: the angles of the
+        measurement (deg), None for the whole turn."""
         k = int(np.argmin(abs(f - at)))
-        x, y = reading(k, k + 1, not site.steps)
-        x = x[0] if height is None else x[0][:, [int(np.argmin(abs(site.scan - height)))]]
-        turn = np.round(np.degrees(site.azimuth), 9) if site.steps else np.arange(361.0)
+        x, y = reading(k, k + 1, None, (_turned, _turned))
+        rows = slice(None) if height is None else [int(np.argmin(abs(site.scan - height)))]
+        x, used = x[0][:, rows], site.scan[rows]
         lim = float(limit_line(props, site.distance, f[k])[0])
-        hv = db(x.max(1))
-        up = x.argmax(1)
-        used = site.scan if height is None else site.scan[[int(np.argmin(abs(site.scan - height)))]]
-        full = y[0].max(0)
-        full = db(np.interp(site.azimuth, site.around, full, period=2 * np.pi) if site.steps else full)
-        return {"freq": float(f[k]), "Azimuth": turn, "EmissionHorizontal": hv[0], "EmissionVertical": hv[1], "Emission": hv.max(0),
-                "EmissionAllAngles": full, "Limit": np.full(len(turn), lim), "Margin": lim - hv.max(0),
-                "AntennaHeight": used[np.where(hv[1] >= hv[0], up[1], up[0])]}
+        hv, up = db(x.max(1)), x.argmax(1)
+        out = {"freq": float(f[k]), "Azimuth": np.arange(361.0), "EmissionHorizontal": hv[0], "EmissionVertical": hv[1],
+               "Emission": hv.max(0), "EmissionFullTurn": hv.max(0), "EmissionAllAngles": db(y[0].max(0)), "Limit": np.full(361, lim),
+               "Margin": lim - hv.max(0), "AntennaHeight": used[np.where(hv[1] >= hv[0], up[1], up[0])],
+               "measured": None if site.measured is None else np.round(np.degrees(site.measured), 9)}
+        for n, m in parts.items():
+            out[group_quantity(n)] = db(reading(k, k + 1, m, (_turned, None), False)[0][0][:, rows].max((0, 1)))
+        return out
+
+    def pattern(at: float) -> dict:
+        """The field (V/m, effective value) in every direction at the harmonic next to a frequency (Hz), at the distance and with
+        the floor of the setup: theta 0 to 180 deg (0: up) and phi 0 to 360 deg (0: where the antenna is at azimuth 0) in steps
+        of a degree. all: of all signals together, parts: of every group alone. R: the axes of the site in the model."""
+        k = int(np.argmin(abs(f - at)))
+        each = lambda m: reading(k, k + 1, m, (None, _sphere))[1][0]  # noqa: E731
+        return {"freq": float(f[k]), "all": each(None), "parts": {n: each(m) for n, m in parts.items()}, "R": site.R,
+                "limit": 1e-6 * 10 ** (float(limit_line(props, site.distance, f[k])[0]) / 20)}
+
+    def shares(k: int) -> dict[str, float]:
+        """What every group adds to the highest level at the harmonic number k of the result, in percent of it. Together 100;
+        a negative one weakens the field of the others."""
+        i = np.unravel_index(where[k, pol[k]], (len(site.scan), len(turns)))
+        E = one(k)[pol[k]][i]
+        return {n: float(100 * (one(k, m)[pol[k]][i] / E).real) if E else 0.0 for n, m in parts.items()}
 
     limit = limit_line(props, site.distance, f)
     if fs[-1] < 1e9 * (1 - 1e-6) or fs[0] > F_LOW * (1 + 1e-6):
@@ -403,10 +489,11 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
         P.notes.append(f"The antenna is in the transition to the near field below {3 * C0 / (2 * np.pi * site.distance) / 1e6:.0f} "
                        f"MHz; the far field used here is up to {20 * math.log10(1 + 0.5 / kr ** 2):.1f} dB off there")
     return {"freq": f, "Emission": level.max(1), "EmissionHorizontal": level[:, 0], "EmissionVertical": level[:, 1],
-            "Limit": limit, "Margin": limit - level.max(1), "AntennaHeight": site.scan[h], "Azimuth": np.degrees(site.azimuth[az]),
+            "Limit": limit, "Margin": limit - level.max(1), "AntennaHeight": site.scan[h], "Azimuth": np.degrees(turns[az]),
             "EmissionAllAngles": every, "MarginAllAngles": limit - every, "ElevationAllAngles": 90 - np.degrees(site.sphere[th]),
             "AzimuthAllAngles": np.where((th == 0) | (th == len(site.sphere) - 1), 0.0, np.degrees(site.around[ph])), "over_azimuth": over_azimuth,
-            "angles": np.degrees(site.azimuth) if site.steps else None, "bytes": rays.nbytes + ball.nbytes,
+            "EmissionFullTurn": db(whole), **{group_quantity(n): db(x) for n, x in alone.items()}, "groups": list(parts), "shares": shares,
+            "pattern": pattern, "angles": None if site.measured is None else np.degrees(site.measured), "bytes": rays.nbytes + ball.nbytes,
             "Vertical": pol == 1, "period": P.T, "solved": fs, "notes": P.notes}
 
 

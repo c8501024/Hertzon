@@ -1575,7 +1575,8 @@ REPORT_KINDS = {"Rectangular": "XY Plot", "Smith Chart": "Smith Chart", "Data Ta
                 "Near Field Line": "Near Field", "Monostatic RCS": "Monostatic RCS",
                 "Monostatic RCS Table": "Monostatic RCS Table", "Antenna Parameters": "Antenna Parameters Plot",
                 "Antenna Parameters Table": "Antenna Parameters Table", "Eigenmode Table": "Eigenmode Table",
-                "Emission": "Emission", "Emission All Angles": "Emission All Angles",
+                "Emission": "Emission", "Emission All Angles": "Emission All Angles", "Emission by Source": "Emission by Source",
+                "Emission Pattern": "Emission Pattern",
                 "Emission Angle": "Emission over Angle", "Emission Table": "Emission Table"}
 
 
@@ -1615,14 +1616,14 @@ def t_set_report(args):
         prefix = ("Fields Plot" if kind == "Rectangular" else "Fields Table") if fields else REPORT_KINDS[kind]
         name = name or _next_name({x.name for x in d.reports}, prefix)
         sol = _solution(d, args.get("solution"), fallback_sweep=kind != "Eigenmode Table")
-        r = Report(name, "Emission" if kind == "Emission All Angles" else kind, sol, [])
+        r = Report(name, "Emission" if kind in ("Emission All Angles", "Emission by Source") else kind, sol, [])
         if fields:
             r.props.update(fields="1", port="1")
         if kind.startswith("Emission"):
             if not d.emissions:
                 raise ToolError("An emission report needs an emission setup (set_emission_setup)")
             from ..gui.reports import emission_report
-            r.traces, extra = emission_report(r.kind, kind == "Emission All Angles")
+            r.traces, extra = emission_report(r.kind, {"Emission All Angles": "all", "Emission by Source": "sources"}.get(kind, ""), d)
             r.props.update(emission=d.emissions[0].name, **extra)
         d.reports.append(r)
     elif args.get("kind") and args["kind"] != r.kind:
@@ -1668,6 +1669,45 @@ def t_set_report(args):
     return out
 
 
+def _site_field(args, ctx, fp, kind) -> dict:
+    """set_field_plot for the plots of a board in operation: EmissionPattern and NearMagneticField (gui/site_fields.py)."""
+    from types import SimpleNamespace
+    from ..gui import site_fields as SF
+    d, ev = ctx.des, ctx.des.evaluator(ctx.proj)
+    created = fp is None
+    if not created and kind not in (None, fp.quantity):
+        raise ToolError(f"'{fp.name}' is a {fp.quantity} plot; delete it and create a new one")
+    if created:
+        if kind == SF.EMISSION and not d.emissions:
+            raise ToolError("An EmissionPattern needs an emission setup (set_emission_setup)")
+        if kind == SF.MAGNETIC and not schema.is_planar(d):
+            raise ToolError("NearMagneticField needs a Planar MoM design with the board as drawn; otherwise plot Mag_H on a plane")
+        fp = FieldPlot(args.get("name") or _next_name({x.name for x in d.field_plots}, kind, ""), kind, _solution(d, args.get("solution")),
+                       props={p.name: p.default for p in SF.PROPS[kind]})
+        if kind == SF.EMISSION:
+            fp.props["emission"] = d.emissions[0].name
+        d.field_plots.append(fp)
+    elif args.get("solution"):
+        fp.solution = _solution(d, args["solution"])
+    known = {p.name: p for p in SF.PROPS[fp.quantity]}
+    for k, v in (args.get("attributes") or {}).items():
+        if k not in known:
+            raise ToolError(f"Unknown attribute '{k}' of {fp.quantity}: { {n: p.help or p.title for n, p in known.items()} }")
+        if known[k].choices and k == "side" and v not in known[k].choices:
+            raise ToolError(f"side must be one of {known[k].choices}")
+        if k == "emission" and v not in [e.name for e in d.emissions]:
+            raise ToolError(f"No emission setup '{v}'")
+        try:
+            fp.props[k] = SF.check(SimpleNamespace(evaluator=lambda: ev), k, _s(v))
+        except ValueError as e:
+            raise ToolError(f"{k}: {e}") from None
+    if args.get("new_name"):
+        fp.name = args["new_name"]
+    commit(ctx, f"field plot {fp.name}")
+    return {"name": fp.name, "created": created, "quantity": fp.quantity, "solution": fp.solution, "props": fp.props,
+            "note": "The plot is drawn in the Hertzon window (project tree > Field Overlays)."}
+
+
 def t_set_field_plot(args):
     from ..gui.fields import ATTR_DEFAULTS, quantities
     ctx = load(args)
@@ -1678,6 +1718,9 @@ def t_set_field_plot(args):
     created = fp is None
     eqs = [e.name for e in d.field_exprs]
     q = args.get("quantity")
+    from ..gui import site_fields as SF
+    if q in SF.KINDS or (fp is not None and fp.quantity in SF.KINDS):
+        return _site_field(args, ctx, fp, q)
     if q is not None and q not in QUANTITIES and q not in eqs:
         raise ToolError(f"quantity must be one of {QUANTITIES} or an equation of the design {eqs}")
     if created:
@@ -3208,7 +3251,9 @@ TOOLS = [
                   "open": {"type": "boolean", "description": "open the report as a tab in the Hertzon window"}}),
          t_set_report),
     Tool("set_field_plot", "Create or change a field plot (Mag_E, Vector_E, Mag_H, Mag_Jsurf, Vector_J ... or a "
-         "field equation) on objects, faces or a cut plane; drawn in the window.",
+         "field equation) on objects, faces or a cut plane; drawn in the window. A board with signals: EmissionPattern (µV/m in all "
+         "directions around the model) and NearMagneticField (dBµA/m some mm over a Planar MoM board), set through attributes "
+         "(freq, source, height, side, relief, emission ...).",
          _schema({"name": {"type": "string"}, "quantity": {"type": "string"},
                   "solution": {"type": "string", "description": "'Setup1 : LastAdaptive' or a sweep with fields"},
                   "objects": {"type": "array", "items": {"type": "string"}}, "faces": FACES,

@@ -623,15 +623,22 @@ def emission_result(ctx, st, ev, name, label, count: int) -> dict:
         return {"level_dBuV_per_m": _r(w["Emission" + more], 4),
                 **({"limit_dBuV_per_m": _r(w["Limit"], 4), "margin_dB": _r(w["Margin" + more], 4)} if np.isfinite(w["Limit"]) else {})}
     count = max(1, min(50, count))
+
+    def parts(w):
+        if not r["groups"]:
+            return {}
+        s = r["shares"](int(np.argmin(abs(r["freq"] - w["freq"]))))
+        return {"sources_percent": {n: _r(x, 3) for n, x in s.items()}}
     rows = [{"freq_MHz": _r(w["freq"] / 1e6), "polarization": w["polarization"], **level(w),
-             "antenna_height_m": _r(w["AntennaHeight"]), "azimuth_deg": _r(w["Azimuth"])} for w in EM.worst(r, count)]
+             "antenna_height_m": _r(w["AntennaHeight"]), "azimuth_deg": _r(w["Azimuth"]), **parts(w)} for w in EM.worst(r, count)]
     every = [{"freq_MHz": _r(w["freq"] / 1e6), **level(w, "AllAngles"), "elevation_deg": _r(w["ElevationAllAngles"]),
               "azimuth_deg": _r(w["AzimuthAllAngles"])} for w in EM.worst(r, count, every=True)]
     return {"emission_setup": es.name, "solution": label, "limit": es.props["Limit"], "distance": es.props["Distance"],
             "harmonics": len(r["freq"]), "peaks": rows, "peaks_all_angles": every, **({"notes": r["notes"]} if r["notes"] else {}),
             "meaning": "Peak level with the bandwidth of the test receiver, highest over antenna height and azimuth; harmonics "
                        "in one bandwidth are added in phase (upper bound). peaks_all_angles: the same for every direction of the whole "
-                       "sphere, any polarization and the floor reflection at its best; shows what the test site misses. An estimate for the board alone, no proof of "
+                       "sphere, any polarization and the floor reflection at its best; shows what the test site misses. sources_percent: what each source "
+                       "(ports with the same Group in set_signals, else each driven port) adds to the peak, together 100; a negative one weakens it. An estimate for the board alone, no proof of "
                        "compliance: cables, enclosure and other circuits are not in the model."}
 
 

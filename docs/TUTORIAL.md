@@ -1893,7 +1893,28 @@ ends, and back in the ground below. For another frequency right-click its peak i
 A single harmonic can be nearly zero: with 40 % duty cycle every fifth one is, also that at 150 MHz. Take the frequency of a peak from
 the table, not a round number.
 
-### 20.6 Check with 3D FEM
+### 20.6 Three half bridges: which one radiates?
+
+`examples/ThreeHalfBridges_Emission.hzn` has three half bridges A, B and C on one board. They switch a third of the period apart, and C has
+slower edges, as with a larger gate resistor. In **Edit Sources > Signals** every port has the name of its half bridge under
+**Belongs to**. **Analyze** takes about 40 s and 4.5 GB of memory.
+
+![Emission by half bridge](tutorial/emc_by_source.png)
+*By half bridge: A and B lead, C with its slow edges stays far below.*
+
+*Highest peaks* gives the shares. At the peak closest to the limit, 22.1 dBµV/m at 146.7 MHz, A and B add 44 to 45 % each and C 11 %. So a
+change at C would not help here.
+
+*Polar cuts* shows the same by direction, and *Magnetic_field_5mm_above* under Field Overlays the magnetic field over the
+board. **Results > Plot on the Model > Emission in All Directions (3D)...** draws the emission around the board:
+
+![Emission in 3D around the board](tutorial/emc_pattern_3d.png)
+*µV/m at 10 m, the radius and the colour show the level.*
+
+For your own test, right-click **Results > EMC Test...** and choose the standard, the distance and how the board lies on the table
+([EMISSION.md](EMISSION.md#the-emc-test)).
+
+### 20.7 Check with 3D FEM
 
 `HalfBridge_FEM` is the same board as a *Modal* design with **Auto Open** and three frequencies. It needs 51,851 tetrahedra and
 86 s. At 400, 700 and 1000 MHz the highest field differs from the planar solution by at most 0.4 dB.
@@ -1902,7 +1923,7 @@ the table, not a round number.
 
 ## Where to go next
 
-* `examples/` has twenty-five finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the emission of a half bridge, the FEM designs all with hzAURA
+* `examples/` has twenty-six finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the emission of a half bridge, the FEM designs all with hzAURA
   and curved elements; most open with their reports and field plots. See the table in the
   [README](../README.md#examples).
 * [CIRCUIT.md](CIRCUIT.md) is the reference of circuit designs: every part, the analyses, nonlinear devices,

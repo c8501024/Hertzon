@@ -8,7 +8,8 @@ frequency of a peak.
 not drawn are missing, and below about 200 MHz cables often radiate more than the board. Use it to compare layouts and to find
 the loop that radiates, before the measurement.
 
-Example: `examples/HalfBridge_Emission.hzn`, with a [tutorial](TUTORIAL.md#20-radiated-emission-of-a-half-bridge).
+Examples: `examples/HalfBridge_Emission.hzn`, with a [tutorial](TUTORIAL.md#20-radiated-emission-of-a-half-bridge), and
+`examples/ThreeHalfBridges_Emission.hzn`, which shows how much each of three half bridges radiates.
 
 ## How it works
 
@@ -22,8 +23,31 @@ applied to this solution afterwards, so another edge, duty cycle or capacitor ne
    add one from 30 MHz to 1 GHz.
 3. **Analyze**.
 4. **Edit Sources > Signals** (menu Simulation > Excitations): what each port is connected to.
-5. **Results > Create Emission Report**: the plot as in the test, the plot with all angles, the level over the angle of the
-   turntable, or the table of the highest peaks.
+5. **Results > Create Emission Report**: the plot as in the test, with all angles, by source, over the angle of the turntable or by
+   direction, or the table of the highest peaks.
+
+Steps 2 and 5 in one: **right-click Results > EMC Test...**
+
+## The EMC test
+
+Right-click **Results** in the project tree and choose **EMC Test...**. Choose the standard, 3 m or 10 m, how the board lies on the
+wooden table (flat, turned over or standing on one of its sides), and whether the table turns once around or the laboratory measures
+at fixed angles. The picture shows the test site with these choices: from the side the distance, the table, the height of the
+antenna and the reflection on the floor, from above the measured angles in red. **OK** makes the emission setup and the checked reports.
+To change them later, right-click the setup under Radiation > **EMC Test (Picture)...**.
+
+![The EMC test](tutorial/emc_test.png)
+
+| Limit line | For | Given at |
+|---|---|---|
+| EN 55032 Class A, B (CISPR 32) | multimedia equipment, commercial and residential | 10 m and 3 m |
+| EN 55011 Group 1 Class A up to 20 kVA, Class B (CISPR 11) | industrial, scientific and medical equipment | 10 m and 3 m |
+| EN IEC 61000-6-4, EN IEC 61000-6-3 | industrial and residential areas, when no product standard applies | 10 m and 3 m |
+| FCC Part 15 Class A, Class B (47 CFR 15.109) | digital devices in the USA | 10 m, 3 m |
+| Custom | your own points | the distance of the setup |
+
+Below 1 GHz these are quasi-peak limits. A limit at another distance is converted with 20 dB per decade; the dialog says so. EN 55011 has no
+limit above 1 GHz here. Check the values against the edition of the standard that applies to your product.
 
 ## Signals
 
@@ -38,10 +62,29 @@ applied to this solution afterwards, so another edge, duty cycle or capacitor ne
 A half bridge has two switches: give one the voltage of its waveform and the other its current. Voltages at both would short the
 loop, currents at both would leave it open. The integration line of the port sets the sign: from minus to plus.
 
+**Belongs to** names the source a port is part of. Give all ports of a half bridge the same name, such as A, and the reports show what
+A radiates. A port without a name is a source of its own.
+
 The waveform is a trapezoid with rise and fall time, delay and a decaying ringing after the edges, or a column of a file (**Load
 Waveforms...**): CSV or text from a circuit simulator or an oscilloscope, with the time in the first column. The last whole period
 of the file is used; an empty switching frequency is read from the waveform. Data with a coarse time step has no high harmonics: 1 ns is enough up
 to about 300 MHz.
+
+### Waveforms from an oscilloscope
+
+Voltages alone are not enough for a half bridge: the current that commutates between the switches makes the magnetic field of the
+loop, and it is often the larger part. Measure both:
+
+- the voltage of the switch node to ground, for the port of the low side (*Voltage*);
+- the current of a switch, for the port of the high side (*Current*), with a coaxial shunt or a Rogowski coil that is fast enough.
+
+Measure them at the same time, over at least one whole period of the switching frequency, and save them into one CSV file with the
+time in the first column. Take 1 ns per point or less and probes with 500 MHz or more, since a slower probe hides the emission above
+its own bandwidth. Use a short ground spring at the probe tip: the loop of a long ground lead adds ringing that the board does not have. The
+offset between the two channels (deskew) matters as well, because the two sources add with their phases.
+
+Without a current measurement, use *Current* with a trapezoid: the load current as High and the edge time of the switch. The levels
+above some 10 MHz then depend on this estimate.
 
 With **Use the signals for field plots and far fields**, these show the board in operation at the harmonic next to their
 frequency, with effective values. Right-click a peak in the report for the surface current or the pattern at its frequency.
@@ -54,9 +97,7 @@ frequency, with effective values. Right-click a peak in the report for the surfa
   absorbers and does not reflect. *Free space* has no floor at all.
 - **Receiver**: a bandwidth of 120 kHz, from 1 GHz on 1 MHz. Harmonics that fall into it together are added with their amplitudes.
   This is what a peak detector shows at most; a quasi-peak or average detector shows the same or less.
-- **Limit**: EN 55032 Class A or B, or your own points. Class A is also the limit of EN IEC 61000-6-4 up to 1 GHz. A limit given
-  for another distance is converted with 20 dB per decade. Above 1 GHz the average limit is drawn. Check the values against the
-  standard that applies to your product.
+- **Limit**: the line of the standard at the distance of the setup, or your own points. Above 1 GHz the average limit is drawn.
 - **Margin**, **AntennaHeight** and **Azimuth** as further quantities. Azimuth 0 is the x axis of the board (with *Axis pointing
   up* +Z).
 
@@ -73,6 +114,29 @@ the test. One that is far above is hidden from it. *MarginAllAngles*, *Elevation
 *AzimuthAllAngles* are further quantities, and the table lists the peaks that only another angle shows as well. Directions are
 taken in steps of 10° or finer, depending on the size of the board; this leaves less than 0.2 dB.
 
+## Where the emission comes from
+
+- **By Source (Plot)** shows over the frequency what every source radiates alone (*Emission_A*, *Emission_B* ...) and all together
+  (*Emission*). For the level of one source the others stay connected with their parts but have no signal.
+- The **table** has the *Share* of each source at the peaks, in percent of the field at the place where the antenna reads the
+  highest value. The shares add up to 100. A negative one means that this source weakens the others there.
+- **Over the Turntable Angle** and **By Direction (Polar Plot)** show the sources over the angle: the polar plot has a horizontal
+  cut and two vertical ones, in µV/m or dBµV/m, with the limit as a dashed circle. Angles of a measurement are marked with dots.
+- **Results > Plot on the Model** draws the emission in 3D around the board, and the magnetic field some millimetres over or
+  under it as a relief in dBµA/m, as a near-field scanner sees it. Both take all sources or one alone.
+
+![Emission of three half bridges by direction](tutorial/emc_polar_cuts.png)
+
+![Magnetic field 5 mm above three half bridges](tutorial/emc_near_field.png)
+
+Fields add with their phases, not as levels: two sources with the same field at the antenna give 6 dB more than one, or cancel. So
+the levels of the sources do not add up to the total, but the shares do.
+
+The magnetic field over the board needs *Planar MoM* with **Board: As drawn**. Keep the distance above half the size of the mesh
+triangles. In a 3D FEM design plot *Mag_H* on a cut plane instead.
+
+A right-click on a peak of an emission plot opens all of these at its frequency.
+
 ## Comparison with a measurement
 
 - **Over the Turntable Angle (Plot)** shows the level of one harmonic while the board turns, for all antenna heights or for the one
@@ -82,7 +146,11 @@ taken in steps of 10° or finer, depending on the size of the board; this leaves
 - Some laboratories measure at one or four fixed angles only and take the highest value. Enter **Turntable step** 360deg for one
   angle or 90deg for four, with the **First turntable angle**, and the **Antenna height step** if the heights are fixed as well.
   *Emission* over the frequency then is the highest value of these angles only. *EmissionAllAngles* still has every direction,
-  so **All Angles (Plot)** shows over the frequency what the measurement can miss.
+  so **All Angles (Plot)** shows over the frequency what the measurement can miss. *EmissionFullTurn* is the level of a full turn.
+  The plots over the angle and by direction keep the whole curve and mark the measured angles.
+
+![Four measured angles](tutorial/emc_measured_angles.png)
+
 - Use the same distance, table height and signals as in the measurement, best the waveforms of an oscilloscope. Measure with the
   peak detector and keep the cables short or filtered, since they are not in the model.
 
@@ -94,6 +162,8 @@ taken in steps of 10° or finer, depending on the size of the board; this leaves
   placed.
 - The example solved with Planar MoM and with 3D FEM at 400, 700 and 1000 MHz: the highest field differs by at most 0.4 dB, the
   S-parameters by at most 0.021.
+- The magnetic field on the axis of a loop agrees with the formula within 0.5 dB. That of the half bridge agrees with 3D FEM at 1 GHz
+  within 10 % 20 mm above and below the board, and within 2 % in the mean 5 mm above it.
 - These are the errors of the field calculation. How well the result matches a measurement depends far more on the signals, the
   parasitic values of the parts and the cables. A comparison with a measured board is still missing.
 - The field is the far field. At 3 m and 30 MHz the antenna is at the edge of the near field, which changes the level by about

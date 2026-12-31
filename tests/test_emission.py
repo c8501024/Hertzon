@@ -194,14 +194,14 @@ def _dipole(p, r, k):
 def test_dipole_over_the_metal_floor(p, f):
     p, k = np.array(p), 2 * np.pi * f / C0
     site = EM.Site(_site(), EV)
-    T, F = np.meshgrid(site.theta, site.azimuth, indexing="ij")
+    T, F = np.meshgrid(site.theta, site.around, indexing="ij")
     n = np.stack([np.sin(T) * np.cos(F), np.sin(T) * np.sin(F), np.cos(T)])
     E = -1j * k * 376.730313668 / (4 * np.pi) * (p[:, None, None] - n * np.einsum("i,iab->ab", p, n))
     got = site.field(site.rays(E, f)[None], np.array([f]))[0].max((1, 2))
     best = np.zeros(2)
     image = p * [-1, -1, 1]
     for h in site.scan:
-        for az in site.azimuth:
+        for az in site.around:
             d = np.array([10 * np.cos(az), 10 * np.sin(az), h])
             e = _dipole(p, d - [0, 0, 0.8], k) + _dipole(image, d + [0, 0, 0.8], k)
             best = np.maximum(best, [abs(e[1] * np.cos(az) - e[0] * np.sin(az)), abs(e[2])])
@@ -339,12 +339,13 @@ def test_level_over_the_angle_and_the_steps_of_a_measurement(loop):
     # fixed angles and heights of a laboratory: the same values there, nothing in between
     lab = EM.emission(st, d, ev, "Sweep", _site(Up="+X", AngleStep="45deg", HeightStep="1m"))
     b = lab["over_azimuth"](110e6, 2.0)
-    assert b["Azimuth"] == pytest.approx(np.arange(0, 360, 45))
-    assert b["EmissionVertical"] == pytest.approx(r["over_azimuth"](110e6, 2.0)["EmissionVertical"][:360:45], abs=0.01, rel=0.005)
+    assert b["measured"] == pytest.approx(np.arange(0, 360, 45)) and a["measured"] is None
+    assert b["EmissionVertical"] == pytest.approx(r["over_azimuth"](110e6, 2.0)["EmissionVertical"], abs=0.01, rel=0.005)
+    assert lab["EmissionFullTurn"] == pytest.approx(r["Emission"], abs=0.1)             # 1 m steps of the antenna, the whole turn
     assert set(np.round(lab["AntennaHeight"], 6)) <= {1, 2, 3, 4} and np.all(lab["Emission"] <= r["Emission"] + 0.01)
     assert lab["EmissionAllAngles"] == pytest.approx(r["EmissionAllAngles"], abs=1e-3)      # nothing hidden by the steps
     four = EM.emission(st, d, ev, "Sweep", _site(Up="+X", AngleStep="90deg", AngleStart="300deg"))
-    assert four["over_azimuth"](110e6)["Azimuth"] == pytest.approx([30, 120, 210, 300])
+    assert four["angles"] == pytest.approx([30, 120, 210, 300])
     one = EM.emission(st, d, ev, "Sweep", _site(Up="+X", AngleStep="360deg", AngleStart="30deg"))
     assert np.unique(np.round(one["Azimuth"], 6)) == pytest.approx([30]) and np.all(one["Emission"] <= four["Emission"] + 1e-3)
     assert one["EmissionVertical"][k] == pytest.approx(a["EmissionVertical"][30], abs=0.01)
@@ -353,6 +354,127 @@ def test_level_over_the_angle_and_the_steps_of_a_measurement(loop):
     # the solver of an older project: a setup without the two steps
     old = {k: v for k, v in _site(Up="+X").items() if k not in ("AngleStep", "HeightStep")}
     assert EM.emission(st, d, ev, "Sweep", old)["Emission"] == pytest.approx(r["Emission"])
+
+
+
+def test_limits_of_the_other_standards():
+    f = np.array([50e6, 150e6, 500e6, 970e6, 2e9])
+    line = lambda name, d: EM.limit_line({"Limit": name}, d, f)  # noqa: E731
+    assert line("FCC Part 15 Class B", 3) == pytest.approx([40, 43.52, 46.02, 53.98, 53.98], abs=0.01)
+    assert line("FCC Part 15 Class A", 10) == pytest.approx([39.08, 43.52, 46.44, 49.54, 49.54], abs=0.01)
+    assert line("FCC Part 15 Class B", 10) == pytest.approx(line("FCC Part 15 Class B", 3) - 20 * math.log10(10 / 3))
+    assert line("EN IEC 61000-6-3", 10)[:4] == pytest.approx([30, 30, 37, 37]) and line("EN 55011 Group 1 Class A", 3)[2] == 57
+    assert set(schema.LIMITS) == set(EM._LIMITS) | {"Custom", "None"}
+
+
+@pytest.fixture(scope="module")
+def two(tmp_path_factory):
+    """Two square copper loops next to each other, solved with Planar MoM."""
+    pytest.importorskip("hertzon_mom")
+    from hertzon.model.design import Command
+    from hertzon.solver.planar import PlanarRun
+    from hertzon.solver.results import results_dir
+    p = Project()
+    d = p.designs[0]
+    d.settings["SolutionType"] = "Planar MoM"
+    d.add_object("CreateBox", "Board", material="FR4_epoxy", Position="-15mm,-30mm,1mm", XSize="30mm", YSize="60mm", ZSize="0.5mm")
+    for i, y in ((1, -15), (2, 15)):
+        for n, x, dy, w, h in (("Loop", -10.5, -10.5, 21, 21), ("Hole", -9.5, -9.5, 19, 19), ("Slot", 9.5, -0.5, 1, 1), ("Port", 9.5, -0.5, 1, 1)):
+            d.add_object("CreateRectangle", f"{n}{i}", Position=f"{x}mm,{y + dy}mm,1.5mm", Axis="Z", XSize=f"{w}mm", YSize=f"{h}mm")
+        d.obj(f"Loop{i}").history.append(Command.new("Subtract", Tools=f"Hole{i},Slot{i}", KeepOriginals="False"))
+        d.obj(f"Hole{i}").consumed_by = d.obj(f"Slot{i}").consumed_by = f"Loop{i}"
+        d.excitations.append(Assignment(f"P{i}", "Lumped Port", {**schema.defaults(schema.EXCITATIONS["Lumped Port"]), "PortNumber": str(i),
+                                        "IntegrationLine": f"10mm,{y - 0.5}mm,1.5mm;10mm,{y + 0.5}mm,1.5mm"}, objects=[f"Port{i}"]))
+    d.boundaries.append(Assignment("Cu", "Finite Conductivity", {**schema.defaults(schema.BOUNDARIES["Finite Conductivity"]),
+                                   "UseThickness": "True", "Thickness": "35um", "TwoSided": "True"}, objects=["Loop1", "Loop2"]))
+    st = Setup("Setup1", props=schema.defaults(schema.PLANAR_SETUP))
+    st.props.update(Frequency="100MHz", Board="As drawn")
+    sw = Sweep("Sweep")
+    sw.props.update(Distribution="Linear Count", Start="30MHz", Stop="300MHz", Count="28", SaveFarFields="True")
+    st.sweeps.append(sw)
+    d.setups.append(st)
+    path = tmp_path_factory.mktemp("two") / "two.hzn"
+    p.save(path)
+    out = results_dir(path, d.name, "Setup1")
+    out.mkdir(parents=True)
+    PlanarRun(p, d, st, out).run()
+    return p, d, ResultStore(out)
+
+
+def _drive(d, a, b, **groups):
+    gate = dict(Drive="Current", RiseTime="2ns", FallTime="2ns", DutyCycle="37")
+    SG.set_(d, _signals({"P1": dict(gate, High=a, Group=groups.get("P1", "")), "P2": dict(gate, High=b, Group=groups.get("P2", ""))}, "10MHz"))
+
+
+def test_the_parts_of_two_sources_add_up(two):
+    p, d, st = two
+    ev = d.evaluator(p)
+    _drive(d, "2A", "1A", P1="Bridge A", P2="Bridge B")
+    r = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
+    assert r["groups"] == ["Bridge A", "Bridge B"]
+    a, b = (r[EM.group_quantity(n)] for n in r["groups"])
+    assert a - b == pytest.approx(np.full(len(a), 20 * math.log10(2)), abs=0.35)            # the same loop with twice the current
+    for k in (3, 10, 20):
+        s = r["shares"](k)
+        assert sum(s.values()) == pytest.approx(100, abs=0.1) and s["Bridge A"] == pytest.approx(66.7, abs=2)
+    # one source against the other: its part is negative
+    _drive(d, "2A", "-1A")
+    q = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
+    s = q["shares"](3)
+    assert q["groups"] == ["P1", "P2"] and s["P2"] < -80 and sum(s.values()) == pytest.approx(100, abs=0.1)
+    # both ports in one group: nothing to tell apart
+    _drive(d, "2A", "1A", P1="A", P2="A")
+    assert EM.emission(st, d, ev, "Sweep", _site(Up="+X"))["groups"] == []
+    # one source alone: the other port stays connected
+    _drive(d, "2A", "1A")
+    w, n = EM.port_waves(st, d, ev, "Sweep", 110e6)
+    w1, w2 = (EM.port_waves(st, d, ev, "Sweep", 110e6, x)[0] for x in ("P1", "P2"))
+    assert n == 11 and all(w1[m] + w2[m] == pytest.approx(w[m]) for m in w)
+
+
+def test_names_of_sources_stay_apart():
+    s = _signals({n: dict(Drive="Voltage") for n in ("SW+", "SW-", "X")} | {"C": dict(Drive="Passive")})
+    g = EM.groups(s, ["SW+", "SW-", "X", "C"])
+    assert len({EM.group_quantity(n) for n in g}) == 3 and not any(m[3] for m in g.values())
+
+
+@pytest.mark.parametrize("up", ["+Z", "+X", "-Y"])
+def test_pattern_in_every_direction(two, up):
+    """The pattern has the levels of the test site and of all angles, and turns with the board."""
+    pytest.importorskip("PySide6")
+    from hertzon.gui import emission_view as EV_
+    p, d, st = two
+    _drive(d, "2A", "1A")
+    r = EM.emission(st, d, d.evaluator(p), "Sweep", _site(Up=up, Site="Free space"))
+    q = r["pattern"](110e6)
+    k = int(np.argmin(abs(r["freq"] - 110e6)))
+    db = lambda x: 20 * np.log10(x * 1e6)  # noqa: E731
+    assert q["all"].shape == (181, 361) and db(q["all"].max()) == pytest.approx(r["EmissionAllAngles"][k], abs=0.02)
+    assert np.ptp(q["all"][0]) < 1e-3 * q["all"].max() and q["all"][:, 0] == pytest.approx(q["all"][:, 360])        # one value at the pole
+    # free space: the antenna is at the height of the board, so the horizontal cut is what it sees
+    a = r["over_azimuth"](110e6)
+    both = 10 * np.log10(10 ** (a["EmissionHorizontal"] / 10) + 10 ** (a["EmissionVertical"] / 10))
+    use = both > both.max() - 20
+    assert np.all(db(EV_.cut_values(q["all"], EV_.HORIZONTAL))[use] <= both[use] + 0.05)
+    assert np.all(db(EV_.cut_values(q["all"], EV_.HORIZONTAL))[use] >= a["Emission"][use] - 0.05)
+    for cut in (EV_.FRONT, EV_.SIDE):
+        v = EV_.cut_values(q["all"], cut)
+        assert len(v) == 361 and v[0] == pytest.approx(v[360]) and np.max(np.abs(np.diff(v))) < 0.05 * v.max()
+    assert EV_.axis_name(q["R"], 0, 0) == up
+
+
+def test_measured_angles_are_marked_and_the_whole_turn_stays(two):
+    p, d, st = two
+    _drive(d, "2A", "1A")
+    ev = d.evaluator(p)
+    whole, lab = (EM.emission(st, d, ev, "Sweep", _site(Up="+X", **x)) for x in ({}, dict(AngleStep="180deg", AngleStart="90deg")))
+    assert lab["EmissionFullTurn"] == pytest.approx(whole["Emission"], abs=0.01) == whole["EmissionFullTurn"]
+    assert np.all(lab["Emission"] <= lab["EmissionFullTurn"] + 0.01) and set(lab["Azimuth"]) <= {90, 270}
+    a, b = whole["over_azimuth"](110e6), lab["over_azimuth"](110e6)
+    assert b["measured"] == pytest.approx([90, 270]) and a["Emission"] == pytest.approx(b["Emission"], abs=0.01)
+    k = int(np.argmin(abs(lab["freq"] - 110e6)))
+    assert np.interp(b["measured"], b["Azimuth"], b["Emission"]).max() == pytest.approx(lab["Emission"][k], abs=0.02)
+    assert sum(lab["shares"](k).values()) == pytest.approx(100, abs=0.1)
 
 
 def test_harmonics_within_the_bandwidth_add_up(loop):
@@ -381,3 +503,38 @@ def test_what_is_missing_is_named(loop, tmp_path):
     SG.set_(d, _signals({"Gate": dict(Drive="Voltage")}, "1MHz"))
     with pytest.raises(EM.EmissionError, match="over a band"):
         EM.emission(st, d, ev, "LastAdaptive", _site())
+
+
+def test_magnetic_field_over_the_board(two, monkeypatch):
+    """The plot over the board: the field of the loops on their axis (Biot-Savart), one source alone, below the board, the range."""
+    pytest.importorskip("pyvista")
+    from types import SimpleNamespace
+    from hertzon.gui import site_fields as SF
+    from hertzon.model.design import FieldPlot
+    p, d, st = two
+    _drive(d, "2A", "0A")
+    doc = SimpleNamespace(project=p, design=d, evaluator=lambda: d.evaluator(p))
+    monkeypatch.setattr(SF.F, "store_for", lambda doc, sol: (st, "Sweep"))
+    monkeypatch.setattr(SF, "_cache", {})
+    fp = FieldPlot("H", SF.MAGNETIC, "Setup1 : Sweep", props={**{x.name: x.default for x in SF.PROPS[SF.MAGNETIC]}, "freq": "40MHz", "height": "10mm"})
+    (grid, look), = SF.overlay(doc, fp)[0]
+    v, xyz = np.asarray(grid.point_data["H [dBµA/m]"]), np.asarray(grid.points)
+    I = abs(SG.harmonics(SG.get(d), "P1", EV, [4])[0])                                      # effective value
+    a, z = 0.01, 0.01
+    axis = 1e6 * 2 * I * a * a / (math.pi * (a * a + z * z) * math.sqrt(2 * a * a + z * z))  # square loop, side 2a
+    k = int(np.argmin(np.hypot(xyz[:, 0], xyz[:, 1] + 0.015)))
+    assert v[k] == pytest.approx(20 * math.log10(axis), abs=0.5)
+    assert look["clim"][1] == pytest.approx(v.max()) and look["clim"][1] - look["clim"][0] == pytest.approx(40)
+    assert xyz[:, 2].min() >= 0.0115 - 1e-9 and np.argmax(xyz[:, 2]) == np.argmax(v)          # 10 mm over the upper face, the relief on top
+    fp.props.update(side="Below", relief="0")
+    (low, _), = SF.overlay(doc, fp)[0]
+    assert np.asarray(low.points)[:, 2] == pytest.approx(np.full(low.n_points, 0.001 - 0.01))
+    # the second source alone: nothing drives it
+    _drive(d, "2A", "1A")
+    fp.props.update(source="P2", side="Above")
+    text = SF.overlay(doc, fp)[1]
+    (alone, _), = SF.overlay(doc, fp)[0]
+    assert "P2 alone" in text and np.asarray(alone.points)[np.argmax(np.asarray(alone.point_data["H [dBµA/m]"])), 1] > 0
+    with pytest.raises(ValueError):
+        SF.check(doc, "height", "-1mm")
+    assert SF.check(doc, "relief", "9") == "5" and SF.check(doc, "low", "") == ""
