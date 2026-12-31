@@ -1277,6 +1277,8 @@ def update_layout(project: Project, layout: Design) -> list[str]:
         raise LayoutError("this 3D design was not created from a schematic (or its circuit design was renamed "
                           "or deleted)")
     new, warnings = layout_design(project, circuit, layout.name)
+    warnings = warnings + schema.huray_note(layout, "the updated layout has the RMS roughness of the schematic; set the "
+                                                    "Huray model on its copper again")
     layout.objects, layout.boundaries, layout.excitations = new.objects, new.boundaries, new.excitations
     layout.mesh_ops = new.mesh_ops
     made_cs = {cs.name for cs in new.coord_systems}

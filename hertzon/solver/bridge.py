@@ -1086,7 +1086,8 @@ class Bridge:
                 else:
                     mat = em.Material(cond=ev.value(p["Conductivity"]), ur=ev.value(p.get("Permeability", "1")),
                                       name=b.name)
-                rough = ev.length(p.get("Roughness", "0") or "0")
+                huray = schema.huray(p, ev)          # (nodule radius, surface ratio), None: Hammerstad-Jensen
+                rough = ev.length(p.get("Roughness", "0") or "0") if huray is None else 0.0
                 thick = ev.length(p["Thickness"]) if p.get("UseThickness") == "True" else None
                 # two-sided (the default for a sheet inside the model): current and loss on both sides
                 # of the sheet, each with the surface impedance. A face on the outer boundary of the model has one
@@ -1108,6 +1109,7 @@ class Bridge:
                     if p.get("TwoSided", "True") != "True" and not set(outer) <= self.exterior_face_tags():
                         sheets[-1].sides = 2          # one impedance for the current of both sides
                 for bc in sheets:
+                    bc.huray = huray
                     mw.bc.assign(bc)
                     bc.attach(mw, self.solid_metal_faces())
             elif b.kind == "Impedance":

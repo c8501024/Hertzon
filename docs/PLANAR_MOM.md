@@ -111,7 +111,7 @@ The 3D model stays as it is; at the start of an analysis Hertzon reads it as a l
 - **Layers**: the dielectric boxes stacked in z (one material per layer, no gaps). An air box, Radiation and
   PML boundaries are not used.
 - **Metal**: horizontal faces with a Perfect E or Finite Conductivity boundary (traces, patches, grounds, inner
-  planes).
+  planes). The metal is smooth: a surface roughness of the boundary is not used, and Validate says so.
 - **Vias**: conductor cylinders between two metal levels, to a trace or to a ground plane.
 - **Ports**: a Lumped Port on a vertical face from a trace down to the plane below; the line must leave the port on
   one side, in any horizontal direction. The reference impedance is the port impedance.

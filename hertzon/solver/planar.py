@@ -45,6 +45,7 @@ SNAP = 1e-8                   # m: grid the outlines of metal faces are snapped 
 TOUCH = 1e-7                  # m: tolerance of OCC, edges of faces that touch are up to this far apart
 PLANE_COVER = 0.99            # a conductor covering this fraction of the board footprint is a ground plane
 MESH_LEVELS = ("Fast", "Accurate")
+SMOOTH_METAL = "surface roughness not used (the planar solver has smooth metal)"   # end of a note, a warning in Validate
 
 
 class PlanarError(RuntimeError):
@@ -342,6 +343,9 @@ class Extractor:
             else:
                 diel.append((o, dt, mat))
         metal_bnd = [b for b in des.boundaries if b.enabled and b.kind in METAL_BOUNDARIES]
+        rough = [b.name for b in metal_bnd if b.kind == "Finite Conductivity" and schema.is_rough(b.props, self.ev)]
+        if rough:
+            self.notes.append(f"{', '.join(rough)}: {SMOOTH_METAL}")
         for b in des.boundaries:
             if not b.enabled or b.kind in METAL_BOUNDARIES:
                 continue
@@ -803,8 +807,8 @@ def extract(project, design, ev, frequency: float, log=None, finite: bool = Fals
 
 
 def check_design(project, design) -> list[tuple[str, str]]:
-    """Validation Check of a planar design: ("ok" | "error", message) for what the planar solver reads, what it
-    does not use and what stops it."""
+    """Validation Check of a planar design: ("ok" | "info" | "warning" | "error", message) for what the planar solver
+    reads, what it does not use and what stops it."""
     ev = design.evaluator(project)
     f0, finite = 1e9, any(finite_board(st) for st in design.setups[:1])
     for st in design.setups:
@@ -820,7 +824,7 @@ def check_design(project, design) -> list[tuple[str, str]]:
         return [("error", line) for line in e.reasons()]
     except Exception as e:  # noqa: BLE001 - a check must never stop the Validation Check
         return [("error", f"The planar model could not be read: {type(e).__name__}: {e}")]
-    out = [("info", n) for n in model.notes]
+    out = [("warning" if n.endswith(SMOOTH_METAL) else "info", n) for n in model.notes]
     out.append(("ok", f"Planar board: {len(model.layers)} layer(s), metal on {len(model.metal)} interface(s), "
                       f"{len(model.vias)} via(s), {len(model.ports)} port(s)"))
     return out
