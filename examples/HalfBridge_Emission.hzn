@@ -690,7 +690,10 @@
       "Material": "copper",
       "Conductivity": "58000000",
       "Permeability": "1",
+      "RoughnessModel": "Hammerstad-Jensen",
       "Roughness": "0um",
+      "NoduleRadius": "0.5um",
+      "SurfaceRatio": "2.9",
       "UseThickness": "True",
       "Thickness": "35um",
       "TwoSided": "True"
@@ -796,7 +799,8 @@
         "SaveFarFields": "True",
         "ErrorTolerance": "0.5",
         "MaxSolutions": "250",
-        "Parallel": "False"
+        "Parallel": "False",
+        "Resonances": "True"
        }
       }
      ],
@@ -1690,7 +1694,10 @@
       "Material": "copper",
       "Conductivity": "58000000",
       "Permeability": "1",
+      "RoughnessModel": "Hammerstad-Jensen",
       "Roughness": "0um",
+      "NoduleRadius": "0.5um",
+      "SurfaceRatio": "2.9",
       "UseThickness": "True",
       "Thickness": "35um",
       "TwoSided": "True"

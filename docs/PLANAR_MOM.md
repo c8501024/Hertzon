@@ -119,9 +119,14 @@ The 3D model stays as it is; at the start of an analysis Hertzon reads it as a l
 What more a board can have depends on the setup option *Board*, see [boards as drawn](#boards-as-drawn) and
 [infinite boards](#infinite-boards). What the planar solver cannot represent (lumped elements, dielectric bodies that are not
 layers, anisotropic materials, de-embedding) stops the analysis with a list; Simulation > Validate shows the
-same list before the solve. The setup has the solution frequency, the option *Board*, the mesh level (*Fast* or *Accurate*,
-which refines between coupled lines) and the sweeps; results are S-parameters, port impedances and
-Touchstone files as for the 3D designs.
+same list before the solve. The setup has the solution frequency, the option *Board*, the mesh level and the sweeps; results are
+S-parameters, port impedances and Touchstone files as for the 3D designs.
+
+- **Mesh level**: *Fast*, the default, suits most designs. *Accurate* refines between coupled lines. *Coarse* is for whole boards with all
+  their copper and *Board: As drawn*, where the outlines of pads, tracks and zones need more unknowns than the fields: it simplifies the
+  outlines by up to a third of a triangle, but nets never touch and slots stay open. Use it for the [emission](EMISSION.md) of power boards, where
+  it changed the level by 0.2 to 2 dB on the boards tested, and not for the S-parameters of filters and antennas. On a half bridge of 60 × 40 mm it has 2,399
+  unknowns instead of 9,328.
 
 - **Field plots**: Plot Fields offers the surface current on the metal (*Mag_Jsurf*, *ComplexMag_Jsurf*,
   *Vector_Jsurf*) at the solution frequency, with the port excitations of Edit Sources (1 W incident into
@@ -170,8 +175,9 @@ gain and efficiency over 201 frequencies, and the same model for 3D FEM
 - **Ports**: Lumped Ports with a real impedance, either a vertical sheet from a ground to a line above or below it, or a flat
   sheet across a gap in the metal of one face, as inverted-F antennas on one face need it. No feed line is added outside the port.
 - **Results**: S-parameters, surface currents of all faces, and the far field in all directions, also below the board.
-  With *Save far fields (all frequencies)* in a sweep, gain and efficiency over frequency. The log says where the
-  power goes: radiated, lost in the metal, lost in the substrate, reflected. With switching signals at the ports, the radiated
+  With *Save far fields (all frequencies)* in a sweep, gain and efficiency over frequency. With *More frequencies at narrow resonances* the
+  solver looks at twenty times as many frequencies, which costs next to no time, and keeps those that a resonance between two frequencies of the
+  sweep needs. The log says where the power goes: radiated, lost in the metal, lost in the substrate, reflected. With switching signals at the ports, the radiated
   emission against a limit line and the magnetic field over or under the board ([EMISSION.md](EMISSION.md)). E and H fields
   inside the board are not available.
 - **Accuracy**: compared with fine 3D FEM meshes, resonances within about 0.3 % and the radiation efficiency within 2 points

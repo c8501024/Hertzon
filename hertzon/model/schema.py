@@ -623,12 +623,16 @@ _PLANAR_SWEEP_UNUSED = ("SweepType", "SaveFields", "SaveFarFields", "ErrorTolera
 _PLANAR_FAR_FIELDS = P("SaveFarFields", "bool", "False", label="Save far fields (all frequencies)",
                        help="Radiation patterns, gain and efficiency over frequency. Needs Board 'As drawn' in the "
                             "solution setup; an infinite board has far fields at the solution frequency only")
+_PLANAR_RESONANCES = P("Resonances", "bool", "False", label="More frequencies at narrow resonances",
+                       help="Between the frequencies of the sweep the S-parameters and the radiated power are looked at twenty times closer, and "
+                            "frequencies are added where a straight look from one to the next would miss a resonance. Costs next to no time. Needs "
+                            "Board 'As drawn' in the solution setup")
 
 
 def sweep_props(design) -> list[Prop]:
     """The properties of a frequency sweep the solver of the design uses."""
     if is_planar(design):
-        return [p for p in SWEEP if p.name not in _PLANAR_SWEEP_UNUSED] + [_PLANAR_FAR_FIELDS]
+        return [p for p in SWEEP if p.name not in _PLANAR_SWEEP_UNUSED] + [_PLANAR_FAR_FIELDS, _PLANAR_RESONANCES]
     return SWEEP
 
 

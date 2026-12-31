@@ -68,7 +68,7 @@ def missing(design, ev) -> str:
 
 
 def add_sweep(design, setup=None):
-    """Adds the sweep to a setup (default: the first one) and returns it: every 10 MHz, with far fields."""
+    """Adds the sweep to a setup (default: the first one) and returns it: every 10 MHz, on a board closer at narrow resonances, with far fields."""
     from .design import Sweep
     st = setup or design.setups[0]
     names = {s.name for s in st.sweeps}
@@ -76,7 +76,7 @@ def add_sweep(design, setup=None):
     sw = Sweep(name)
     # an interpolating sweep of the 3D FEM has S-parameters only
     sw.props.update(SweepType="Interpolating" if schema.is_planar(design) else "Fast", Distribution="Linear Count", Start="30MHz",
-                    Stop="1GHz", Count="98", SaveFarFields="True")
+                    Stop="1GHz", Count="98", SaveFarFields="True", **({"Resonances": "True"} if schema.is_planar(design) else {}))
     st.sweeps.append(sw)
     return sw
 

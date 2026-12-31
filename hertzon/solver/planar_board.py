@@ -24,6 +24,8 @@ from .planar import SNAP, Extractor, PlanarError, PlanarModel, _bbox, _plan_segm
 
 THICKNESS = 35e-6             # m: metal without a thickness (as in edge_loss)
 F_MIN = 1e3                   # Hz: checked down to here
+CLOSER = 20                   # frequencies looked at for every one of a sweep that adds some at narrow resonances
+MISSED = 0.002                # error of the S-parameters between its frequencies that such a sweep allows
 MOST = 12000                  # unknowns up to which a new setup starts as drawn: 4 GB of memory, half a minute on four cores
 
 
@@ -318,15 +320,42 @@ def too_large(model: PlanarModel, f: float) -> bool:
     return False
 
 
+def _closer(grid: np.ndarray) -> np.ndarray:
+    """A sweep with CLOSER times as many frequencies."""
+    return np.unique(np.concatenate([grid, (grid[:-1, None] + np.diff(grid)[:, None] * np.arange(1, CLOSER) / CLOSER).ravel()]))
+
+
+def _resonances(f: np.ndarray, grid: np.ndarray, S: np.ndarray, radiated: np.ndarray | None) -> np.ndarray:
+    """Which of the frequencies f a sweep over the grid keeps: those of the grid, and others where a spline through what it has misses the
+    S-parameters by more than MISSED or the radiated field strength by more than ten times this part of its highest value near there."""
+    from scipy.interpolate import CubicSpline
+    from scipy.ndimage import maximum_filter1d
+    take = set(np.searchsorted(f, grid))
+    if len(take) < 4:
+        return np.array(sorted(take))
+    y = [S.reshape(len(f), -1) / MISSED]
+    if radiated is not None:
+        E = np.sqrt(np.maximum(radiated, 0.0))
+        y.append(E / (10 * MISSED * np.maximum(maximum_filter1d(E, 2 * CLOSER + 1, axis=0), 1e-300)))
+    y, most = np.concatenate(y, 1), 4 * len(take)
+    while True:
+        k = np.array(sorted(take))
+        off = np.abs(CubicSpline(f[k], y[k])(f) - y).max(1)
+        more = {(a + b) // 2 for a, b in zip(k, k[1:]) if b - a > 1 and off[a:b].max() > 1}
+        if not more or len(k) > most:
+            return k
+        take |= more
+
+
 def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "Fast", log=None, with_fields: bool = False,
-                far_fields: tuple = (), warn=None) -> dict:
+                far_fields: tuple = (), closer: tuple = (), warn=None) -> dict:
     """solve_model of a board as drawn. All frequencies are solved together, so the sweeps share their matrices. 'fields'
     has (BoardSweep, its frequency numbers) of the solutions with currents and far fields."""
     from hertzon_mom import BoardModel
     log = log or (lambda s: None)
     names = ["LastAdaptive"] + [name for name, _ in sweeps]
     grids = [np.array([f0])] + [np.asarray(fr, float) for _, fr in sweeps]
-    f, at = np.unique(np.concatenate(grids), return_inverse=True)
+    f = np.unique(np.concatenate(grids + [_closer(g) for name, g in zip(names, grids) if name in closer]))
     if f[0] < F_MIN:
         raise PlanarError(f"A board as drawn needs frequencies from {F_MIN / 1e3:g} kHz on")
     z0 = np.array([p["zref"] for p in model.ports], float)
@@ -351,8 +380,14 @@ def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
     except ValueError as e:
         raise PlanarError(str(e)) from e
     out["unknowns"], seconds = int(r.unknowns), time.time() - t
-    for name, grid, k in zip(names, grids, np.split(at, np.cumsum([len(g) for g in grids])[:-1])):
-        out[name] = (grid, r.s[k], np.tile(z0.astype(complex), (len(grid), 1)))
+    for name, grid in zip(names, grids):
+        k = np.searchsorted(f, grid)
+        if name in closer:
+            all_ = np.searchsorted(f, _closer(grid))
+            k = all_[_resonances(f[all_], grid, r.s[all_], r.balance["radiated"][all_] if with_fields else None)]
+            if len(k) > len(grid):
+                log(f"Sweep '{name}': {len(k) - len(grid)} more frequencies at narrow resonances")
+        out[name] = (f[k], r.s[k], np.tile(z0.astype(complex), (len(k), 1)))
         out["times"]["single" if name == "LastAdaptive" else name] = seconds
         if with_fields and (name == "LastAdaptive" or name in far_fields):
             out["fields"][name] = (r, k)
@@ -367,7 +402,7 @@ def port_fields(model: PlanarModel, r, k: int) -> dict:
             for j, p in enumerate(model.ports)}
 
 
-def save_board_fields(store, model: PlanarModel, f0: float, results: dict, sweeps: list, info) -> None:
+def save_board_fields(store, model: PlanarModel, f0: float, results: dict, sweeps: list, info, closer: tuple = ()) -> None:
     """Currents at the solution frequency and the far fields of every result; far fields of sweeps that have none any
     more are removed. Logs where the power goes."""
     from .planar import save_port_fields
@@ -378,7 +413,7 @@ def save_board_fields(store, model: PlanarModel, f0: float, results: dict, sweep
             for old in [store.folder / f"huygens_{name}.npz", *store.folder.glob(f"farfield_*_{name}.npz")]:
                 old.unlink(missing_ok=True)
     for name, (res, ks) in results.items():
-        save_sources(store, name, model, res, ks)
+        save_sources(store, name, model, res, ks, name in closer)
     for j, p in enumerate(model.ports):
         b = {n: 100 * float(v[k0, j]) for n, v in r.balance.items()}
         info(f"Power at {f0 / 1e9:.6g} GHz into port {p['number']}: {b['radiated']:.1f} % radiated, {b['copper']:.1f} % lost in "
@@ -386,12 +421,12 @@ def save_board_fields(store, model: PlanarModel, f0: float, results: dict, sweep
              + (f", {b['ports']:.1f} % to other ports" if len(model.ports) > 1 else ""))
 
 
-def save_sources(store, label: str, model: PlanarModel, r, ks) -> None:
+def save_sources(store, label: str, model: PlanarModel, r, ks, closer: bool = False) -> None:
     """huygens_<label>.npz: what radiates at the frequencies number ks of a result for 1 W into each port, for
-    sphere_fields: the arrays of BoardSweep.sources and the powers."""
+    sphere_fields: the arrays of BoardSweep.sources and the powers. closer: the frequencies are close enough at every resonance."""
     ks = np.unique(ks)
     ho = {"planar": np.array([1]), "board": np.array([model.z[0]]), "outline": np.array(model.outline), "stamp": np.array([int(time.time() * 1000) % 2 ** 31]),
-          "numbers": np.array([int(p["number"]) for p in model.ports])}
+          "numbers": np.array([int(p["number"]) for p in model.ports]), **({"closer": np.array([1])} if closer else {})}
     blocks = []
     for i, src in enumerate(r.sources(ks)):
         names = {}

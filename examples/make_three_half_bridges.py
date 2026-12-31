@@ -76,7 +76,8 @@ def design() -> Design:
     st = Setup("Setup1", props=schema.defaults(schema.PLANAR_SETUP))
     st.props.update(Frequency="996.7MHz", Board="As drawn")
     sw = Sweep("Sweep")
-    sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start="30MHz", Stop="1GHz", Count="98", SaveFarFields="True")
+    sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start="30MHz", Stop="1GHz", Count="98", SaveFarFields="True",
+                    Resonances="True")
     st.sweeps.append(sw)
     d.setups.append(st)
     signals.set_(d, {"active": True, "Frequency": "100kHz", "data": {}, "ports": sources})

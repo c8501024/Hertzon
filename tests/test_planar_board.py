@@ -396,6 +396,35 @@ def test_antenna_at_the_board_edge(tmp_path, monkeypatch):
     assert not (tmp_path / "huygens_Sweep.npz").exists() and (tmp_path / "huygens_LastAdaptive.npz").exists()
 
 
+def test_more_frequencies_at_a_resonance(tmp_path):
+    """The resonance lies between the frequencies of the sweep. With the option the solver adds some there, enough for what lies between
+    them, and keeps those of the sweep. Far from the resonance nothing is added."""
+    from scipy.interpolate import CubicSpline
+    from hertzon.solver.keys import setup_key
+    from hertzon.solver.planar import PlanarRun, solve_model
+    p, d = _inverted_f()
+    st, grid = d.setups[0], np.linspace(1e9, 4e9, 7)
+    sw = st.sweeps[0].props
+    sw.update(Start="1GHz", Stop="4GHz", Count="7", SaveFarFields="True")
+    before = setup_key(st, d)
+    assert "Resonances" in {q.name for q in schema.sweep_props(d)} and "Resonances" not in {q.name for q in schema.SWEEP}
+    sw["Resonances"] = "False"
+    assert setup_key(st, d) == before                                       # sweeps of older files have the option off
+    sw["Resonances"] = "True"
+    assert setup_key(st, d) != before
+    PlanarRun(p, d, st, tmp_path).run()
+    r, h = np.load(tmp_path / "sparams_Sweep.npz"), np.load(tmp_path / "huygens_Sweep.npz")
+    f, S = r["freq"], r["S"][:, 0, 0]
+    assert set(grid) <= set(f) and (np.diff(f) > 0).all() and 12 < len(f) < 28
+    more = np.setdiff1d(f, grid)
+    assert (abs(more - 2.45e9) > 1e9).sum() <= 2
+    assert h["closer"][0] == 1 and [h[f"freq_{k}"][0] for k in range(len(f))] == list(f) and f"freq_{len(f)}" not in h
+    at = np.array([1.21e9, 1.9e9, 2.31e9, 2.37e9, 2.44e9, 2.58e9, 2.83e9, 3.3e9, 3.77e9])
+    want = solve_model(_read(p, d), 2.4e9, [("Sweep", at)])["Sweep"][1][:, 0, 0]
+    assert abs(CubicSpline(f, S)(at) - want).max() < 0.004
+    assert abs(CubicSpline(grid, S[np.searchsorted(f, grid)])(at) - want).max() > 0.2
+
+
 def test_low_frequencies(monkeypatch):
     """Far below its resonance the inverted-F antenna is a loop of copper through the port. The higher the frequency, the closer the
     current flows along the loop and in the skin of the metal: the inductance falls a little, and the resistance grows."""

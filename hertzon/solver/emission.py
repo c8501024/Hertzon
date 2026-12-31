@@ -454,7 +454,8 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     f = n / P.T
     read = np.arange(0, len(f), max(1, int(READ_STEP * P.T)))        # the harmonics around which the receiver is read
     rays, ball = _site_fields(st, label, huy, site, P.numbers, ks, progress)
-    _check_steps(P, rays, fs)
+    if "closer" not in huy:                                         # else the solver has added frequencies where it matters
+        _check_steps(P, rays, fs, "board" in huy)
     p, q, s = P.harmonic(n)
     wide = np.where(f <= 1e9 * (1 + 1e-9), 60e3, 500e3)             # half of the bandwidth, where the filter is 6 dB down
     reach = [int(w * 1.75 * P.T) for w in (60e3, 500e3)]
@@ -585,8 +586,9 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
             "Vertical": pol == 1, "period": P.T, "solved": fs, "notes": P.notes}
 
 
-def _check_steps(P: Ports, rays: np.ndarray, fs: np.ndarray) -> None:
-    """A note when the sweep is too coarse to interpolate: the solved points between every other one, from those."""
+def _check_steps(P: Ports, rays: np.ndarray, fs: np.ndarray, board: bool = False) -> None:
+    """A note when the sweep is too coarse to interpolate: the solved points between every other one, from those. board: solved by the
+    planar solver as drawn, which can add frequencies itself."""
     if len(fs) < 7:
         P.notes.append("The sweep has few frequencies; between them the emission is interpolated")
         return
@@ -604,7 +606,7 @@ def _check_steps(P: Ports, rays: np.ndarray, fs: np.ndarray) -> None:
     off = np.abs(20 * np.log10(np.maximum(b, 1e-300) / np.maximum(a, 1e-300)))
     if off.max() > 3:                                   # with every other point; with all of them the error is far smaller
         P.notes.append(f"Around {fs[mid][off.argmax()] / 1e6:.4g} MHz the emission changes quickly between the frequencies of the "
-                       "sweep: use more points there")
+                       "sweep: " + ("turn on 'More frequencies at narrow resonances' in the sweep and analyze again" if board else "use more points there"))
 
 
 def worst(res: dict, count: int = 6, every: bool = False) -> list[dict]:

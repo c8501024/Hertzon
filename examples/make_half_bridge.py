@@ -73,7 +73,7 @@ def planar_design() -> Design:
     st.props.update(Frequency="151.4MHz", Board="As drawn")
     sw = Sweep("Sweep")
     sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start="30MHz", Stop="1GHz", Count="98",
-                    SaveFarFields="True")
+                    SaveFarFields="True", Resonances="True")
     st.sweeps.append(sw)
     d.setups.append(st)
     sph = InfiniteSphere("Infinite Sphere1")

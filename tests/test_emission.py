@@ -254,6 +254,20 @@ def test_renormalized_ports_give_the_waves_of_the_solver(tmp_path):
     assert np.allclose(wa[1], wb[1]) and np.allclose(wa[2], wb[2]) and not np.allclose(wa[0], wb[0])
 
 
+def test_a_sweep_too_coarse_for_a_resonance_is_named(tmp_path):
+    f = np.linspace(30e6, 1e9, 98)
+    d = _design("A", _signals({"A": dict(Drive="Voltage")}, "1MHz"))
+    P = EM.Ports(_store(tmp_path, f, np.full((98, 1, 1), 0.2 + 0j), "A"), d, EV, "Sweep")
+    for q, board, text in ((5, True, ""), (100, True, "Around 300 MHz the emission changes quickly between the frequencies of the sweep: turn on 'More "
+                                                     "frequencies at narrow resonances' in the sweep and analyze again"), (100, False, "use more points there")):
+        rays = (1 / (1 + 2j * q * (f / 302e6 - 1)))[:, None, None] * np.ones((98, 1, 3))
+        P.notes = []
+        EM._check_steps(P, rays, f, board)
+        assert P.notes == [] if not text else len(P.notes) == 1 and text in P.notes[0], P.notes
+    EM._check_steps(P, rays[:6], f[:6])
+    assert "few frequencies" in P.notes[-1]
+
+
 def test_a_current_into_an_open_port_is_refused(tmp_path):
     f = np.linspace(1e6, 10e6, 10)
     s = _signals({"A": dict(Drive="Current")}, "1MHz")

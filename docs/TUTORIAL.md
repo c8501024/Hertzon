@@ -1809,7 +1809,7 @@ of 0.5 mm separate the areas, and each has a **Lumped Port** where a part sits: 
 and `Low_side` for the two switches.
 
 **Setup1** has **Board: As drawn** and a sweep from 30 MHz to 1 GHz in steps of 10 MHz with **Save far fields (all
-frequencies)**. In a design of your own **Results > EMC Test...** (right-click) adds a setup with this sweep.
+frequencies)** and **More frequencies at narrow resonances** (this board has none). In a design of your own **Results > EMC Test...** (right-click) adds a setup with this sweep.
 
 **Analyze** `HalfBridge_MoM`. With 9328 unknowns it takes about 10 s on 4 cores.
 
