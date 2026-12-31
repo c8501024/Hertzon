@@ -425,6 +425,19 @@ def test_more_frequencies_at_a_resonance(tmp_path):
     assert abs(CubicSpline(grid, S[np.searchsorted(f, grid)])(at) - want).max() > 0.2
 
 
+@pytest.mark.parametrize("level, advice", [("Fast", "Use the Mesh Level Coarse, a lower"), ("Coarse", "Use fewer nets or a part of the board (Import PCB")])
+def test_too_large_for_the_memory(monkeypatch, level, advice):
+    from hertzon_mom import boardmodel
+
+    from hertzon.solver import planar_board, sysmem
+    p, d = _inverted_f()
+    monkeypatch.setattr(boardmodel, "_free_memory", lambda: 3e8)
+    monkeypatch.setattr(sysmem, "free_memory", lambda: 3e8)
+    with pytest.raises(planar_board.PlanarError) as e:
+        planar_board.solve_board(_read(p, d), 2.4e9, [], level)
+    assert " unknowns need 0." in str(e.value) and "GB of memory, 0.3 GB are free. " + advice in str(e.value)
+
+
 def test_low_frequencies(monkeypatch):
     """Far below its resonance the inverted-F antenna is a loop of copper through the port. The higher the frequency, the closer the
     current flows along the loop and in the skin of the metal: the inductance falls a little, and the resistance grows."""

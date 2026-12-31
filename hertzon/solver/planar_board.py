@@ -374,9 +374,12 @@ def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
         t = time.time()
         r = m.sweep(f, z0=z0, power=with_fields, log=log, warn=warn)
     except MemoryError as e:
-        better = {"Accurate": "the Mesh Level Fast or Coarse", "Fast": "the Mesh Level Coarse"}.get(mesh_level, "")
-        raise PlanarError(f"Out of memory: {e}. Use {better + ', ' * bool(better)}a lower highest frequency, 'Thin out vias' in the "
-                          "setup for a board with many vias, or 'Board' = 'Infinite'") from e
+        better = {"Accurate": "the Mesh Level Fast or Coarse", "Fast": "the Mesh Level Coarse"}.get(
+            mesh_level, "fewer nets or a part of the board (Import PCB: Only these nets, Only this area)")
+        from .sysmem import free_memory
+        free = free_memory()
+        raise PlanarError(f"Out of memory: {e}{f', {free / 1e9:.1f} GB are free' if free else ''}. Use {better}, a lower highest "
+                          "frequency, 'Thin out vias' in the setup for a board with many vias, or 'Board' = 'Infinite'") from e
     except ValueError as e:
         raise PlanarError(str(e)) from e
     out["unknowns"], seconds = int(r.unknowns), time.time() - t
