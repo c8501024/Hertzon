@@ -116,6 +116,14 @@ def test_calculator_waveguide_against_the_perturbation_formula():
     assert r["beta"] - beta == pytest.approx(form * rs * added, rel=1e-3)
 
 
+@pytest.mark.parametrize("kind", ["Rectangular waveguide", "SIW"])
+def test_wave_impedance_falls_when_beta_grows(kind):
+    f = 12e9
+    smooth, rough = (LC.analyze(kind, _values(kind, **x), f).values for x in ({}, ROUGH))
+    assert rough["Z0"] == pytest.approx(2 * math.pi * f * TL.MU0 / rough["beta"], rel=1e-6)
+    assert rough["Z0"] / smooth["Z0"] == pytest.approx(smooth["beta"] / rough["beta"], rel=1e-9) and rough["Z0"] < smooth["Z0"]
+
+
 def test_calculator_synthesis_finds_the_rough_line():
     for kind, solve, target in (("Microstrip", "W", {"Z0": 50}), ("Coupled microstrip", ("W", "S"), {"Z0e": 60, "Z0o": 42})):
         v = _values(kind, **ROUGH, H=0.1e-3)
@@ -407,6 +415,29 @@ def test_calculator_dialog():
     dlg.close()
 
 
+@pytest.mark.parametrize("kind", LC.TYPES)
+def test_calculator_dialog_does_not_grow(kind):
+    """Model and values share the row of the RMS roughness: the window is already tall for some laptops."""
+    app = _app()
+    from hertzon.gui.line_calculator import LineCalculatorDialog
+    dlg = LineCalculatorDialog()
+    dlg.set_kind(kind)
+    dlg.show()
+
+    def size():
+        for _ in range(5):
+            app.processEvents()
+        return dlg.minimumSizeHint()
+    before = size()
+    dlg.fields["RoughnessModel"].setText("Huray")
+    after = size()
+    rows = {dlg.inputs.getItemPosition(i)[0] for i in range(dlg.inputs.count())}
+    y = {dlg.fields[k].geometry().center().y() for k in NEW}
+    dlg.close()
+    assert after.height() <= before.height() and after.width() <= max(before.width(), 1100)      # its width
+    assert max(y) - min(y) <= 2 and len(rows) == max(rows) + 1
+
+
 def test_assistant():
     from hertzon.mcp.tools import ToolError
     from hertzon.mcp.tools_more import _part_props, t_line_calc
@@ -428,8 +459,8 @@ def test_assistant():
 # ---- the 3D solver ----------------------------------------------------------------------------------------------
 def test_line_against_the_3d_solver(tmp_path):
     """What rough copper on trace and ground adds to a 50 ohm line on 0.1 mm at 10 GHz: the loss agrees within 10 %. The
-    added phase, 1 % of that of the line, is 24 to 34 % larger in the 3D solver, probably since its correction for the free
-    edges of a sheet is made for the loss (docs/LINE_FORMULAS.md). The waveguide of test_huray_roughness has no free edges and
+    added phase, 1 % of that of the line, is 24 to 34 % larger in the 3D solver, since its correction for the free
+    edges of a sheet is fitted to the loss (docs/LINE_FORMULAS.md). The waveguide of test_huray_roughness has no free edges and
     agrees in both."""
     pytest.importorskip("emerge")
     from hertzon.solver import bridge

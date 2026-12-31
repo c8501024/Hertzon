@@ -723,7 +723,7 @@ class LineCalculatorDialog(QDialog):
         self.fields = {}
         row = 0
         mat_keys = {"Er", "TanD", "Cond", *(p.key for p in LC.ROUGH)}
-        self._rough_rows = []                # (roughness model, label, field) of the values of one model
+        self._rough_fields = []              # (roughness model, field) of the values of one model
         for title, params in (("Geometry", [p for p in t.params if p.key not in mat_keys]),
                               ("Material", [p for p in t.params if p.key in mat_keys])):
             self.inputs.addWidget(_label(title, "Section"), row, 0, 1, 2)
@@ -744,11 +744,20 @@ class LineCalculatorDialog(QDialog):
                 e.installEventFilter(self)
                 e.setProperty("dim", p.key)
                 self.fields[p.key] = e
+                if p.model:                  # in the row of the roughness model: the window does not grow
+                    rough.addWidget(e, 1)
+                    self._rough_fields.append((p.model, e))
+                    continue
                 name = _label(p.label, "Key")
                 self.inputs.addWidget(name, row, 0)
-                self.inputs.addWidget(e, row, 1)
-                if p.model:
-                    self._rough_rows.append((p.model, name, e))
+                if p.kind == "choice":
+                    self._rough_name = name
+                    rough = QHBoxLayout()
+                    rough.setSpacing(5)
+                    rough.addWidget(e)
+                    self.inputs.addLayout(rough, row, 1)
+                else:
+                    self.inputs.addWidget(e, row, 1)
                 row += 1
         self.fields["RoughnessModel"].textChanged.connect(self._show_rough)
         self._show_rough()
@@ -819,9 +828,11 @@ class LineCalculatorDialog(QDialog):
 
     def _show_rough(self, *_) -> None:
         """Only the values of the chosen roughness model."""
-        for model, *widgets in self._rough_rows:
-            for w in widgets:
-                w.setVisible(model == self.fields["RoughnessModel"].text())
+        chosen = self.fields["RoughnessModel"].text()
+        self._rough_name.setText("Roughness: radius, ratio" if chosen == LC.HURAY else "Surface roughness (RMS)")
+        self.fields["RoughnessModel"].setMinimumWidth(88 if chosen == LC.HURAY else 0)     # room for two values
+        for model, e in self._rough_fields:
+            e.setVisible(model == chosen)
 
     def eventFilter(self, obj, event):
         if isinstance(obj, QLineEdit) and event.type() in (QEvent.FocusIn, QEvent.FocusOut):

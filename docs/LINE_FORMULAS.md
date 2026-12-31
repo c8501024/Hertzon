@@ -163,7 +163,8 @@ becomes
 s² = 1 + 2 (K_X − 1) α_c/β,  β → s β,  Z0 → s Z0,  α → K α_c/s + s α_d
 
 For a 48 Ω microstrip line (W 0.21 mm) on 0.1 mm at 10 GHz this is 1.05 % more phase and 0.5 Ω more impedance, on 0.508 mm
-0.24 % more phase. For the rectangular waveguide and the SIW the same reactance acts on β of the TE10 mode. Not included: the junctions
+0.24 % more phase. For the rectangular waveguide and the SIW the same reactance acts on β of the TE10 mode, and the wave
+impedance ωµ/β falls with it. Not included: the junctions
 of circuits (T, step, gap, cross) take the higher loss but not the inductance, and a *Via to Ground* is always smooth.
 
 **Compared with the 3D FEM**, for what the default Huray values add to smooth copper:
@@ -175,9 +176,10 @@ of circuits (T, step, gap, cross) take the higher loss but not the inductance, a
 | Microstrip on 0.254 and 0.508 mm, 10 GHz, trace as a sheet | 3D 13 and 14 % higher | 3D 25 % higher |
 | Microstrip on 0.1 mm, 10 GHz, trace as a solid 35 µm thick | 3D 20 to 24 % lower | 3D 16 to 21 % lower |
 
-The likely reason is the edges of the strip, which the waveguide does not have: the correction of the 3D FEM for the free edges
-of a sheet is made for the loss, not for the inductance, and at the corners of a solid trace the mesh is coarse for the
-crowded current.
+The waveguide has no free edges. At those of a sheet the 3D FEM has a correction that is fitted to the loss, so a part of the
+error of the inductance stays. It gets smaller with a finer mesh, and is smaller than the usual mesh error of the phase
+([#933](https://github.com/c8501024/Hertzon/issues/933)). For a solid trace the likely reason is the mesh, which is coarse for
+the crowded current at the corners.
 
 ## Accuracy
 
