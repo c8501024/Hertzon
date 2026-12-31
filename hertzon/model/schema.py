@@ -988,7 +988,10 @@ def huray(props: dict, ev) -> tuple[float, float] | None:
     """(nodule radius in m, surface ratio) of a Finite Conductivity boundary with the Huray roughness, else None."""
     if props.get("RoughnessModel", "Hammerstad-Jensen") != "Huray":
         return None
-    radius, ratio = ev.length(props.get("NoduleRadius") or "0.5um"), ev.value(props.get("SurfaceRatio") or "2.9")
+    radius, ratio = str(props.get("NoduleRadius", "0.5um")), str(props.get("SurfaceRatio", "2.9"))
+    if not radius.strip() or not ratio.strip():          # emptied: no silent default
+        raise ValueError("the Huray roughness needs a nodule radius and a surface ratio")
+    radius, ratio = ev.length(radius), ev.value(ratio)
     if not radius > 0:
         raise ValueError("the nodule radius of the Huray roughness must be positive")
     if not ratio >= 0:

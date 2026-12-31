@@ -243,7 +243,8 @@ def test_assistant_schema_and_help():
     assert rows["NoduleRadius"]["used_if"] == "RoughnessModel == Huray" and all(rows[k]["help"] for k in NEW)
 
 
-@pytest.mark.parametrize("bad, text", [({"NoduleRadius": "0um"}, "nodule radius"), ({"SurfaceRatio": "-1"}, "surface ratio")])
+@pytest.mark.parametrize("bad, text", [({"NoduleRadius": "0um"}, "nodule radius"), ({"SurfaceRatio": "-1"}, "surface ratio"),
+                                       ({"NoduleRadius": ""}, "nodule radius"), ({"SurfaceRatio": " "}, "surface ratio")])
 def test_bad_values_are_reported(bad, text):
     from hertzon.model.validate import validate
     p, d, cu = _project()
@@ -251,6 +252,9 @@ def test_bad_values_are_reported(bad, text):
     assert any(c.level == "error" and text in c.message for c in validate(p, d))
     cu.props["RoughnessModel"] = "Hammerstad-Jensen"
     assert not any(text in c.message for c in validate(p, d))
+    del cu.props["NoduleRadius"], cu.props["SurfaceRatio"]                # an older project: the panel shows the defaults
+    cu.props["RoughnessModel"] = "Huray"
+    assert schema.huray(cu.props, d.evaluator(p)) == pytest.approx((RADIUS, RATIO))
     cu.props.update(HURAY, NoduleRadius="r_n")                            # a variable
     d.variables["r_n"] = "0.4um"
     assert schema.huray(cu.props, d.evaluator(p)) == pytest.approx((0.4e-6, 2.9))
