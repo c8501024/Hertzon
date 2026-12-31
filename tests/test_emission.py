@@ -26,16 +26,44 @@ def _site(**props):
 
 # ---- waveforms ------------------------------------------------------------------------------------------------------
 def test_trapezoid_has_the_harmonics_of_the_formula():
-    s = _signals({"SW": dict(Drive="Voltage", High="48V", DutyCycle="30", RiseTime="20ns", FallTime="20ns")})
+    s = _signals({"SW": dict(Drive="Voltage", High="48V", DutyCycle="30", RiseTime="20ns", FallTime="20ns", Spectrum="Exact")})
     n = np.array([1, 2, 7, 50, 333, 2000, 9999])
     T, tau, tr, A = 1e-5, 0.3e-5, 20e-9, 48
     want = 2 * A * tau / T * np.abs(np.sinc(n * tau / T) * np.sinc(n * tr / T)) / math.sqrt(2)
     assert np.abs(SG.harmonics(s, "SW", EV, n)) == pytest.approx(want, rel=1e-6, abs=1e-9)
+    s["ports"]["SW"]["Spectrum"] = "Envelope"              # as in the textbooks: 1 / (pi f tr) instead of the sine above 1 / (pi tr)
+    want = 2 * A * tau / T * np.abs(np.sinc(n * tau / T)) * np.minimum(1, T / (np.pi * n * tr)) / math.sqrt(2)
+    assert np.abs(SG.harmonics(s, "SW", EV, n)) == pytest.approx(want, rel=1e-6, abs=1e-9)
+
+
+@pytest.mark.parametrize("props", [dict(RiseTime="25ns", FallTime="25ns"), dict(RiseTime="20ns", FallTime="45ns"),
+                                   dict(RiseTime="25ns", FallTime="25ns", RingAmplitude="30", RingFrequency="120MHz", RingDecay="30ns"),
+                                   dict(RiseTime="8ns", FallTime="15ns", RingAmplitude="50", RingFrequency="60MHz", RingDecay="80ns")])
+def test_envelope_is_the_upper_bound_of_the_spectrum_and_has_no_gaps(props):
+    s = _signals({"SW": dict(Drive="Voltage", High="48V", DutyCycle="45", Delay="3us", **props)}, "20kHz")
+    n = np.arange(1, 50001)
+    tops = lambda x: np.max(np.abs(x).reshape(-1, 20), axis=1)  # noqa: E731   (45 %: every 20th harmonic is zero)
+    envelope = SG.harmonics(s, "SW", EV, n)
+    assert SG.known(s, 5e-5, 1e9) == []
+    s["ports"]["SW"]["Spectrum"] = "Exact"
+    exact = SG.harmonics(s, "SW", EV, n)
+    assert np.all(tops(exact) < 1.003 * tops(envelope)) and np.max(tops(envelope) / tops(exact)) > 3
+    a = 20 * np.log10(tops(envelope)[50:])                 # above 20 MHz: from one MHz to the next no step, in the exact one there is
+    assert np.max(np.abs(np.diff(a))) < 1 and "SW: exact spectrum" in SG.known(s, 5e-5, 1e9)[0]
+
+
+def test_voltage_and_current_of_a_half_bridge_keep_their_phase_in_the_envelope():
+    """Edges of other lengths around the same moments: the two weaken each other nowhere, as the exact spectra do in every second lobe."""
+    s = _signals({"V": dict(Drive="Voltage", High="48V", DutyCycle="40", RiseTime="15ns", FallTime="15ns", Delay="0.9975us"),
+                  "I": dict(Drive="Current", High="12A", DutyCycle="40", RiseTime="10ns", FallTime="10ns", Delay="1us")})
+    n = np.arange(1, 9000)
+    n = n[n % 5 > 0]                                       # every fifth harmonic is zero
+    assert np.allclose(np.angle(SG.harmonics(s, "V", EV, n) / SG.harmonics(s, "I", EV, n)), 0, atol=1e-6)
 
 
 def test_harmonics_rebuild_the_waveform_with_ringing_and_delay():
     s = _signals({"SW": dict(Drive="Voltage", Low="-5V", High="400V", DutyCycle="40", RiseTime="100ns", FallTime="300ns", Delay="1.3us",
-                             RingAmplitude="20", RingFrequency="5MHz", RingDecay="400ns")})
+                             RingAmplitude="20", RingFrequency="5MHz", RingDecay="400ns", Spectrum="Exact")})
     n = np.arange(1, 4000)
     c = SG.harmonics(s, "SW", EV, n)
     t, v = SG.waveform(s, "SW", EV, 5001)
@@ -56,7 +84,7 @@ def test_csv_of_a_simulator_and_an_oscilloscope(tmp_path):
     assert SG.find_period(np.array(x["t"]), v) == pytest.approx(1e-6, rel=1e-3)
     s = _signals({"SW": dict(Drive="Voltage", Waveform="Data", Column="sim.csv : V(sw)")}, "", {"sim.csv": x})
     assert SG.period(s, EV) == pytest.approx(1e-6, rel=1e-3)
-    ideal = _signals({"SW": dict(Drive="Voltage", High="12V", DutyCycle="30", RiseTime="5ns", FallTime="5ns")}, "1MHz")
+    ideal = _signals({"SW": dict(Drive="Voltage", High="12V", DutyCycle="30", RiseTime="5ns", FallTime="5ns", Spectrum="Exact")}, "1MHz")
     n = np.arange(1, 60)
     assert np.abs(SG.harmonics(s, "SW", EV, n)) == pytest.approx(np.abs(SG.harmonics(ideal, "SW", EV, n)), abs=0.02)
     with pytest.raises(SG.SignalError, match="time"):

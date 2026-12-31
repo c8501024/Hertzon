@@ -74,7 +74,7 @@ def design() -> Design:
     assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper_Traces", copper, UseThickness="True",
            Thickness="35um", TwoSided="True")
     st = Setup("Setup1", props=schema.defaults(schema.PLANAR_SETUP))
-    st.props.update(Frequency="147.6MHz", Board="As drawn")
+    st.props.update(Frequency="996.7MHz", Board="As drawn")
     sw = Sweep("Sweep")
     sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start="30MHz", Stop="1GHz", Count="98", SaveFarFields="True")
     st.sweeps.append(sw)
@@ -88,12 +88,12 @@ def design() -> Design:
     d.reports = [Report("As in the test", "Emission", "Setup1 : Sweep", ["EmissionHorizontal", "EmissionVertical", "Limit"], {**ten, "xlog": "True"}),
                  Report("All angles", "Emission", "Setup1 : Sweep", ["EmissionAllAngles", "Emission", "Limit"], {**ten, "xlog": "True"}),
                  Report("By half bridge", "Emission", "Setup1 : Sweep", ["Emission", *own, "Limit"], {**ten, "xlog": "True"}),
-                 Report("Polar cuts", "Emission Pattern", "Setup1 : Sweep", ["Emission", *own, "Limit"], {**ten, "freq": "147.6MHz"}),
-                 Report("Four measured angles", "Emission Angle", "Setup1 : Sweep", ["Emission", *own, "Limit"], {**lab, "freq": "147.6MHz"}),
+                 Report("Polar cuts", "Emission Pattern", "Setup1 : Sweep", ["Emission", *own, "Limit"], {**ten, "freq": "996.7MHz"}),
+                 Report("Four measured angles", "Emission Angle", "Setup1 : Sweep", ["Emission", *own, "Limit"], {**lab, "freq": "996.7MHz"}),
                  Report("Highest peaks", "Emission Table", "Setup1 : Sweep",
                         ["Emission", "Limit", "Margin", "AntennaHeight", "Azimuth", "EmissionAllAngles", *(f"Share_{b}" for b in BRIDGES)], ten)]
     d.field_plots = [FieldPlot("Magnetic_field_5mm_above", "NearMagneticField", "Setup1 : Sweep",
-                               props={"source": "All", "freq": "147.6MHz", "height": "5mm", "side": "Above", "low": "", "high": "",
+                               props={"source": "All", "freq": "996.7MHz", "height": "5mm", "side": "Above", "low": "", "high": "",
                                       "relief": "0.3", "transparency": "0"})]
     return d
 

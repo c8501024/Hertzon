@@ -155,8 +155,10 @@ def test_up_to_which_frequency_a_measurement_says_something(kw, limit):
         true = levels(*measured(ring=0.0, step=0.5e-9), [0.5 * f, 2.5 * f])
         off = levels(x, y, [0.5 * f, 2.5 * f]) - true
         assert abs(off[0]) < 1.5 and off[1] > 6
-        d = describe(x, y)                         # the trapezoid with its edges has no noise
-        assert abs(levels(x, y, [0.5 * f, 2.5 * f], props=SG.trapezoid(d)) - true).max() < 1.5
+        p = SG.trapezoid(describe(x, y))           # the trapezoid with its edges has no noise, and its envelope is a little higher
+        assert abs(levels(x, y, [0.5 * f, 2.5 * f], props={**p, "Spectrum": "Exact"}) - true).max() < 1.5
+        above = levels(x, y, [0.5 * f, 2.5 * f], props=p) - true
+        assert above.min() > -0.5 and above.max() < 4
 
 
 def test_trapezoid_has_the_place_of_the_waveform():

@@ -25,9 +25,10 @@ def _legacy(c: dict) -> dict:
 
 
 def _legacy_values(props: dict) -> dict:
-    """Setup values under their former names (renamed choices must not invalidate solutions)."""
+    """Setup values under their former names (renamed choices must not invalidate solutions). Every setup read from a file has
+    _BasisNames, one that was just made in the window may not: the solver reads the file, and both must have the same key."""
     from ..model.schema import RENAMED_VALUES
-    out = dict(props)
+    out = {"_BasisNames": "v2", **props}
     for k, ren in RENAMED_VALUES.items():
         back = {new: old for old, new in ren.items()}
         if out.get(k) in back:

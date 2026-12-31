@@ -1809,20 +1809,23 @@ of 0.5 mm separate the areas, and each has a **Lumped Port** where a part sits: 
 and `Low_side` for the two switches.
 
 **Setup1** has **Board: As drawn** and a sweep from 30 MHz to 1 GHz in steps of 10 MHz with **Save far fields (all
-frequencies)**. In a design of your own **Simulation > Radiation > Insert Emission Setup...** offers to add this sweep.
+frequencies)**. In a design of your own **Results > EMC Test...** (right-click) adds a setup with this sweep.
 
-**Analyze** `HalfBridge_MoM`. With 9328 unknowns it takes 15 s on 4 cores.
+**Analyze** `HalfBridge_MoM`. With 9328 unknowns it takes about 10 s on 4 cores.
 
 ### 20.2 The signals
 
 **Results > Edit Sources > Signals** says what the ports are connected to:
 
 * `Low_side`: *Voltage*, 0 to 48 V at 100 kHz with 40 % duty cycle, 5 ns rise and 8 ns fall time and a ringing of 15 % at 150 MHz.
-* `High_side`: *Current*, 0 to 20 A with edges of 10 ns.
+* `High_side`: *Current*, 0 to 20 A with edges of 10 ns, through the switch from the supply to the switch node.
 * `C_link`: *Passive*, 1 µF with 5 mΩ and 0.8 nH in series.
 
 ![The signals of the half bridge](tutorial/emission_signals.png)
-*Below the table: one period of the selected port and its spectrum. The ringing is the step near 150 MHz.*
+*Below the table: one period of the selected port and its spectrum. The ringing is the bump near 150 MHz.*
+
+**Spectrum** is *Envelope* at both switches: the straight 10 ns edge of the current has gaps at 100, 200, 300 MHz and so on, which no real
+edge has. The envelope is the upper bound without them.
 
 **Load Waveforms...** takes the voltages and currents from a circuit simulator or an oscilloscope instead. The signals are
 applied to the finished solution, so changing them needs no new analysis.
@@ -1834,21 +1837,25 @@ Open *Emission at 10 m* under Results. The report evaluates 9701 harmonics in so
 ![Emission of the half bridge at 10 m](tutorial/emission_report.png)
 *Horizontal and vertical polarization with the limit of EN 55032 Class B.*
 
-*Highest peaks at 10 m* lists the peaks. The one closest to the limit is 14.9 dBµV/m at 147.6 MHz, vertical, 15.1 dB below the
-line. The next are 14.2 dBµV/m near 48 MHz and 20.5 dBµV/m near 953 MHz. The dips at the multiples of 100 MHz come from the
-10 ns edges of the current. *Emission at 3 m* shows the same board at 3 m with the limit converted to this distance.
+*Highest peaks at 10 m* lists the peaks. The one closest to the limit is 15.5 dBµV/m at 151.4 MHz, vertical, 14.5 dB below the
+line. The next are 22.1 dBµV/m at the end of the band, near 1 GHz, and 14.7 dBµV/m near 32 MHz. The traces are bands because the
+harmonics of a 40 % duty cycle are not equally high; their upper edge counts. *Emission at 3 m* shows the same board at 3 m with the
+limit converted to this distance.
 
 Find the cause by changing the signals; the report follows without a new solve:
 
 | Change | Closest to the limit |
 |---|---|
-| none | 147.6 MHz, margin 15.1 dB |
-| no current (`High_side` 0 A) | 149.8 MHz, margin 30 dB |
-| current edges of 20 ns | 74.6 MHz, margin 21.4 dB |
-| capacitor with 5 nH instead of 0.8 nH | 713 MHz, margin 4.2 dB |
+| none | 151.4 MHz, margin 14.5 dB |
+| no current (`High_side` 0 A) | 150.6 MHz, margin 28.2 dB |
+| current edges of 20 ns | 149.1 MHz, margin 19.2 dB |
+| capacitor with 5 nH instead of 0.8 nH | 709 MHz, 4.8 dB above the limit |
 
 The current in the loop radiates here, not the voltage of the switch node. A capacitor with more inductance makes a resonance with
-the board near 713 MHz.
+the board near 709 MHz, and the board fails.
+
+This case also shows why the envelope is used. Set **Spectrum** of `High_side` to *Exact*, and the board with 5 nH seems to pass with 4.1 dB:
+its resonance lies next to the gap at 700 MHz. With edges of 9 ns it fails by 5.3 dB, with 12 ns by 3.3 dB.
 
 ### 20.4 All angles
 
@@ -1857,8 +1864,8 @@ the board near 713 MHz.
 ![Emission of the half bridge in all directions](tutorial/emission_all_angles.png)
 *Blue above orange: what the antenna of the test site does not see.*
 
-Up to about 200 MHz both are nearly the same, so the test finds the peaks there. Near 953 MHz the board radiates straight up, 3.6 dB
-above the level of the test. With 12.9 dB this is the smallest margin of all directions.
+Up to about 200 MHz both are nearly the same, so the test finds the peaks there. Near 1 GHz the board radiates straight up, 3.7 dB
+above the level of the test. With 11.2 dB this is the smallest margin of all directions.
 
 A laboratory that measures at one angle sees less. In the setup *Emission_one_angle* the **Turntable step** is 360deg and the **First
 turntable angle** 90deg; *One angle against all angles* shows the result over the frequency.
@@ -1868,27 +1875,28 @@ turntable angle** 90deg; *One angle against all angles* shows the result over th
 
 | Measured at 10 m | Smallest margin |
 |---|---|
-| all angles of the turntable | 15.1 dB at 147.6 MHz |
-| four angles from 0° | 15.1 dB at 147.6 MHz |
-| four angles from 45° | 17.6 dB at 147.6 MHz |
-| only 90° | 17.4 dB near 954 MHz |
-| any direction, up and down included | 12.9 dB near 954 MHz |
+| all angles of the turntable | 14.5 dB at 151.4 MHz |
+| four angles from 0° | 14.5 dB at 151.4 MHz |
+| four angles from 45° | 17.0 dB at 151.4 MHz |
+| only 90° | 15.5 dB near 1 GHz |
+| any direction, up and down included | 11.2 dB near 1 GHz |
 
-At 147.6 MHz the reading at 90° is 15 dB lower than the highest one.
+At 151.4 MHz the reading at 90° is 14 dB lower than the highest one.
 
-*Emission over the turntable angle* shows 147.6 MHz while the board turns, for a comparison with a measurement. Right-click another
+*Emission over the turntable angle* shows 151.4 MHz while the board turns, for a comparison with a measurement. Right-click another
 peak in the frequency plot to see it over the angle.
 
-![Level at 147.6 MHz over the angle](tutorial/emission_angle.png)
-*The vertical field is highest when the short sides of the board face the antenna, at 0° and 180°.*
+![Level at 151.4 MHz over the angle](tutorial/emission_angle.png)
+*The vertical field is highest when the short sides of the board face the antenna, at 0° and 180°. The loop current and the voltage of
+the switch node add at 0° and weaken each other at 180°.*
 
 ### 20.5 The current at a peak
 
-*ComplexMag_Jsurf_Top* under Field Overlays shows the current of the harmonic at the solution frequency, 147.6 MHz, because **Use
+*ComplexMag_Jsurf_Top* under Field Overlays shows the current of the harmonic at the solution frequency, 151.4 MHz, because **Use
 the signals for field plots and far fields** is checked. It flows from the capacitor through both switches to the vias at the
 ends, and back in the ground below. For another frequency right-click its peak in the report.
 
-![Surface current of the half bridge at 147.6 MHz](tutorial/emission_current.png)
+![Surface current of the half bridge at 151.4 MHz](tutorial/emission_current.png)
 *Effective value in A/m, logarithmic scale.*
 
 A single harmonic can be nearly zero: with 40 % duty cycle every fifth one is, also that at 150 MHz. Take the frequency of a peak from
@@ -1898,12 +1906,12 @@ the table, not a round number.
 
 `examples/ThreeHalfBridges_Emission.hzn` has three half bridges A, B and C on one board. They switch a third of the period apart, and C has
 slower edges, as with a larger gate resistor. In **Edit Sources > Signals** every port has the name of its half bridge under
-**Belongs to**. **Analyze** takes about 40 s and 4.5 GB of memory.
+**Belongs to**. **Analyze** takes about 25 s and 4.3 GB of memory.
 
 ![Emission by half bridge](tutorial/emc_by_source.png)
 *By half bridge: A and B lead, C with its slow edges stays far below.*
 
-*Highest peaks* gives the shares. At the peak closest to the limit, 22.1 dBµV/m at 146.7 MHz, A and B add 44 to 45 % each and C 11 %. So a
+*Highest peaks* gives the shares. At the peak closest to the limit, 30.1 dBµV/m at 996.7 MHz, A and B add 43 to 44 % each and C 13 %. So a
 change at C would not help here.
 
 *Polar cuts* shows the same by direction, and *Magnetic_field_5mm_above* under Field Overlays the magnetic field over the

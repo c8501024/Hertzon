@@ -135,6 +135,9 @@ class Ports:
         self.signals = SG.get(design)
         if self.signals is None or not SG._driven(self.signals):
             raise EmissionError("No port has a signal: enter the signals in Edit Sources > Signals")
+        wrong = SG.check(design, ev) if SG.unfinished(self.signals) else None
+        if wrong:                                       # everything that is missing, not one thing after the other
+            raise EmissionError(f"{wrong} in Edit Sources > Signals")
         self.sp = st.sparams(label)
         if self.sp is None:
             raise EmissionError(f"No S-parameters for '{label}': analyze first")

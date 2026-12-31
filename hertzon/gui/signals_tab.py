@@ -40,8 +40,9 @@ def summary(props: dict) -> str:
         return ""
     if drive == "Passive":
         return series or "short circuit"
+    lacks = [t for k, t in (("High", "High"), ("RiseTime", "Rise time"), ("FallTime", "Fall time")) if not props[k].strip()]
     wave = props["Column"] or "no waveform yet" if props["Waveform"] == "Data" else \
-        f"{props['Low']} to {props['High']}, {props['DutyCycle']} %"
+        f"missing: {', '.join(lacks)}" if lacks else f"{props['Low']} to {props['High']}, {props['DutyCycle']} %"
     return wave + (f"; {series}" if drive == "Source" and series else "")
 
 
@@ -61,7 +62,7 @@ class SignalsTab(QWidget):
         lay = QVBoxLayout(self)
         note = QLabel(why_not or "What the ports are connected to in operation. The switches of a half bridge are ports: one with the "
                       "voltage, the other with the current of its waveform. The emission report and, if checked, field plots and far "
-                      "fields use these signals; no new solve is needed.")
+                      "fields use these signals; no new solve is needed. Select several ports to change them together.")
         note.setWordWrap(True)
         lay.addWidget(note)
         row = QHBoxLayout()
@@ -90,18 +91,18 @@ class SignalsTab(QWidget):
         row.addWidget(self.take)
         lay.addLayout(row)
         split = QSplitter(Qt.Horizontal)
-        self.table = QTableWidget(len(self.ports), 3)
-        self.table.setHorizontalHeaderLabels(["Port", "Connected to", "Signal"])
+        self.table = QTableWidget(len(self.ports), 4)
+        self.table.setHorizontalHeaderLabels(["Port", "Connected to", "Signal", "Belongs to"])
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.grid = PropertyGrid(self)
         self.grid.changed.connect(self._edited)
         split.addWidget(self.table)
         split.addWidget(self.grid)
-        split.setSizes([360, 420])
+        split.setSizes([500, 400])
         lay.addWidget(split, 3)
         theme.style_plots()
         self.fig = Figure(figsize=(7, 2.2), layout="constrained")
@@ -133,8 +134,9 @@ class SignalsTab(QWidget):
     def _fill(self) -> None:
         for r, n in enumerate(self.ports):
             p = self.signals["ports"][n]
-            for c, text in enumerate((n, p["Drive"], summary(p))):
+            for c, text in enumerate((n, p["Drive"], summary(p), p["Group"] if p["Drive"] in SG.DRIVEN else "")):
                 self.table.setItem(r, c, QTableWidgetItem(text))
+        self.table.horizontalHeader().setStretchLastSection(False)       # off and on: the last column takes the rest again
         self.table.resizeColumnsToContents()
         self.table.horizontalHeader().setStretchLastSection(True)
 
@@ -145,13 +147,28 @@ class SignalsTab(QWidget):
             self.grid.set(shown_props(p, self.signals["data"]), p, self.ev)
             self.preview()
 
+    def selected(self) -> list[str]:
+        """The selected ports from the top; the one whose values are shown is always among them."""
+        rows = {i.row() for i in self.table.selectedIndexes()} | {self.table.currentRow()}
+        return [self.ports[r] for r in sorted(rows) if 0 <= r < len(self.ports)]
+
+    def _takes(self, port: str, name: str) -> bool:
+        """A change of this property at the port shown applies to this selected port, too: a current gets no level of a voltage."""
+        p, shown = self.signals["ports"][port], self.signals["ports"][self.port()]
+        if name in ("Low", "High", "Column") and (p["Drive"] == "Current") != (shown["Drive"] == "Current"):
+            return False
+        return name == "Drive" or any(q.name == name for q in shown_props(p, self.signals["data"]))
+
     def _edited(self, name: str, value: str) -> None:
+        for n in self.selected():
+            if n != self.port() and self._takes(n, name):
+                self.signals["ports"][n][name] = value
         self._fill()
         if name in ("Drive", "Waveform"):
-            p = self.signals["ports"][self.port()]
-            if name == "Waveform" and value == "Data" and not p["Column"]:
-                first = next((f"{f}{SG.SEP}{c}" for f, d in self.signals["data"].items() for c in d["columns"]), "")
-                p["Column"] = first
+            for n in self.selected():
+                p = self.signals["ports"][n]
+                if name == "Waveform" and value == "Data" and not p["Column"]:
+                    p["Column"] = next((f"{f}{SG.SEP}{c}" for f, d in self.signals["data"].items() for c in d["columns"]), "")
             # deferred: the change comes from a combo box of the grid that is replaced
             QTimer.singleShot(0, self._selected)
         self.preview()
@@ -233,11 +250,12 @@ class SignalsTab(QWidget):
                     ax.xaxis.label.set_size(8)
                     ax.yaxis.label.set_size(8)
                 found = self._found(p)
-                if found:
-                    notes = [SG.describe_text(found, unit), *SG.known({**s, "ports": {n: p}}, T, 1e9), *notes]
+                notes = [*([SG.describe_text(found, unit)] if found else []), *SG.known({**s, "ports": {n: p}}, T, 1e9), *notes]
                 text = " ".join([f"Period {T * scale:.6g} {tu} ({1e-3 / T:.6g} kHz).", *(x + "." for x in notes)])
             except Exception as e:  # noqa: BLE001  (shown where the preview would be)
                 self.fig.clear()
-                text = theme.css(f"<span style='color:#c0392b'>{e}</span>")
+                text = theme.css(f"<span style='color:#c0392b'>{str(e).rstrip('.')}.</span>")
+        if len(self.selected()) > 1:
+            text = f"{text} A change applies to all {len(self.selected())} selected ports.".strip()
         self.info.setText(text)
         self.canvas.draw_idle()

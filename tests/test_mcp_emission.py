@@ -145,8 +145,8 @@ def test_emission_result(server, tmp_path):  # noqa: F811
                     str(results_dir(path, p.designs[0].name, "Setup1"))], check=True, cwd=ROOT, timeout=600)
     out = _call(server, "get_results", project=path, kind="emission", emission_setup="Emission_10m")
     top = out["peaks"][0]
-    assert top["polarization"] == "vertical" and top["freq_MHz"] == pytest.approx(148.6, abs=3)
-    assert top["margin_dB"] == pytest.approx(14.9, abs=1) and "no proof" in out["meaning"]
+    assert top["polarization"] == "vertical" and top["freq_MHz"] == pytest.approx(151.4, abs=3)
+    assert top["margin_dB"] == pytest.approx(14.5, abs=1) and "no proof" in out["meaning"]
     assert sum(top["sources_percent"].values()) == pytest.approx(100, abs=1) and top["sources_percent"]["High_side"] > 60
     assert out["verdict"].startswith("Below the limit: 1") and "Other directions" in out["verdict"]
     # emc_test: the test of the project, then another standard on the same solution
@@ -162,8 +162,8 @@ def test_emission_result(server, tmp_path):  # noqa: F811
     q.save(path)
     assert "design changed" in _call(server, "emc_test", project=path)["next"][0]
     top = out["peaks_all_angles"][0]                 # straight up, where no antenna of a test site is
-    assert top["elevation_deg"] == 90 and top["freq_MHz"] == pytest.approx(953.6, abs=10)
-    assert top["margin_dB"] == pytest.approx(12.9, abs=1)
+    assert top["elevation_deg"] == 90 and top["freq_MHz"] == pytest.approx(999, abs=10)
+    assert top["margin_dB"] == pytest.approx(11.2, abs=1)
 
 
 def test_sources_say_that_signals_are_used(server, board):  # noqa: F811

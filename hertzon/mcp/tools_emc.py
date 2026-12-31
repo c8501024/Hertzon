@@ -31,7 +31,8 @@ def _signals_table(d, ev) -> dict:
         calm = p.get("RingAmplitude") in (None, "", "0") and ("RingAmplitude", "RingFrequency", "RingDecay") or ()
         rows[e.name] = {"Drive": "Open"} if p["Drive"] == "Open" else \
             {x.name: p.get(x.name) or "" for x in schema.SIGNAL if (p.get(x.name) or x.name in needed) and x.name not in calm
-             and (p["Drive"] in SG.DRIVEN or x.name in ("Drive", "R", "L", "C")) and schema.is_visible(x, p)}
+             and (p["Drive"] in SG.DRIVEN or x.name in ("Drive", "R", "L", "C")) and schema.is_visible(x, p)
+             and (x.name, p.get(x.name)) != ("Spectrum", "Envelope")}
     out = {"ports": rows, "frequency": s["Frequency"], "used_for_field_plots": s["active"]}
     if s["data"]:
         out["waveform_columns"] = [f"{f}{SG.SEP}{c}" for f, x in s["data"].items() for c in x["columns"]]
@@ -419,7 +420,8 @@ TOOLS = [
          "a half bridge one with the voltage of its waveform, the other with its current. ports {\"Low_side\": {\"Drive\": "
          "\"Voltage\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"40\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\"}, "
          "\"C_link\": {\"Drive\": \"Passive\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}}; get_schema section=signal lists the "
-         "properties. files: waveforms (time first) from a circuit simulator or oscilloscope, used with Waveform "
+         "properties. The edges count with the envelope of their spectrum, as no real edge has the gaps of a straight one (Spectrum: Exact "
+         "keeps them). files: waveforms (time first) from a circuit simulator or oscilloscope, used with Waveform "
          "\"Data\" and Column \"file.csv : V(sw)\"; read_waveform shows what is in them. Without arguments the current table is returned.",
          _schema({"ports": {"type": "object", "description": "port name or number -> properties to change"},
                   "frequency": {"type": "string", "description": "switching frequency, e.g. 100kHz"},

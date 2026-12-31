@@ -59,12 +59,6 @@ def active(design) -> bool:
     return bool(s and s["active"])
 
 
-def driven(design) -> bool:
-    """A port has a voltage or a current."""
-    s = get(design)
-    return bool(s and _driven(s))
-
-
 def _apart(t: np.ndarray) -> np.ndarray:
     """Points at the same time are a step: it becomes a very short edge."""
     same = np.r_[False, np.diff(t) <= 0]
@@ -141,6 +135,26 @@ def _window(signals: dict, T: float) -> float:
     return start
 
 
+def _numbers(port: str, props: dict, ev, T: float) -> tuple[float, float, float, float, float]:
+    """Of a trapezoid: low and high level, rise and fall time (s), time between the middles of the edges (s)."""
+    lacks = unfinished({"ports": {port: props}})
+    if lacks:
+        raise SignalError(_ask(lacks))
+
+    def num(key):
+        x = float(ev.value(props[key] or "0"))
+        if not math.isfinite(x):
+            raise SignalError(f"Signals, {port}: {key} is not a number")
+        return x
+    lo, hi, duty, tr, tf = (num(k) for k in ("Low", "High", "DutyCycle", "RiseTime", "FallTime"))
+    duty = duty / 100
+    tr, tf = max(tr, 1e-9 * T), max(tf, 1e-9 * T)
+    if not 0 < duty < 1 or duty * T < (tr + tf) / 2 or (1 - duty) * T < (tr + tf) / 2:
+        raise SignalError(f"Signals, {port}: the edges do not fit into the period (duty cycle {100 * duty:g} %, period "
+                          f"{1e6 * T:.4g} us)")
+    return lo, hi, tr, tf, duty * T
+
+
 def _points(signals: dict, port: str, props: dict, ev, T: float, start: float, notes: list | None = None):
     """(times, values) of one period as straight lines between points, and the ringing [(time, amplitude)]. The end has the
     value of the start; edges have a duration."""
@@ -156,28 +170,22 @@ def _points(signals: dict, port: str, props: dict, ev, T: float, start: float, n
         v = v - jump * (t - start) / T
         ring = []
     else:
-        lacks = {k: x for k, x in unfinished(signals).items() if k == port}
-        if lacks:
-            raise SignalError(_ask(lacks))
-
-        def num(key):
-            x = float(ev.value(props[key] or "0"))
-            if not math.isfinite(x):
-                raise SignalError(f"Signals, {port}: {key} is not a number")
-            return x
-        lo, hi, duty, tr, tf = (num(k) for k in ("Low", "High", "DutyCycle", "RiseTime", "FallTime"))
-        duty = duty / 100
-        tr, tf = max(tr, 1e-9 * T), max(tf, 1e-9 * T)
-        if not 0 < duty < 1 or duty * T < (tr + tf) / 2 or (1 - duty) * T < (tr + tf) / 2:
-            raise SignalError(f"Signals, {port}: the edges do not fit into the period (duty cycle {100 * duty:g} %, period "
-                              f"{1e6 * T:.4g} us)")
-        off = tr / 2 + duty * T - tf / 2                # duty cycle: between the middles of the edges
+        lo, hi, tr, tf, on = _numbers(port, props, ev, T)
+        off = tr / 2 + on - tf / 2
         t = _apart(np.array([0, tr, off, off + tf, T]))
         v = np.array([lo, hi, hi, lo, lo])
-        amp = num("RingAmplitude") / 100 * (hi - lo)
+        amp = _ring_part(props, ev, port) * (hi - lo)
         ring = [(tr, amp), (off + tf, -amp)] if amp else []
     d = float(ev.value(props["Delay"] or "0"))
     return t + d, v, [(x + d, a) for x, a in ring]
+
+
+def _ring_part(props: dict, ev, port: str) -> float:
+    """The amplitude of the ringing as a part of the step."""
+    x = float(ev.value(props["RingAmplitude"] or "0")) / 100
+    if not math.isfinite(x):
+        raise SignalError(f"Signals, {port}: RingAmplitude is not a number")
+    return x
 
 
 def _ring(props: dict, ev, port: str) -> tuple[float, float]:
@@ -200,14 +208,16 @@ def _phases(t: np.ndarray, w: np.ndarray, n: np.ndarray, T: float) -> np.ndarray
 def harmonics(signals: dict, port: str, ev, n, T: float | None = None, notes: list | None = None) -> np.ndarray:
     """Phasors (V or A, effective values, e^{+jwt}) of a port's signal at the harmonics n = 1, 2, ... of the period T: the
     exact Fourier series of the waveform as straight lines between its points, not of samples, so nothing is folded back
-    from higher frequencies."""
+    from higher frequencies. The Envelope of a trapezoid is the upper bound of the spectrum of its edges, see _envelope."""
     n = np.atleast_1d(np.asarray(n, int))
     props = signals["ports"][port]
     if props["Drive"] not in DRIVEN:
         return np.zeros(len(n), complex)
     T = period(signals, ev) if T is None else T
-    t, v, ring = _points(signals, port, props, ev, T, _window(signals, T), notes)
     w = 2 * np.pi * n / T
+    if props["Waveform"] != "Data" and props["Spectrum"] == "Envelope":
+        return math.sqrt(2) / T * _envelope(port, props, ev, w, T)
+    t, v, ring = _points(signals, port, props, ev, T, _window(signals, T), notes)
     slope = np.diff(v) / np.diff(t)
     bend = slope - np.roll(slope, 1)                    # change of the slope at every point; the last point is the first one
     c = -_phases(t[:-1], bend, n, T) / (w * w * T)
@@ -216,6 +226,20 @@ def harmonics(signals: dict, port: str, ev, n, T: float | None = None, notes: li
         shape = wr / ((s + 1j * w) ** 2 + wr * wr)      # Fourier transform of exp(-s t) sin(wr t) from t = 0 on
         c = c + shape / T * sum(a * np.exp(-1j * w * x) for x, a in ring)
     return math.sqrt(2) * c
+
+
+def _envelope(port: str, props: dict, ev, w: np.ndarray, T: float) -> np.ndarray:
+    """Fourier transform of one period of a trapezoid with the upper bound for each of its edges. The spectrum of a straight edge with the
+    length t, sin(x) / x with x = w t / 2, has gaps at 1 / t, 2 / t, ...: its bound is min(1, 1 / x). The ringing adds to it by its
+    magnitude. So the edges of all ports have the phase of their time only, as if each had its own smooth shape around its middle."""
+    lo, hi, tr, tf, on = _numbers(port, props, ev, T)
+    bound = _ring_part(props, ev, port)
+    if bound:
+        wr, s = _ring(props, ev, port)
+        bound = abs(bound) * w * wr / np.abs((s + 1j * w) ** 2 + wr * wr)
+    middle = tr / 2 + float(ev.value(props["Delay"] or "0"))
+    return (hi - lo) / (1j * w) * sum(sign * (np.minimum(1, 2 / (w * t)) + bound) * np.exp(-1j * w * x)
+                                      for sign, t, x in ((1, tr, middle), (-1, tf, middle + on)))
 
 
 def waveform(signals: dict, port: str, ev, points: int = 2001, T: float | None = None) -> tuple[np.ndarray, np.ndarray]:
@@ -270,8 +294,12 @@ def describe_text(d: dict, unit: str = "V") -> str:
 
 
 def known(signals: dict, T: float, f_max: float) -> list[str]:
-    """Where the loaded waveforms of the ports say nothing about the frequencies up to f_max, one text each."""
+    """Where the signals of the ports say less than the truth or nothing about the frequencies up to f_max, in words."""
     out = []
+    exact = [n for n, p in _driven(signals).items() if p["Waveform"] != "Data" and p["Spectrum"] == "Exact"]
+    if exact:
+        out.append(f"{', '.join(exact)}: exact spectrum of straight edges. It has gaps at the multiples of 1 / rise time, where a real edge has "
+                   "none, so the emission can be higher there: choose the Envelope for the upper bound")
     for n, p in _driven(signals).items():
         if p["Waveform"] == "Data":
             f, why = content(*_data(signals, n, p), T)

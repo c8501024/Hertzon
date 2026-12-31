@@ -41,6 +41,32 @@ def test_signals_tab(window):
     d.close()
 
 
+def test_several_ports_change_together(window):
+    """The switches of a board with three half bridges get the same edges: select them and type them once."""
+    from PySide6.QtCore import QItemSelectionModel as Q, Qt
+    from hertzon.gui.dialogs import EditSourcesDialog
+    d = EditSourcesDialog(window, window.des, project=window.doc.project)
+    tab, ports = d.signals_tab, d.signals_tab.signals["ports"]
+
+    def put(name, value):
+        grid = tab.grid.table
+        row = next(r for r in range(grid.rowCount()) if grid.item(r, 0).data(Qt.UserRole) == name)
+        grid.item(row, 1).setText(value)
+    tab.table.selectRow(1)
+    tab.table.selectionModel().select(tab.table.model().index(2, 0), Q.Select | Q.Rows)
+    assert tab.selected() == ["High_side", "Low_side"] and tab.port() == "High_side"
+    put("RiseTime", "25ns")
+    assert ports["High_side"]["RiseTime"] == ports["Low_side"]["RiseTime"] == "25ns" and "all 2 selected" in tab.info.text()
+    put("High", "15A")                                       # not the 48 V of the other switch
+    assert (ports["High_side"]["High"], ports["Low_side"]["High"]) == ("15A", "48V")
+    tab.table.selectAll()                                    # the capacitor has no edges
+    assert len(tab.selected()) == 3 and tab.port() == "High_side"
+    put("FallTime", "")
+    assert ports["C_link"]["FallTime"] == "10ns" and tab.table.item(1, 2).text() == "missing: Fall time"
+    assert "enter the fall time of High_side" in tab.info.text()       # in place of the preview
+    d.close()
+
+
 def test_new_setup_report_and_delete(window):
     names = [e.name for e in window.des.emissions]
     window.create_report("Emission", props={"emission": "Emission_3m"})
@@ -204,6 +230,15 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
     assert made[1].traces == ["Emission", "Emission_High_side", "Emission_Low_side", "Limit"]
     window.doc.undo()
     assert es.name not in [e.name for e in window.des.emissions]
+    # the switches of an imported board have no levels yet: the Signals tab opens before the analysis is offered
+    from hertzon.model import signals as SG
+    s = SG.get(window.des)
+    s["ports"]["High_side"].update(High="", RiseTime="")
+    SG.set_(window.des, s)
+    opened = []
+    monkeypatch.setattr(window, "edit_sources", lambda signals=False: opened.append((signals, len(analyzed))))
+    window.emc_test()
+    assert opened == [(True, 1)] and len(analyzed) == 2
 
 
 def test_plots_of_the_board_in_operation(window, monkeypatch):

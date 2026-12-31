@@ -70,7 +70,7 @@ def planar_design() -> Design:
         assign(d.excitations, schema.EXCITATIONS, "Lumped Port", name, [obj], PortNumber=str(k), Impedance="50ohm",
                IntegrationLine=f"{x},y0+H/2,h;{x}-gap,y0+H/2,h")
     st = Setup("Setup1", props=schema.defaults(schema.PLANAR_SETUP))
-    st.props.update(Frequency="147.6MHz", Board="As drawn")
+    st.props.update(Frequency="151.4MHz", Board="As drawn")
     sw = Sweep("Sweep")
     sw.props.update(SweepType="Interpolating", Distribution="Linear Count", Start="30MHz", Stop="1GHz", Count="98",
                     SaveFarFields="True")
@@ -93,7 +93,7 @@ def planar_design() -> Design:
                         {"emission": "Emission_one_angle", **red}),
                  Report("Emission over the turntable angle", "Emission Angle", "Setup1 : Sweep",
                         ["EmissionHorizontal", "EmissionVertical", "EmissionAllAngles", "Limit"],
-                        {"emission": "Emission_10m", "freq": "147.6MHz", "trace:Limit": red["trace:Limit"]}),
+                        {"emission": "Emission_10m", "freq": "151.4MHz", "trace:Limit": red["trace:Limit"]}),
                  Report("Emission at 3 m", "Emission", "Setup1 : Sweep", list(curves), {"emission": "Emission_3m", **red}),
                  Report("Highest peaks at 10 m", "Emission Table", "Setup1 : Sweep",
                         ["EmissionHorizontal", "EmissionVertical", "Limit", "Margin", "AntennaHeight", "Azimuth", "EmissionAllAngles",

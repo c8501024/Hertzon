@@ -5100,7 +5100,7 @@ class MainWindow(QMainWindow):
         """What is still to do for an EMC test, one after the other: the signals of the ports, then the analysis."""
         from ..model import emission_sweep, signals as SG
         from .reports import emission_solution_list
-        if not SG.driven(self.des):
+        if SG.check(self.des, self.doc.evaluator()):         # no signals yet, or the levels and edges of the switches of an imported board
             self.edit_sources(signals=True)
         wrong = SG.check(self.des, self.doc.evaluator())
         if wrong:

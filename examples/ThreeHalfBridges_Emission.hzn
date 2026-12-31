@@ -12,7 +12,7 @@
     "AutoOpenPadding": "",
     "FilterAirMargin": "12mm",
     "MaterialOverride": "True",
-    "Signals": "{\"active\": true, \"Frequency\": \"100kHz\", \"data\": {}, \"ports\": {\"C_link_A\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side_A\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"35\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Column\": \"\", \"Delay\": \"0us\", \"Group\": \"A\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side_A\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"35\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"15\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Column\": \"\", \"Delay\": \"0us\", \"Group\": \"A\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"C_link_B\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side_B\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Column\": \"\", \"Delay\": \"3.333us\", \"Group\": \"B\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side_B\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"15\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Column\": \"\", \"Delay\": \"3.333us\", \"Group\": \"B\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"C_link_C\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side_C\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"65\", \"RiseTime\": \"30ns\", \"FallTime\": \"30ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Column\": \"\", \"Delay\": \"6.667us\", \"Group\": \"C\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side_C\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"65\", \"RiseTime\": \"20ns\", \"FallTime\": \"25ns\", \"RingAmplitude\": \"4\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Column\": \"\", \"Delay\": \"6.667us\", \"Group\": \"C\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}}}"
+    "Signals": "{\"active\": true, \"Frequency\": \"100kHz\", \"data\": {}, \"ports\": {\"C_link_A\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side_A\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"35\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0us\", \"Group\": \"A\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side_A\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"35\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"15\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0us\", \"Group\": \"A\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"C_link_B\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side_B\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"3.333us\", \"Group\": \"B\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side_B\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"15\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"3.333us\", \"Group\": \"B\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"C_link_C\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side_C\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"65\", \"RiseTime\": \"30ns\", \"FallTime\": \"30ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"6.667us\", \"Group\": \"C\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side_C\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"65\", \"RiseTime\": \"20ns\", \"FallTime\": \"25ns\", \"RingAmplitude\": \"4\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"6.667us\", \"Group\": \"C\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}}}"
    },
    "variables": {
     "h": "1.6mm",
@@ -1311,7 +1311,7 @@
      "name": "Setup1",
      "props": {
       "Enabled": "True",
-      "Frequency": "147.6MHz",
+      "Frequency": "996.7MHz",
       "Board": "As drawn",
       "MeshLevel": "Fast",
       "ViaSpacing": "",
@@ -1439,7 +1439,7 @@
      "props": {
       "emission": "EN_55032_Class_B_10m",
       "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}",
-      "freq": "147.6MHz"
+      "freq": "996.7MHz"
      }
     },
     {
@@ -1456,7 +1456,7 @@
      "props": {
       "emission": "Laboratory_4_angles_3m",
       "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}",
-      "freq": "147.6MHz"
+      "freq": "996.7MHz"
      }
     },
     {
@@ -1490,7 +1490,7 @@
      "plane": "",
      "props": {
       "source": "All",
-      "freq": "147.6MHz",
+      "freq": "996.7MHz",
       "height": "5mm",
       "side": "Above",
       "low": "",

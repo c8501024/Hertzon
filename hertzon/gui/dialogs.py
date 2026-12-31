@@ -2535,9 +2535,9 @@ class EditSourcesDialog(QDialog):
             self.signals_tab = SignalsTab(design, design.evaluator(project), self, "" if not names else
                                           "Signals need ports with one mode each and a Modal or Planar MoM solution.")
             self.tabs.addTab(self.signals_tab, "Signals")
-            if self.signals_tab.active.isChecked():
+            if self.signals_tab.value():                    # a power board: its signals count, not the powers
                 self.tabs.setCurrentIndex(1)
-            self.resize(860, 640)
+            self.resize(940, 680)
         else:
             self.tabs.tabBar().hide()
             self.resize(560, 320)
