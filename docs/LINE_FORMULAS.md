@@ -135,6 +135,8 @@ K = 1 + (2/π) · atan(1.4 · (Rq/δ)²),  δ = 1/√(π f µ0 σ)
 This is the factor of the 3D solver (*Finite Conductivity*, field *Surface roughness (RMS)*). It is a fit to the calculations
 of Morgan [15] and never exceeds 2, so it can be too low for very rough foil at high frequencies. Example: copper with
 Rq = 1.8 µm at 10 GHz (δ = 0.66 µm) has K = 1.94. One value applies to all metal surfaces.
+The *Finite Conductivity* boundary of the 3D FEM also offers the causal Huray model, which has no such limit (J. E. Bracken, "A
+Causal Huray Model for Surface Roughness," DesignCon 2012); the calculator and the circuits do not have it.
 
 ## Accuracy
 

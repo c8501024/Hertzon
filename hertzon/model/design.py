@@ -481,6 +481,7 @@ def design_from_dict(d: dict) -> Design:
     for b in des.boundaries:
         if b.kind == "Finite Conductivity":
             b.props.setdefault("TwoSided", b.props.get("UseThickness", "False"))  # older files: thickness = two-sided
+            b.props.setdefault("RoughnessModel", "Hammerstad-Jensen")             # older files: the only model
         if b.kind == "Secondary" and "PhaseMode" not in b.props:     # older files: a phase delay only
             delay = str(b.props.get("PhaseDelay", "0")).strip()
             b.props["PhaseMode"] = "Scan Angles" if delay in ("", "0", "0deg") else "Input Phase Delay"
