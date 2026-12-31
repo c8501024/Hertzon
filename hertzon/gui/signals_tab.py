@@ -187,8 +187,15 @@ class SignalsTab(QWidget):
         p = self.signals["ports"][self.port()]
         found = self._found(p)
         p.update(SG.trapezoid(found, "A" if p["Drive"] == "Current" else "V"))
-        if not self.freq.text().strip():
-            self.freq.setText(f"{1e-3 * found['frequency']:.6g}kHz")
+        own, text = 1e-3 * found["frequency"], self.freq.text().strip()
+        try:
+            here = 1e-3 / SG.period({**self.signals, "Frequency": text}, self.ev) if text else None
+        except SG.SignalError:
+            here = None
+        if here is None or abs(here - own) > 0.05 * own and QMessageBox.question(
+                self, "Trapezoid from Waveform", f"The waveform switches at {own:.4g} kHz, but the switching frequency is {here:.4g} kHz.\n\n"
+                f"Use {own:.4g} kHz?") == QMessageBox.Yes:
+            self.freq.setText(f"{own:.5g}kHz")
         self._fill()
         self._selected()
 

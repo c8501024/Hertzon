@@ -332,8 +332,9 @@ def test_limit_lines_show_where_they_apply(window):
     assert g.values["Limit"] == "EN IEC 61000-6-4" and changed
 
 
-def test_trapezoid_from_a_loaded_waveform(window, tmp_path):
+def test_trapezoid_from_a_loaded_waveform(window, tmp_path, monkeypatch):
     """The Signals tab: what is in the file of an oscilloscope, up to where it is right, and a trapezoid from it."""
+    from PySide6.QtWidgets import QMessageBox
     from hertzon.gui.dialogs import EditSourcesDialog
     from hertzon.model import signals as SG
     t = np.arange(12500) * 2e-9
@@ -349,7 +350,13 @@ def test_trapezoid_from_a_loaded_waveform(window, tmp_path):
     tab.signals["ports"]["Low_side"].update(Waveform="Data", Column="scope.csv : CH1 (V)")
     tab._selected()
     assert tab.take.isEnabled() and "duty cycle 40 %" in tab.info.text() and "noise" in tab.info.text()
+    tab.freq.setText("150kHz")
+    tab.preview()
+    assert "Low_side: the waveform switches at 100 kHz, but the switching frequency is 150 kHz" in tab.info.text()
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a[2]) or QMessageBox.Yes))
     tab.take.click()
+    assert tab.freq.text() == "100kHz" and "Use 100 kHz?" in asked[0]
     p = tab.signals["ports"]["Low_side"]
     assert p["Waveform"] == "Trapezoid" and float(p["High"][:-1]) == pytest.approx(48, abs=0.1) and p["Drive"] == "Voltage"
     assert float(p["RiseTime"][:-2]) == pytest.approx(20, abs=1.5) and "noise" not in tab.info.text() and not tab.take.isEnabled()

@@ -133,11 +133,13 @@ with its mean frequency; a receiver usually shows less of it.
 
 **Load Waveforms...** reads the CSV and text files of oscilloscopes and circuit simulators: with or without the time of every point,
 with decimal points or commas, with the header lines of the instrument. The last whole period of the file is used, and an empty
-switching frequency is read from it. Hertzon says what it sees: levels, duty cycle, rise and fall time and ringing.
+switching frequency is read from it. If the frequency that you entered is another one than that of the waveform, Hertzon says so. It also says what it
+sees: levels, duty cycle, rise and fall time and ringing.
 
 **Then press Trapezoid from Waveform.** It takes these values over and leaves the noise behind. The noise of an 8-bit oscilloscope looks like
 emission: above 50 to 100 MHz it can lift the harmonics by up to 25 dB. If you keep the samples, the report says from which frequency
-on they are only noise, or that the points are too far apart for fast edges.
+on they are only noise, or that the points are too far apart for fast edges. An oscilloscope that averages 16 sweeps has 12 dB less noise, as long
+as the converter keeps its frequency and duty cycle.
 
 The spectrum of the trapezoid covers that of the waveform. An edge that starts fast and ends slowly, or that has a step in it, has more at high
 frequencies than a straight one of the same length: it gets the shorter time that covers it, and the text says so. Some signals are no trapezoid,
@@ -149,7 +151,8 @@ has one height, with which both edges together emit as much: about 10 A here. Th
 
 With little load the current of a converter stops in every period, and the switch node then rings slowly until the next one, at some hundred kilohertz
 to some megahertz. The switching frequency comes from the fast edges, not from this ringing. The lower level of the trapezoid then lies between the
-voltages after the falling and before the rising edge.
+voltages after the falling and before the rising edge. A current that starts from zero has no edge there: its rise time is that of the ramp, and only
+the falling edge and the ringing count.
 
 Voltages alone are not enough for a half bridge: the current that commutates between the switches makes the magnetic field of the
 loop, and it is often the larger part. Measure both:
@@ -262,8 +265,9 @@ the half bridge makes a new resonance near 0.95 GHz, and the margin falls from 2
   within 10 % 20 mm above and below the board, and within 2 % in the mean 5 mm above it.
 - **Trapezoid from Waveform**: the voltages and currents of 13 half bridges simulated in the time domain (24 and 48 V, 2 to 15 A, gate resistors of
   3 to 100 ohm, loops of 3 to 20 nH, capacitances that depend on the voltage), read as an 8-bit oscilloscope shows them. From 30 to 400 MHz the
-  spectrum of the trapezoid is at most 1 dB below that of the waveform. At the ringing frequency it is 1 to 9 dB above it, at twice that
-  frequency 2 to 29 dB. For currents with a ramp, up to one from 0 to 15 A, it is at most 0.1 dB below.
+  spectrum of the trapezoid is at most 1.2 dB below that of the waveform. At the ringing frequency it is 1 to 9 dB above it, at twice that
+  frequency 2 to 29 dB. For currents with a ramp, up to one from 0 to 15 A, it is at most 0.1 dB below. A trapezoid is no picture of the pulse that
+  charges the capacitances at the start of a small current: of 150 random ones the text named every case that it would miss by more than 2 dB.
 - These are the errors of the calculation. How well the result matches a measurement depends far more on the signals that you enter, the
   parasitic values of the parts and the cables. A comparison with a measured board is still missing.
 - The field is the far field. At 3 m and 30 MHz the antenna is at the edge of the near field, which changes the level by about

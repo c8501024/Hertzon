@@ -141,6 +141,9 @@ def test_without_a_period():
     assert "period" not in d and d["max"] == 5 and SG.trapezoid(d) == {}
     assert "no regular switching" in SG.describe_text(d)
     assert "period" not in describe(np.linspace(0, 1e-6, 500), np.ones(500))
+    x = np.arange(0, 4.2 * T, 5e-9)                     # a period, but no trapezoid
+    d = describe(x, 3 * np.sin(2 * np.pi * x / T))
+    assert d["period"] == pytest.approx(T, rel=1e-3) and SG.trapezoid(d) == {} and "does not switch between two levels" in SG.describe_text(d)
 
 
 def levels(x, y, f, period=T, props=None):
@@ -282,6 +285,61 @@ def test_current_with_the_ramp_of_an_inductor(first, end, sign):
     f = np.geomspace(30e6, 100e6, 12)
     above = levels(x, y, f, props=SG.trapezoid(d, "A")) - levels(x, y, f)
     assert above.min() > -1 and above.max() < (8 if first > 1 else 12)              # one edge alone has gaps, two of different length fill them
+
+
+def coil_current(x, period=5e-6, duty=0.15, first=0.0, last=5.4, edge=10e-9, ring=0.35, fr=90e6, tau=15e-9, pulse=0.0):
+    """Current of a switch in a converter with little load: it starts from nothing (first=0), with the charge of the capacitances and ringing, or it
+    ends there (last=0)."""
+    p, on, high = np.mod(x, period), duty * period, max(first, last)
+    y = np.interp(p, [0, edge if first else 1e-12, on, on + (edge if last else 1e-12), period], [0, first, last, 0, 0])
+    return y + high * (p < on) * (pulse * np.exp(-((p - 12e-9) / 8e-9) ** 2) + ring * np.exp(-p / tau) * np.sin(2 * np.pi * fr * p))
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("kw", [dict(), dict(ring=0.1), dict(ring=0.0), dict(first=5.4, last=0.0, ring=0.1, tau=30e-9),
+                                dict(period=1e-6, duty=0.33, first=1.0, last=0.0, ring=0.1, fr=84e6, tau=38e-9)])
+def test_a_current_that_starts_from_nothing_or_ends_there(kw, sign):
+    period, high = kw.get("period", 5e-6), max(kw.get("first", 0.0), kw.get("last", 5.4))
+    x = np.arange(-0.7 * period, 2.9 * period, 1e-9)
+    y = sign * coil_current(x, **kw)
+    z = y + np.random.default_rng(2).normal(0, 0.003 * high, len(x))
+    q = 1.4 * np.ptp(z) / 256
+    d = describe(x, np.round(z / q) * q)
+    assert d["period"] == pytest.approx(period, rel=1e-3) and d["high"] - d["low"] == pytest.approx(high, rel=0.06) and "missing" not in d
+    assert d.get("ring_frequency") == (pytest.approx(kw.get("fr", 90e6), rel=0.15) if kw.get("ring", 0.35) else None)
+    f = np.geomspace(30e6, 200e6, 12)
+    assert (levels(x, y, f, period, SG.trapezoid(d, "A")) - levels(x, y, f, period)).min() > -1.5
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_a_pulse_is_no_trapezoid(sign):
+    """The charge of the capacitances at the start of a small current: the text says how much a trapezoid would miss."""
+    x = np.arange(-3.5e-6, 14.5e-6, 1e-9)
+    y = sign * coil_current(x, pulse=1.5, ring=0.0)
+    d = describe(x, y + np.random.default_rng(2).normal(0, 0.01, len(x)))
+    f = np.geomspace(30e6, 100e6, 9)
+    assert (levels(x, y, f, 5e-6) - levels(x, y, f, 5e-6, SG.trapezoid(d, "A"))).max() == pytest.approx(d["missing"], abs=2.5) and d["missing"] > 6
+    assert "keep the waveform itself" in SG.describe_text(d, "A")
+
+
+@pytest.mark.filterwarnings("error")
+def test_odd_records_get_an_answer():
+    """Noise, a sine, a triangle, too few points, uneven points: no exception, and a trapezoid only where one fits into the period."""
+    trapezoids = 0
+    for k in range(240):
+        r = np.random.default_rng(k)
+        n, periods, duty, edge = int(10 ** r.uniform(1.2, 3.5)), r.uniform(0.3, 12), r.uniform(0.01, 0.99), 10 ** r.uniform(-4, -1.2)
+        x = np.sort(r.uniform(0, periods, n)) if k % 3 else np.linspace(0, periods, n)
+        p = np.mod(x + r.uniform(0, 1), 1)
+        y = [np.interp(p, [0, edge, duty, min(duty + edge, 0.999), 1], [0, 1, 1, 0, 0]), np.sin(2 * np.pi * p), r.normal(0, 1, n), (p < duty) * 1.0,
+             np.interp(p, [0, duty, 1], [0, 1, 0]), np.zeros(n), np.exp(-p / duty) * np.sin(40 * p)][k % 7]
+        y = y + r.choice([0, 0.001, 0.02, 0.2]) * r.normal(0, 1, n)
+        d = describe(SG._apart(x * 1e-5), np.round(y * 100) / 100 if k % 2 else y)
+        assert all(np.isfinite(v) for v in d.values() if isinstance(v, float)) and SG.describe_text(d)
+        if SG.trapezoid(d):
+            trapezoids += 1
+            assert min(d["duty"], 100 - d["duty"]) / 100 * d["period"] > (d["rise"] + d["fall"]) / 2 > 0 and d["high"] > d["low"]
+    assert trapezoids > 40
 
 
 def test_long_records_are_quick():

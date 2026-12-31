@@ -13,6 +13,7 @@ Stored in Design.settings["Signals"] as JSON:
 """
 from __future__ import annotations
 
+import functools
 import json
 import math
 import re
@@ -95,6 +96,16 @@ def _ask(missing: dict[str, list[str]], frequency: bool = False) -> str:
             f"{' and '.join([', '.join(what[:-1]), what[-1]] if what[1:] else what)} of {', '.join(missing)}")
 
 
+@functools.lru_cache(16)
+def _found_period(t: bytes, v: bytes) -> float | None:
+    return find_period(np.frombuffer(t), np.frombuffer(v))
+
+
+def _own_period(signals: dict, port: str, props: dict) -> float | None:
+    """The period (s) with which the waveform of a port switches; kept, since a long one takes a moment."""
+    return _found_period(*(x.tobytes() for x in _data(signals, port, props)))
+
+
 def period(signals: dict, ev) -> float:
     """The common period (s) of all signals."""
     text = signals["Frequency"].strip()
@@ -111,7 +122,7 @@ def period(signals: dict, ev) -> float:
     found = {}
     for n, p in _driven(signals).items():
         if p["Waveform"] == "Data":
-            T = find_period(*_data(signals, n, p))
+            T = _own_period(signals, n, p)
             if T:
                 found[n] = T
     if not found:
@@ -317,6 +328,13 @@ def hints(signals: dict, names: list[str], ev, T: float) -> list[str]:
             on = _numbers(n, p, ev, T)[4]
             if not 0.01 * T <= on <= 0.99 * T:
                 out.append(f"{n}: a duty cycle of {100 * on / T:.3g} %, {1e9 * min(on, T - on):.3g} ns in a period. The unit is percent: 40, not 0.4")
+    other: dict[str, list[str]] = {}
+    for n, p in driven.items():
+        own = _own_period(signals, n, p) if p["Waveform"] == "Data" else None
+        if own and abs(T - max(round(T / own), 1) * own) > 0.05 * T:                # several whole periods are as good as one
+            other.setdefault(f"{1e-3 / own:.3g} kHz", []).append(n)
+    out += [f"{', '.join(x)}: the waveform switches at {f}, but the switching frequency is {1e-3 / T:.3g} kHz. Enter that of the waveform"
+            for f, x in other.items()]
     if driven and not any(p["Drive"] == "Source" or p["Waveform"] == "Data" or _number(n, p, ev, "RingAmplitude") for n, p in driven.items()):
         out.append("No ringing at the edges. Most half bridges ring after an edge, somewhere between 30 and 300 MHz, which can raise the emission "
                    "there by 10 dB and more: take its size, frequency and decay from an oscilloscope or a circuit simulation")
@@ -328,6 +346,9 @@ def hints(signals: dict, names: list[str], ev, T: float) -> list[str]:
 
 def describe_text(d: dict, unit: str = "V") -> str:
     """describe in words: '0 to 48 V, duty cycle 40 %, rise 20 ns, fall 35 ns (0 to 100 %), ...'."""
+    if "duty" not in d and "period" in d:
+        return f"{d['min']:.4g} to {d['max']:.4g} {unit}, repeats with {1e-3 * d['frequency']:.4g} kHz, but does not switch between two levels: " \
+               "keep the waveform itself, no trapezoid is like it"
     if "duty" not in d:
         return f"{d['min']:.4g} to {d['max']:.4g} {unit}, no regular switching between two levels found. The file needs more than one whole period"
     num = lambda x, digits=3: f"{float(f'{x:.{digits}g}'):g}"  # noqa: E731  (1200, not 1.2e+03)

@@ -150,6 +150,15 @@ def test_what_looks_like_a_mistake_is_said(signals, texts):
     assert len(said) == len(texts) and all(x.startswith(t) for x, t in zip(said, texts))
 
 
+@pytest.mark.parametrize("frequency, named", [("200kHz", False), ("193kHz", False), ("100kHz", False), ("", False), ("130kHz", True), ("400kHz", True)])
+def test_a_waveform_with_another_switching_frequency_is_named(frequency, named):
+    t = np.arange(0, 21e-6, 5e-9)
+    v = np.interp(np.mod(t, 5e-6), [0, 1e-8, 2e-6, 2.01e-6, 5e-6], [0, 12, 12, 0, 0])
+    s = _signals({"High": dict(Drive="Current", Waveform="Data", Column="f : i"), "Low": dict(Drive="Voltage"), "C": dict(Drive="Passive")},
+                 frequency, {"f": {"t": t.tolist(), "columns": {"i": v.tolist()}}})
+    assert sum("High: the waveform switches at 200 kHz" in x for x in SG.hints(s, ["High", "Low", "C"], EV, SG.period(s, EV))) == named
+
+
 def test_signals_that_do_not_switch_are_no_low_emission():
     d = _design(["High", "Low", "C"], _signals({"High": dict(Drive="Current", High="0A"), "Low": dict(Drive="Voltage", Low="5V", High="5V")}))
     assert "nothing switches" in SG.check(d, EV)

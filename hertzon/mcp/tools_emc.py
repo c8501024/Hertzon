@@ -124,13 +124,15 @@ def t_read_waveform(args):
         unit = args.get("unit") or SG.unit_of(c)
         d = SG.describe(t, v)
         row = out["columns"][c] = {"unit": unit, "looks_like": SG.describe_text(d, unit)}
-        if "duty" not in d:
+        if "period" not in d:
             continue
         found = True
         f, why = d["content"], d["content_limit"]
         row.update(frequency_kHz=_r(1e-3 * d["frequency"], 6), good_up_to_MHz=_r(1e-6 * f, 3), above_that=(
             "only noise of the oscilloscope" if why == "noise" else "nothing: the points are too far apart, faster edges do not show"),
-            signal={"Drive": "Current" if unit == "A" else "Voltage", **SG.trapezoid(d, unit)}, column=f"{name}{SG.SEP}{c}")
+            column=f"{name}{SG.SEP}{c}")
+        if "duty" in d:
+            row["signal"] = {"Drive": "Current" if unit == "A" else "Voltage", **SG.trapezoid(d, unit)}
     if x["notes"]:
         out["notes"] = x["notes"]
     out["next"] = (

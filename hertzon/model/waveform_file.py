@@ -232,25 +232,29 @@ def _regular(below: np.ndarray, here: np.ndarray, above: np.ndarray, least: floa
     return None
 
 
-def _switching(t: np.ndarray, v: np.ndarray) -> tuple[float | None, np.ndarray]:
-    """(period or None, [(time, +1 or -1, time for a twentieth of the height)] of the changes that switch) of a waveform: the period that most
-    levels show, and the level where the changes are few and quick. The noise of the settled levels, the ramp of a current and a slow oscillation
-    are elsewhere."""
+def _switching(t: np.ndarray, v: np.ndarray) -> tuple[float | None, list[np.ndarray]]:
+    """(period or None, [[(time, +1 or -1, time for a twentieth of the height)] of the changes that switch]) of a waveform: the period that most
+    levels show, and the changes of the level where they are few and quick, in a tenth of the height at least. The noise of the settled levels, the
+    ramp of a current and a slow oscillation are elsewhere. As a second try those of the level where they are few: a current that starts from zero
+    has no edge there, but the ringing at its start looks like one."""
     low, high, n = float(v.min()), float(v.max()), 40
     cross = [_crossings(t, v, x) for x in np.linspace(low, high, n + 2)] if high > low else []
     rows = [_regular(*cross[k:k + 3], 0.5 * float(np.median(np.diff(t)))) for k in range(len(cross) - 2)]
     T = np.array([r[0] if r else np.nan for r in rows])
     votes = np.array([(abs(T - x) < 0.02 * x).sum() for x in T])
     if not votes.max(initial=0):
-        return None, np.zeros((0, 3))
+        return None, []
     good = abs(T / T[votes > votes.max() / 3].max() - 1) < 0.02
     few = max(1.0, min(r[1] for r, x in zip(rows, good) if x)) + 0.5
     slow = 1.7 * min(r[2] for r, x in zip(rows, good) if x and r[1] < few)
-    good = np.r_[False, [bool(x) and r[1] < few and r[2] <= slow for r, x in zip(rows, good)], False]
-    start, end = np.flatnonzero(good[1:] & ~good[:-1]), np.flatnonzero(~good[1:] & good[:-1])
-    k = int(np.argmax(end - start))
-    k = (start[k] + end[k] - 1) // 2
-    return rows[k][0], rows[k][3]
+    found = []
+    for most in (slow, np.inf):
+        on = np.r_[False, [bool(x) and r[1] < few and r[2] <= most for r, x in zip(rows, good)], False]
+        start, end = np.flatnonzero(on[1:] & ~on[:-1]), np.flatnonzero(~on[1:] & on[:-1])
+        k = int(np.argmax(end - start))
+        if end[k] - start[k] >= n / 10 or most > slow:
+            found.append(rows[(start[k] + end[k] - 1) // 2])
+    return found[0][0], [r[3] for r in found]
 
 
 def find_period(t: np.ndarray, v: np.ndarray) -> float | None:
@@ -281,9 +285,9 @@ def _line(t: np.ndarray, v: np.ndarray, x: float, w: float, part: tuple, least: 
 
 
 def _edges(t: np.ndarray, v: np.ndarray, T: float, at: np.ndarray) -> list[tuple]:
-    """(start, end, before, after, slope, bend) of the last ones of the changes `at`: the times at 10 and 90 % between the values that the straight
-    lines before and after a change have at its place, and the slope of the line after it. The lines leave out the ringing after a change.
-    bend: the value at which one line goes on as the other without a step, or None: the change is a ramp."""
+    """(start, end, before, after, lines, bend) of the last ones of the changes `at`: the times at 10 and 90 % between the values that the straight
+    lines (slope, value at the time 0) before and after a change have at its place. The lines leave out the ringing after a change.
+    bend: the time and the value at which one line goes on as the other without a step, or None: the change is a ramp."""
     at = at[-12:]
     ends, size = np.r_[t[0], at[:, 0], t[-1]], float(np.ptp(v))
     least = 0.003 * size + 1.1 * (_noise(t, v, T) or 0.0)                                      # the steps of an 8-bit converter, and the noise
@@ -296,7 +300,7 @@ def _edges(t: np.ndarray, v: np.ndarray, T: float, at: np.ndarray) -> list[tuple
             continue
         pairs = (old[1], new[0]), (old[0], new[0]), (old[1], new[1]), (old[0], new[1])
         steps = [s if 0 < (s := sign * float(np.polyval(q - p, x))) < 1.1 * size else 0.0 for p, q in pairs]
-        if not any(steps):
+        if max(steps) < 0.1 * size:                     # the ringing at the start of a ramp
             continue
         # a change in the middle of a ramp or of a slow swing: from the line behind the change before, or to the one before the next
         pair = pairs[0 if steps[0] > 0.1 * size else int(np.argmax(steps))]
@@ -305,14 +309,16 @@ def _edges(t: np.ndarray, v: np.ndarray, T: float, at: np.ndarray) -> list[tuple
         bend = None
         if last < meet < following:                     # the line that the waveform follows between there and x tells whether it is a bend
             off = [abs(np.interp((meet + x) / 2, t, v) - np.polyval(p, (meet + x) / 2)) for p in pair]
-            bend = float(np.polyval(pair[1], meet)) if off[int(meet < x)] < off[int(meet > x)] else None
+            bend = (meet, float(np.polyval(pair[1], meet))) if off[int(meet < x)] < off[int(meet > x)] else None
         near = slice(*np.searchsorted(t, ((last + x) / 2, (x + following) / 2)))
+        if near.stop - near.start < 2:
+            continue
         share = (v[near] - before) / (after - before or 1.0)
         a, b = (c[c[:, 1] > 0, 0] for c in (_crossings(t[near], share, level) for level in (0.1, 0.9)))
         b = b[b >= x][:1] if np.interp(x, t[near], share) < 0.9 else b[b <= x][-1:]
         a = a[a <= b[0]] if len(b) else b
         if len(a):
-            (short if min(x - last, following - x) < 0.05 * T else out).append((float(a[-1]), float(b[0]), before, after, float(pair[1][0]), bend))
+            (short if min(x - last, following - x) < 0.05 * T else out).append((float(a[-1]), float(b[0]), before, after, pair, bend))
     return out if len({e[3] > e[2] for e in out}) == 2 else sorted(out + short)
 
 
@@ -322,77 +328,93 @@ def describe(t, v) -> dict:
     90 %), 'start' of the last rising edge (s), and where it rings 'ring_percent', 'ring_frequency' and 'ring_decay'; 'low_goes' and 'high_goes',
     the first and the last value of a level that changes, such as the ramp of a current; 'rise_fast' and 'fall_fast' (s) where an edge has the
     spectrum of a faster one, 'missing' and 'missing_at': see _cover; 'content', 'content_limit': see content; 'edge_step': distance of the points
-    on the edges (s). Without a regular period only 'min' and 'max'."""
+    on the edges (s). Always 'min' and 'max', and for a waveform that repeats without being like a trapezoid only its period and content with them."""
     t, v = np.asarray(t, float), np.asarray(v, float)
     out = {"points": len(t), "duration": float(t[-1] - t[0]), "step": float(np.median(np.diff(t))), "min": float(v.min()), "max": float(v.max())}
-    T, at = _switching(t, v)
-    if not T:
+    T, tries = _switching(t, v)
+    if T:
+        out.update(period=T, frequency=1 / T)
+        out["content"], out["content_limit"] = content(t, v, T)
+    for at in tries:
+        edges = _edges(t, v, T, at)
+        up, down = ([e for e in edges if (e[3] > e[2]) == d] for d in (True, False))
+        on = [x for a, b in zip(edges[:-1], edges[1:]) if a[3] > a[2] and b[3] < b[2] and (x := (b[0] + b[1] - a[0] - a[1]) / 2) < T]
+        if on:
+            rise, fall = (float(np.median([e[1] - e[0] for e in x])) / 0.8 for x in (up, down))
+            on = float(np.median(on))
+            if (rise + fall) / 2 < min(on, T - on):
+                break
+    else:
         return out
-    edges = _edges(t, v, T, at)
-    up, down = ([e for e in edges if (e[3] > e[2]) == d] for d in (True, False))
-    if not up or not down:
-        return out
-    rise, fall = (float(np.median([e[1] - e[0] for e in x])) / 0.8 for x in (up, down))
     # one height for both edges of the trapezoid: their mean in the power that they have from 30 MHz on, so a slow edge hardly counts. The level
     # that is the same at both stays
     below, above = (np.array([np.median([e[k] for e in up]), np.median([e[5 - k] for e in down])]) for k in (2, 3))
     swing = float(np.sqrt(np.average((above - below) ** 2, weights=[min(1.0, 1e-8 / x) ** 2 for x in (rise, fall)])))
     low = float(below.mean() if np.ptp(below) <= np.ptp(above) else above.mean() - swing)
-    out.update(period=T, frequency=1 / T, low=low, high=low + swing, rise=rise, fall=fall)
+    out.update(low=low, high=low + swing, rise=rise, fall=fall)
     for key, a, b in (("high_goes", up, down), ("low_goes", down, up)):
-        a, b = (float(np.median([e[k] if e[5] is None else e[5] for e in x])) for k, x in ((3, a), (2, b)))
+        a, b = (float(np.median([e[5][1] if e[5] else e[k] for e in x])) for k, x in ((3, a), (2, b)))
         if abs(b - a) > 0.1 * swing:
             out[key] = (a, b)
-    out["content"], out["content_limit"] = content(t, v, T)
     near = np.zeros(len(t) - 1, bool)                   # the distance of the points on the edges
     for x, y, *_ in edges:
         near[max(np.searchsorted(t, x, "right") - 1, 0):np.searchsorted(t, y)] = True
     out["edge_step"] = float(np.median(np.diff(t)[near]))
-    out["start"] = max(e[0] for e in up) - 0.1 * rise
-    on = [(b[0] + b[1] - a[0] - a[1]) / 2 for a, b in zip(edges[:-1], edges[1:]) if a[3] > a[2] and b[3] < b[2]]
-    if on:
-        out["duty"] = 100 * float(np.median(on)) / T
-        rest, last = min(np.median(on), T - np.median(on)), t >= t[-1] - T
-        noise = np.hypot(_noise(t[last], v[last], T) or 0, max(_step(v) / 12 ** 0.5, 0.0015 * swing)) / swing
-        out.update(_ringing(t, v / swing, edges, swing, rest, float(np.clip(4 * noise, 0.01, 0.04))))
-        out.update(_cover(t, v / swing, out, up, down, rest, noise))
-    return out
+    out["start"], out["duty"] = max(e[0] for e in up) - 0.1 * rise, 100 * on / T
+    rest, last = min(on, T - on), t >= t[-1] - T
+    noise = np.hypot(_noise(t[last], v[last], T) or 0, max(_step(v) / 12 ** 0.5, 0.0015 * swing)) / swing
+    out.update(_ringing(t, v / swing, edges, swing, rest, float(np.clip(4 * noise, 0.01, 0.04))))
+    return {**out, **_cover(t, v / swing, out, edges, noise)}
 
 
-def _cover(t, v, out: dict, up, down, rest: float, noise: float) -> dict:
+def _cover(t, v, out: dict, edges: list[tuple], noise: float) -> dict:
     """What a trapezoid with the values of `out` would miss of the spectrum of the measured edges (v in parts of the swing, its noise too).
     'rise_fast', 'fall_fast': the length (s) of the straight edge that covers the spectrum of an edge with a fast part, a step or a small ringing
     in it.
-    'missing', 'missing_at' (dB, Hz): where no such edge does, by more than 2 dB above 10 MHz; a trapezoid is no picture of such a signal.
-    Frequencies at which the noise is closer than 13 dB do not count."""
-    slow = min(max(out["rise"], out["fall"]), rest / 3)
-    length = 2.25 * slow + min(max(2 * slow, 4 * out.get("ring_decay", 0)), rest / 2)
-    step = max(out["edge_step"], length / 16384)
-    n = int(max(length / step, 8))
-    size = 4 * 2 ** int(np.ceil(np.log2(n)))
+    'missing', 'missing_at' (dB, Hz): where no such edge does, by more than 2 dB above 20 MHz; a trapezoid is no picture of such a signal.
+    Only the places where the waveform moves faster than about 10 MHz count, whatever moves there, and no frequency at which the noise is closer
+    than 13 dB."""
+    step, T = out["edge_step"], out["period"]
+    x = np.arange(max(t[0], t[-1] - 5.5 * T), t[-1], max(step, T / 65536))
+    step, y = float(x[1] - x[0]), np.interp(x, t, v)
+    wide = max(int(25e-9 / step), 4)
+    mean = lambda z, n: np.convolve(np.pad(z, n, "edge"), np.ones(2 * n + 1) / (2 * n + 1), "valid")  # noqa: E731
+    lively = mean((y - mean(y, wide)) ** 2, 8) > (1.6 * noise) ** 2
+    lively = mean((mean(lively.astype(float), wide) > 1e-9).astype(float), wide)[1:-1]              # and what is close to it, with soft ends
+    bends = np.diff(y, 2) * lively                          # a straight part has none, so it may end anywhere
+    middle = np.array([(e[5][0] if e[5] else (e[0] + e[1]) / 2) for e in edges])
+    gap = min(np.diff(middle).min(), T) if len(middle) > 1 else T / 2
+    lo, hi = np.r_[middle[0] - gap / 2, (middle[1:] + middle[:-1]) / 2], np.r_[(middle[1:] + middle[:-1]) / 2, middle[-1] + gap / 2]
+    parts: dict = {"rise": [], "fall": []}
+    for e, a, b in zip(edges, lo, hi):
+        i, j = np.searchsorted(x[1:-1], (a, b))
+        whole = a >= x[0] and b <= x[-1]
+        parts["rise" if e[3] > e[2] else "fall"].append((whole, i, j))
+    size = 4 * 2 ** int(np.ceil(np.log2(max(8, *(j - i for found in parts.values() for _, i, j in found)))))
     w = 2 * np.pi * np.fft.rfftfreq(size, step)[1:]
-    floor = 2 * n * noise ** 2 * (1 - np.cos(w * step))
     seen, ring, beside = w < 0.8 * np.pi / step, 0.0, True
     if "ring_percent" in out:
         wr, s = 2 * np.pi * out["ring_frequency"], 1 / out["ring_decay"]
         ring = out["ring_percent"] / 100 * w * wr / abs((s + 1j * w) ** 2 + wr * wr)
         beside = (w < 0.6 * wr) | (w > 1.6 * wr)            # next to the ringing its size decides, not the edge
-    own, fast = {}, {}
-    for key, edges in (("rise", up), ("fall", down)):
-        at = [a for a in (e[0] - 1.125 * slow for e in edges) if a >= t[0] and a + n * step <= t[-1]][-5:]
-        if not at:
-            return {}
-        power = np.mean([abs(np.fft.rfft(np.diff(np.interp(a + step * np.arange(n + 1), t, v)), size)[1:]) ** 2 for a in at], 0)
-        own[key] = np.maximum(power - floor, 0)
-        least = np.sqrt(own[key]) - 2 * np.sqrt(floor / len(at))                                # at least this much is not noise
-        more = seen & beside & (power > 20 * floor) & (least > 1.12 * (np.minimum(1, 2 / (w * out[key])) + ring))
+    near, far = np.searchsorted(w, 0.98 * w), np.searchsorted(w, 1.02 * w)                      # noise has narrow peaks, a signal has none
+    own, fast, above = {}, {}, 0.0
+    for key, found in parts.items():
+        found = [f for f in found if f[0]][-5:] or found[-1:]
+        power = np.mean([abs(np.fft.rfft(bends[i:j], size)[1:]) ** 2 for _, i, j in found], 0) / (2 - 2 * np.cos(w * step))
+        power = np.r_[0, np.cumsum(power)]
+        power = (power[far] - power[near]) / (far - near)
+        floor = max(np.mean([(lively[i:j] ** 2).sum() for _, i, j in found]), 8) * noise ** 2 * (2 - 2 * np.cos(w * step))
+        above = above + power - 20 * floor
+        own[key] = np.maximum(np.sqrt(np.maximum(power - floor, 0)) - 2 * np.sqrt(floor / len(found)), 0)       # at least this much is not noise
+        more = seen & beside & (power > 20 * floor) & (own[key] > 1.12 * (np.minimum(1, 2 / (w * out[key])) + ring))
         if more.any():
-            fast[key] = max(step, float((2 / (w * (least - ring))[more]).min()))
+            fast[key] = max(step, float((2 / (w * (own[key] - ring))[more]).min()))
             if fast[key] > 0.85 * out[key]:
                 del fast[key]
-    use = seen & (w > 2 * np.pi * 10e6) & (own["rise"] + own["fall"] > 40 * floor)
+    use = seen & (w > 2 * np.pi * 20e6) & (above > 0)
     for times in ({**out, **fast}, out):
-        lack = (own["rise"] + own["fall"]) / sum((np.minimum(1, 2 / (w * times[key])) + ring) ** 2 for key in own)
+        lack = sum(x ** 2 for x in own.values()) / sum((np.minimum(1, 2 / (w * times[key])) + ring) ** 2 for key in own)
         if not use.any() or lack[use].max() < 10 ** 0.2:
             return {f"{key}_fast": x for key, x in fast.items()}
     k = int(np.argmax(np.where(use, lack, 0)))
@@ -455,11 +477,14 @@ def _ringing(t, v, edges, swing, length, least) -> dict:
     best, out = 0.0, {}
     for up in (True, False):
         found = []
-        for x, y, before, after, slope, _ in edges:
+        for x, y, before, after, lines, bend in edges:
+            if bend:                                    # a ramp: what rings begins about where the two lines meet
+                x = y = bend[0] - 0.1 * length
             on = (t > y) & (t < y + 0.6 * length)
             if (after > before) != up or on.sum() < 8:
                 continue
-            a, b = t[on], v[on] - (after + slope * (t[on] - x)) / swing
+            a = t[on]
+            b = v[on] - np.where(a < (bend[0] if bend else a[0]), *(np.polyval(p, a) for p in lines)) / swing
             z = _crossings(a, b, 0.0)[:, 0]
             parts = [(p, q, np.abs(b[(a >= p) & (a <= q)]).max(initial=0.0)) for p, q in zip(z[:-1], z[1:])]
             big = [part for part in parts if part[2] > least]
