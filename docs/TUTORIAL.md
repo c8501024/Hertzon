@@ -36,7 +36,7 @@ This guide walks through complete simulations step by step:
 * [19. An antenna at the board edge with Planar MoM](#19-an-antenna-at-the-board-edge-with-planar-mom) (a small board as it is
   drawn: match, gain and efficiency over the frequency in one second, checked with 3D FEM)
 * [20. Radiated emission of a half bridge](#20-radiated-emission-of-a-half-bridge) (switching signals at the ports of a power
-  board, the field at 10 m against the limit line, the current at a peak)
+  board, the field at 10 m against the limit line, the current at a peak; from a KiCad board to the result)
 
 and shows how to let an AI assistant do the same work for you through
 [Hertzon's MCP server](#5-let-an-ai-assistant-build-and-run-it-mcp), how to
@@ -1923,7 +1923,41 @@ board. **Results > Plot on the Model > Emission in All Directions (3D)...** draw
 For your own test, right-click **Results > EMC Test...** and choose the standard, the distance and how the board lies on the table
 ([EMISSION.md](EMISSION.md#the-emc-test)).
 
-### 20.7 Check with 3D FEM
+### 20.7 From a board file
+
+The way for a board of your own, with `examples/BuckConverter.kicad_pcb`, a small converter from 48 V to 12 V on two layers:
+
+1. **File > Open Example > BuckConverter (KiCad board, to import)...** opens the import with this file. For your own board choose
+   **File > Import PCB...**.
+2. **Find Power Stage** fills in the nets and the ports. The list on the right says what it found: the half bridge at `SW`, three capacitors
+   of the supply and the shunt. **Import**.
+3. Right-click **Results > EMC Test...** and choose EN 55032 Class B (residential) and 3 m. **OK** adds the setup *EMC* and opens the
+   **Signals**.
+4. Enter the **Switching frequency** 200kHz. Select `Q1_pad5_2` and `Q2_pad5_2` together and enter for both a duty cycle of 25 %, 8 ns for the
+   rise and the fall time and a ringing of 20 % at 150 MHz that decays in 15 ns. Then **High** for each one: 5 A for the current of Q1, 48 V for the
+   voltage at Q2. **OK**, and **Yes** to analyze.
+
+![Find Power Stage in the import](tutorial/emc_import.png)
+*The copper of the board, the ports in orange. The list on the right says what is made and what is left out.*
+
+After about 6 s on 4 cores the reports show the emission:
+
+![Emission of the buck converter at 3 m](tutorial/emission_buck.png)
+*20.6 dB below the limit at 150 MHz, where the ringing is. In a direction that the test does not measure it is 14.8 dB.*
+
+Change the signals to see what matters on this board; no new analysis is needed:
+
+| Change | Closest to the limit | All directions |
+|---|---|---|
+| none | 150 MHz, margin 20.6 dB | 14.8 dB |
+| no ringing, as with a snubber | 1 GHz, margin 31.1 dB | 29.6 dB |
+| `C2` and `C3` *Open*: one capacitor instead of three | 1 GHz, margin 2.4 dB | 1.8 dB above the limit |
+| capacitors with 5 nH instead of 0.8 nH | 922 MHz, 1.3 dB above the limit | 5.0 dB above |
+
+The ringing decides at 150 MHz, the capacitors near 1 GHz. A margin below about 10 dB is not safe
+([what the result does not cover](EMISSION.md#what-the-result-does-not-cover)).
+
+### 20.8 Check with 3D FEM
 
 `HalfBridge_FEM` is the same board as a *Modal* design with **Auto Open** and three frequencies. It needs 51,851 tetrahedra and
 86 s. At 400, 700 and 1000 MHz the highest field differs from the planar solution by at most 0.4 dB.
@@ -1932,7 +1966,7 @@ For your own test, right-click **Results > EMC Test...** and choose the standard
 
 ## Where to go next
 
-* `examples/` has twenty-six finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the emission of a half bridge, the FEM designs all with hzAURA
+* `examples/` has twenty-six finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the emission of a half bridge and a KiCad board to import, the FEM designs all with hzAURA
   and curved elements; most open with their reports and field plots. See the table in the
   [README](../README.md#examples).
 * [CIRCUIT.md](CIRCUIT.md) is the reference of circuit designs: every part, the analyses, nonlinear devices,

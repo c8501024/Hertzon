@@ -8,25 +8,49 @@ frequency of a peak.
 not drawn are missing, and below about 200 MHz cables often radiate more than the board. Use it to compare layouts and to find
 the loop that radiates, before the measurement.
 
-Examples: `examples/HalfBridge_Emission.hzn`, with a [tutorial](TUTORIAL.md#20-radiated-emission-of-a-half-bridge), and
-`examples/ThreeHalfBridges_Emission.hzn`, which shows how much each of three half bridges radiates.
+Examples: `examples/HalfBridge_Emission.hzn`, with a [tutorial](TUTORIAL.md#20-radiated-emission-of-a-half-bridge),
+`examples/ThreeHalfBridges_Emission.hzn`, which shows how much each of three half bridges radiates, and
+`examples/BuckConverter.kicad_pcb`, a board to import.
 
-## How it works
+## From the board file to the result
 
-The board is solved once over the frequency, with a port at every switch and at the capacitors that matter. The signals are
-applied to this solution afterwards, so another edge, duty cycle or capacitor needs no new solve.
+1. **File > Import PCB...**: choose the KiCad board (`.kicad_pcb`) or an ODB++ job and press **Find Power Stage**. Hertzon finds the
+   half bridges by the nets of the parts, chooses the nets that carry the power, and makes a port at every switch, at the capacitors
+   of the supply and at the shunts ([PCB_IMPORT.md](PCB_IMPORT.md#find-power-stage)). Read the list before **Import**: is this the
+   converter you mean, and are its capacitors there?
+2. Right-click **Results > EMC Test...** and choose the standard and the distance. A board gets a setup of its own, *EMC*: 30 MHz to
+   1 GHz with far fields, **Board: As drawn** and the mesh level *Coarse*, which is made for whole boards.
+3. The **Signals** open. The capacitors have their values from the board. Enter the switching frequency and, for the switches, the
+   level, the duty cycle and the edges, or load the waveforms of an oscilloscope. Select several ports to change them together.
+4. **Analyze**, which Hertzon offers next.
+5. The reports show the emission against the limit, by source and by direction.
 
-1. **Model**: the copper as drawn, with a Lumped Port across the gap under every switch and capacitor. *Planar MoM* with
-   **Board: As drawn** suits boards ([PLANAR_MOM.md](PLANAR_MOM.md#boards-as-drawn)); a *Modal* design with an open region works as
-   well, but its air region is large at 30 MHz.
-2. **Simulation > Radiation > Insert Emission Setup...**: distance, test site and limit line. Without a sweep with far fields Hertzon offers to
-   add one from 30 MHz to 1 GHz.
-3. **Analyze**.
-4. **Edit Sources > Signals** (menu Simulation > Excitations): what each port is connected to.
-5. **Results > Create Emission Report**: the plot as in the test, with all angles, by source, over the angle of the turntable or by
-   direction, or the table of the highest peaks.
+![Find Power Stage in the import](tutorial/emc_import.png)
+*`examples/BuckConverter.kicad_pcb`: one half bridge, three capacitors and a shunt were found ([tutorial](TUTORIAL.md#207-from-a-board-file)).*
 
-Steps 2 and 5 in one: **right-click Results > EMC Test...**
+The board is solved once over the frequency, with one watt at every port. The signals are applied to this solution afterwards, so another
+edge, duty cycle, capacitor or standard needs no new solve.
+
+A model drawn by hand works the same way: the copper as drawn, with a Lumped Port across the gap under every switch and capacitor.
+*Planar MoM* with **Board: As drawn** suits boards ([PLANAR_MOM.md](PLANAR_MOM.md#boards-as-drawn)); a *Modal* design with an open region
+works as well, but its air region is large at 30 MHz. The emission setups are under **Radiation** in the project tree, and
+**Results > Create Emission Report** makes single reports.
+
+## What the result does not cover
+
+- **Cables and the enclosure.** Below about 200 MHz the cables of a device often radiate more than its board. A good margin there says
+  little about the device.
+- **Conducted emission** on the supply lines is another test. The limits of vehicles (CISPR 25) and of EN 55011 above 20 kVA are not in
+  the list; a line of your own is possible.
+- **The parts** are series circuits of R, L and C. The chip, the package and the heat sink of a switch are not in the model, and neither are
+  the leads of parts with pins through the board: the loop that they form above the board radiates as well, so the result of such a board
+  is rather too low.
+- **Converters at other frequencies.** All signals of a run share one switching frequency. A small converter beside the power stage gets
+  ports without a signal; look at it in a copy of the design.
+- **Uncertainty.** A test laboratory has an uncertainty of 6.3 dB from 30 MHz to 1 GHz (CISPR 16-4-2). The model adds some more, most of it
+  from edges and capacitors that are not known exactly. A margin below about 10 dB is not safe.
+
+What it does well is to compare variants of one board: which layout, edge or capacitor radiates less, and by how many dB.
 
 ## The EMC test
 
@@ -38,39 +62,66 @@ To change them later, right-click the setup under Radiation > **EMC Test (Pictur
 
 ![The EMC test](tutorial/emc_test.png)
 
-| Limit line | For | Given at |
+| Limit line (use) | For | Given at |
 |---|---|---|
-| EN 55032 Class A, B (CISPR 32) | multimedia equipment, commercial and residential | 10 m and 3 m |
-| EN 55011 Group 1 Class A up to 20 kVA, Class B (CISPR 11) | industrial, scientific and medical equipment | 10 m and 3 m |
-| EN IEC 61000-6-4, EN IEC 61000-6-3 | industrial and residential areas, when no product standard applies | 10 m and 3 m |
-| FCC Part 15 Class A, Class B (47 CFR 15.109) | digital devices in the USA | 10 m, 3 m |
+| EN 55032 Class B (residential), Class A (commercial, industrial), as CISPR 32 | multimedia equipment | 10 m and 3 m |
+| EN 55011 Group 1 Class B (residential), Class A up to 20 kVA (industrial), as CISPR 11 | industrial, scientific and medical equipment | 10 m and 3 m |
+| EN IEC 61000-6-3 (residential), EN IEC 61000-6-4 (industrial) | equipment without its own standard | 10 m and 3 m |
+| FCC Part 15 Class B (residential), Class A (commercial, industrial), 47 CFR 15.109 | digital devices in the USA | 3 m, 10 m |
 | Custom | your own points | the distance of the setup |
 
+The use stands in parentheses in the dialog, the plots and the tables. The industrial limits are about 10 dB higher than the residential ones.
+
 Below 1 GHz these are quasi-peak limits. A limit at another distance is converted with 20 dB per decade; the dialog says so. EN 55011 has no
-limit above 1 GHz here. Check the values against the edition of the standard that applies to your product.
+limit above 1 GHz here. **Floor: None** is a fully anechoic room: without the reflection on the floor the level is up to 6 dB lower, and the EN
+standards have lower limits for such a room, which are used then. FCC Part 15 has none. Check the values against the edition of the standard
+that applies to your product.
 
 ## Signals
 
 | Connected to | Meaning |
 |---|---|
-| Voltage | the waveform is the voltage over the port, whatever is around it: the switch node over the low side |
-| Current | the waveform is the current into the port: the high side while it is on |
+| Voltage | the waveform is the voltage over the part, whatever is around it: the switch node over the low side |
+| Current | the waveform is the current through the part: the high side while it is on |
 | Source | a voltage source with R, L and C in series |
 | Passive | R, L and C in series, such as a capacitor with its parasitic resistance and inductance |
 | Open | nothing |
 
 A half bridge has two switches: give one the voltage of its waveform and the other its current. Voltages at both would short the
-loop, currents at both would leave it open. The integration line of the port sets the sign: from minus to plus.
+loop, currents at both would leave it open.
+
+**Sign**: voltage and current count from plus to minus of the part, as in the data sheet of a transistor from drain to source. Plus is
+where the integration line of the port ends. The import sets it: the supply for a high side, the switch node for a low side. In a
+boost converter the current flows back through the high side, so enter it negative. A wrong sign changes the emission by some dB, because the
+fields of current and voltage then weaken each other where they should add.
 
 **Belongs to** names the source a port is part of. Give all ports of a half bridge the same name, such as A, and the reports show what
 A radiates. A port without a name is a source of its own.
 
 The waveform is a trapezoid with rise and fall time, delay and a decaying ringing after the edges, or a column of a file (**Load
-Waveforms...**): CSV or text from a circuit simulator or an oscilloscope, with the time in the first column. The last whole period
-of the file is used; an empty switching frequency is read from the waveform. Data with a coarse time step has no high harmonics: 1 ns is enough up
-to about 300 MHz.
+Waveforms...**). The edges decide most: above 1/(π × rise time) the spectrum falls by 40 dB per decade, so an edge twice as slow gives
+up to 6 dB less there. The orange lines under the plots name what looks like a mistake, such as voltages at both switches of a bridge, a
+capacitor without a value, or a duty cycle of 0.4 instead of 40 percent.
+
+**Spectrum: Envelope**, the default, is the upper bound of the spectrum of every edge. The spectrum of a straight edge has gaps at 1, 2, 3 ... /
+rise time: 40, 80, 120 MHz ... for 25 ns. If a resonance of the board falls into such a gap, it looks harmless, and the next transistor with an
+edge of 22.5 ns shows it. No real edge is exactly as straight and as long as the one entered, so the result must not rely on a gap. On a motor
+controller with 25 ns the envelope has 2.4 dB to the limit at a resonance at 287 MHz; the exact spectrum of the edge has 5.9 dB, and with 22.5 ns
+only 1.5 dB. *Exact* keeps the gaps, for a comparison with a calculation or a simulated waveform. Waveforms of a file are always taken as they are.
+
+**Switching frequency**: from 1 kHz up. Below about 20 kHz the reading depends on the edges and hardly on how often they come. For converters above
+1 MHz the harmonics lie far apart, and only one may meet a resonance: try duty cycles and frequencies a few percent beside yours as well.
+At 100 kHz the duty cycle changes the level by about 1 dB.
 
 ### Waveforms from an oscilloscope
+
+**Load Waveforms...** reads the CSV and text files of oscilloscopes and circuit simulators: with or without the time of every point,
+with decimal points or commas, with the header lines of the instrument. The last whole period of the file is used, and an empty
+switching frequency is read from it. Hertzon says what it sees: levels, duty cycle, rise and fall time and ringing.
+
+**Then press Trapezoid from Waveform.** It takes these values over and leaves the noise behind. The noise of an 8-bit oscilloscope looks like
+emission: above 50 to 100 MHz it can lift the harmonics by up to 25 dB. If you keep the samples, the report says from which frequency
+on they are only noise, or that the points are too far apart for fast edges.
 
 Voltages alone are not enough for a half bridge: the current that commutates between the switches makes the magnetic field of the
 loop, and it is often the larger part. Measure both:
@@ -78,8 +129,8 @@ loop, and it is often the larger part. Measure both:
 - the voltage of the switch node to ground, for the port of the low side (*Voltage*);
 - the current of a switch, for the port of the high side (*Current*), with a coaxial shunt or a Rogowski coil that is fast enough.
 
-Measure them at the same time, over at least one whole period of the switching frequency, and save them into one CSV file with the
-time in the first column. Take 1 ns per point or less and probes with 500 MHz or more, since a slower probe hides the emission above
+Measure them at the same time, over at least one whole period of the switching frequency, and save them into one file. Take several points
+on every edge (1 ns per point or less) and probes with 500 MHz or more, since a slower probe hides the emission above
 its own bandwidth. Use a short ground spring at the probe tip: the loop of a long ground lead adds ringing that the board does not have. The
 offset between the two channels (deskew) matters as well, because the two sources add with their phases.
 
@@ -94,10 +145,14 @@ frequency, with effective values. Right-click a peak in the report for the surfa
 - **Level**: the electric field in dBµV/m for horizontal and vertical polarization, the highest value over all azimuth angles and
   antenna heights.
 - **Ground plane**: a metal floor with its reflection up to 1 GHz, the antenna between 1 and 4 m. Above 1 GHz the floor has
-  absorbers and does not reflect. *Free space* has no floor at all.
-- **Receiver**: a bandwidth of 120 kHz, from 1 GHz on 1 MHz. Harmonics that fall into it together are added with their amplitudes.
-  This is what a peak detector shows at most; a quasi-peak or average detector shows the same or less.
+  absorbers and does not reflect. *Free space* has no floor at all, as a fully anechoic room.
+- **Receiver**: a bandwidth of 120 kHz, from 1 GHz on 1 MHz, read at every harmonic, at slow switching every 10 kHz. Harmonics that fall
+  into it together are added with their amplitudes. This is what a peak detector shows at most, up to 3 dB more than it shows; a quasi-peak
+  or average detector shows the same or less.
 - **Limit**: the line of the standard at the distance of the setup, or your own points. Above 1 GHz the average limit is drawn.
+- **Frequencies**: the sweep has a step of 10 MHz, and what lies between is interpolated. A resonance of the copper areas can be narrower. The option
+  *More frequencies at narrow resonances* of the sweep, which *EMC Test...* sets for a board, adds frequencies there. On a board of 160 × 99 mm the peak
+  at 302 MHz was 3.2 dB too low without them; with 25 more the level agrees with a sweep of 1,941 frequencies within 0.2 dB everywhere.
 - **Margin**, **AntennaHeight** and **Azimuth** as further quantities. Azimuth 0 is the x axis of the board (with *Axis pointing
   up* +Z).
 
@@ -119,7 +174,8 @@ taken in steps of 10° or finer, depending on the size of the board; this leaves
 - **By Source (Plot)** shows over the frequency what every source radiates alone (*Emission_A*, *Emission_B* ...) and all together
   (*Emission*). For the level of one source the others stay connected with their parts but have no signal.
 - The **table** has the *Share* of each source at the peaks, in percent of the field at the place where the antenna reads the
-  highest value. The shares add up to 100. A negative one means that this source weakens the others there.
+  highest value, over all harmonics in the bandwidth of the receiver. The shares add up to 100. A negative one means that this source weakens
+  the others there.
 - **Over the Turntable Angle** and **By Direction (Polar Plot)** show the sources over the angle: the polar plot has a horizontal
   cut and two vertical ones, in µV/m or dBµV/m, with the limit as a dashed circle. Angles of a measurement are marked with dots.
 - **Results > Plot on the Model** draws the emission in 3D around the board, and the magnetic field some millimetres over or
@@ -156,8 +212,10 @@ A right-click on a peak of an emission plot opens all of these at its frequency.
 
 ## Accuracy
 
-- A small loop above a metal floor agrees with the formula within 0.6 dB, a loop in free space within 0.03 dB from 1 to 100 MHz
-  and 0.2 dB at 200 MHz.
+- A small loop above a metal floor with a current of 100 kHz, edges and ringing: a separate calculation from the vector potential of the wire
+  and its image, a Fourier transform of the sampled waveform and a receiver in the time domain gives the same level within 0.2 dB at 10 m
+  and 0.5 dB at 3 m from 30 to 250 MHz; 1 dB at 3 m and 30 MHz, where the near field begins. The receiver of the report shows 0 to 3 dB more
+  than the peak detector in the time domain. A loop in free space agrees with the formula within 0.03 dB from 1 to 100 MHz and 0.2 dB at 200 MHz.
 - *EmissionAllAngles* of a small loop agrees with the formula within 0.6 dB up to 300 MHz and does not depend on how the board is
   placed.
 - The example solved with Planar MoM and with 3D FEM at 400, 700 and 1000 MHz: the highest field differs by at most 0.4 dB, the
@@ -169,13 +227,42 @@ A right-click on a peak of an emission plot opens all of these at its frequency.
 - The field is the far field. At 3 m and 30 MHz the antenna is at the edge of the near field, which changes the level by about
   1 dB; the report says so.
 
-## Boards with many vias
+## Whole boards: memory and time
 
-Planar MoM needs about 230 unknowns per via on four layers, so a board with hundreds of vias does not fit into memory. The setup
-option **Thin out vias closer than** solves only one of the vias that connect the same two copper areas closer together than the
-given distance. On a test board with 138 vias, 12 mm left 34 of them; the emission differed by at most 0.22 dB from the same board
-drawn with 44 vias. Try a smaller distance to see what it does to your board.
+The solver keeps a full matrix, so the memory grows with the square of the copper area and with the number of layers. Measured on four
+cores of a server:
+
+| Board | Ports | Unknowns | Memory | Time |
+|---|---|---|---|---|
+| Buck converter of the example, 52 × 36 mm, 2 layers, nets of the power stage | 6 | 3,922 | 1.2 GB | 6 s |
+| Half bridge of the example, 60 × 40 mm, 2 layers | 3 | 2,399 | below 1 GB | 2 s |
+| Board with leaded parts, 160 × 99 mm, 2 layers, nets of the power stage | 3 | 7,523 | 2 GB | 20 s |
+| Motor controller, 38.5 × 65 mm, 4 full layers, nets of the power stage | 20 | 18,555 | 12 GB | 4 min |
+
+A computer with 16 GB solves up to about 19,000 unknowns, one with 32 GB 28,000 and one with 64 GB 41,000. Twice the area of the motor
+controller has about 48,000 and does not fit. The message then says so. What helps:
+
+- **Only these nets** in the import: the nets of the power stage, which *Find Power Stage* chooses, not the whole board.
+- **Only this area**: the half bridges with their capacitors and the ground around them.
+
+The mesh level **Coarse** makes this possible. It simplifies the outlines of the copper by up to a third of a triangle, more in three
+steps when the board is large, and keeps what counts for the emission: nets never touch, slots stay open, and the mesh is fine at
+the ports and in narrow gaps. Compared with *Fast*:
+
+- the half bridge of the example: at most 0.2 dB at every peak;
+- a loop above a ground plane with a slot of 5 mm: 0.7 to 2 dB more, so on the safe side;
+- the motor controller in three meshes, 13,000 to 19,000 unknowns: 0.3 to 1.4 dB at the highest peaks.
+
+For S-parameters use *Fast* or *Accurate*.
+
+**Vias**: Planar MoM needs about 230 unknowns per via on four layers. The setup option **Thin out vias closer than** solves only one of the vias
+that connect the same two copper areas closer together than the given distance; the EMC test sets it to 4 mm on boards with more than 40
+vias. On a test board with 138 vias, 12 mm left 34 of them; the emission differed by at most 0.22 dB from the same board drawn with 44
+vias.
 
 ## With an AI assistant
 
-`set_signals`, `set_emission_setup` and `get_results` with `kind="emission"` do the same through [MCP](MCP.md).
+Through [MCP](MCP.md) an assistant does the same: `read_board` shows the parts, the nets and the power stage of a board file, `import_pcb` with
+`power_stage=true` imports it, `emc_test` makes the test of a standard and gives the verdict, `read_waveform` measures the file of an
+oscilloscope, and `set_signals` sets the levels and edges. The skill *emc-board* of the [plugin](../claude-plugin/README.md) tells the
+assistant what to ask you, since only you know the product, its use and the switching, and what to say about the limits of the result.

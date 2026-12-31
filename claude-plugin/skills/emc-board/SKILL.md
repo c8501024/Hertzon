@@ -44,6 +44,8 @@ Ask in one message, and do not make values up. Where the user has none, propose 
   capacitor; the data sheet of a large one is better.
 - The edges decide most: above 1/(pi x rise time) the spectrum falls by 40 dB per decade, so an edge twice as slow gives up
   to 6 dB less there. A typical value from a data sheet is a guess, the measured edge at the switching node is not.
+- The spectrum of an edge counts with its upper bound (`Spectrum` Envelope). The exact spectrum of a straight edge has gaps, and a
+  resonance in such a gap looks harmless until the next edge is 10 % faster. Do not switch to Exact for a better verdict.
 - `read_waveform()` measures levels, edges and ringing in a file of an oscilloscope. Use the trapezoid it proposes, not the
   samples: noise of 8 bits looks like emission above 50 to 100 MHz, by up to 25 dB. Take several points on an edge and a
   probe with a short ground lead.

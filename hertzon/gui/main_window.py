@@ -2904,8 +2904,19 @@ class MainWindow(QMainWindow):
         self.example_menu.clear()
         for p in example_projects():
             self.example_menu.addAction(p.stem, lambda _=False, p=p: self.file_open(str(p), as_copy=True))
+        self.example_menu.addSeparator()
+        for p in sorted(EXAMPLES_DIR.glob("*.kicad_pcb")):
+            self.example_menu.addAction(f"{p.stem} (KiCad board, to import)...", lambda _=False, p=p: self.import_example(p))
         if self.example_menu.isEmpty():
             self.example_menu.addAction("(no examples installed)").setEnabled(False)
+
+    def import_example(self, path: Path) -> None:
+        """A shipped board file: the import with this file, in a new project of its name."""
+        if self.file_close():
+            self.doc.project.name = path.stem
+            self._update_title()
+            self.project_tree.rebuild()
+            self.import_pcb([str(path)])
 
     def _fill_recent(self) -> None:
         self.recent_menu.clear()

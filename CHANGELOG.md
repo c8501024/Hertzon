@@ -6,19 +6,30 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
-- **Radiated emission of power boards (experimental):** the field of a switching converter at 10 m, 3 m or any other distance
-  against the limit line of EN 55032, EN 55011, EN IEC 61000-6-3 and -6-4, FCC Part 15 or your own. **Edit Sources > Signals** says what the ports are connected to in operation:
-  voltages and currents of the switches as trapezoids with ringing or as waveforms from a circuit simulator or oscilloscope, and
-  capacitors with R, L and C. **Insert Emission Setup** describes the test site, **Create Emission Report** plots every harmonic
-  as at the test site or in all directions, shows the level over the angle of the turntable for a comparison with a measurement,
-  or lists the highest peaks. **EMC Test** (right-click Results) asks for the standard, 3 m or 10 m and how the board lies on the
-  table, with a picture of the test site, and makes the setup and the reports. The reports show how much each source radiates, such as each half
-  bridge, over frequency and angle, with polar cuts and the measured angles marked. The emission can be drawn in 3D around the
-  model, and with Planar MoM the magnetic field some millimetres over the board as a relief. Field plots and patterns can show the board with these signals. Signals can be changed without a new
-  solve. The result is an estimate for the board alone, without cables and enclosure. Examples *HalfBridge_Emission* and *ThreeHalfBridges_Emission*, tutorial
-  section 20, [docs/EMISSION.md](docs/EMISSION.md); MCP tools `set_signals` and `set_emission_setup`. hertzon-mom 0.3.7.
-- **Planar MoM, boards with many vias:** the setup option **Thin out vias closer than** solves only one of the vias that connect
-  the same copper areas within a distance. It is off by default.
+- **Radiated emission of power boards (experimental):** the field of a switching converter at 10 m, 3 m or any other distance against
+  the limit line of EN 55032, EN 55011, EN IEC 61000-6-3 and -6-4, FCC Part 15 or your own, each with its use, such as
+  *(industrial)*. Right-click **Results > EMC Test...**, choose the standard, the distance and how the board lies on the table (with a
+  picture of the test site), and Hertzon makes the setup and the reports: every harmonic as at the test site and in all directions,
+  the level over the angle of the turntable, polar cuts, how much each source such as a half bridge radiates, and the highest peaks. The
+  emission can be drawn in 3D around the model, and with Planar MoM the magnetic field some millimetres over the board. It is
+  an estimate for the board alone, without cables and enclosure, and no proof of compliance. Examples *HalfBridge_Emission* and
+  *ThreeHalfBridges_Emission*, tutorial section 20, [docs/EMISSION.md](docs/EMISSION.md).
+- **Signals of the ports:** **Edit Sources > Signals** says what the ports are connected to in operation: voltages and currents
+  of the switches as trapezoids with ringing, or capacitors with R, L and C. **Load Waveforms...** reads the files of the common
+  oscilloscopes and circuit simulators and measures levels, edges, ringing and noise. Edges count with the upper bound of their spectrum,
+  since the gaps in the spectrum of a straight edge can hide a resonance. Another signal needs no new solve. Field plots and
+  patterns can show the board with these signals.
+- **PCB import, Find Power Stage:** finds the half bridges of a KiCad board or an ODB++ job with their supply capacitors and
+  shunts, chooses the nets that carry the power and makes the ports with their signals. Example board
+  `examples/BuckConverter.kicad_pcb` (**File > Open Example**).
+- **PCB import, ports between two pads:** more parts get one: with ground between their pads, right beside them, and with
+  pins through the board. The report names what is simplified.
+- **MCP, emission:** `read_board` looks into a board file, `import_pcb` takes `power_stage`, `emc_test` makes the test of a
+  standard and gives the verdict, `read_waveform` measures an oscilloscope file, `set_signals` and `set_emission_setup` for the
+  details. The skill *emc-board* of the plugin tells the assistant what to ask and how to read the result.
+- **Planar MoM, whole boards:** the mesh level *Coarse* for boards with all their copper; the setup option **Thin out vias closer than** solves only
+  one of the vias that connect the same copper areas within a distance; the sweep option **More frequencies at narrow resonances** adds
+  frequencies where the sweep would miss a resonance. All are off by default; *EMC Test...* sets them. hertzon-mom 0.3.8.
 - **3D FEM, Huray surface roughness:** the *Finite Conductivity* boundary has a choice *Roughness model*. *Huray* describes rough
   copper foil by the radius of the nodules on it and their surface relative to the flat area (*Hall-Huray surface ratio*), as
   other field solvers do. Its loss can grow to more than twice that of smooth metal, the limit of the Hammerstad-Jensen model, which
@@ -30,6 +41,14 @@ the GitHub release notes.
 ### Changed
 - **Planar MoM, surface roughness:** Validate and the notes of the solution now say that the planar solver takes the metal as
   smooth when a boundary has a surface roughness (RMS or Huray). It was left out without a message.
+- **Validate and the check before Analyze** are faster for planar boards with many vias, and no longer warn about every via.
+- **MCP:** a call without a required argument says which one is missing, and an argument that a tool does not know is named
+  instead of ignored.
+
+### Fixed
+- **Planar MoM, far fields of wide sweeps:** up to 0.3 dB wrong at the lowest frequencies of a sweep such as 30 MHz to 1 GHz, up to 1.6 dB
+  with frequencies that are not evenly spaced. S-parameters were right.
+- The first result of a planar, electrostatic, magnetostatic or eigenmode setup is no longer marked as outdated.
 
 ## 0.5.7 (2026-12-30)
 
