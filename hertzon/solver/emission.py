@@ -309,25 +309,24 @@ class Site:
         self.theta = np.concatenate(th)
         self.center = R.T @ np.asarray(center, float)
 
-    def rays(self, E: np.ndarray, f: float) -> np.ndarray:
-        """(ray, component, height, azimuth) from the far field E (3, theta, azimuth): horizontal and vertical field that
-        the direct and the reflected ray bring to the antenna, 1/r included, the phase of their paths left out."""
-        cp, sp = np.cos(self.around), np.sin(self.around)
-        st, ct = np.sin(self.theta)[:, None], np.cos(self.theta)[:, None]
-        shift = np.exp(-2j * np.pi * f / C0 * (st * (cp * self.center[0] + sp * self.center[1]) + ct * self.center[2]))
-        out = np.stack([(E[1] * cp - E[0] * sp) * shift, E[2] * shift])            # (component, theta, azimuth)
-        n = len(self.scan)
-        rays = [out[:, :n] / self.r1[:, None]]
-        if self.ground:
-            rays.append(out[:, n:] / self.r2[:, None] * np.array([-1.0, 1.0])[:, None, None])
-        return np.stack(rays)
-
     def waves(self, E: np.ndarray, f: float) -> np.ndarray:
-        """(component, theta, phi) of the far field on the whole sphere, 1/r included; theta component first."""
+        """(component, theta, phi) of the far field E (3, theta, phi) on the whole sphere, with the phases relative to the middle of
+        the board; theta component first."""
         st, ct = np.sin(self.sphere)[:, None], np.cos(self.sphere)[:, None]
         cp, sp = np.cos(self.around), np.sin(self.around)
         shift = np.exp(-2j * np.pi * f / C0 * (st * (cp * self.center[0] + sp * self.center[1]) + ct * self.center[2]))
-        return np.stack([ct * (E[0] * cp + E[1] * sp) - st * E[2], E[1] * cp - E[0] * sp]) * shift / self.distance
+        return np.stack([ct * (E[0] * cp + E[1] * sp) - st * E[2], E[1] * cp - E[0] * sp]) * shift
+
+    def rays(self, waves: np.ndarray) -> np.ndarray:
+        """(..., ray, component, height, azimuth) from the waves (..., component, theta, phi): horizontal and vertical field that
+        the direct and the reflected ray bring to the antenna, 1/r included, the phase of their paths left out."""
+        E = _between(waves, self.theta)
+        out = np.stack([E[..., 1, :, :], -np.sin(self.theta)[:, None] * E[..., 0, :, :]], -3)
+        n = len(self.scan)
+        rays = [out[..., :n, :] / self.r1[:, None]]
+        if self.ground:
+            rays.append(out[..., n:, :] / self.r2[:, None] * np.array([-1.0, 1.0])[:, None, None])
+        return np.stack(rays, -4)
 
     def any_field(self, waves: np.ndarray, f: np.ndarray) -> np.ndarray:
         """|E| (V/m, effective value) in every direction with the antenna turned for the highest field: (frequency, theta, phi)."""
@@ -361,12 +360,17 @@ def _turned(x: np.ndarray, angles=DEGREES) -> np.ndarray:
     return c @ np.exp(1j * np.outer(np.fft.fftfreq(n, 1 / n), angles))
 
 
-def _sphere(waves: np.ndarray) -> np.ndarray:
-    """The waves (..., component, theta, phi) of Site.waves at every degree of theta (0 to 180) and phi (0 to 360)."""
+def _between(waves: np.ndarray, theta: np.ndarray) -> np.ndarray:
+    """The waves (..., component, theta, phi) of Site.waves at other angles theta (rad): the steps of the sphere follow the pattern."""
     half = waves.shape[-1] // 2
     # over the pole theta goes on at the other side, where both unit vectors point the other way
     circle = np.concatenate([waves, -np.roll(waves, half, -1)[..., -2:0:-1, :]], -2)
-    return _turned(_turned(circle.swapaxes(-1, -2))[..., :181].swapaxes(-1, -2))
+    return _turned(circle.swapaxes(-1, -2), theta).swapaxes(-1, -2)
+
+
+def _sphere(waves: np.ndarray) -> np.ndarray:
+    """The waves (..., component, theta, phi) of Site.waves at every degree of theta (0 to 180) and phi (0 to 360)."""
+    return _turned(_between(waves, DEGREES[:181]))
 
 
 def groups(signals: dict, names: list[str]) -> dict[str, np.ndarray]:
@@ -406,27 +410,21 @@ def _extent(huy: dict) -> tuple[np.ndarray, float]:
     return (lo + hi) / 2, float(np.max(hi - lo))
 
 
-_last: tuple = (None, None)                             # the fields of the last solution and site: other signals need the same ones
+_last: tuple = (None, None)                             # the waves of the last solution: other signals and distances need the same ones
 
 
 def _site_fields(st, label: str, huy: dict, site: Site, numbers: list[int], ks: list, progress=None) -> tuple[np.ndarray, np.ndarray]:
     """What every port radiates with 1 W, at the solved frequencies: at the antenna (freq, port, ray, component, height, azimuth), see
-    Site.rays, and on the whole sphere (freq, port, component, theta, phi), see Site.waves."""
+    Site.rays, and on the whole sphere (freq, port, component, theta, phi) at the distance of the site, see Site.waves."""
     global _last
     from .farfield_post import far_field_grid
     file = st.folder / f"huygens_{label}.npz"
-    key = (str(file), file.stat().st_mtime_ns, tuple(numbers), *(np.asarray(x, float).tobytes() for x in (
-        site.theta, site.around, site.sphere, site.R, site.center, site.r1, site.r2, site.distance)))
-    if _last[0] == key:
-        return _last[1]
-    _last = (None, None)
-    say = lambda a, b: None if progress is None else lambda x: progress(a + (b - a) * x)  # noqa: E731
-    out = []
-    for theta, make, part in (site.theta, site.rays, (0, 0.4)), (site.sphere, site.waves, (0.4, 0.6)):
-        ff = far_field_grid(huy, theta, site.around, site.R, progress=say(*part))
-        out.append(np.array([[make(ff[f"E_{k}_{m}"], x) for m in numbers] for k, x in ks], np.complex64))
-    _last = key, (out[0], out[1])
-    return _last[1]
+    key = (str(file), file.stat().st_mtime_ns, tuple(numbers), *(np.asarray(x, float).tobytes() for x in (site.around, site.R, site.center)))
+    if _last[0] != key:
+        _last = (None, None)
+        ff = far_field_grid(huy, site.sphere, site.around, site.R, progress=None if progress is None else lambda x: progress(0.6 * x))
+        _last = key, np.array([[site.waves(ff[f"E_{k}_{m}"], x) for m in numbers] for k, x in ks], np.complex64)
+    return site.rays(_last[1]).astype(np.complex64, order="C"), _last[1] / np.float32(site.distance)
 
 
 def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
@@ -451,15 +449,17 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     center, size = _extent(huy)
     site = Site(props, ev, center, size, fs[-1])
     n = _numbers(P, F_LOW)
-    f = n / P.T
-    read = np.arange(0, len(f), max(1, int(READ_STEP * P.T)))        # the harmonics around which the receiver is read
+    top = n[-1] / P.T
+    reach = int((60e3 if top <= 1e9 * (1 + 1e-9) else 500e3) * 1.75 * P.T)
+    # at the ends of the band the receiver hears the harmonics beside it as well: they count with the field at the end
+    first, n = min(reach, int(n[0]) - 1), np.arange(max(1, n[0] - reach), n[-1] + reach + 1)
+    last, f = len(n) - 1 - reach, np.clip(n / P.T, fs[0], fs[-1])
+    read = np.arange(first, last + 1, max(1, int(READ_STEP * P.T)))  # the harmonics around which the receiver is read
     rays, ball = _site_fields(st, label, huy, site, P.numbers, ks, progress)
     if "closer" not in huy:                                         # else the solver has added frequencies where it matters
         _check_steps(P, rays, fs, "board" in huy)
     p, q, s = P.harmonic(n)
     wide = np.where(f <= 1e9 * (1 + 1e-9), 60e3, 500e3)             # half of the bandwidth, where the filter is 6 dB down
-    reach = [int(w * 1.75 * P.T) for w in (60e3, 500e3)]
-    reach = max(reach) if f[-1] > 1e9 * (1 + 1e-9) else reach[0]
 
     parts = groups(P.signals, P.names)
     if len(parts) < 2:
@@ -495,6 +495,10 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
         phase. change: applied to the fields before their size is taken."""
         x = size(E if change is None else change(E).astype(np.complex64), f[slice(*bound(rows[0], rows[-1] + 1))])
         return (heard(rows) @ x.reshape(len(x), -1)).reshape((len(rows),) + x.shape[1:])
+
+    def nearest(at: float) -> int:
+        """The harmonic of the band next to a frequency (Hz)."""
+        return first + int(np.argmin(abs(f[first:last + 1] - at)))
 
     def reading(k: int, r: np.ndarray, which: int = 0, change=None) -> np.ndarray:
         """What the receiver shows (V/m) at the harmonic k: (component, height, azimuth) at the test site, (theta, phi) for all directions."""
@@ -534,7 +538,7 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
         """The level at every degree of the turntable, at the harmonic next to a frequency (Hz): the highest over the antenna
         heights or at one of them (m); for all directions the highest over the elevation. measured: the angles of the
         measurement (deg), None for the whole turn."""
-        k = int(np.argmin(abs(f - at)))
+        k = nearest(at)
         x, y = (reading(k, r, 0, _turned) for r in (rays, ball))
         rows = slice(None) if height is None else [int(np.argmin(abs(site.scan - height)))]
         x, used = x[:, rows], site.scan[rows]
@@ -552,7 +556,7 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
         """The field (V/m, effective value) in every direction at the harmonic next to a frequency (Hz), at the distance and with
         the floor of the setup: theta 0 to 180 deg (0: up) and phi 0 to 360 deg (0: where the antenna is at azimuth 0) in steps
         of a degree. all: of all signals together, parts: of every group alone. R: the axes of the site in the model."""
-        k = int(np.argmin(abs(f - at)))
+        k = nearest(at)
         return {"freq": float(f[k]), "all": reading(k, ball, 0, _sphere), "parts": {n: reading(k, ball, i, _sphere) for i, n in enumerate(parts, 1)}, "R": site.R,
                 "limit": 1e-6 * 10 ** (float(limit_line(props, site.distance, f[k])[0]) / 20)}
 
@@ -569,15 +573,15 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     limit = limit_line(props, site.distance, f[read])
     if fs[-1] < 1e9 * (1 - 1e-6) or fs[0] > F_LOW * (1 + 1e-6):
         P.notes.append(f"The sweep covers {fs[0] / 1e6:.4g} to {fs[-1] / 1e6:.4g} MHz, not all of 30 MHz to 1 GHz")
-    P.notes += SG.hints(P.signals, P.names, ev, P.T) + SG.known(P.signals, P.T, f[-1])
+    P.notes += SG.hints(P.signals, P.names, ev, P.T) + SG.known(P.signals, P.T, top)
     if floor_missing(props):
         P.notes.append(floor_missing(props))
     # reactive near field of a small source, 1/(kr)^2 against 1: about 1 dB at 3 m and 30 MHz
-    kr = 2 * np.pi * f[0] / C0 * site.distance
+    kr = 2 * np.pi * f[first] / C0 * site.distance
     if kr < 3:
         P.notes.append(f"The antenna is in the transition to the near field below {3 * C0 / (2 * np.pi * site.distance) / 1e6:.0f} "
                        f"MHz; the far field used here is up to {20 * math.log10(1 + 0.5 / kr ** 2):.1f} dB off there")
-    return {"freq": f[read], "harmonics": len(f), "Emission": level.max(1), "EmissionHorizontal": level[:, 0], "EmissionVertical": level[:, 1],
+    return {"freq": f[read], "harmonics": last + 1 - first, "Emission": level.max(1), "EmissionHorizontal": level[:, 0], "EmissionVertical": level[:, 1],
             "Limit": limit, "Margin": limit - level.max(1), "AntennaHeight": site.scan[h], "Azimuth": np.degrees(turns[az]),
             "EmissionAllAngles": every, "MarginAllAngles": limit - every, "ElevationAllAngles": 90 - np.degrees(site.sphere[th]),
             "AzimuthAllAngles": np.where((th == 0) | (th == len(site.sphere) - 1), 0.0, np.degrees(site.around[ph])), "over_azimuth": over_azimuth,

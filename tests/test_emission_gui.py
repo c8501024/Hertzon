@@ -139,6 +139,25 @@ def test_all_angles_and_over_the_turntable(window, monkeypatch):
     assert round(rows[0][0]) == 148 and 700 in [round(x[0]) for x in rows]
 
 
+def test_a_result_near_or_over_the_limit_is_said(window, monkeypatch):
+    """A margin below the uncertainty of a measurement is not safe, and a level over the limit is not shown as a negative margin."""
+    from hertzon.gui import reports as R
+    from hertzon.solver import emission as EM
+    result, _ = _solved()
+    monkeypatch.setattr(EM, "emission", lambda *a, **k: result)
+    monkeypatch.setattr(R, "_emissions", {})
+    window.create_report("Emission")
+    tab = window.report_tabs[window.des.reports[-1].name]
+
+    def text(more):
+        r = {**result, **{k: result[k] - more for k in ("Margin", "MarginAllAngles")}}
+        return tab._emission_text({"emission": r, "setup": window.des.emissions[0]})
+    assert ": 20.0 dB at 148 MHz" in text(0) and "All angles: 17.0 dB at 700 MHz" in text(0) and "uncertainty" not in text(0)
+    assert ": 5.0 dB at 148 MHz" in text(15) and "less than the uncertainty of a measurement (6.3 dB). All angles: 2.0 dB" in text(15)
+    over = text(23)
+    assert "Over EN 5" in over and " by 3.0 dB</span> at 148 MHz" in over and "over by 6.0 dB</span> at 700 MHz" in over and "uncertainty" not in over
+
+
 def test_setup_dialog_takes_empty_steps(window, monkeypatch):
     """Turntable and height step are empty by default; a step is kept."""
     from PySide6.QtWidgets import QMessageBox

@@ -310,6 +310,9 @@ def hints(signals: dict, names: list[str], ev, T: float) -> list[str]:
             on = _numbers(n, p, ev, T)[4]
             if not 0.01 * T <= on <= 0.99 * T:
                 out.append(f"{n}: a duty cycle of {100 * on / T:.3g} %, {1e9 * min(on, T - on):.3g} ns in a period. The unit is percent: 40, not 0.4")
+    if driven and not any(p["Drive"] == "Source" or p["Waveform"] == "Data" or _number(n, p, ev, "RingAmplitude") for n, p in driven.items()):
+        out.append("No ringing at the edges. Most half bridges ring after an edge, somewhere between 30 and 300 MHz, which can raise the emission "
+                   "there by 10 dB and more: take its size, frequency and decay from an oscilloscope or a circuit simulation")
     off = [n for n in names if (signals["ports"].get(n) or {}).get("Drive", "Open") == "Open"]
     if off:
         out.append(f"Nothing is connected to {', '.join(off)}")

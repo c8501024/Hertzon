@@ -49,7 +49,9 @@ Ask in one message, and do not make values up. Where the user has none, propose 
 - `read_waveform()` measures levels, edges and ringing in a file of an oscilloscope. Use the trapezoid it proposes, not the
   samples: noise of 8 bits looks like emission above 50 to 100 MHz, by up to 25 dB. Take several points on an edge and a
   probe with a short ground lead.
-- Ringing raises the emission at its frequency by 10 dB and more. Ask for a picture of the edge if the user sees any.
+- Ringing raises the emission at its frequency by 10 dB and more, and it does not come out of the solution, since the signals
+  are fixed voltages and currents. Ask for its size, frequency and decay: a measured edge or a circuit simulation. Without it
+  the result looks too good, and the notes say so.
 
 ## The verdict
 

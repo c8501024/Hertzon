@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QComboBox, QLi
 
 from . import theme
 from ..model.design import Report
-from ..model.emc import emission_report  # noqa: F401
+from ..model.emc import UNCERTAINTY, emission_report  # noqa: F401
 from ..model.schema import limit_name
 from ..post.quantities import (NF_FUNCS, MAGNITUDE_FUNCS, quantity_meta, functions_for, phasor_value,  # noqa: F401
                                migrate_near_report, NF_QUANTITIES, nf_name, QuantityMeta)
@@ -3063,11 +3063,14 @@ class ReportWindow(QWidget):
         if at is not None:
             out += f"Measured at {', '.join(f'{x:.4g}' for x in at)} deg only. " if len(at) <= 8 else f"Measured at {len(at)} angles only. "
         if w and np.isfinite(w[0]["Margin"]):
-            w = w[0]
-            out += f"Smallest margin to {limit_name(p['Limit']) if p['Limit'] != 'Custom' else 'the limit'}: {w['Margin']:.1f} dB at " \
-                   f"{w['freq'] / 1e6:.5g} MHz, {w['polarization']}, antenna at {w['AntennaHeight']:.1f} m. "
+            w, line = w[0], limit_name(p["Limit"]) if p["Limit"] != "Custom" else "the limit"
+            m, red = w["Margin"], "<span style='color:#c0392b'>{} by {:.1f} dB</span>"
+            out += (red.format(f"Over {line}", -m) if m < 0 else f"Smallest margin to {line}: {m:.1f} dB") + \
+                f" at {w['freq'] / 1e6:.5g} MHz, {w['polarization']}, antenna at {w['AntennaHeight']:.1f} m" + \
+                (f". This is less than the uncertainty of a measurement ({UNCERTAINTY:g} dB). " if 0 <= m < UNCERTAINTY else ". ")
             w = EM.worst(r, 1, True)[0]
-            out += f"All angles: {w['MarginAllAngles']:.1f} dB at {w['freq'] / 1e6:.5g} MHz, elevation " \
+            m = w["MarginAllAngles"]
+            out += f"All angles: {red.format('over', -m) if m < 0 else f'{m:.1f} dB'} at {w['freq'] / 1e6:.5g} MHz, elevation " \
                    f"{w['ElevationAllAngles']:.0f} deg, azimuth {w['AzimuthAllAngles']:.0f} deg. "
         warn = "".join(f"<br><span style='color:#b36b00'>{n}</span>" for n in r["notes"])
         return theme.css(out + "Estimate for the board alone, no proof of compliance: cables and enclosure are not included." + warn)

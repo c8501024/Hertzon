@@ -1,6 +1,7 @@
 """Signals at the ports and the radiated emission: Fourier series, networks, test site, limits, and a loop against its formula."""
 import json
 import math
+import os
 
 import numpy as np
 import pytest
@@ -127,15 +128,16 @@ def test_percent_may_carry_its_sign():
     assert np.array_equal(SG.harmonics(a, "P", EV, [1, 700]), SG.harmonics(b, "P", EV, [1, 700]))
 
 
-def _of_two(high="Current", low="Voltage", link="Passive", group="", **more):
-    return _signals({"High": dict(Drive=high, Group=group, **more), "Low": dict(Drive=low, Group=group), "C": dict(Drive=link)})
+def _of_two(high="Current", low="Voltage", link="Passive", group="", ring="15", **more):
+    return _signals({"High": dict(Drive=high, Group=group, **more), "Low": dict(Drive=low, Group=group, RingAmplitude=ring), "C": dict(Drive=link)})
 
 
 @pytest.mark.parametrize("signals, texts", [
     (_of_two(), []), (_of_two(high="Source", low="Source", link="Open"), ["Nothing is connected to C"]),
     (_of_two(high="Voltage"), ["No port has a current"]), (_of_two(high="Voltage", group="A"), ["High, Low: only voltages, which short"]),
     (_of_two(low="Current"), ["No port has a voltage"]), (_of_two(link="Open"), ["No port holds a capacitor", "Nothing is connected to C"]),
-    (_of_two(DutyCycle="0.4"), ["High: a duty cycle of 0.4 %, 40 ns"])])
+    (_of_two(DutyCycle="0.4"), ["High: a duty cycle of 0.4 %, 40 ns"]), (_of_two(ring="0"), ["No ringing at the edges"]),
+    (_of_two(high="Source", low="Source", ring="0"), [])])        # it can ring by itself, with its impedance and the loop
 def test_what_looks_like_a_mistake_is_said(signals, texts):
     said = SG.hints(signals, ["High", "Low", "C"], EV, 1e-5)
     assert len(said) == len(texts) and all(x.startswith(t) for x, t in zip(said, texts))
@@ -292,10 +294,10 @@ def _dipole(p, r, k):
 def test_dipole_over_the_metal_floor(p, f):
     p, k = np.array(p), 2 * np.pi * f / C0
     site = EM.Site(_site(), EV)
-    T, F = np.meshgrid(site.theta, site.around, indexing="ij")
+    T, F = np.meshgrid(site.sphere, site.around, indexing="ij")
     n = np.stack([np.sin(T) * np.cos(F), np.sin(T) * np.sin(F), np.cos(T)])
     E = -1j * k * 376.730313668 / (4 * np.pi) * (p[:, None, None] - n * np.einsum("i,iab->ab", p, n))
-    got = site.field(site.rays(E, f)[None], np.array([f]))[0].max((1, 2))
+    got = site.field(site.rays(site.waves(E, f))[None], np.array([f]))[0].max((1, 2))
     best = np.zeros(2)
     image = p * [-1, -1, 1]
     for h in site.scan:
@@ -413,6 +415,31 @@ def test_all_angles_find_what_the_test_site_misses(loop):
     assert np.max(np.abs(every[0] - want)) < 0.6
     r = EM.emission(st, d, ev, "Sweep", _site(Site="Free space"))
     assert np.max(np.abs(every[0] - r["EmissionAllAngles"] - 20 * math.log10(2))) < 0.01
+
+
+def test_far_fields_are_calculated_once_for_a_solution(loop, monkeypatch):
+    """Another distance or another signal needs no new far fields, another way to place the board and another solution do."""
+    from hertzon.solver import farfield_post
+    p, d, st = loop
+    ev, calls, real = d.evaluator(p), [], farfield_post.far_field_grid
+    monkeypatch.setattr(farfield_post, "far_field_grid", lambda *a, **k: calls.append(1) or real(*a, **k))
+    monkeypatch.setattr(EM, "_last", (None, None))
+
+    def level(high="1A", **more):
+        SG.set_(d, _signals({"Gate": dict(Drive="Current", High=high, RiseTime="2ns", FallTime="2ns", DutyCycle="37")}, "10MHz"))
+        return EM.emission(st, d, ev, "Sweep", _site(**more))["Emission"]
+    first = level()
+    assert np.allclose(level("2A") - first, 20 * math.log10(2), atol=1e-3)
+    near, count = level(Distance="3m"), len(calls)
+    assert count == 1 and np.min(near - first) > 3
+    level(Up="+X")
+    assert len(calls) == 2
+    file = st.folder / "huygens_Sweep.npz"
+    os.utime(file, ns=(0, file.stat().st_mtime_ns + 10 ** 9))                  # solved again
+    again = level(Up="+X", Distance="3m")
+    assert len(calls) == 3
+    monkeypatch.setattr(EM, "_last", (None, None))
+    assert np.array_equal(again, level(Up="+X", Distance="3m")) and np.array_equal(near, level(Distance="3m"))
 
 
 def test_level_over_the_angle_and_the_steps_of_a_measurement(loop):
@@ -558,8 +585,9 @@ def test_slow_switching_is_read_like_its_single_edges(two):
         r[f] = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
     a, b = r[16e3], r[4e3]
     assert b["harmonics"] == 67501 and np.all(np.diff(b["freq"]) == pytest.approx(8e3)) and a["harmonics"] == len(a["freq"])
-    band = (a["freq"] > 31e6) & (a["freq"] < 299e6)
-    assert np.max(np.abs(np.interp(a["freq"][band], b["freq"], b["Emission"]) - a["Emission"][band])) < 1.6
+    assert np.max(np.abs(np.interp(a["freq"], b["freq"], b["Emission"]) - a["Emission"])) < 1.6
+    # the reading at 30 and 300 MHz has the harmonics to both sides, too
+    assert b["freq"][0] == 30e6 and b["freq"][-1] == 300e6 and np.max(np.abs(np.diff(b["Emission"]))) < 0.1
     parts = np.array([[b["shares"](k)[n] for n in ("P1", "P2")] for k in np.linspace(500, len(b["freq"]) - 500, 12).astype(int)])
     assert np.allclose(parts.sum(1), 100, atol=0.1) and np.allclose(parts[:, 0], 88, atol=1.5)       # twice the field at other times
 

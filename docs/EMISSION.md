@@ -101,13 +101,19 @@ A radiates. A port without a name is a source of its own.
 The waveform is a trapezoid with rise and fall time, delay and a decaying ringing after the edges, or a column of a file (**Load
 Waveforms...**). The edges decide most: above 1/(π × rise time) the spectrum falls by 40 dB per decade, so an edge twice as slow gives
 up to 6 dB less there. The orange lines under the plots name what looks like a mistake, such as voltages at both switches of a bridge, a
-capacitor without a value, or a duty cycle of 0.4 instead of 40 percent.
+capacitor without a value, a duty cycle of 0.4 instead of 40 percent, or edges without any ringing.
 
 **Spectrum: Envelope**, the default, is the upper bound of the spectrum of every edge. The spectrum of a straight edge has gaps at 1, 2, 3 ... /
 rise time: 40, 80, 120 MHz ... for 25 ns. If a resonance of the board falls into such a gap, it looks harmless, and the next transistor with an
 edge of 22.5 ns shows it. No real edge is exactly as straight and as long as the one entered, so the result must not rely on a gap. On a motor
 controller with 25 ns the envelope has 2.4 dB to the limit at a resonance at 287 MHz; the exact spectrum of the edge has 5.9 dB, and with 22.5 ns
 only 1.6 dB. *Exact* keeps the gaps, for a comparison with a calculation or a simulated waveform. Waveforms of a file are always taken as they are.
+
+**Ringing**: most half bridges ring after an edge, somewhere between 30 and 300 MHz, from the inductance of the loop and the capacitance of the
+switch that is off. The signals are fixed voltages and currents, so this ringing does not come out of the solution. Enter its size,
+frequency and decay for both switches, from an oscilloscope, a circuit simulation or a similar board. On the
+[example board](TUTORIAL.md#207-from-a-board-file) 20 percent at 150 MHz take 10 dB of the margin. Without any ringing the Signals and the
+reports say so.
 
 **Switching frequency**: from 1 kHz up. Below about 20 kHz the reading depends on the edges and hardly on how often they come. For converters above
 1 MHz the harmonics lie far apart, and only one may meet a resonance: try duty cycles and frequencies a few percent beside yours as well.
@@ -239,7 +245,7 @@ cores of a server:
 | Board with leaded parts, 160 × 99 mm, 2 layers, nets of the power stage | 3 | 7,523 | 2 GB | 20 s |
 | Motor controller, 38.5 × 65 mm, 4 full layers, nets of the power stage | 20 | 18,555 | 12 GB | 5 min |
 
-The first report of a solution takes some seconds more, 30 s for the motor controller, and another signal then 9 s.
+The first report of a solution takes some seconds more, 16 s for the motor controller. Another signal, distance or standard then takes 10 s.
 
 A computer with 16 GB solves up to about 19,000 unknowns, one with 32 GB 28,000 and one with 64 GB 41,000. Twice the area of the motor
 controller has about 48,000 and does not fit. The message then says so. What helps:
