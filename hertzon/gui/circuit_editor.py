@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
 
 from . import theme
 from ..model import circuit as CK
+from ..model import schema
 from .circuit_thumb import THUMB, design_thumbnail
 from .theme import (GOLD, INK, MODEL_CIRCUIT, MODEL_CIRCUIT_BG, MODEL_ERROR, MODEL_FEM, MODEL_FEM_BG, MODEL_NONE,
                     MODEL_NONE_BG, MUTED)
@@ -1510,12 +1511,17 @@ class CircuitEditor(QWidget):
 LABELS = {"Z0": "Impedance Z0", "E": "Electrical length", "F": "at frequency", "Num": "Port number",
           "Er": "Permittivity Er", "H": "Height H", "T": "Metal thickness T", "TanD": "Loss tangent",
           "Cond": "Conductivity (S/m)", "Roughness": "Surface roughness (RMS)", "W": "Width W",
+          "RoughnessModel": "Roughness model", "NoduleRadius": "Nodule radius",
+          "SurfaceRatio": "Hall-Huray surface ratio",
           "S": "Spacing (gap) S", "L": "Length L", "Di": "Inner diameter",
           "Do": "Outer diameter", "Subst": "Substrate", "Net": "Net name", "Loss": "Attenuation",
           "W1": "Width W1 (main line)", "W2": "Width W2 (main line)", "W3": "Width W3 (branch)", "W4": "Width W4",
           "Backed": "Ground under the substrate", "D": "Via diameter D", "N": "Number of vias N",
           "P": "Pitch P (centre to centre)"}
 
+
+# the rows of the surface roughness and the model each one belongs to ("": always shown)
+ROUGH_ROWS = {"RoughnessModel": "", "Roughness": "Hammerstad-Jensen", "NoduleRadius": "Huray", "SurfaceRatio": "Huray"}
 
 CALC_TYPES = ("MLIN", "MLOC", "MLSC", "SLIN")
 
@@ -1534,7 +1540,7 @@ def line_summary(doc, c: CK.Component) -> str:
         w, ln = ev.length(c.props["W"]), ev.length(c.props["L"])
         z0, g = TL.line_z0_gamma("SLIN" if c.type == "SLIN" else "MLIN", f, w, ev.length(sp["H"]),
                                  ev.length(sp["T"]), ev.value(sp["Er"]), ev.value(sp["TanD"]),
-                                 ev.value(sp["Cond"]))
+                                 ev.value(sp["Cond"]), huray=schema.huray(sp, ev))
         ee = (g.imag * TL.C0 / (2 * math.pi * f)) ** 2
         return f"At {f / 1e9:g} GHz: Z0 = {z0:.2f} ohm, eeff = {ee:.3f}, E = {math.degrees(g.imag * ln):.1f} deg"
     except Exception:  # noqa: BLE001 (no substrate or an incomplete value)
@@ -1600,14 +1606,21 @@ class ComponentDialog(QDialog):
                     e.setEditable(True)
                     e.addItems([o.name for o in doc.design.components if o.type == "SUBST"])
                     e.setCurrentText(comp.props.get(k, default))
-                elif k == "Backed":
+                elif k in ("Backed", "RoughnessModel"):
                     e = QComboBox()
-                    e.addItems(["False", "True"])
+                    e.addItems(["False", "True"] if k == "Backed" else ["Hammerstad-Jensen", "Huray"])
                     e.setCurrentText(comp.props.get(k, default))
                 else:
                     e = QLineEdit(comp.props.get(k, default))
+                if k in ROUGH_ROWS:
+                    from ..model.help import HELP
+                    e.setToolTip(HELP[k])
                 self.fields[k] = e
                 form.addRow(LABELS.get(k, k), e)
+            if "RoughnessModel" in self.fields:
+                self._form = form
+                self.fields["RoughnessModel"].currentTextChanged.connect(self._show_rough)
+                self._show_rough()
         lay.addLayout(form)
         from ..model import footprints as FPS
         self.footprint_box = None
@@ -1621,6 +1634,15 @@ class ComponentDialog(QDialog):
         bb.accepted.connect(self._ok)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
+
+    def _unused(self, k: str) -> bool:
+        """A value of the roughness model that is not chosen."""
+        model = ROUGH_ROWS.get(k)
+        return bool(model) and self._text(self.fields["RoughnessModel"]) != model
+
+    def _show_rough(self, *_) -> None:
+        for k in ROUGH_ROWS:
+            self._form.setRowVisible(self.fields[k], not self._unused(k))
 
     def _model_rows(self, form: QFormLayout, data_label: str) -> None:
         """Model of an N-port block: its data or a circuit design of the project; the circuit model also stands
@@ -1683,7 +1705,7 @@ class ComponentDialog(QDialog):
             return None
         p = sub.props
         return dict(h=ev.length(p["H"]), t=ev.length(p["T"]), er=ev.value(p["Er"]), tand=ev.value(p["TanD"]),
-                    cond=ev.value(p["Cond"]))
+                    cond=ev.value(p["Cond"]), huray=schema.huray(p, ev))
 
     def _analyze(self) -> None:
         import math
@@ -1698,7 +1720,7 @@ class ComponentDialog(QDialog):
             f = ev.freq(self.calc_f.text())
             w, ln = ev.length(self._text(self.fields["W"])), ev.length(self._text(self.fields["L"]))
             kind = "SLIN" if self.comp.type == "SLIN" else "MLIN"
-            z0, g = TL.line_z0_gamma(kind, f, w, s["h"], s["t"], s["er"], s["tand"], s["cond"])
+            z0, g = TL.line_z0_gamma(kind, f, w, s["h"], s["t"], s["er"], s["tand"], s["cond"], huray=s["huray"])
             ee = (g.imag * TL.C0 / (2 * math.pi * f)) ** 2
             deg = math.degrees(g.imag * ln)
             self.info.setText(f"Z0 = {z0:.2f} ohm   eeff = {ee:.3f}   E = {deg:.1f} deg")
@@ -1716,8 +1738,8 @@ class ComponentDialog(QDialog):
                 raise ValueError("no substrate of this name")
             f, z0, e = ev.freq(self.calc_f.text()), ev.value(self.calc_z0.text()), ev.angle(self.calc_e.text())
             kind = "SLIN" if self.comp.type == "SLIN" else "MLIN"
-            w = TL.synthesize(kind, z0, f, s["h"], s["t"], s["er"], s["tand"], s["cond"])
-            g = TL.line_z0_gamma(kind, f, w, s["h"], s["t"], s["er"], s["tand"], s["cond"])[1]
+            w = TL.synthesize(kind, z0, f, s["h"], s["t"], s["er"], s["tand"], s["cond"], s["huray"])
+            g = TL.line_z0_gamma(kind, f, w, s["h"], s["t"], s["er"], s["tand"], s["cond"], huray=s["huray"])[1]
         except Exception as ex:  # noqa: BLE001
             QMessageBox.warning(self, "Line calculator", str(ex))
             return
@@ -1744,7 +1766,7 @@ class ComponentDialog(QDialog):
             return
         ev = self.doc.design.evaluator(self.doc.project)
         for k, e in self.fields.items():
-            if k in ("Subst", "Net") or (k == "Num" and not self._text(e)):
+            if k in ("Subst", "Net", "RoughnessModel") or (k == "Num" and not self._text(e)) or self._unused(k):
                 continue
             text = self._text(e).replace("dB", "") if k == "Loss" else self._text(e)
             msg = ev.check(text)

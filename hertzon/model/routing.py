@@ -46,21 +46,32 @@ def substrate(project, circuit) -> tuple[str, dict]:
     subs = [c for c in circuit.components if c.type == "SUBST"]
     if not subs:
         raise RouteError("the circuit has no substrate: place a Substrate (Transmission Lines)")
+    from . import schema
     ev = circuit.evaluator(project)
     p = subs[0].props
+    try:
+        huray = schema.huray(p, ev)
+    except ValueError as e:
+        raise RouteError(f"{subs[0].name}: {e}") from e
     return subs[0].name, dict(er=ev.value(p["Er"]), h=ev.length(p["H"]), t=ev.length(p["T"]),
                               tand=ev.value(p["TanD"]), cond=ev.value(p["Cond"]),
-                              rq=ev.length(p.get("Roughness") or "0"))
+                              rq=ev.length(p.get("Roughness") or "0") if huray is None else 0.0, huray=huray)
+
+
+def _line(sub: dict, w: float, f: float) -> tuple[float, complex]:
+    """(Z0, gamma) of a microstrip line of the width w (m) on the substrate, as in the circuit simulation."""
+    from ..solver import tlines as TL
+    return TL.line_z0_gamma("MLIN", f, w, sub["h"], sub["t"], sub["er"], sub["tand"], sub["cond"], sub.get("rq", 0.0),
+                            sub.get("huray"))
 
 
 def width_for(z0: float, sub: dict, f: float) -> float:
     """Microstrip width (mm) of the impedance z0 at f on the substrate sub, with the circuit simulation's own line
     model (so the line is z0 in the simulation)."""
-    from ..solver import tlines as TL
     lo, hi = 1e-6, 100 * sub["h"]
     for _ in range(80):
         mid = math.sqrt(lo * hi)
-        z = TL.microstrip(f, mid, sub["h"], sub["t"], sub["er"], sub["tand"], sub["cond"])[0].real
+        z = _line(sub, mid, f)[0].real
         if z > z0:
             lo = mid
         else:
@@ -266,13 +277,12 @@ def phase(r: BD.Route, sub: dict, f: float, z0: float | None = None) -> float:
     """Insertion phase of the route (degrees, positive, the delay: -arg S21 unwrapped by the electrical length)."""
     import numpy as np
 
-    from ..solver import tlines as TL
     M = abcd(r, sub, f)
     z = z0 or r.z0
     a, b, c, d = M[0, 0], M[0, 1], M[1, 0], M[1, 1]
     s21 = 2 / (a + b / z + c * z + d)
     raw = -math.degrees(float(np.angle(s21)))
-    g = TL.microstrip(f, r.w * 1e-3, sub["h"], sub["t"], sub["er"], sub["tand"], sub["cond"])[1]
+    g = _line(sub, r.w * 1e-3, f)[1]
     est = math.degrees(float(np.imag(g)) * length(r) * 1e-3)
     k = round((est - raw) / 360.0)
     return raw + 360.0 * k
@@ -777,8 +787,7 @@ def match_phase(project, circuit, board: BD.Board, indices: list[int], f0: float
     warnings = []
 
     def beta(r):
-        from ..solver import tlines as TL
-        return float(TL.microstrip(f0, r.w * 1e-3, sub["h"], sub["t"], sub["er"], sub["tand"], sub["cond"])[1].imag)
+        return float(_line(sub, r.w * 1e-3, f0)[1].imag)
     # a route that needs only a little more would get a detour too small to build: then all get one
     mins = {i: math.degrees(beta(r) * 2 * r.w * 1e-3) * 1.5 for i, r in base.items()}
     need = {i: target + offsets.get(i, 0.0) - ph[i] for i in base}

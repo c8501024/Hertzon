@@ -258,24 +258,35 @@ def _params(c: CK.Component, ev, subst: dict) -> object:
         return d, n, pitch, subst[name]
     if t == "COAX":
         q = {k: ev.length(p[k]) for k in ("Di", "Do", "L")}
-        q.update(er=ev.value(p["Er"]), tand=ev.value(p["TanD"]), cond=ev.value(p["Cond"]), rq=_roughness(p, ev))
+        q.update(er=ev.value(p["Er"]), tand=ev.value(p["TanD"]), cond=ev.value(p["Cond"]), **_roughness(p, ev))
         if not 0 < q["Di"] < q["Do"]:
             raise CircuitError("the inner diameter must be smaller than the outer one")
         return q
     return None
 
 
-def _roughness(p: dict, ev) -> float:
-    """RMS surface roughness of the metal (m); parts of older projects have none."""
-    rq = ev.length(p.get("Roughness") or "0")
+def _roughness(p: dict, ev) -> dict:
+    """Surface roughness of the metal of a part: rq, the RMS roughness (m), or huray, (nodule radius in m, surface
+    ratio) with that model. Parts of older projects have none, or the RMS roughness only."""
+    from ..model import schema
+    try:
+        huray = schema.huray(p, ev)
+    except ValueError as e:
+        raise CircuitError(str(e)) from e
+    rq = ev.length(p.get("Roughness") or "0") if huray is None else 0.0
     if rq < 0:
         raise CircuitError("the surface roughness must not be negative")
-    return rq
+    return {"rq": rq, "huray": huray}
 
 
 def _loss_cond(s: dict, f: float) -> float:
-    """Conductivity for the conductor loss of a line at f: that of the metal, less with a rough surface."""
-    return TL.loss_conductivity(f, s["cond"], s["rq"])
+    """Conductivity for the conductor loss of a junction at f: that of the metal, less with a rough surface."""
+    return s["cond"] / TL.rough_surface(f, s["cond"], s["rq"], s.get("huray"))[0] ** 2
+
+
+def _line(s: dict, f: float, line):
+    """(Z0, gamma) of a line, or of its modes, with the rough metal of the substrate s. line(cond): with smooth metal."""
+    return TL.rough_line(line, f, s["cond"], s["rq"], s.get("huray"))
 
 
 def _substrates(comps, ev) -> dict:
@@ -285,7 +296,7 @@ def _substrates(comps, ev) -> dict:
             p = c.props
             try:
                 sub = dict(er=ev.value(p["Er"]), h=ev.length(p["H"]), t=ev.length(p["T"]),
-                           tand=ev.value(p["TanD"]), cond=ev.value(p["Cond"]), rq=_roughness(p, ev))
+                           tand=ev.value(p["TanD"]), cond=ev.value(p["Cond"]), **_roughness(p, ev))
             except Exception as e:  # noqa: BLE001
                 raise CircuitError(f"{c.name}: {e}") from e
             if sub["er"] < 1 or sub["h"] <= 0:
@@ -337,9 +348,9 @@ def element_y(c: CK.Component, f: float, v, table=None) -> np.ndarray | None:
     if t in ("MLIN", "MLOC", "MLSC", "MCURVE"):
         q, s = v
         if table is not None:
-            z0, g = table.at(f, _loss_cond(s, f))
+            z0, g = _line(s, f, lambda cond: table.at(f, cond))
         else:
-            z0, g = TL.microstrip(f, q["W"], s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f))
+            z0, g = _line(s, f, lambda cond: TL.microstrip(f, q["W"], s["h"], s["t"], s["er"], s["tand"], cond))
         if t == "MLIN":
             return TL.line_y(z0, g * q["L"])
         if t == "MCURVE":                   # a line of the arc length of the centre line
@@ -352,14 +363,15 @@ def element_y(c: CK.Component, f: float, v, table=None) -> np.ndarray | None:
     if t == "CPWLIN":
         q, s = v
         if table is not None:
-            z0, g = table.at(f, _loss_cond(s, f))
+            z0, g = _line(s, f, lambda cond: table.at(f, cond))
         else:
-            z0, g = TL.cpw(f, q["W"], q["S"], s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f),
-                           c.props.get("Backed", "False") == "True")
+            z0, g = _line(s, f, lambda cond: TL.cpw(f, q["W"], q["S"], s["h"], s["t"], s["er"], s["tand"], cond,
+                                                    c.props.get("Backed", "False") == "True"))
         return TL.line_y(z0, g * q["L"])
     if t == "MCLIN":
         q, s = v
-        even, odd = TL.coupled_microstrip(f, q["W"], q["S"], s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f))
+        even, odd = _line(s, f, lambda cond: TL.coupled_microstrip(f, q["W"], q["S"], s["h"], s["t"], s["er"], s["tand"],
+                                                                   cond))
         return TL.coupled_y(even, odd, q["L"])
     if t == "MTEE":
         q, s = v
@@ -378,10 +390,10 @@ def element_y(c: CK.Component, f: float, v, table=None) -> np.ndarray | None:
         return TL.cross_y(f, (q["W1"], q["W2"], q["W3"], q["W4"]), s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f))
     if t == "SLIN":
         q, s = v
-        z0, g = TL.stripline(f, q["W"], s["h"], s["t"], s["er"], s["tand"], _loss_cond(s, f))
+        z0, g = _line(s, f, lambda cond: TL.stripline(f, q["W"], s["h"], s["t"], s["er"], s["tand"], cond))
         return TL.line_y(z0, g * q["L"])
     if t == "COAX":
-        z0, g = TL.coax(f, v["Di"], v["Do"], v["er"], v["tand"], _loss_cond(v, f))
+        z0, g = _line(v, f, lambda cond: TL.coax(f, v["Di"], v["Do"], v["er"], v["tand"], cond))
         return TL.line_y(z0, g * v["L"])
     return None
 
@@ -549,8 +561,8 @@ class LinearNetwork:
             elif c.type == "MLIN" and 0 in nd and nd[0] != nd[1]:
                 # a microstrip line to ground ends in a via (as laid out): a shorted stub at its other pin
                 q, sb = self.values[c.name]
-                z0, g = (self.tables[c.name].at(f, _loss_cond(sb, f)) if c.name in self.tables else
-                         TL.microstrip(f, q["W"], sb["h"], sb["t"], sb["er"], sb["tand"], _loss_cond(sb, f)))
+                z0, g = _line(sb, f, lambda cond: self.tables[c.name].at(f, cond) if c.name in self.tables else
+                              TL.microstrip(f, q["W"], sb["h"], sb["t"], sb["er"], sb["tand"], cond))
                 y = TL.shorted_line_y(z0, g * q["L"], 1j * 2 * np.pi * f * TL.via_inductance(q["W"], sb["h"]))
                 Ym = np.diag([y, 0.0]) if nd[0] != 0 else np.diag([0.0, y])
             else:

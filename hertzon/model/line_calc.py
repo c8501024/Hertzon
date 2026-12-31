@@ -32,9 +32,11 @@ class Param:
     key: str
     label: str
     default: str
-    kind: str = "length"        # length | number | conductivity
+    kind: str = "length"        # length | number | conductivity | choice
     tip: str = ""
     zero: bool = False          # a length that may be 0
+    choices: tuple[str, ...] = ()
+    model: str = ""             # only with this roughness model
 
 
 @dataclass(frozen=True)
@@ -54,12 +56,21 @@ MASK = (Param("Tm", "Thickness", "0um", tip="Thickness of the solder mask on the
         Param("ErM", "Permittivity", "3.5", "number", "Permittivity of the solder mask"),
         Param("TanDM", "Loss tangent", "0.025", "number", "Loss tangent of the solder mask"))
 
-_ROUGH = Param("Rq", "Surface roughness (RMS)", "0um",
-               tip="RMS roughness of all metal surfaces; it increases the conductor loss. 0: smooth", zero=True)
+HJ, HURAY = "Hammerstad-Jensen", "Huray"
+ROUGH = (
+    Param("RoughnessModel", "Roughness model", HJ, "choice",
+          "Hammerstad-Jensen: from the RMS roughness, at most twice the loss of smooth metal. Huray: from nodules on the "
+          "surface, for rough foil at high frequencies; it also raises the phase and Z0 a little", choices=(HJ, HURAY)),
+    Param("Rq", "Surface roughness (RMS)", "0um",
+          tip="RMS roughness of all metal surfaces; it increases the conductor loss. 0: smooth", zero=True, model=HJ),
+    Param("NoduleRadius", "Nodule radius", "0.5um", tip="Radius of the nodules on all metal surfaces (typically 0.3 to "
+          "1 um)", model=HURAY),
+    Param("SurfaceRatio", "Hall-Huray surface ratio", "2.9", "number",
+          "Surface of all nodules relative to the flat area below them. 0: smooth", model=HURAY))
 
 _SUB = (Param("Er", "Permittivity Er", "3.66", "number"),
         Param("TanD", "Loss tangent", "0.0037", "number"),
-        Param("Cond", "Conductivity", "5.8e7", "conductivity", "S/m of the metal (copper 5.8e7)"), _ROUGH)
+        Param("Cond", "Conductivity", "5.8e7", "conductivity", "S/m of the metal (copper 5.8e7)"), *ROUGH)
 
 TYPES: dict[str, LineType] = {t.name: t for t in (
     LineType("Microstrip",
@@ -102,7 +113,7 @@ TYPES: dict[str, LineType] = {t.name: t for t in (
     LineType("Rectangular waveguide",
              (Param("A", "Broad wall a", "22.86mm"), Param("Bw", "Narrow wall b", "10.16mm"),
               Param("Er", "Filling Er", "1", "number"), Param("TanD", "Loss tangent", "0", "number"),
-              Param("Cond", "Conductivity", "5.8e7", "conductivity", "S/m of the walls"), _ROUGH),
+              Param("Cond", "Conductivity", "5.8e7", "conductivity", "S/m of the walls"), *ROUGH),
              ("fc",), ("A",), "TE10 mode, exact. Impedance is the wave impedance Z_TE and the power-voltage Z_PV.",
              exact="The formulas of the rectangular waveguide are exact."),
     LineType("SIW",
@@ -114,6 +125,17 @@ TYPES: dict[str, LineType] = {t.name: t for t in (
              "between the vias is not included, so keep p ≤ 2d and p < λc/4.",
              exact="An SIW has no constant cross-section: simulate it as a 3D design with its vias."),
 )}
+
+
+def used(kind: str, v: dict) -> tuple[Param, ...]:
+    """The parameters of a line that count for its values v: those of the other roughness model do not."""
+    return tuple(p for p in TYPES[kind].params if p.model in ("", v.get("RoughnessModel", HJ)))
+
+
+def defaults(kind: str, ev) -> dict:
+    """The values (SI) of a line with nothing entered."""
+    return {p.key: p.default if p.kind == "choice" else ev.length(p.default) if p.kind == "length" else ev.value(p.default)
+            for p in used(kind, {})}
 
 
 @dataclass
@@ -148,8 +170,10 @@ def _about(f: float) -> str:
     return "about " + _fmt_f(float(f"{f:.3g}")) if math.isfinite(f) else "none"
 
 
-def _waveguide(f: float, a: float, b: float, er: float, tand: float, cond: float) -> dict:
-    """TE10 of a filled rectangular waveguide: cutoffs, beta, wave impedances and attenuation."""
+def _waveguide(f: float, a: float, b: float, er: float, tand: float, cond: float, rq: float = 0.0,
+               huray: tuple[float, float] | None = None) -> dict:
+    """TE10 of a filled rectangular waveguide: cutoffs, beta, wave impedances and attenuation. The added reactance of
+    Huray walls makes the guide a little wider: beta^2 grows by 2 beta times what the reactance adds to beta."""
     k = 2 * math.pi * f * math.sqrt(er) / C0
     eta = ETA0 / math.sqrt(er)
     fc10 = C0 / (2 * a * math.sqrt(er))
@@ -161,8 +185,12 @@ def _waveguide(f: float, a: float, b: float, er: float, tand: float, cond: float
     kc = math.pi / a
     beta = math.sqrt(k * k - kc * kc)
     ad = k * k * tand / (2 * beta)
-    rs = TL.surface_resistance(f, cond)
+    rs = TL.surface_resistance(f, TL.loss_conductivity(f, cond, rq) if huray is None else cond)
     ac = rs / (a ** 3 * b * beta * k * eta) * (2 * b * math.pi ** 2 + a ** 3 * k * k) if b > 0 else 0.0
+    if huray is not None:
+        loss, added = TL.rough_surface(f, cond, huray=huray)
+        s = math.sqrt(1 + 2 * ac * added / beta)
+        beta, ad, ac = beta * s, ad / s, ac * loss / s
     zte = eta * k / beta
     out.update(beta=beta, alpha=ad + ac, alpha_d=ad, alpha_c=ac, zte=zte, zpv=2 * b / a * zte,
                eeff=(beta * C0 / (2 * math.pi * f)) ** 2)
@@ -231,30 +259,37 @@ def _limits(kind: str, v: dict[str, float], f: float) -> list[str]:
     return out
 
 
-def _loss_cond(v: dict[str, float], f: float) -> float:
-    return TL.loss_conductivity(f, v["Cond"], v.get("Rq", 0.0))
+def roughness(v: dict) -> dict:
+    """The roughness of the metal for hertzon.solver.tlines: rq, or huray with that model."""
+    if v.get("RoughnessModel", HJ) != HURAY:
+        return {"rq": v.get("Rq", 0.0), "huray": None}
+    if v["NoduleRadius"] <= 0 or v["SurfaceRatio"] < 0:
+        raise ValueError("the nodule radius must be positive, the surface ratio not negative")
+    return {"rq": 0.0, "huray": (v["NoduleRadius"], v["SurfaceRatio"])}
 
 
 def formulas(kind: str, v: dict[str, float], f: float) -> tuple[tuple[float, complex], ...]:
     """(Z0, gamma) of every mode of a line from the closed forms: one, or even and odd mode of coupled microstrip."""
-    sub = v["Er"], v["TanD"], _loss_cond(v, f)
-    if kind == "Microstrip":
-        return (TL.microstrip(f, v["W"], v["H"], v["T"], *sub),)
-    if kind == "Coupled microstrip":
-        return TL.coupled_microstrip(f, v["W"], v["S"], v["H"], v["T"], *sub)
-    if kind == "Stripline":
-        return (TL.stripline(f, v["W"], v["B"], v["T"], *sub),)
-    if kind == "Coaxial line":
-        return (TL.coax(f, v["Di"], v["Do"], *sub),)
-    return (TL.cpw(f, v["W"], v["S"], v["H"], v["T"], *sub, kind.startswith("Grounded")),)
+    def smooth(cond: float) -> tuple[tuple[float, complex], ...]:
+        sub = v["Er"], v["TanD"], cond
+        if kind == "Microstrip":
+            return (TL.microstrip(f, v["W"], v["H"], v["T"], *sub),)
+        if kind == "Coupled microstrip":
+            return TL.coupled_microstrip(f, v["W"], v["S"], v["H"], v["T"], *sub)
+        if kind == "Stripline":
+            return (TL.stripline(f, v["W"], v["B"], v["T"], *sub),)
+        if kind == "Coaxial line":
+            return (TL.coax(f, v["Di"], v["Do"], *sub),)
+        return (TL.cpw(f, v["W"], v["S"], v["H"], v["T"], *sub, kind.startswith("Grounded")),)
+    return TL.rough_line(smooth, f, v["Cond"], **roughness(v))
 
 
 def simulate(kind: str, v: dict[str, float], f: float, mask: dict[str, float] | None = None, python: str | None = None,
              stop=None) -> tuple[tuple[float, complex], ...]:
     """(Z0, gamma) of every mode of a line, for analyze(solved=...), from the FEM mode solver on its cross-section:
     seconds, in solver processes of their own. mask: a solder mask (the values of MASK). The solver treats the metal as
-    perfect; the conductor loss is that of the formulas for the simulated impedance. stop: a threading.Event that ends
-    it (xsection.XSecStopped)."""
+    perfect; the conductor loss, and the added inductance of Huray metal, are those of the formulas for the simulated
+    impedance. stop: a threading.Event that ends it (xsection.XSecStopped)."""
     from ..solver import xsection as XS
     kinds = TYPES[kind].simulated
     if not kinds:
@@ -269,7 +304,7 @@ def simulate(kind: str, v: dict[str, float], f: float, mask: dict[str, float] | 
     items = [XS.XSec(k, v["W"], v.get("S", 0.0), v["B"] if k == "SL" else v["H"], v["T"], v["Er"], v["TanD"], *m)
              for k in kinds]
     tables = XS.solve_at(items, f, python, stop)
-    return tuple(tables[x].at(f, _loss_cond(v, f)) for x in items)
+    return TL.rough_line(lambda cond: tuple(tables[x].at(f, cond) for x in items), f, v["Cond"], **roughness(v))
 
 
 def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0,
@@ -289,7 +324,7 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0,
         r.rows += [("Z0", f"{z0:.3f} ohm"), ("Effective permittivity", f"{r.values['eeff']:.4f}")]
         if not solved:
             z0s, ee0 = TL.microstrip_static(v["W"], v["H"], v["T"], v["Er"])
-            r.values.update(Z0_static=z0s, eeff_static=ee0)
+            r.values.update(Z0_static=z0s, eeff_static=ee0)         # of the shape, with smooth metal
             r.rows.append(("Static Z0 / eeff", f"{z0s:.3f} ohm / {ee0:.4f}"))
         if v["W"] / v["H"] < 0.1 or v["W"] / v["H"] > 20:
             r.warnings.append("W/H outside 0.1 ... 20: the closed form is less accurate.")
@@ -340,7 +375,7 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0,
             r.rows.append(("Effective width W_eff", _fmt_len(a)))
         else:
             a, b = v["A"], v["Bw"]
-        wg = _waveguide(f, a, b, v["Er"], v["TanD"], _loss_cond(v, f))
+        wg = _waveguide(f, a, b, v["Er"], v["TanD"], v["Cond"], **roughness(v))
         r.values.update(fc=wg["fc10"], fc20=wg["fc20"])
         r.rows += [("TE10 cutoff", _fmt_f(wg["fc10"])), ("TE20 cutoff", _fmt_f(wg["fc20"]))]
         if kind == "Rectangular waveguide":
@@ -381,7 +416,7 @@ def analyze(kind: str, v: dict[str, float], f: float, length: float = 0.0,
         r.values.update(beta=beta, alpha=alpha, lambda_g=lg)
         r.rows += [("Guided wavelength", _fmt_len(lg)), ("Quarter wave", _fmt_len(lg / 4)),
                    ("Loss", f"{alpha * NP_TO_DB:.4g} dB/m = {alpha * NP_TO_DB / 1000:.4g} dB/mm")]
-        rough = TL.roughness_factor(f, v["Cond"], v.get("Rq", 0.0))
+        rough = TL.rough_surface(f, v["Cond"], **roughness(v))[0]
         if rough > 1:
             r.values["k_rough"] = rough
             r.rows.append(("Conductor loss, rough / smooth", f"{rough:.3f}"))
@@ -443,12 +478,12 @@ def synthesize(kind: str, v: dict[str, float], f: float, solve: str | tuple[str,
         # alternate: S sets the coupling (Z0e/Z0o), W the level (sqrt(Z0e Z0o)); converges in a few rounds
         for _ in range(60):
             def ratio(s):
-                (ze, _), (zo, _) = TL.coupled_microstrip(f, out["W"], s, out["H"], out["T"], out["Er"], 0, 0)
+                (ze, _), (zo, _) = formulas(kind, dict(out, S=s), f)
                 return -(ze / zo)               # falls as S grows; negated to rise
             out["S"] = _bisect(ratio, out["S"], -(ze_t / zo_t))
 
             def level(w):
-                (ze, _), (zo, _) = TL.coupled_microstrip(f, w, out["S"], out["H"], out["T"], out["Er"], 0, 0)
+                (ze, _), (zo, _) = formulas(kind, dict(out, W=w), f)
                 return -math.sqrt(ze * zo)
             w_new = _bisect(level, out["W"], -math.sqrt(ze_t * zo_t))
             done = abs(w_new / out["W"] - 1) < 1e-7

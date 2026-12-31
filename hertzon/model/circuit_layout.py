@@ -130,6 +130,14 @@ def own_value(name: str, value: str, circuit: Design) -> str:
     return own if value.strip() == name else re.sub(rf"\b{re.escape(name)}\b", lambda _: f"({own})", value)
 
 
+def _roughness(name: str, sub: dict, ev) -> dict[str, str]:
+    """The surface roughness of the substrate part as properties of the copper of a layout."""
+    try:
+        return schema.roughness_props(sub, ev)
+    except ValueError as e:
+        raise LayoutError(f"{name}: {e}") from e
+
+
 def layout_design(project: Project, circuit: Design, name: str | None = None) -> tuple[Design, list[str]]:
     """A new 3D design with the physical layout of the circuit design; the list says what was left out or
     approximated."""
@@ -166,7 +174,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
         raise LayoutError("the circuit has no substrate: place a Substrate (Transmission Lines) to define the board")
     sub = subs[sname].props
     er, tand, cond = ev.value(sub["Er"]), ev.value(sub["TanD"]), ev.value(sub["Cond"])
-    rough = ev.length(sub.get("Roughness") or "0")
+    rough = _roughness(sname, sub, ev)
     h_m, t_m = ev.length(sub["H"]), ev.length(sub["T"])
     lines = [c for c in comps if c.type in CK.LINE_TYPES]
     strip = bool(lines) and all(c.type == "SLIN" for c in lines)
@@ -769,7 +777,7 @@ def layout_design(project: Project, circuit: Design, name: str | None = None) ->
         lst.append(Assignment(nm, kind, q, objects=list(objects)))
 
     cu = {"UseMaterial": "False", "Conductivity": f"{cond:g}", "UseThickness": "True", "Thickness": T,
-          "TwoSided": "True", "Roughness": f"{rough * 1e6:g}um"}
+          "TwoSided": "True", **rough}
     assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper_Traces", conductors + vias, **cu)
     assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper_Ground", [g.name for g in grounds], **cu)
 
@@ -1269,6 +1277,16 @@ def update_schematic(project: Project, layout: Design) -> tuple[Design, list[str
     return circuit, changes
 
 
+def _huray_lost(layout: Design, new: Design) -> list[str]:
+    """The message that the copper of a layout had the Huray roughness and the schematic, which counts, has not."""
+    def names(d: Design) -> list[str]:
+        return [b.name for b in d.boundaries if b.kind == "Finite Conductivity"
+                and b.props.get("RoughnessModel") == "Huray"]
+    old = names(layout)
+    return [f"{', '.join(old)}: the Huray surface roughness was set in the layout only and is replaced by that of the "
+            "schematic; choose the model on the Substrate part to keep it"] if old and not names(new) else []
+
+
 def update_layout(project: Project, layout: Design) -> list[str]:
     """Rebuild a generated layout from its schematic in place: geometry, variables, boundaries, ports and mesh
     operations are made anew, the setups, reports and other analysis settings stay. Returns the warnings."""
@@ -1277,8 +1295,7 @@ def update_layout(project: Project, layout: Design) -> list[str]:
         raise LayoutError("this 3D design was not created from a schematic (or its circuit design was renamed "
                           "or deleted)")
     new, warnings = layout_design(project, circuit, layout.name)
-    warnings = warnings + schema.huray_note(layout, "the updated layout has the RMS roughness of the schematic; set the "
-                                                    "Huray model on its copper again")
+    warnings = warnings + _huray_lost(layout, new)
     layout.objects, layout.boundaries, layout.excitations = new.objects, new.boundaries, new.excitations
     layout.mesh_ops = new.mesh_ops
     made_cs = {cs.name for cs in new.coord_systems}

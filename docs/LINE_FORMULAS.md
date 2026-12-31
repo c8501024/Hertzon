@@ -126,17 +126,58 @@ small distance n, and the loss follows from how much the impedance of the line w
 The rule holds for smooth metal thicker than about three skin depths and gives the loss of all conductors, ground
 included. Pucel, Massé and Hartwig used it for microstrip [12].
 
-**Surface roughness**: an RMS roughness Rq multiplies R_s, and with it the conductor loss of every line type, by the factor of
-Hammerstad and Jensen [1]. This holds for the formulas and for the simulation in the calculator, and for closed-form and
-full-wave lines of circuits (field *Surface roughness (RMS)* of the substrate and of the coaxial line).
+### Surface roughness
+
+The field *Roughness model* chooses between two models: in the calculator, for its formulas and its simulation, and on the
+*Substrate* part and the *Coaxial Line* of a circuit, for closed-form and full-wave lines. They are the models of the *Finite
+Conductivity* boundary of the 3D FEM, with the same values. One roughness applies to all metal surfaces of a line.
+
+**Hammerstad-Jensen** (the default): an RMS roughness Rq multiplies R_s, and with it the conductor loss of every line type, by
+the factor of Hammerstad and Jensen [1].
 
 K = 1 + (2/π) · atan(1.4 · (Rq/δ)²),  δ = 1/√(π f µ0 σ)
 
-This is the factor of the 3D solver (*Finite Conductivity*, field *Surface roughness (RMS)*). It is a fit to the calculations
-of Morgan [15] and never exceeds 2, so it can be too low for very rough foil at high frequencies. Example: copper with
-Rq = 1.8 µm at 10 GHz (δ = 0.66 µm) has K = 1.94. One value applies to all metal surfaces.
-The *Finite Conductivity* boundary of the 3D FEM also offers the causal Huray model, which has no such limit (J. E. Bracken, "A
-Causal Huray Model for Surface Roughness," DesignCon 2012); the calculator and the circuits do not have it.
+It is a fit to the calculations of Morgan [15] and never exceeds 2, so it can be too low for very rough foil at high
+frequencies. Example: copper with Rq = 1.8 µm at 10 GHz (δ = 0.66 µm) has K = 1.94. It changes the loss only.
+
+**Huray**: spherical nodules of the radius a on the metal, whose surface relative to the flat area below them is SR
+(*Hall-Huray surface ratio*). The causal form [16] multiplies the whole surface impedance:
+
+H = 1 + 1.5 · SR / (1 + (j (2a²/δ²))^−1/2),  Z_rough = H · (1 + j) R_s
+
+K = Re(H (1 + j)) is the factor of the loss, K_X = Im(H (1 + j)) that of the reactance. Copper with a = 0.5 µm and SR = 2.9:
+
+| Frequency | K, loss | K_X, reactance |
+|---|---|---|
+| 1 GHz | 1.31 | 2.62 |
+| 10 GHz | 2.36 | 4.16 |
+| 28 GHz | 3.07 | 4.70 |
+| 77 GHz | 3.74 | 5.04 |
+
+The reactance is an inductance in series with the line, so rough metal also delays the wave and raises Z0 a little. The
+formulas (and the simulation, with its perfect metal) leave out the reactance of smooth metal, K_X = 1. Only what the roughness
+adds is therefore taken, K_X − 1: smooth metal and SR = 0 are the same line, and results without the model do not change.
+With the conductor loss α_c of the smooth line from Wheeler's rule, which gives the resistance 2 Z0 α_c per length, the line
+becomes
+
+s² = 1 + 2 (K_X − 1) α_c/β,  β → s β,  Z0 → s Z0,  α → K α_c/s + s α_d
+
+For a 48 Ω microstrip line (W 0.21 mm) on 0.1 mm at 10 GHz this is 1.05 % more phase and 0.5 Ω more impedance, on 0.508 mm
+0.24 % more phase. For the rectangular waveguide and the SIW the same reactance acts on β of the TE10 mode. Not included: the junctions
+of circuits (T, step, gap, cross) take the higher loss but not the inductance, and a *Via to Ground* is always smooth.
+
+**Compared with the 3D FEM**, for what the default Huray values add to smooth copper:
+
+| Model | Added loss | Added phase |
+|---|---|---|
+| Rectangular waveguide WR90, 10 GHz | within 3 % | within 5 % |
+| Microstrip on 0.1 mm, 10 GHz, trace as a sheet | 3D 4 to 16 % higher | 3D 24 to 34 % higher: about 1.3 instead of 1.05 % of the phase of the line |
+| Microstrip on 0.254 and 0.508 mm, 10 GHz, trace as a sheet | 3D 13 and 14 % higher | 3D 25 % higher |
+| Microstrip on 0.1 mm, 10 GHz, trace as a solid 35 µm thick | 3D 20 to 24 % lower | 3D 16 to 21 % lower |
+
+The likely reason is the edges of the strip, which the waveguide does not have: the correction of the 3D FEM for the free edges
+of a sheet is made for the loss, not for the inductance, and at the corners of a solid trace the mesh is coarse for the
+crowded current.
 
 ## Accuracy
 
@@ -227,8 +268,9 @@ coplanar waveguide without ground has no cutoff either; bridges between its two 
 
 * **Solder mask** and anything else in the gaps: the formulas take air there. [Simulate with FEM](#simulation-with-fem) includes
   the mask.
-* **Surface roughness beyond the loss**: rough copper also raises the effective permittivity a little, mostly on thin
-  substrates. Neither the formulas nor the simulation include that.
+* **The inductance of the metal itself**: the field inside smooth metal, and with the Hammerstad-Jensen roughness also that of the
+  rough surface, raises the effective permittivity a little, mostly on thin substrates. Neither the formulas nor the simulation
+  include that; the Huray model adds the part of the roughness.
 * **Thin metal**: the loss assumes metal thicker than three skin depths (35 µm copper: above 32 MHz). The calculator warns
   below. Metal of less than 1 µm is taken as 1 µm for the loss, because an infinitely thin edge has no finite one.
 * **Trapezoidal strips** (etching), **radiation** and the leakage between the vias of a SIW.
@@ -263,3 +305,4 @@ coplanar waveguide without ground has no cutoff either; bridges between its two 
 14. D. M. Pozar, Microwave Engineering, 4th ed., Wiley, 2012.
 15. S. P. Morgan, "Effect of surface roughness on eddy current losses at microwave frequencies," Journal of Applied
     Physics, vol. 20, no. 4, 1949, pp. 352–362, [doi:10.1063/1.1698368](https://doi.org/10.1063/1.1698368).
+16. J. E. Bracken, "A Causal Huray Model for Surface Roughness," DesignCon 2012.

@@ -84,7 +84,7 @@ HELP: dict[str, str] = {
     "Conductivity": "Electric conductivity in S/m.",
     "Permeability": "Relative permeability of the conductor.",
     "RoughnessModel": "How rough metal raises the loss above the skin-depth model. Hammerstad-Jensen: from the RMS "
-                      "roughness, at most twice the loss of smooth metal. Huray (3D FEM only): from spherical nodules on the "
+                      "roughness, at most twice the loss of smooth metal. Huray (not in Planar MoM): from spherical nodules on the "
                       "surface, for the rough foil of laminates at high frequencies, where the loss grows beyond "
                       "that. It is the causal form: the inductance of the surface grows with its loss, so the phase "
                       "changes too and a resonance moves down a little, most on thin substrates. Use it with values "

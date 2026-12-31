@@ -60,9 +60,7 @@ def test_siw_effective_width_cutoff_and_rules():
 
 def _line(kind, **values):
     from hertzon.model.expr import Evaluator
-    ev = Evaluator(model_unit="mm")
-    return {p.key: ev.length(p.default) if p.kind == "length" else ev.value(p.default)
-            for p in LC.TYPES[kind].params} | values
+    return LC.defaults(kind, Evaluator(model_unit="mm")) | values
 
 
 def test_first_higher_mode_and_the_substrate_height_below_it():
