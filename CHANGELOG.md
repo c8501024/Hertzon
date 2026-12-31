@@ -3,6 +3,21 @@
 All notable changes of each release. The release workflow copies the section of the released version into
 the GitHub release notes.
 
+## Unreleased
+
+### Added
+- **3D FEM, Huray surface roughness:** the *Finite Conductivity* boundary has a choice *Roughness model*. *Huray* describes rough
+  copper foil by the radius of the nodules on it and their surface relative to the flat area (*Hall-Huray surface ratio*), as
+  other field solvers do. Its loss can grow to more than twice that of smooth metal, the limit of the Hammerstad-Jensen model, which
+  matters for rough foil at high frequencies. It is the causal form (J. E. Bracken, DesignCon 2012), so the inductance of the
+  surface grows with the loss and a resonance moves down a little. Hammerstad-Jensen stays the default, and existing results
+  stay valid. Planar MoM, circuits and the Transmission Line Calculator do not have the model; Validate and the conversions
+  between circuit and 3D say so where a design uses it.
+
+### Changed
+- **Planar MoM, surface roughness:** Validate and the notes of the solution now say that the planar solver takes the metal as
+  smooth when a boundary has a surface roughness (RMS or Huray). It was left out without a message.
+
 ## 0.5.7 (2026-12-30)
 
 Planar MoM no longer stops now and then on a Mac with Apple Silicon. Circuits take the surface roughness of the metal into

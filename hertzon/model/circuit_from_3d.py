@@ -34,6 +34,7 @@ from shapely.ops import unary_union
 from ..kernel import occ as K
 from . import circuit as CK
 from . import materials as MAT
+from . import schema
 from .design import Assignment, Design, Project, Setup, Sweep, circuit_setup
 
 SOURCE = "CircuitOf"              # circuit setting: the name of the 3D design it was recognized from
@@ -144,12 +145,13 @@ def _extract(project: Project, design: Design) -> Board:
     for n, e in ctx.errors.items():
         b.notes.append(f"{n}: not built ({e})")
     # conductors: objects with a conducting boundary or a conductor material
+    b.notes += schema.huray_note(design, "the circuit has smooth metal there (its lines know an RMS roughness only)")
     cond_names = set()
     rough: dict[str, float] = {}                        # um, per object
     for a in design.boundaries:
         if a.kind in ("Finite Conductivity", "Perfect E"):
             cond_names.update(a.objects)
-            if a.kind == "Finite Conductivity":
+            if a.kind == "Finite Conductivity" and a.props.get("RoughnessModel") != "Huray":
                 try:
                     rough.update(dict.fromkeys(a.objects, ev.length(a.props.get("Roughness") or "0") * 1e6))
                 except Exception:  # noqa: BLE001

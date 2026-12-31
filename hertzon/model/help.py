@@ -83,7 +83,18 @@ HELP: dict[str, str] = {
     "UseMaterial": "Take conductivity and permeability from a material instead of entering them.",
     "Conductivity": "Electric conductivity in S/m.",
     "Permeability": "Relative permeability of the conductor.",
+    "RoughnessModel": "How rough metal raises the loss above the skin-depth model. Hammerstad-Jensen: from the RMS "
+                      "roughness, at most twice the loss of smooth metal. Huray (3D FEM only): from spherical nodules on the "
+                      "surface, for the rough foil of laminates at high frequencies, where the loss grows beyond "
+                      "that. It is the causal form: the inductance of the surface grows with its loss, so the phase "
+                      "changes too and a resonance moves down a little, most on thin substrates. Use it with values "
+                      "from the laminate maker, from a measured line or from another field solver; if only the RMS "
+                      "roughness is known, use Hammerstad-Jensen.",
     "Roughness": "Surface roughness (RMS); increases the loss above the skin-depth model.",
+    "NoduleRadius": "Huray model: radius of the copper nodules on the surface (typically 0.3 to 1 um).",
+    "SurfaceRatio": "Huray model: surface of all nodules relative to the flat area below them, 4 pi a^2 N / A for N "
+                    "nodules of radius a on the area A. At high frequencies the loss rises to 1 + 1.5 x this ratio times that "
+                    "of smooth metal; 0 is smooth.",
     "UseThickness": "Take the conductor thickness into account: the surface impedance grows once the "
                     "thickness gets comparable to the skin depth ('Use thickness'). The thickness also limits the "
                     "current density at the free edges of a sheet and with it the loss there; without it, 35 um "

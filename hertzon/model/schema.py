@@ -187,7 +187,10 @@ BOUNDARIES: dict[str, list[Prop]] = {
         P("UseMaterial", "bool", "True"), P("Material", "material", "copper", visible_if=("UseMaterial", "True")),
         P("Conductivity", "expr", "58000000", label="Conductivity (S/m)", visible_if=("UseMaterial", "False")),
         P("Permeability", "expr", "1", visible_if=("UseMaterial", "False")),
-        P("Roughness", "length", "0um", label="Surface roughness (RMS)"),
+        P("RoughnessModel", "choice", "Hammerstad-Jensen", label="Roughness model", choices=("Hammerstad-Jensen", "Huray")),
+        P("Roughness", "length", "0um", label="Surface roughness (RMS)", visible_if=("RoughnessModel", "!Huray")),
+        P("NoduleRadius", "length", "0.5um", label="Nodule radius", visible_if=("RoughnessModel", "Huray")),
+        P("SurfaceRatio", "expr", "2.9", label="Hall-Huray surface ratio", visible_if=("RoughnessModel", "Huray")),
         P("UseThickness", "bool", "False", label="Use thickness"),
         P("Thickness", "length", "35um", visible_if=("UseThickness", "True")),
         P("TwoSided", "bool", "True", label="Two-sided (sheet inside the model)"),
@@ -979,6 +982,31 @@ def is_visible(prop: Prop, values: dict[str, str]) -> bool:
     if want.startswith("!"):
         return have != want[1:]
     return have == want
+
+
+def huray(props: dict, ev) -> tuple[float, float] | None:
+    """(nodule radius in m, surface ratio) of a Finite Conductivity boundary with the Huray roughness, else None."""
+    if props.get("RoughnessModel", "Hammerstad-Jensen") != "Huray":
+        return None
+    radius, ratio = ev.length(props.get("NoduleRadius") or "0.5um"), ev.value(props.get("SurfaceRatio") or "2.9")
+    if not radius > 0:
+        raise ValueError("the nodule radius of the Huray roughness must be positive")
+    if not ratio >= 0:
+        raise ValueError("the surface ratio of the Huray roughness must not be negative")
+    return radius, ratio
+
+
+def is_rough(props: dict, ev) -> bool:
+    """A Finite Conductivity boundary with a surface roughness, of either model."""
+    rough = huray(props, ev)
+    return rough[1] > 0 if rough else ev.length(props.get("Roughness") or "0") > 0
+
+
+def huray_note(design, what: str) -> list[str]:
+    """The message that `what` leaves out the Huray roughness of the design's metal; empty when it has none."""
+    names = [b.name for b in design.boundaries if b.enabled and b.kind == "Finite Conductivity"
+             and b.props.get("RoughnessModel") == "Huray"]
+    return [f"{', '.join(names)}: the Huray surface roughness is not taken over, {what}"] if names else []
 
 
 def sweep_saves_far_fields(props: dict) -> bool:
