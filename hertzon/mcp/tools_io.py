@@ -212,7 +212,8 @@ def t_import_pcb(args):
     return {"report": rep.lines, "warnings": rep.warnings, "not_loaded": rep.not_loaded, "notes": pl.notes,
             **({"ports": rep.ports, "ports_not_made": rep.ports_not_made} if pl.ports else {}),
             **({"power_stage": _power_stage(pl.stage, imported=True), "next": "emc_test(standard=..., distance=...), then set_signals with the levels, edges and "
-                "frequency of the switches"} if pl.stage else {}),
+                "frequency of the switches" if pl.stage.driven else "no switch has a port, see without_port. import_pcb again with ports=[[\"Q1.2\", \"Q1.3\"], ...] between two "
+                "pads of each switch, read_board(files, parts=[...]) lists them"} if pl.stage else {}),
             "files": [{"name": f.name, "kind": f.kind, **({"layer": f.layer} if f.layer else {}),
                        **({"error": f.error} if f.error else {})} for f in files],
             "stackup": _stackup_summary(ctx.des), **({"geometry_errors": errors} if errors else {})}

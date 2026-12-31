@@ -126,11 +126,53 @@ def test_far_capacitors_are_named(tmp_path, monkeypatch):
 
 
 def test_no_place_for_a_port(tmp_path):
-    """The pads of the shunt are joined by copper of their own part."""
-    st = PW.find(_plan(tmp_path, *BRIDGE[:2], BRIDGE[3], _part("R1", "1m", 123, 110, _pad(1, -1, 0, 1, 1.2, "ISNS", kind="thru_hole", more="(drill 0.5)",
-                                                                                            layers='"*.Cu"'), _pad(2, 1, 0, 1, 1.2, "GND")), BRIDGE[6]))
+    """A shunt that is soldered on both sides of the board."""
+    st = PW.find(_plan(tmp_path, *BRIDGE[:2], BRIDGE[3], _part("R1", "1m", 123, 110, _pad(1, -1, 0, 1, 1.2, "ISNS"), _pad(2, 1, 0, 1, 1.2, "GND", layers='"B.Cu"')),
+                       BRIDGE[6]))
     e = next(e for e in st.elements if e.role == "Shunt")
-    assert e.pads is None and "through-hole" in e.reason and len(st.ports) == 3 == len(st.signals)
+    assert e.pads is None and e.reason == "its pads are on different sides" and len(st.ports) == 3 == len(st.signals)
+
+
+def _pin(n, x, net, d=1.8):
+    return _pad(n, x, 0, d, d, net, kind="thru_hole", more="(drill 1)", layers='"*.Cu"').replace("rect", "circle")
+
+
+def _pins(ref, value, x, y, pitch, *nets):
+    """A part with its pins in a row through the board."""
+    return _part(ref, value, x, y, *(_pin(k + 1, (k - (len(nets) - 1) / 2) * pitch, n) for k, n in enumerate(nets)))
+
+
+LEADS = (_pins("Q1", "TO-220", 110, 106, 2.54, "GH", "VIN", SW), _pins("Q2", "TO-220", 120, 106, 2.54, "GL", SW, "ISNS"), _pins("R1", "5mR", 130, 106, 7.5, "ISNS", "GND"),
+         _pins("C1", "4u7 film", 110, 114, 15, "VIN", "GND"), BRIDGE[4], BRIDGE[6])
+
+
+def test_half_bridge_of_parts_with_leads(tmp_path):
+    """Pins through the board: the port lies between them on the board, and a capacitor or shunt has the inductance of its leads."""
+    st = PW.find(_plan(tmp_path, *LEADS))
+    assert [(e.role, e.part, e.pads) for e in st.elements] == [("High side", "Q1", ("Q1.2", "Q1.3")), ("Low side", "Q2", ("Q2.2", "Q2.3")), (
+        "Shunt", "R1", ("R1.1", "R1.2")), ("Capacitor", "C1", ("C1.1", "C1.2")), ("Capacitor", "C2", ("C2.1", "C2.2"))]
+    assert st.driven and st.signals["C1.1", "C1.2"] == dict(Drive="Passive", R="20mOhm", L="15nH", C="4.7uF")
+    assert st.signals["R1.1", "R1.2"] == dict(Drive="Passive", R="5mOhm", L="8nH") and st.signals["C2.1", "C2.2"]["L"] == "0.8nH"
+    p = Project()
+    rep = _import(tmp_path, p.designs[0], p, *LEADS)
+    assert len(rep.ports) == 5 and any(t.startswith("Parts with leads: Q1, Q2, R1, C1. ") for t in rep.warnings)
+    assert any("with leads 20 mOhm and 1 nH for each mm between the pins" in t for t in rep.lines)
+
+
+# transistors that are soldered on both sides of the board
+APART = (*(_part(q, "module", x, 110, _pad(1, 0, 0, 3, 3, a), _pad(2, 0, 0, 3, 3, b, layers='"B.Cu"'), _pad(3, 2.5, 0, 1, 1, g)) for q, x, a, b, g in (
+    ("Q1", 110, "VIN", SW, "GH"), ("Q2", 117, SW, "GND", "GL"))), BRIDGE[3], BRIDGE[6])
+
+
+def test_no_switch_has_a_port(tmp_path):
+    """The board would be silent without a word."""
+    st = PW.find(_plan(tmp_path, *APART))
+    assert not st.driven and st.ports == [("C1.1", "C1.2")] and any(n.startswith("No switch has a port, so nothing drives the board") for n in st.notes)
+    p = Project()
+    rep = _import(tmp_path, p.designs[0], p, *APART)
+    assert [t for t in rep.warnings if "what it switches is missing" in t] == [
+        f"{role} {q} has no port (its pads are on different sides): what it switches is missing in the emission." for role, q in (("High side", "Q1"), ("Low side", "Q2"))]
+    assert not any(t.startswith("Signals: ") for t in rep.lines) and any(t.startswith("Capacitors and shunts have") for t in rep.lines)
 
 
 @pytest.mark.parametrize("old", [False, True])
@@ -162,8 +204,8 @@ def test_values_of_shunts(text, value):
 
 
 # ---- the import -----------------------------------------------------------------------------------------------------
-def _import(tmp_path, d, p):
-    pl = _plan(tmp_path, *BRIDGE, *SMALL)
+def _import(tmp_path, d, p, *parts):
+    pl = _plan(tmp_path, *(parts or BRIDGE + SMALL))
     pl.stage = PW.find(pl)
     pl.nets, pl.ports = pl.stage.nets, pl.stage.ports
     return B.build(p, d, pl)
@@ -268,6 +310,11 @@ def test_mcp(tmp_path, monkeypatch):
     assert s["problem"] in out["next"][0]
     edges = dict(RiseTime="20ns", FallTime="20ns")
     assert "problem" not in call(srv, "set_signals", frequency="100kHz", ports={high: dict(High="10A", **edges), low: dict(High="24V", **edges)})
+    # no place for the ports of the switches
+    _plan(tmp_path, *APART)
+    call(srv, "create_project", path=str(tmp_path / "c.hzn"))
+    r = call(srv, "import_pcb", files=[board], power_stage=True)
+    assert r["next"].startswith("no switch has a port") and r["power_stage"]["without_port"][0] == f"High side Q1 (module): VIN to {SW}, NO port: its pads are on different sides"
     # a board without one, and files without nets
     _plan(tmp_path, *BRIDGE[7:9])
     assert "No half bridge found" in error(srv, "import_pcb", files=[board], power_stage=True)

@@ -312,20 +312,22 @@ def _pads(doc: dict, source: dict[int, dict], order: dict[str, int], net_name: d
             lines.append(_to_file(LineString(_points(s["start_nm"], s["segments"], n)), op["affine"]))
             line_of.append((k, op.get("net_key", "")))
     tree = shapely.STRtree(lines)
-    out, done = [], set()
+    out, through = [], {}
     for (uid, k), ops in sorted(shapes.items(), key=lambda q: q[0][1]):
-        if uid in drilled and uid in done:
-            continue                                    # a through-hole pad is one pad, not one per layer
-        done.add(uid)
-        t, key = ops[0]["affine"], ops[0].get("net_key", "")
         g = _material(ops, n)
         if g.is_empty:
             continue
+        if uid in through:                              # a through-hole pad is one pad, not one per layer
+            through[uid].stack[k] = g
+            continue
+        t, key = ops[0]["affine"], ops[0].get("net_key", "")
         near = [lines[i] for i in tree.query(g, predicate="intersects") if line_of[i] == (k, key)]
         ref, value = parts.get(footprint.get(uid, ""), ("", ""))
         out.append(P.Pad(ref or first[uid, k].get("refdes") or "?", first[uid, k]["pad_number"],
                          net_name.get(key, key) if key else "", k, g, math.degrees(math.atan2(-t["m21"], t["m11"])),
-                         footprint.get(uid, ""), uid in drilled, near, value=value))
+                         footprint.get(uid, ""), {k: g} if uid in drilled else {}, near, value=value))
+        if uid in drilled:
+            through[uid] = out[-1]
     return P.name_pads(out)
 
 

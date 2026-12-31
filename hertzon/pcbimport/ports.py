@@ -10,14 +10,15 @@ The edge is the inner one, towards the middle of the part, as for the pad ports 
 middle does not tell the edge (a single pad, a signal pad between ground pads), it is the edge opposite to the one
 the track leaves the pad at, so that the port sits at the end of the line.
 
-A port between two pads is a flat sheet in the gap, as wide as the narrower of the two edges that face each other.
+A port between two pads is a flat sheet in the gap, as wide as the narrower of the two edges that face each other. Between
+through-hole pads it lies on the outer layer with the wider place for it, else on an inner one.
 """
 from __future__ import annotations
 
 import math
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property, partial
 
 import numpy as np
@@ -46,10 +47,23 @@ class Pad:
     shape: BaseGeometry          # file coordinates (m), as in the copper of the layer
     angle: float = 0.0           # of the pad's own axes (degrees, counter-clockwise)
     footprint: str = ""          # its footprint (two parts can have the same reference)
-    drilled: bool = False
+    stack: dict[int, BaseGeometry] = field(default_factory=dict)      # of a through-hole pad: its shape on every copper layer
     tracks: list[LineString] = field(default_factory=list)    # centre lines of its net on its layer that reach it
     id: str = ""                 # J1.1, with #1, #2 ... where a part has several pads of this number
     value: str = ""              # of the part, as written on the board (10uF/50V)
+
+    @property
+    def drilled(self) -> bool:
+        return bool(self.stack)
+
+    @property
+    def layers(self) -> list[int]:
+        """The copper layers it is on, the outer ones first."""
+        k = sorted(self.stack) or [self.layer]
+        return k if len(k) < 3 else [k[0], k[-1], *k[1:-1]]
+
+    def on(self, k: int) -> Pad:
+        return self if k == self.layer else replace(self, layer=k, shape=self.stack[k])
 
     def local(self, g: BaseGeometry) -> BaseGeometry:
         """g with the middle of the pad as origin and the axes of the pad as axes."""
@@ -357,7 +371,7 @@ def _across(r: Placed, board: _Board) -> None:
     over = Placed(r.pad, to=r.to)
     _straight(over, board, over=True)
     if over.clear and not over.reason:
-        r.reason, r.line, r.sheet, r.cut, r.clear, r.note = "", over.line, over.sheet, over.cut, over.clear, over.note
+        r.reason, r.line, r.sheet, r.cut, r.trim, r.clear, r.note = "", over.line, over.sheet, over.cut, over.trim, over.clear, over.note
 
 
 def _straight(r: Placed, board: _Board, over: bool = False) -> None:
@@ -422,7 +436,12 @@ def _straight(r: Placed, board: _Board, over: bool = False) -> None:
     # round pads: from the straight front of the pad back to where the sheet is on its copper at full width
     sheet = box(xa if x0 < fa + TOL else x0, v0, xb if x1 > fb - TOL else x1, v1)
     metal = shapely.union_all([*joined[0], *joined[1]])
-    r.cut = bool(sheet.intersection(metal).area > TOL * (v1 - v0))
+    into = sheet.intersection(metal).area
+    r.cut = bool(into > TOL * (v1 - v0))
+    if r.cut and (a.drilled or b.drilled):                           # their round copper ends at a straight sheet, for every solver
+        r.cut, r.trim = False, True
+        if into > 5e-9:
+            r.note = " and ".join([*notes, f"{into * 1e6:.2g} mm² of the round copper at its ends are left out"])
     m = (v0 + v1) / 2
     line = LineString([(sheet.bounds[2], m), (sheet.bounds[0], m)])                      # from pad b to pad a
     rest = [sheet]
@@ -443,7 +462,7 @@ def _straight(r: Placed, board: _Board, over: bool = False) -> None:
             r.reason = f"copper of {stuck} runs through between the pads"
             return
         r.clear = tuple(gone.exterior.coords)[:4]
-        r.note = " and ".join([*notes, f"copper of {' and '.join(sorted(lost))} runs through between the pads and is left out under the "
+        r.note = " and ".join([*[r.note] * bool(r.note), f"copper of {' and '.join(sorted(lost))} runs through between the pads and is left out under the "
                                f"part ({sum(lost.values()) * 1e6:.2g} mm²)"])
     r.line = tuple(file(line).coords)
     x0, v0, x1, v1 = sheet.bounds
@@ -661,8 +680,6 @@ def place(pl) -> list[Placed]:
         return by_id[name]
 
     def unusable(pad: Pad) -> str:
-        if pad.drilled:
-            return "it is a through-hole pad"
         if pad.layer not in board.files or pad.layer > board.n:
             return "its copper layer is not loaded"
         if not pl.net_wanted(pad.net):
@@ -670,31 +687,33 @@ def place(pl) -> list[Placed]:
         if area is not None and not area.covers(pad.shape):
             return "it is not fully inside the import area"
         return ""
+
+    def between(a: Pad, b: Pad) -> Placed:
+        """The port on a layer that both pads have: an outer one, there the wider place, else an inner one."""
+        got = []
+        for k in [k for k in a.layers if k in b.layers]:
+            if k not in (1, board.n) and any(not q.reason for q in got):
+                break
+            r = Placed(a.on(k), to=b.on(k))
+            r.reason = next((f"{p.id}: {unusable(p)}" for p in (r.pad, r.to) if unusable(p)), "")
+            if not r.reason:
+                _across(r, board)
+            got.append(r)
+        return max(got, key=lambda r: (not r.reason, round(r.width, 6)), default=Placed(a, "the pads are on different layers", to=b))
     for name in dict.fromkeys(p if isinstance(p, str) else tuple(p) for p in pl.ports):
         if not isinstance(name, str):
             if len(name) != 2 or name[0] == name[1]:
                 raise ValueError(f"A port between pads needs two different pads, not {', '.join(name) or 'none'}")
-            a, b = r_pads = find(name[0]), find(name[1])
-            r = Placed(a, to=b)
-            why = next((f"{p.id}: {unusable(p)}" for p in r_pads if unusable(p)), "")
-            if why:
-                r.reason = why
-            elif (a.footprint, a.part) != (b.footprint, b.part):
-                r.reason = "the pads belong to different parts"
-            elif a.layer != b.layer:
-                r.reason = "the pads are on different layers"
-            elif a.net and a.net == b.net:
-                r.reason = f"both pads are on the net {a.net}"
-            elif any(q.pad is b and q.to is a and not q.reason for q in out):
-                r.reason = "the same two pads have a port already"
-            else:
-                _across(r, board)
-            out.append(r)
+            a, b = find(name[0]), find(name[1])
+            why = "the pads belong to different parts" if (a.footprint, a.part) != (b.footprint, b.part) else \
+                f"both pads are on the net {a.net}" if a.net and a.net == b.net else \
+                "the same two pads have a port already" if any(q.to and (q.pad.id, q.to.id) == (b.id, a.id) and not q.reason for q in out) else ""
+            out.append(Placed(a, why, to=b) if why else between(a, b))
             continue
         pad = find(name)
         r = Placed(pad)
         out.append(r)
-        r.reason = unusable(pad)
+        r.reason = "it is a through-hole pad" if pad.drilled else unusable(pad)
         if r.reason:
             continue
         if not reference:
@@ -812,3 +831,7 @@ def make(des, pl, placed: list[Placed], rep, names: list[str], fmt, copper: dict
                              if r.to else {"reference_layer": layers[r.plane - 1], "edge": r.edge, "edge_from": r.why}),
                           "width_mm": round(r.width * 1e3, 6)})
     rep.made["ports"] = len(rep.ports)
+    leads = dict.fromkeys(r.pad.part for r in placed if not r.reason and r.to and r.pad.drilled and r.to.drilled)
+    if leads:
+        rep.warnings.append(f"Parts with leads: {', '.join(leads)}. Their leads and bodies above the board are not in the model. The loops they form "
+                            "add to the inductance and to the radiated emission.")

@@ -39,6 +39,7 @@ class Element:
     pads: tuple[str, str] | None = None                   # the port, None when there is no place for one
     reason: str = ""
     group: str = ""                                       # short name of the switching node, for the sources of an emission
+    leads: float = 0.0                                    # m between its two pins, when they go through the board
 
 
 @dataclass
@@ -53,6 +54,11 @@ class Stage:
     @property
     def ports(self) -> list[tuple[str, str]]:
         return [e.pads for e in self.elements if e.pads]
+
+    @property
+    def driven(self) -> bool:
+        """A switch has a port."""
+        return any(e.pads and e.role in (HIGH, LOW) and e.node not in self.apart for e in self.elements)
 
     @property
     def signals(self) -> dict[tuple[str, str], dict]:
@@ -95,8 +101,7 @@ def _main(pads: list[P.Pad]) -> list[str]:
 
 def _pairs(pads: list[P.Pad], a: str, b: str) -> list[tuple[str, str]]:
     """Pads of a part on the nets a and b that a port could join, the closest ones first."""
-    got = [(p.shape.distance(q.shape), p.id, q.id) for p in pads for q in pads if p.net == a and q.net == b and p.layer == q.layer
-           and not p.drilled and not q.drilled]
+    got = [(p.shape.distance(q.shape), p.id, q.id) for p in pads for q in pads if p.net == a and q.net == b and set(p.layers) & set(q.layers)]
     return [q[1:] for q in sorted(got)[:PAIRS]]
 
 
@@ -198,8 +203,9 @@ def find(pl) -> Stage:
             mid = [sum(c) / len(on) for c in zip(*on)]              # of equal ones the one in the middle of the part
             r = max(good, key=lambda r: (round(r.width, 5), -math.dist(mid, [sum(c) / 2 for c in zip(*r.line)])))
             e.pads = r.pad.id, r.to.id
+            e.leads = math.dist(r.pad.centre, r.to.centre) if r.pad.drilled and r.to.drilled else 0.0
         else:
-            e.reason = got[0].reason if got else "its pads are through-hole or on different sides"
+            e.reason = got[0].reason if got else "its pads are on different sides"
         out.elements.append(e)
     if out.apart:
         out.notes.append(f"{', '.join(dict.fromkeys(e.part for e in out.elements if e.node in out.apart))}: a converter of its own beside the "
@@ -207,6 +213,8 @@ def find(pl) -> Stage:
     coil = sorted(k[0] for k in named("L|T|TR") if any(n in out.nodes for n in nets[k]))
     if coil:
         out.notes.append(f"Without a port: {', '.join(coil)} at the switching nodes, an inductor is nearly open at the frequencies of the emission")
+    if not out.driven:
+        out.notes.append("No switch has a port, so nothing drives the board. Choose two pads of a switch yourself and make a port between them")
     return out
 
 
@@ -240,9 +248,10 @@ def signal(e: Element) -> dict:
     if e.role in (HIGH, LOW):
         return {"Drive": "Current" if e.role == HIGH else "Voltage", "Low": "0A" if e.role == HIGH else "0V", "High": "", "RiseTime": "",
                 "FallTime": "", "Group": e.group}
+    leads = f"{max(round(e.leads * 1e3), 1)}nH" if e.leads else ""                  # about 1 nH for each mm between the pins
     if e.role == SHUNT:
-        return {"Drive": "Passive", "R": ohms(e.value) or "1mOhm", "L": "0.5nH"}
-    return {"Drive": "Passive", "R": "5mOhm", "L": "0.8nH", "C": farads(e.value)}
+        return {"Drive": "Passive", "R": ohms(e.value) or "1mOhm", "L": leads or "0.5nH"}
+    return {"Drive": "Passive", "R": "20mOhm" if leads else "5mOhm", "L": leads or "0.8nH", "C": farads(e.value)}
 
 
 def finish(des, stage: Stage, rep, alone: bool) -> None:
@@ -253,6 +262,9 @@ def finish(des, stage: Stage, rep, alone: bool) -> None:
     if alone and des.settings.get("SolutionType", "Modal") == "Modal":
         des.settings["SolutionType"] = schema.PLANAR_TYPES[0]
         rep.lines.append(f"Solution type: {schema.PLANAR_TYPES[0]}, for boards with many ports.")
+    for e in stage.elements:
+        if e.role in (HIGH, LOW) and not e.pads and e.node not in stage.apart:
+            rep.warnings.append(f"{e.role} {e.part} has no port ({e.reason}): what it switches is missing in the emission.")
     if not schema.has_signals(des):
         return
     s = SG.get(des) or {"active": False, "Frequency": "", "ports": {}, "data": {}}
@@ -263,7 +275,10 @@ def finish(des, stage: Stage, rep, alone: bool) -> None:
     s["ports"].update({n: {**schema.defaults(schema.SIGNAL), **p} for n, p in new.items()})
     SG.set_(des, s)
     driven = [n for n, p in new.items() if p["Drive"] in SG.DRIVEN]
-    rep.lines.append(f"Signals: {', '.join(driven)} are switches. Enter their voltages, currents and edges and the switching frequency in "
-                     "Edit Sources > Signals.")
-    rep.lines.append("Capacitors and shunts have their values from the board, with usual ones where it has none: capacitors 5 mOhm and 0.8 nH in "
-                     "series, shunts 1 mOhm and 0.5 nH.")
+    if driven:
+        rep.lines.append(f"Signals: {', '.join(driven)} {'are switches' if len(driven) > 1 else 'is a switch'}. Enter voltages, currents and edges and "
+                         "the switching frequency in Edit Sources > Signals.")
+    if len(driven) < len(new):
+        leads = any(e.leads for e in stage.elements if e.role in (CAPACITOR, SHUNT))
+        rep.lines.append("Capacitors and shunts have their values from the board, with usual ones where it has none: capacitors 5 mOhm and 0.8 nH in "
+                         "series, shunts 1 mOhm and 0.5 nH" + ("; with leads 20 mOhm and 1 nH for each mm between the pins." if leads else "."))

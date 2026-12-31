@@ -89,9 +89,10 @@ def test_kicad_export_is_the_kicad_board(tmp_path, job):
     assert holes(got) == holes(want) and len(holes(got)) == 4
 
     def pads(pl):
-        return [(p.id, p.net, p.layer, p.drilled, len(p.tracks), round(p.angle) % 180, *(round(v * 1e3, 3) for v in p.centre))
-                for p in pl.pads()]
+        return [(p.id, p.net, p.layer, p.drilled, len(p.tracks), round(p.angle) % 180, *(round(v * 1e3, 3) for v in p.centre),
+                 {k: round(p.on(k).shape.area * 1e6, 2) for k in p.layers}) for p in pl.pads()]
     assert pads(got) == pads(want) and [p[0] for p in pads(got)] == ["U1.1", "U1.2", "U1.3"]
+    assert [p.layers for p in got.pads() if p.drilled] == [[1, 4, 2, 3]]                 # the outer ones first
 
 
 def test_stackup_of_the_job(tmp_path):

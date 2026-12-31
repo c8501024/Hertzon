@@ -266,7 +266,7 @@ class PcbImportDialog(QDialog):
         rows = [(q.id, q.id, q.net or B.K.NO_NET, "through" if q.drilled else layers[q.layer - 1], q.drilled) for q in pads
                 if p.net_wanted(q.net) and q.layer <= len(layers)] if p else []
         of = {r[0]: r for r in rows}
-        rows = [((a, b), f"{a} to {b}", f"{of[a][2]}, {of[b][2]}", of[a][3], False) for a, b in self.pairs
+        rows = [((a, b), f"{a} to {b}", f"{of[a][2]}, {of[b][2]}", of[b if of[a][4] else a][3], False) for a, b in self.pairs
                 if a in of and b in of] + rows
         nets = [n for n in p.net_names() if n != B.K.NO_NET] if p else []
         if nets != [self.reference.itemText(i) for i in range(self.reference.count())]:
@@ -286,14 +286,15 @@ class PcbImportDialog(QDialog):
         self.pads.setRowCount(len(rows))
         for k, (pid, text, net, layer, drilled) in enumerate(rows):
             it = QTableWidgetItem(text)
-            it.setFlags(Qt.ItemIsSelectable if drilled else Qt.ItemIsSelectable | Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
-            it.setCheckState(Qt.Checked if pid in self.port_ids else Qt.Unchecked)
+            it.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled | (Qt.NoItemFlags if drilled else Qt.ItemIsUserCheckable))
             if drilled:
-                it.setToolTip("Through-hole pad: ports are made on surface pads only")
+                it.setToolTip("Through-hole pad: select it and another pad of the part for a port between the two")
+            else:
+                it.setCheckState(Qt.Checked if pid in self.port_ids else Qt.Unchecked)
             self.pads.setItem(k, 0, it)
             for c, t in ((1, net), (2, layer)):
                 it = QTableWidgetItem(t)
-                it.setFlags(Qt.ItemIsSelectable if drilled else Qt.ItemIsSelectable | Qt.ItemIsEnabled)
+                it.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
                 self.pads.setItem(k, c, it)
         self.pads.blockSignals(False)
         self._filter_pads()
@@ -305,9 +306,9 @@ class PcbImportDialog(QDialog):
             self.pads.setRowHidden(k, t not in text.lower() and t not in net.lower())
 
     def _selected_pads(self) -> list[str]:
-        """The selected surface pads that the filter shows, from the top."""
+        """The selected pads that the filter shows, from the top."""
         rows = sorted({i.row() for i in self.pads.selectedIndexes() if not self.pads.isRowHidden(i.row())})
-        return [r[0] for r in (self._pad_rows[k] for k in rows) if isinstance(r[0], str) and not r[4]]
+        return [r[0] for r in (self._pad_rows[k] for k in rows) if isinstance(r[0], str)]
 
     def _pads_selected(self) -> None:
         self.between.setEnabled(len(self._selected_pads()) == 2)
@@ -588,7 +589,8 @@ def preview_text(p: B.Plan, des, placed: list[P.Placed] = ()) -> str:
     cu = st.copper()
     out = []
     if p.stage is not None:
-        out += [f"Power stage: {p.stage.text()}. The ports get signals; enter the levels and edges of the switches in Edit Sources > Signals."]
+        out += [f"Power stage: {p.stage.text()}." + " The ports get signals; enter the levels and edges of the switches in Edit Sources > Signals."
+                * p.stage.driven]
         out += [f"  CHECK {e.role} {e.part}: no port, {e.reason}" for e in p.stage.elements if not e.pads] + [f"  {n}." for n in p.stage.notes] + [""]
     shape = p.board_shape()
     if shape:
