@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from .design import Project, Design
 from .expr import ExprError
+from .materials import OPTICAL_MODELS, dispersive_eps
 from . import schema
 
 
@@ -129,6 +130,7 @@ def broken_body_notes(design: Design, tess: dict) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     live = [o for o in design.live_objects() if o.model and o.name in tess]
     solids = [tess[o.name].bbox for o in live if tess[o.name].dim == 3]
+    near = min(1e-6, 1e-3 * max((b[k + 3] - b[k] for b in solids if len(b) == 6 for k in range(3)), default=0.0))
     for o in live:
         t = tess[o.name]
         first = o.history[0]
@@ -138,7 +140,7 @@ def broken_body_notes(design: Design, tess: dict) -> list[tuple[str, str]]:
             src = f" (Body {body} of {str(first.props.get('File', '')).replace(chr(92), '/').rsplit('/', 1)[-1]})"
         bb = t.bbox
         loose = (t.dim == 2 and bool(solids) and len(bb) == 6 and not any(
-            all(bb[k] <= b[k + 3] + 1e-6 and b[k] <= bb[k + 3] + 1e-6 for k in range(3)) for b in solids))
+            all(bb[k] <= b[k + 3] + near and b[k] <= bb[k + 3] + near for k in range(3)) for b in solids))
         if loose:                       # one message for the object, whether it is an import or not
             out.append(("warning", f"The sheet '{o.name}'{src} lies outside every solid: EMerge can only mesh volumes, so the "
                                    "mesh stops with a KeyError of three node numbers. Move it onto a solid"
@@ -228,9 +230,18 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
     live = [o for o in design.live_objects() if o.model]
     if not live:
         add("3D Model", "error", "The model contains no objects")
+    models_checked = set()
     for o in live:
         try:
-            project.material(o.material)
+            mat = project.material(o.material)
+            if o.material not in models_checked:
+                models_checked.add(o.material)
+                try:
+                    fn = dispersive_eps(mat, ev)
+                    if fn is not None and mat.dispersion in OPTICAL_MODELS and design.setups:
+                        fn(ev.freq(design.setups[0].props.get("Frequency", "1550nm")))
+                except Exception as e:  # noqa: BLE001
+                    add("3D Model", "error", f"Material '{o.material}' ({mat.dispersion}): {e}")
         except KeyError:
             add("3D Model", "error", f"'{o.name}': unknown material '{o.material}'")
         for c in o.history:
@@ -444,6 +455,12 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             add("Boundaries and Excitations", level, msg)
     elif not open_bc:
         add("Boundaries and Excitations", "ok", "Outer boundary is Perfect E (closed problem)")
+        from ..solver import scaling
+        if any(e.kind == "Wave Port" and e.enabled for e in design.excitations) and \
+                scaling.enlarged(design, ev).enlarged != 1 and any(s.props.get("PortsOnly") != "True" for s in design.setups):
+            add("Boundaries and Excitations", "warning", "The outer walls are perfect conductors: light radiated by a "
+                "bend, a taper or a splitter stays in the model, and its loss comes out too small. Assign Radiation or "
+                "PML to the outer faces of the cladding (the ports may lie on them)")
     if not any(c.level == "error" for c in out if c.category == "Boundaries and Excitations"):
         add("Boundaries and Excitations", "ok", f"{len(design.boundaries)} boundaries, {len(design.excitations)} excitations")
 
@@ -494,6 +511,14 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
                     err = ev.check(sw.props.get(p.name, p.default))
                     if err:
                         add("Analysis Setup", "error", f"{s.name}:{sw.name}.{p.name}: {err}")
+            try:
+                from ..solver.sweeps import sweep_frequencies
+                sweep_frequencies(sw.props, ev)
+            except ValueError as e:
+                if "wavelength" in str(e):
+                    add("Analysis Setup", "error", f"{s.name}:{sw.name}: {e}")
+            except Exception:  # noqa: BLE001  (reported above, or by the solver)
+                pass
         # a planar mesh is sized for the highest frequency of the setup and its sweeps
         if not planar and not any(c.level == "error" for c in out if c.category == "Analysis Setup"):
             for msg in sweep_coverage(project, design, s):

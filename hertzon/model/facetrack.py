@@ -41,6 +41,12 @@ def _score(sig, t, i: int, diag: float) -> float:
     return dist + 0.5 * area + (1 - dot)
 
 
+def _unchanged(a, b, diag: float) -> bool:
+    """Two signatures of a face with the same centre and area. The mean normal and the flatness come from the display
+    mesh, and the last digits of all values depend on the computer."""
+    return bool(np.abs(np.subtract(a[:3], b[:3])).max() <= 1e-9 * diag and abs(a[6] - b[6]) <= 1e-9 * abs(a[6]))
+
+
 def face_refs(design):
     """All FaceRefs of a design that name a single face, with the owner's name."""
     for lst in (design.boundaries, design.excitations, design.mesh_ops):
@@ -78,5 +84,7 @@ def track_faces(design, tess: dict) -> list[str]:
         if f.face >= nf or cur > scores[best] + 1e-3:
             msgs.append(f"{owner}: face of '{f.obj}' renumbered {f.face} -> {best}, assignment follows it")
             f.face = best
-        f.sig = _sig(t, f.face)
+        sig = _sig(t, f.face)
+        if not _unchanged(f.sig, sig, diag):        # else a solution of this model would count as outdated (model_key)
+            f.sig = sig
     return msgs

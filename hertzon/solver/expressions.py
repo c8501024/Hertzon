@@ -211,6 +211,17 @@ def eval_expr(data: dict, expr: str, outvars: dict[str, str] | None = None, _dep
             return A[:, i]
         return g
 
+    def port_index(fn):
+        def g(i):
+            from . import results
+            if "gamma" not in data:
+                raise ValueError("No propagation constant in this solution (solve again)")
+            A = getattr(results, fn)(data)
+            if not 0 <= int(i) - 1 < A.shape[1]:
+                raise ValueError("Port index out of range")
+            return A[:, int(i) - 1]
+        return g
+
     def gd(v):
         return -np.gradient(np.unwrap(np.angle(v)), 2 * np.pi * f)
 
@@ -218,7 +229,8 @@ def eval_expr(data: dict, expr: str, outvars: dict[str, str] | None = None, _dep
     names.update({"S": par("S Parameter"), "Y": par("Y Parameter"), "Z": par("Z Parameter"), "VSWR": vswr,
                   "GroupDelay": gd, "Freq": f, "F": f, "pi": np.pi, "j": 1j, "e": np.e,
                   "Zo": port_qty("zo", "port impedance"), "Gamma": port_qty("gamma", "propagation constant"),
-                  "Zwave": port_qty("zwave", "wave impedance")})
+                  "Zwave": port_qty("zwave", "wave impedance"),
+                  "Neff": port_index("effective_index"), "Ng": port_index("group_index")})
     from .results import row_names
     # the rows of S by name: S(P1_TraceP,P1_TraceN), S(P1_M1,P1_M2) (the numbers stay valid)
     for i, n in enumerate(row_names(data.get("ports") or [], data.get("terminals"))):

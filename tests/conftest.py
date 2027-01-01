@@ -70,6 +70,17 @@ def _memory_of_a_solver_process():
         yield
 
 
+@pytest.fixture(scope="module")
+def mesh_sizes_restored():
+    """The display mesh of a model leaves its largest element size in gmsh, a quarter of the model. A solver is a process of its own
+    and starts without it. The tests share one process: after a waveguide of 3 um the planar solver meshed a patch of 40 mm
+    with elements of 1 mm, which took 4 minutes and 10 GB."""
+    yield
+    import gmsh
+    if gmsh.isInitialized():
+        gmsh.option.setNumber("Mesh.MeshSizeMax", 1e22)
+
+
 @pytest.fixture
 def no_collection():
     """For a test with a time limit: Python collects no garbage meanwhile. The tests share one process, and late in the full

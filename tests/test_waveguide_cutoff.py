@@ -1,5 +1,6 @@
 """Wave ports below the cutoff of their mode: the port mode decays (gamma = alpha), the adaptive frequency has to
 lie above the cutoff, and an interpolating sweep across the cutoff is fitted on each side of it."""
+import json
 import re
 import sys
 from pathlib import Path
@@ -177,6 +178,8 @@ def test_impedance_definition_zwave_gives_the_wave_impedance_as_zo(tmp_path):
     B.Bridge(p, d, st, tmp_path).run()
     z = np.load(tmp_path / "sparams_LastAdaptive.npz")
     assert z["zo"][0] == pytest.approx(B.ETA0 / np.sqrt(1 - (FC / 10e9) ** 2), rel=2e-3)
+    for q in json.loads(str(np.load(tmp_path / "portfields_LastAdaptive.npz")["meta"])):    # Port Field Display
+        assert q["modes"][0]["zo"] == pytest.approx(z["zo"][0][0].real, rel=1e-6)
 
 
 def test_interpolating_sweep_across_the_cutoff_is_fitted_on_each_side(tmp_path, capfd):

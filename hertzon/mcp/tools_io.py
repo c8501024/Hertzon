@@ -51,13 +51,15 @@ def t_export(args):
             raise ToolError("A circuit design has no geometry (circuit_layout action='create' makes a 3D layout)")
         import gmsh
         from ..kernel import occ as K
+        from ..solver import scaling
         if not path.lower().endswith((".step", ".stp")):
             path += ".step"
         K.ensure_gmsh("hertzon_export")
         gmsh.model.remove()
         gmsh.model.add("hertzon_export")
-        K.build_design(d, d.evaluator(ctx.proj))
-        K.write_step(path)
+        ev = scaling.enlarged(d, d.evaluator(ctx.proj))
+        K.build_design(d, ev)
+        K.write_step(path, ev.enlarged)
         gmsh.model.remove()
         return {"written": path}
     if kind == "gerber":

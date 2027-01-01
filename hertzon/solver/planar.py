@@ -37,7 +37,7 @@ from pathlib import Path
 import numpy as np
 
 from ..model import schema
-from ..model.materials import debye, djordjevic_sarkar, is_conductor
+from ..model.materials import dispersive_eps, is_conductor
 
 METAL_BOUNDARIES = schema.PLANAR_BOUNDARIES
 UNUSED_BOUNDARIES = ("Radiation", "PML")          # the open half space of the planar solver replaces them
@@ -277,13 +277,10 @@ class Extractor:
         kind = getattr(mat, "dispersion", "None") or "None"
         if kind == "None":
             return float(np.real(ev.value(mat.permittivity))), float(np.real(ev.value(mat.loss_tangent or "0")))
-        if kind == "Djordjevic-Sarkar":
-            e = djordjevic_sarkar(float(np.real(ev.value(mat.permittivity))),
-                                  float(np.real(ev.value(mat.loss_tangent or "0"))),
-                                  ev.freq(mat.measured_frequency))(self.f0)
-        else:
-            e = debye(float(np.real(ev.value(mat.eps_static))), float(np.real(ev.value(mat.eps_infinity))),
-                      ev.freq(mat.relaxation_frequency))(self.f0)
+        fn = dispersive_eps(mat, ev)
+        if fn is None:          # data of EMerge's library: the values shown, as in the 3D solver without them
+            return float(np.real(ev.value(mat.permittivity))), float(np.real(ev.value(mat.loss_tangent or "0")))
+        e = complex(fn(self.f0))
         self.notes.append(f"'{name}': dispersive material '{mat.name}' taken at {self.f0 / 1e9:g} GHz "
                           f"(er {e.real:.4g}, tan d {-e.imag / e.real:.3g}) over the whole sweep")
         return float(e.real), float(-e.imag / e.real)
