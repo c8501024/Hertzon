@@ -2,11 +2,13 @@
 import json
 import math
 import os
+import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from hertzon.model import schema, signals as SG
+from hertzon.model import emc, schema, signals as SG
 from hertzon.model.design import Assignment, Design, EmissionSetup, Project, Setup, Sweep, project_from_dict
 from hertzon.model.expr import Evaluator
 from hertzon.solver import emission as EM
@@ -14,6 +16,7 @@ from hertzon.solver.results import ResultStore
 
 EV = Evaluator()
 C0 = 299792458.0
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def _signals(ports, frequency="100kHz", data=None):
@@ -39,25 +42,28 @@ def test_trapezoid_has_the_harmonics_of_the_formula():
 
 @pytest.mark.parametrize("props", [dict(RiseTime="25ns", FallTime="25ns"), dict(RiseTime="20ns", FallTime="45ns"),
                                    dict(RiseTime="25ns", FallTime="25ns", RingAmplitude="30", RingFrequency="120MHz", RingDecay="30ns"),
-                                   dict(RiseTime="8ns", FallTime="15ns", RingAmplitude="50", RingFrequency="60MHz", RingDecay="80ns")])
+                                   dict(RiseTime="8ns", FallTime="15ns", RingAmplitude="50", RingFrequency="60MHz", RingDecay="80ns"),
+                                   dict(RiseTime="20ns", FallTime="45ns", CornerTime="6ns"),
+                                   dict(RiseTime="8ns", FallTime="15ns", RingAmplitude="50", RingFrequency="60MHz", RingDecay="80ns", CornerTime="3ns"),
+                                   dict(RiseTime="4ns", FallTime="4ns", RingAmplitude="90", RingFrequency="250MHz", RingDecay="10ns", CornerTime="5ns")])
 def test_envelope_is_the_upper_bound_of_the_spectrum_and_has_no_gaps(props):
     s = _signals({"SW": dict(Drive="Voltage", High="48V", DutyCycle="45", Delay="3us", **props)}, "20kHz")
     n = np.arange(1, 50001)
     tops = lambda x: np.max(np.abs(x).reshape(-1, 20), axis=1)  # noqa: E731   (45 %: every 20th harmonic is zero)
     envelope = SG.harmonics(s, "SW", EV, n)
-    assert SG.known(s, 5e-5, 1e9) == []
+    assert SG.known(s, EV, 5e-5, 1e9) == []
     s["ports"]["SW"]["Spectrum"] = "Exact"
     exact = SG.harmonics(s, "SW", EV, n)
     assert np.all(tops(exact) < 1.003 * tops(envelope)) and np.max(tops(envelope) / tops(exact)) > 3
     a = 20 * np.log10(tops(envelope)[50:])                 # above 20 MHz: from one MHz to the next no step, in the exact one there is
-    assert np.max(np.abs(np.diff(a))) < 1 and "SW: exact spectrum" in SG.known(s, 5e-5, 1e9)[0]
+    assert np.max(np.abs(np.diff(a))) < 1 and "SW: exact spectrum" in SG.known(s, EV, 5e-5, 1e9)[0]
 
 
 def test_fast_switching_is_told_to_try_several_values():
     s = _signals({"SW": dict(Drive="Voltage"), "C": dict(Drive="Passive", C="1uF")}, "2.2MHz")
-    note, = SG.known(s, SG.period(s, EV), 1e9)
+    note, = SG.known(s, EV, SG.period(s, EV), 1e9)
     assert "harmonics lie 2.2 MHz apart" in note and "try several" in note
-    assert SG.known(s, 1 / 900e3, 1e9) == [] == SG.known({**s, "ports": {"C": s["ports"]["C"]}}, SG.period(s, EV), 1e9)
+    assert SG.known(s, EV, 1 / 900e3, 1e9) == [] == SG.known({**s, "ports": {"C": s["ports"]["C"]}}, EV, SG.period(s, EV), 1e9)
 
 
 def test_voltage_and_current_of_a_half_bridge_keep_their_phase_in_the_envelope():
@@ -69,14 +75,65 @@ def test_voltage_and_current_of_a_half_bridge_keep_their_phase_in_the_envelope()
     assert np.allclose(np.angle(SG.harmonics(s, "V", EV, n) / SG.harmonics(s, "I", EV, n)), 0, atol=1e-6)
 
 
-def test_harmonics_rebuild_the_waveform_with_ringing_and_delay():
+@pytest.mark.parametrize("corner", ["", "60ns", "150ns"])
+def test_harmonics_rebuild_the_waveform_with_ringing_and_delay(corner):
     s = _signals({"SW": dict(Drive="Voltage", Low="-5V", High="400V", DutyCycle="40", RiseTime="100ns", FallTime="300ns", Delay="1.3us",
-                             RingAmplitude="20", RingFrequency="5MHz", RingDecay="400ns", Spectrum="Exact")})
+                             RingAmplitude="20", RingFrequency="5MHz", RingDecay="400ns", CornerTime=corner, Spectrum="Exact")})
     n = np.arange(1, 4000)
     c = SG.harmonics(s, "SW", EV, n)
     t, v = SG.waveform(s, "SW", EV, 5001)
     back = math.sqrt(2) * np.real(np.exp(2j * np.pi * np.outer(t, n) / 1e-5) @ c)
     assert np.max(np.abs(back - (v - np.trapezoid(v, t) / 1e-5))) < 1.0       # of a step of 405 V
+
+
+def test_round_corners_lower_only_the_high_frequencies():
+    """1 / (pi x 2 ns) = 159 MHz: nothing changes below, and above the spectrum falls by 60 instead of 40 dB per decade. The ringing keeps its size."""
+    edges = dict(Drive="Voltage", High="48V", DutyCycle="40", RiseTime="10ns", FallTime="10ns", RingFrequency="90MHz", RingDecay="30ns")
+    db = lambda ring, corner, f: 20 * np.log10(np.abs(SG.harmonics(_signals({"SW": dict(  # noqa: E731
+        RingAmplitude=ring, CornerTime=corner, **edges)}), "SW", EV, np.round(np.array(f) / 1e5))))
+    less = db("0", "", [30e6, 150.1e6, 250.1e6, 500.1e6, 1000.1e6]) - db("0", "2ns", [30e6, 150.1e6, 250.1e6, 500.1e6, 1000.1e6])
+    assert less == pytest.approx([0, 0, 20 * math.log10(250 / 159.2), 20 * math.log10(500 / 159.2), 20 * math.log10(1000 / 159.2)], abs=0.02)
+    assert np.array_equal(db("0", "0", [30e6, 1e9]), db("0", "", [30e6, 1e9]))
+    f = np.r_[90.1e6, np.geomspace(91e6, 1e9, 50)]                      # at the frequency of the ringing nothing changes, above it is never more
+    assert db("30", "2ns", f[:1]) == pytest.approx(db("30", "", f[:1]), abs=1e-6) and db("30", "", [1000.1e6]) - db("30", "2ns", [1000.1e6]) > 12
+    assert all((db("30", x, f) - db("30", "", f)).max() < 1e-6 for x in ("0.5ns", "2ns", "4ns", "8ns"))
+    sharp, soft = (SG.waveform(_signals({"SW": dict(RingAmplitude="30", CornerTime=c, **edges)}), "SW", EV, 100001)[1] for c in ("", "2ns"))
+    assert np.abs(sharp - soft)[150:39000].max() < 0.1 and np.abs(sharp - soft)[:110].max() > 0.5         # 0.1 ns per point: the same from 15 ns on
+
+
+def test_only_entered_edges_with_sharp_corners_are_an_upper_bound_at_high_frequencies():
+    s = _signals({"SW": dict(Drive="Voltage", RiseTime="10ns", FallTime="40ns"), "C": dict(Drive="Passive", C="1uF"),
+                  "I": dict(Drive="Current", RiseTime="20ns", FallTime="20ns")})
+    assert SG.sharp_from(s, ["SW", "C", "I"], EV) == pytest.approx(180e6, rel=0.01) and SG.sharp_from(s, ["I"], EV) == pytest.approx(90e6, rel=0.01)
+    s["ports"]["SW"]["CornerTime"], s["ports"]["I"]["Spectrum"] = "3ns", "Exact"
+    assert SG.sharp_from(s, ["SW", "C", "I"], EV) is None
+
+
+def test_what_the_oscilloscope_takes_away_is_added_again():
+    t = np.arange(0, 2.5e-5, 1e-9)
+    data = {"f": {"t": t, "columns": {"v": 24 * np.clip(5 * np.cos(2e5 * np.pi * t), -1, 1)}}}
+    s = _signals({"P": dict(Drive="Voltage", Waveform="Data", Column="f : v", Spectrum="Exact")}, data=data)
+    n = np.array([1, 501, 2001, 4001])
+    plain = SG.harmonics(s, "P", EV, n)
+    s["ports"]["P"]["Bandwidth"] = "200MHz"
+    assert np.abs(SG.harmonics(s, "P", EV, n) / plain) == pytest.approx([1, math.sqrt(1 + 0.2505 ** 2), math.sqrt(2), math.sqrt(2)], rel=1e-4)
+    for text, answer in (("200kHz", "0.2 MHz is too low. Enter it with its unit"), ("fast", "P, Bandwidth: Unknown"), ("-1GHz", "too low")):
+        s["ports"]["P"]["Bandwidth"] = text
+        with pytest.raises(SG.SignalError, match=answer):
+            SG.harmonics(s, "P", EV, n)
+
+
+@pytest.mark.parametrize("spectrum", ["Envelope", "Exact"])
+@pytest.mark.parametrize("delay", ["0ns", "3.3us"])
+def test_a_file_that_ends_with_the_period(spectrum, delay):
+    """A point of the example lies one rounding error beside the start of its last period: it is one point, not an edge without duration, which it
+    became with some delays. Then there was no result at all."""
+    data = {"f": SG.read_csv(ROOT / "examples" / "BuckConverter_Waveforms.csv")}
+    s = _signals({"P": dict(Drive="Voltage", Waveform="Data", Column="f : Switch node (V)", Spectrum=spectrum, Delay=delay)}, "200kHz", data)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        c = np.abs(SG.harmonics(s, "P", EV, np.arange(1, 5001)))
+    assert np.all(np.isfinite(c)) and c[0] == pytest.approx(math.sqrt(2) / math.pi * 49.1 * math.sin(math.pi * 0.262), rel=0.02)
 
 
 def test_csv_of_a_simulator_and_an_oscilloscope(tmp_path):
@@ -90,7 +147,7 @@ def test_csv_of_a_simulator_and_an_oscilloscope(tmp_path):
     assert list(x["columns"]) == ["V(sw)", "I(L1)"] and list(y["columns"]) == ["CH1"]
     assert np.allclose(x["t"], y["t"]) and x["columns"]["V(sw)"] == y["columns"]["CH1"]
     assert SG.find_period(np.array(x["t"]), v) == pytest.approx(1e-6, rel=1e-3)
-    s = _signals({"SW": dict(Drive="Voltage", Waveform="Data", Column="sim.csv : V(sw)")}, "", {"sim.csv": x})
+    s = _signals({"SW": dict(Drive="Voltage", Waveform="Data", Column="sim.csv : V(sw)", Spectrum="Exact")}, "", {"sim.csv": x})
     assert SG.period(s, EV) == pytest.approx(1e-6, rel=1e-3)
     ideal = _signals({"SW": dict(Drive="Voltage", High="12V", DutyCycle="30", RiseTime="5ns", FallTime="5ns", Spectrum="Exact")}, "1MHz")
     n = np.arange(1, 60)
@@ -115,7 +172,8 @@ def test_step_in_the_data_is_an_edge_and_an_open_end_is_named():
     (dict(DutyCycle="99.99", RiseTime="100ns"), "do not fit"), (dict(Waveform="Data"), "choose a waveform"),
     (dict(RingAmplitude="10", RingDecay="0"), "ringing"), (dict(RiseTime="0"), "rise time must be positive"),
     (dict(FallTime="-5ns"), "fall time must be positive"), (dict(RiseTime="0,5us"), r"P, Rise time.*decimals with a point"),
-    (dict(High="48Volt"), "P, High: Invalid"), (dict(RingAmplitude="much"), "P, Ringing .*much")])
+    (dict(High="48Volt"), "P, High: Invalid"), (dict(RingAmplitude="much"), "P, Ringing .*much"), (dict(CornerTime="-1ns"), "corner time is negative"),
+    (dict(DutyCycle="1", CornerTime="0.1us"), "do not fit"), (dict(CornerTime="round"), "P, Corner time")])
 def test_wrong_signals_are_named(props, text):
     d = Design()
     SG.set_(d, _signals({"P": dict(Drive="Voltage", **props)}))
@@ -328,11 +386,18 @@ def test_dipole_over_the_metal_floor(p, f):
             assert abs(20 * np.log10(a / b)) < 0.5
 
 
-def test_axis_that_points_up_turns_the_board():
-    for up in ("+Z", "-Z", "+X", "-X", "+Y", "-Y"):
-        R = EM.Site(_site(Up=up), EV).R
-        assert np.linalg.det(R) == pytest.approx(1) and np.allclose(R.T @ R, np.eye(3))
-        assert R["XYZ".index(up[1]), 2] == (1 if up[0] == "+" else -1)
+def test_how_the_board_lies():
+    """One axis points up, one side to the antenna. A side that points up or down gives way to the next one."""
+    ways = ("+Z", "-Z", "+X", "-X", "+Y", "-Y")
+    for up in ways:
+        for front in ways:
+            R = EM.Site(_site(Up=up, Front=front), EV).R
+            assert np.linalg.det(R) == pytest.approx(1) and np.allclose(R.T @ R, np.eye(3))         # turned, not mirrored
+            assert EM.axis_name(R[:, 2]) == up
+            assert EM.axis_name(R[:, 0]) == (front if front[1] != up[1] else "+Y" if up[1] == "X" else "+X")
+    old = _site()
+    del old["Front"]                                        # a setup of an older file
+    assert np.array_equal(EM.Site(old, EV).R, np.eye(3))
 
 
 def test_limits():
@@ -640,6 +705,10 @@ def test_what_a_ringing_can_add():
         assert np.allclose(add[:4], size) and np.all(np.diff(add) <= 0) and add[5] < 0.5 and add[6] == 0
         assert add[4] == pytest.approx(-20 * math.log10(abs(1 - 1.2 ** 2 + 1.2j / q)))
     assert np.all(EM.ringing(f, 0.0) == 0)
+    # round corners: their level is lower from 1 / (pi x corner time) on, and the one with a ringing is that of sharp ones with the same ringing
+    add, soft = (EM.ringing(f, 10.0, x) for x in (0.0, 2e-9))
+    assert np.allclose(soft[:2], add[:2]) and np.allclose(soft[2:4] - add[2:4], 20 * np.log10(np.pi * f[2:4] * 2e-9))
+    assert EM.ringing(f[:, None], 10.0, np.array([0.0, 2e-9])) == pytest.approx(np.stack([add, soft], 1)) and 0 < soft[6] < 10
     for text in ("-1", "70", "much"):
         with pytest.raises(EM.EmissionError, match="llowance for ringing"):
             EM.Site(_site(RingingAllowance=text), EV)
@@ -669,6 +738,22 @@ def test_ringing_that_is_not_in_the_signals_is_named_and_sized(two):
     a, b = (x["over_azimuth"](120e6) for x in (r, q))
     assert np.allclose(a["Emission"] + a["Ringing"], b["Emission"], atol=0.01)
     assert np.allclose(a["EmissionAllAngles"] + a["RingingAllAngles"], b["EmissionAllAngles"], atol=0.01)
+    # a corner time lowers the level, not the edge of the light red area: how round an edge is says nothing about a ringing that nobody entered
+    edges["Spectrum"] = "Envelope"
+    both()
+    sharp = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
+    assert sharp["round"] is False and "sharp corners around" not in emc.ringing_text(sharp)
+    for a, b in (("4ns", "4ns"), ("4ns", ""), ("", "3ns")):     # the same corners at all ports, or not
+        edges["CornerTime"] = a
+        both(CornerTime=b)
+        r = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
+        high = r["freq"] > 150e6
+        assert r["Ringing"][high].min() > 10.1 and r["round"] and "10 dB to the level of sharp corners around its frequency" in emc.ringing_text(r)
+        assert np.allclose(r["Emission"] + r["Ringing"], sharp["Emission"] + 10, atol=0.02) and np.all(r["Emission"][high] < sharp["Emission"][high] - 0.1)
+        assert np.allclose(r["EmissionAllAngles"] + r["RingingAllAngles"], sharp["EmissionAllAngles"] + 10, atol=0.02)
+        a, b = (x["over_azimuth"](240e6) for x in (r, sharp))
+        assert np.allclose(a["Emission"] + a["Ringing"], b["Emission"] + 10, atol=0.02)
+    edges.update(CornerTime="", Spectrum="Exact")
     for a, b in (("20", "10"), ("20", "0"), ("0", "0")):    # both are known, 0: none was measured
         both(a, b)
         r = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
@@ -737,6 +822,21 @@ def test_measured_angles_are_marked_and_the_whole_turn_stays(two):
     k = int(np.argmin(abs(lab["freq"] - 110e6)))
     assert np.interp(b["measured"], b["Azimuth"], b["Emission"]).max() == pytest.approx(lab["Emission"][k], abs=0.02)
     assert sum(lab["shares"](k).values()) == pytest.approx(100, abs=0.1)
+
+
+def test_side_that_faces_the_antenna(two):
+    """Another side in front moves the scale of the angles by 90 deg. What the whole turn shows stays the same."""
+    p, d, st = two
+    _drive(d, "2A", "1A")
+    at = lambda **x: EM.emission(st, d, d.evaluator(p), "Sweep", _site(Up="+X", **x))  # noqa: E731
+    y, z = at(Front="+Y"), at(Front="+Z")                   # with X up the order is Y, Z, -Y, -Z
+    assert y["Emission"] == pytest.approx(z["Emission"], abs=0.02) and np.ptp(y["over_azimuth"](110e6)["Emission"]) > 3
+    a, b = y["over_azimuth"](110e6), z["over_azimuth"](110e6)
+    for k in ("EmissionHorizontal", "EmissionVertical", "EmissionAllAngles", "Emission_P1"):
+        assert b[k][:271] == pytest.approx(a[k][90:], abs=0.02) and b[k][270:] == pytest.approx(a[k][:91], abs=0.02)
+    # one angle: the side in front, or the other one and a quarter turn
+    one, turned, other = at(Front="+Z", AngleStep="360deg"), at(Front="+Y", AngleStep="360deg", AngleStart="90deg"), at(Front="+Y", AngleStep="360deg")
+    assert one["Emission"] == pytest.approx(turned["Emission"], abs=0.02) and np.max(np.abs(one["Emission"] - other["Emission"])) > 1
 
 
 def test_harmonics_within_the_bandwidth_add_up(loop):

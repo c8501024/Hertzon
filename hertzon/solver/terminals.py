@@ -288,6 +288,9 @@ class Terminals:
             rows_of[p["number"]] = row
             row += len(p["terminals"])
         cache = {}
+        # a port cut by a symmetry plane: V^2 / P of the full structure is zmult times that of the model (the z0 of a
+        # lumped port is that of the full structure already)
+        cut = {p["number"]: np.sqrt(float(p.get("zmult") or 1.0)) for p in self.ports}
         for j, (pn, mode) in enumerate(cols):
             p = next((q for q in self.ports if q["number"] == pn), None)
             if p is None:
@@ -309,7 +312,7 @@ class Terminals:
                 # it (Zpv, Zpi, Zvi), so a terminal port agrees with the same modal port renormalized; the
                 # voltage line only gives the polarity
                 v = line_voltage(md.E_function, *p["lines"][0])
-                D[r0, j] = (1.0 if np.real(v) >= 0 else -1.0) * np.sqrt(np.real(md.Z0))
+                D[r0, j] = (1.0 if np.real(v) >= 0 else -1.0) * np.sqrt(np.real(md.Z0)) * cut[pn]
                 continue
             v = np.array([line_voltage(md.E_function, a, b) for a, b in p["lines"]], complex)
             vf = getattr(md, "V_terminals", None)
@@ -318,7 +321,7 @@ class Terminals:
                 # turned to the sign and phase of this mode on the 3D mesh
                 ph = np.vdot(vf, v)
                 v = np.asarray(vf, complex) * (ph / abs(ph)) if abs(ph) > 0 else v
-            D[r0:r0 + len(v), j] = v / np.sqrt(2)
+            D[r0:r0 + len(v), j] = v / np.sqrt(2) * cut[pn]
         return D, beta, cols
 
     def transform(self, freqs, S, portnumbers: list, deembed: dict | None = None) -> np.ndarray:

@@ -231,6 +231,19 @@ def eval_expr(data: dict, expr: str, outvars: dict[str, str] | None = None, _dep
                   "Zo": port_qty("zo", "port impedance"), "Gamma": port_qty("gamma", "propagation constant"),
                   "Zwave": port_qty("zwave", "wave impedance"),
                   "Neff": port_index("effective_index"), "Ng": port_index("group_index")})
+    if "tdr" in data:                       # a TDR report: over the time of the round trip, no S-parameters
+        def tdr_z(i):
+            rows = data["tdr"]["rows"]
+            if not 0 <= int(i) - 1 < len(rows):
+                raise ValueError("Port index out of range")
+            if "error" in rows[int(i) - 1]:
+                raise ValueError(rows[int(i) - 1]["error"])
+            return rows[int(i) - 1]["z"]
+
+        def no_network(*_):
+            raise ValueError("A TDR report shows TDRZ(port), not quantities over frequency")
+        names.update({k: no_network for k in ("S", "Y", "Z", "VSWR", "Zo", "Gamma", "Zwave", "Neff", "Ng")})
+        names.update({"TDRZ": tdr_z, "Time": f})
     from .results import row_names
     # the rows of S by name: S(P1_TraceP,P1_TraceN), S(P1_M1,P1_M2) (the numbers stay valid)
     for i, n in enumerate(row_names(data.get("ports") or [], data.get("terminals"))):

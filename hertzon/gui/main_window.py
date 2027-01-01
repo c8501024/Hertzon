@@ -6223,6 +6223,9 @@ class MainWindow(QMainWindow):
             sub("Create MoM Solution Data Report", plots, no_port)
         if av.get("terminal"):
             sub("Create Terminal Solution Data Report", plots)
+        if (av.get("modal") or av.get("terminal")) and not planar and not self._is_circuit():
+            sub("Create TDR Report", [("Rectangular Plot", lambda: self.create_report("TDR")),
+                                      ("Data Table", lambda: self.create_report("TDR Table"))])
         if av.get("fields"):
             sub("Create Fields Report", [("Rectangular Plot", lambda: self.field_report()),
                                          ("Data Table", lambda: self.field_report(kind="Data Table"))],
@@ -6272,6 +6275,16 @@ class MainWindow(QMainWindow):
     def _fill_results_menu(self, m) -> None:
         self._fill_report_menu(m)
 
+    def _tdr_sweep(self, solution: str) -> bool:
+        """Whether the frequencies of a solved sweep are those TDR needs."""
+        from ..solver import tdr
+        from .reports import load_solution
+        try:
+            tdr.frequency_step(load_solution(self.doc, solution)[2]["freq"])
+        except Exception:  # noqa: BLE001
+            return False
+        return True
+
     def create_report(self, kind: str, quiet: bool = False, props: dict | None = None,
                       with_traces: list[str] | None = None) -> None:
         sols = solution_list(self.doc)
@@ -6317,6 +6330,12 @@ class MainWindow(QMainWindow):
             eig = next((s.name for s in self.des.setups if s.eigen), self.des.setups[0].name if self.des.setups else "")
             sol = esols[0] if esols else f"{eig} : LastAdaptive"
             traces = ["Freq", "Q"]
+        elif kind in ("TDR", "TDR Table"):
+            from .reports import tdr_solution_list
+            # a sweep that TDR can use, else the first one: the report says what it lacks
+            tsols = tdr_solution_list(self.doc)
+            sol = next((s for s in tsols if self._tdr_sweep(s)), tsols[0] if tsols else sol)
+            traces = [f"TDRZ({i})" for i in range(1, max(1, n) + 1)][:1 if kind == "TDR" else 4]
         elif kind == "Near Field Line":
             traces = ["mag(ComplexMag_E)"]
             sol = next((s for s in sols if s.endswith("LastAdaptive")), sol)
@@ -6344,7 +6363,8 @@ class MainWindow(QMainWindow):
                   "Near Field Line": "Near Field", "Monostatic RCS": "Monostatic RCS",
                   "Monostatic RCS Table": "Monostatic RCS Table", "Antenna Parameters": "Antenna Parameters Plot", "Emission": "Emission",
                   "Emission Table": "Emission Table", "Emission Angle": "Emission over Angle", "Emission Pattern": "Emission Pattern",
-                  "Antenna Parameters Table": "Antenna Parameters Table", "Eigenmode Table": "Eigenmode Table"}[kind]
+                  "Antenna Parameters Table": "Antenna Parameters Table", "Eigenmode Table": "Eigenmode Table",
+                  "TDR": "TDR", "TDR Table": "TDR Table"}[kind]
         if kind == "Radiation Pattern" and (props or {}).get("plot") == "Rectangular":
             prefix = "Far Field Plot"
         if "EmissionAllAngles" in traces and kind == "Emission":

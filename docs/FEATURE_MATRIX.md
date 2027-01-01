@@ -66,7 +66,7 @@ Legend: **✔** implemented and tested · **◐** implemented with limitations �
 | SMD components between two traces (0201 to 1206, vendor series, pads, optional 3D terminations, Touchstone parts) | Lumped Elements tab | `LumpedElement` | ✔ |
 | Radiation (first order) | Radiation | `AbsorbingBoundary` | ✔ (second order ◐) |
 | PML | PML (on region faces) and Auto Open | `pmlbox` | ✔ (far field also with a PML on region faces); the layers continue the material of the object |
-| Symmetry (Perfect E / Perfect H) | Symmetry | `PEC` / `PMC` | ✔ far field with mirror images at planes parallel to XY, YZ or ZX (impedance multiplier ✖) |
+| Symmetry (Perfect E / Perfect H) | Symmetry | `PEC` / `PMC` | ✔ far field with mirror images at planes parallel to XY, YZ or ZX; impedance multiplier for the ports a plane cuts (2 for Perfect E, 0.5 for Perfect H), S-parameters to ports beside the plane are those of the part in the model |
 | Periodic (Primary / Secondary) | Primary / Secondary | `Periodic` (periodic cell) | ✔ translated face pairs, scan angles or a phase delay (converted to scan angles at the solution frequency); rotated periodicity ✖ |
 | Layered Impedance | — | — | ✖ |
 
@@ -152,6 +152,7 @@ Details in [CIRCUIT.md](CIRCUIT.md).
 |---|---|---|
 | Solution Data: Profile, Convergence (table + plot), Matrix Data S/Y/Z (mag/phase, dB, re/im), Mesh Statistics | ✔ also of every solved parametric variation and optimization evaluation (*Design Variation* list) |
 | Rectangular plot, Smith chart, Data table, markers | ✔ (rename a report from the project tree) |
+| TDR: impedance along a line, connector or launch over the round-trip time, from the S-parameters of a sweep | ✔ Results > Create TDR Report (Rectangular Plot, Data Table), quantity `TDRZ(1)`; single-ended ports of 3D designs, all ports referred to one real impedance (50 ohm), *Families* of a parametric setup. A sweep that starts above its step size, or whose step is too coarse for the length, is refused with the sweep that is needed. No differential pairs, circuits, Planar MoM or TDT yet ([tutorial](TUTORIAL.md#23-tdr-of-a-coax-to-microstrip-launch)) |
 | Expressions `dB(S(1,1))`, `VSWR`, `GroupDelay`, `Z`, `Y`, `Zo`, `Zwave`, `Gamma`, mixed-mode `S(Diff1,Comm1)`, `ang_deg`, `re`, `im` | ✔ (also as named equations, e.g. `RL = -dB(S(1,1))`, category Equations) |
 | Units on report axes, data tables, CSV export and colour bars | ✔ |
 | Radiation: Infinite Sphere, 2D pattern cuts, 3D polar plot, Gain / Directivity / Realized gain, Eθ/Eφ, markers, beamwidth and side lobes | ✔ (half and quarter models with Symmetry boundaries are mirrored); *Families* of a parametric setup in pattern, antenna parameter and 3D polar reports |

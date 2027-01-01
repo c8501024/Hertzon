@@ -92,8 +92,8 @@ touch the EMerge core should go upstream to EMerge, so that Hertzon does not dep
   with its own propagation constant, see [EMERGE_CHANGES.md](EMERGE_CHANGES.md)).
 - [ ] **1.2 Periodic boundaries (L).** Primary/secondary boundaries, Floquet ports, impedance
   multiplier for symmetry. Done so far: periodic cells from Primary / Secondary pairs with scan angles or
-  phase delays, Floquet ports with TE00, TM00 and grating modes. Open: rotated periodicity, impedance
-  multiplier. *Used by arrays, metamaterials and step 6 (grating couplers).*
+  phase delays, Floquet ports with TE00, TM00 and grating modes, the impedance multiplier. Open: rotated
+  periodicity. *Used by arrays, metamaterials and step 6 (grating couplers).*
 - [ ] **1.3 Dispersive and anisotropic materials (M).** Debye, Djordjevic-Sarkar, Drude/Lorentz,
   tensors. *Used by steps 2 and 6.*
 - [ ] **1.4 Field post-processing (M–L).** Fields calculator, losses, quality factor Q, field export,
@@ -131,7 +131,8 @@ provide. The same model from the Hertzon modeler is solved by selecting another 
 - [ ] **2.3 Excitations (M).** Lumped port, microstrip port, waveguide port, plane wave; pulse width
   from the sweep band, stop at −40 to −50 dB remaining energy; PML and Mur boundaries. *Needs 2.1.*
 - [ ] **2.4 Results (M).** S-parameters by FFT, a new report type for time signals and TDR, NF2FF
-  far field, field dumps in the format of 0.2. *Needs 0.2.*
+  far field, field dumps in the format of 0.2. *Needs 0.2.* For linear structures there is a TDR report from
+  the S-parameters of a sweep already (Results > Create TDR Report).
 - [ ] **2.5 Packaging (S–M).** The installers fetch openEMS for Windows and Linux, the same way they
   fetch EMerge today.
 - [ ] **2.6 Cross-validation (S).** FEM against FDTD on the microstrip, patch and hairpin filter

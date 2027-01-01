@@ -27,6 +27,7 @@ REPORTS = (("Emission", "", "As in the test: horizontal and vertical against the
            ("Emission Pattern", "", "By direction: polar cuts with the limit"),
            ("Emission Table", "", "Table of the highest peaks, with the share of each source"))
 LIMIT_STYLE = json.dumps({"color": "#c0392b", "style": "Dashed"})
+CLOSE = 10.0                    # dB, below it a board is not sure to pass: the uncertainty of a laboratory, and a few dB of the model
 UNCERTAINTY = 6.3               # dB, of the field strength from 30 to 1000 MHz measured in a test lab (CISPR 16-4-2)
 
 
@@ -57,7 +58,7 @@ def site_text(props: dict, site: EM.Site) -> str:
     n = None if site.measured is None else np.degrees(site.measured)
     turn = "one full turn" if n is None else f"one angle ({n[0]:.4g} deg)" if len(n) == 1 else \
         f"{len(n)} angles" + (f" ({', '.join(f'{x:.4g}' for x in n)} deg)" if len(n) <= 8 else "")
-    return f"{far}, {props.get('Up', '+Z')} axis of the model up, {turn}"
+    return f"{far}, {EM.axis_name(site.R[:, 2])} axis of the model up, {EM.axis_name(site.R[:, 0])} side to the antenna at 0 deg, {turn}"
 
 
 def setup_name(props: dict, taken) -> str:
@@ -114,7 +115,8 @@ def ringing_text(r: dict, where: str = "") -> str:
     show it."""
     if not r["ringing"]:
         return ""
-    text = f"No ringing is entered{' for ' + ', '.join(r['quiet']) if r['quiet'] else ''}. It can add about {r['ringing']:g} dB around its frequency{where}"
+    text = f"No ringing is entered{' for ' + ', '.join(r['quiet']) if r['quiet'] else ''}. It can add about {r['ringing']:g} dB " \
+           f"{'to the level of sharp corners ' if r.get('round') else ''}around its frequency{where}"
     left = r["Margin"] - r["Ringing"]
     if not np.any(np.isfinite(left)):
         return text
@@ -123,10 +125,21 @@ def ringing_text(r: dict, where: str = "") -> str:
     return f"{text}: over the limit if it rings at {over_limit(r, r['Ringing'], 3, 0.15)}"         # a ringing is about that wide
 
 
+def corner_text(r: dict) -> str:
+    """A note where the board is close to the limit, or over it, at a frequency at which the sharp corners of entered edges say too much; else ''."""
+    m = r["Margin"]
+    if not r.get("sharp") or not np.any(np.isfinite(m)):
+        return ""
+    i = int(np.nanargmin(m))
+    if m[i] >= CLOSE or r["freq"][i] < r["sharp"]:
+        return ""
+    return f"The edges are entered with sharp corners, so the level at {r['freq'][i] / 1e6:.4g} MHz is an upper bound. Those of real edges are round: a " \
+           "corner time, or a waveform from an oscilloscope, shows how much lower it is"
+
+
 def verdict(r: dict) -> str:
     """The result of an EMC test (solver.emission.emission) in words."""
-    ring = ringing_text(r)
-    return _verdict(r) + (f". {ring}" if ring else "")
+    return ". ".join(x for x in (_verdict(r), ringing_text(r), corner_text(r)) if x)
 
 
 def _verdict(r: dict) -> str:

@@ -88,14 +88,19 @@ def half_bridge(on: bool, end: float = 600e-9):
 
 
 def waveforms() -> str:
-    """6.5 us as a file of an oscilloscope: 8 bits over ten divisions of 10 V and 2 A, 1 ns per point, with its noise."""
-    t = np.arange(6500) * 1e-9
-    p, up, down = np.mod(t - 1e-6, PERIOD), half_bridge(True), half_bridge(False)
+    """6.5 us as a file of an oscilloscope: 500 MHz (3 dB, gaussian), 8 bits over ten divisions of 10 V and 2 A, 1 ns per point, with its noise."""
+    t, up, down = np.arange(6500) * 1e-9, half_bridge(True), half_bridge(False)
+
+    def true(t):
+        p = np.mod(t - 1e-6, PERIOD)
+        return np.where(p < ON * PERIOD, up(p), down(p - ON * PERIOD))
+    late = np.linspace(-1e-9, 1e-9, 41)
+    weight = np.exp(-0.5 * (late * 2 * np.pi * 500e6) ** 2 / np.log(2))
     noise, rows = np.random.default_rng(3), []
-    for y, division in zip(np.where(p < ON * PERIOD, up(p), down(p - ON * PERIOD)), (10.0, 2.0)):
+    for y, division in zip(sum(w * true(t - x) for w, x in zip(weight / weight.sum(), late)), (10.0, 2.0)):
         step = 10 * division / 256
         rows.append(np.round((y + noise.normal(0, 0.04 * division, len(t))) / step) * step)
-    return "\n".join(["Simulated for the example, not measured: 48 V to 12 V at 5 A and 200 kHz, as an 8-bit oscilloscope shows it",
+    return "\n".join(["Simulated for the example, not measured: 48 V to 12 V at 5 A and 200 kHz, as an 8-bit oscilloscope with 500 MHz shows it",
                       "Time (s),Switch node (V),Current of Q1 (A)", *(f"{1e9 * x:.0f}e-9,{v:.2f},{i:.2f}" for x, v, i in zip(t, *rows))]) + "\n"
 
 

@@ -79,10 +79,10 @@ def test_the_test_in_words():
     _, _, ev = _design()
     props = {x.name: x.default for x in schema.EMISSION}
     text = emc.site_text(props, Site(props, ev))
-    assert text == "Antenna 10 m away, 1 to 4 m high, board 0.8 m above a metal floor, +Z axis of the model up, one full turn"
-    props.update(Distance="3m", AngleStep="90deg", AngleStart="45deg", ScanStop="3m", HeightStep="1m", Up="-X")
+    assert text == "Antenna 10 m away, 1 to 4 m high, board 0.8 m above a metal floor, +Z axis of the model up, +X side to the antenna at 0 deg, one full turn"
+    props.update(Distance="3m", AngleStep="90deg", AngleStart="45deg", ScanStop="3m", HeightStep="1m", Up="-X", Front="-Z")
     text = emc.site_text(props, Site(props, ev))
-    assert "3 m away, 1 to 3 m high in steps of 1 m" in text and "-X axis" in text and "4 angles (45, 135, 225, 315 deg)" in text
+    assert "3 m away, 1 to 3 m high in steps of 1 m" in text and "-X axis of the model up, -Z side" in text and "4 angles (45, 135, 225, 315 deg)" in text
     props.update(Site="Free space", AngleStep="360deg")
     assert "in free space, no floor" in (text := emc.site_text(props, Site(props, ev))) and text.endswith("one angle (45 deg)")
     assert emc.limit_text({"Limit": "EN 55032 Class B"}, 10) == "30 dBµV/m to 230 MHz, 37 dBµV/m to 1 GHz, 39.5 dBµV/m to 3 GHz, 43.5 dBµV/m to 6 GHz"
@@ -116,6 +116,15 @@ def test_the_verdict():
     r = _result(np.zeros(3), np.zeros(3))
     r["Margin"] = r["MarginAllAngles"] = np.full(3, np.nan)
     assert emc.verdict(r) == "No limit line to compare with"
+
+
+def test_the_verdict_says_where_sharp_corners_decide():
+    """Close to the limit at a frequency at which the corners of the entered edges count: that level is an upper bound."""
+    r = {**_result(np.array([0.0, 24, 5]), np.array([0.0, 24, 5])), "sharp": 127e6}
+    assert emc.verdict(r).endswith("The edges are entered with sharp corners, so the level at 150 MHz is an upper bound. Those of real edges are round: a "
+                                   "corner time, or a waveform from an oscilloscope, shows how much lower it is")
+    for other in ({"sharp": None}, {"sharp": 180e6}, {"Margin": r["Margin"] + 5}, {"Margin": np.full(3, np.nan)}):
+        assert emc.corner_text({**r, **other}) == ""
 
 
 def test_the_verdict_names_the_ringing_that_would_be_too_much():

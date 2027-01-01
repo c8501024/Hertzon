@@ -59,7 +59,6 @@ _ROOM = {
     "EN IEC 61000-6-4": {(30, 230): {3: (52, 45)}, (230, 1000): {3: 52}, **_ABOVE["A"]},
     "EN IEC 61000-6-3": {(30, 230): {3: (42, 35)}, (230, 1000): {3: 42}, **_ABOVE["B"]},
 }
-_UP = {"X": (1, 2, 0), "Y": (2, 0, 1), "Z": (0, 1, 2)}      # model axes that become x, y and up on the site
 
 
 class EmissionError(RuntimeError):
@@ -288,15 +287,32 @@ def _numbers(P: Ports, low: float = 0.0, high: float | None = None) -> np.ndarra
     return n
 
 
-def ringing(f, size: float) -> np.ndarray:
+def ringing(f, size: float, corner=0.0) -> np.ndarray:
     """What a ringing can add (dB) at the frequencies f (Hz) to the emission of edges without any. The inductance of a loop and the capacitance
     of its switch are a resonant circuit. At its own frequency it raises the spectrum of an edge by its quality factor, `size` in dB, and above
-    it lets less and less through. Which frequency that is the signals do not say: any up to RINGING_TO."""
-    q, r = 10 ** (size / 20), np.maximum(np.asarray(f, float) / RINGING_TO, 1.0)
-    return np.maximum(-20 * np.log10(np.hypot(1 - r * r, r / q)), 0.0)
+    it lets less and less through. Which frequency that is the signals do not say: any up to RINGING_TO. corner: the corner time (s) of the edges.
+    `size` counts from sharp corners: that an edge is round says nothing about a ringing that nobody has measured."""
+    f = np.asarray(f, float)
+    q, r = 10 ** (size / 20), np.maximum(f / RINGING_TO, 1.0)
+    return np.maximum(20 * np.log10(np.maximum(np.pi * f * corner, 1.0)) - 20 * np.log10(np.hypot(1 - r * r, r / q)), 0.0)
 
 
 # ---- the test site --------------------------------------------------------------------------------------------------
+def axes(up: str, front: str) -> np.ndarray:
+    """How the board lies, as the axes of the test site in the model (columns): the side that faces the antenna with the turntable at
+    0 deg, the one at 90 deg, and up. A front that points up or down gives way to +X, or to +Y where X points up or down."""
+    x, z = (np.eye(3)["XYZ".index(a[1])] * (1.0 if a[0] == "+" else -1.0) for a in (front, up))
+    if x @ z:
+        return axes(up, "+Y" if up[1] == "X" else "+X")
+    return np.stack([x, np.cross(z, x), z], 1)
+
+
+def axis_name(v) -> str:
+    """'+X' of a direction along an axis of the model."""
+    k = int(np.argmax(np.abs(v)))
+    return ("+" if v[k] > 0 else "-") + "XYZ"[k]
+
+
 class Site:
     """Distances, heights and directions of an emission setup."""
 
@@ -320,13 +336,7 @@ class Site:
                 self.scan = np.linspace(lo, hi, max(2, math.ceil((hi - lo) / rise) + 1)) if hi > lo else np.array([lo])
         else:
             self.height, self.scan = 0.0, np.array([0.0])
-        up = props.get("Up", "+Z")
-        x, y, z = _UP[up[1]]
-        R = np.zeros((3, 3))
-        R[x, 0], R[y, 1], R[z, 2] = 1.0, 1.0, 1.0
-        if up[0] == "-":
-            R[:, 1:] *= -1
-        self.R = R
+        self.R = R = axes(props.get("Up", "+Z"), props.get("Front", "+X"))
         # the board is turned in steps that follow its pattern
         step = min(10.0, math.degrees(C0 / f_max / 8 / size) if size > 0 else 10.0)
         fine = max(36, min(360, 2 * math.ceil(180 / step)))
@@ -510,10 +520,14 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     parts = groups(P.signals, P.names)
     if len(parts) < 2:
         parts = {}
-    # the allowance for ringing: for the edges whose ringing is open. Where all are, it is added to the result, else computed as one more choice below
+    # the allowance for ringing: for the edges whose ringing is open. Where all are, with the same corners, it is added to the result, else computed as
+    # one more choice below
     quiet = SG.ringing_open(P.signals, P.names) if site.ringing else []
     rest = [x for x in P.names if x not in quiet and P.signals["ports"].get(x, {}).get("Drive") in SG.DRIVEN]
-    louder = np.isin(P.names, quiet) if quiet and rest else None
+    corner = np.array([SG.corner_time(x, P.signals["ports"][x], ev) if x in quiet else 0.0 for x in P.names])
+    round_, louder = corner.max(), np.isin(P.names, quiet)
+    if not quiet or not rest and np.all(corner[louder] == round_):
+        louder = None
     slope = _slopes(fs)
 
     def bound(a: int, b: int) -> tuple[int, int]:
@@ -525,7 +539,7 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
 
     def sent(part: slice) -> np.ndarray:
         """The signals (harmonic, port, choice) at a part of the harmonics."""
-        up = None if louder is None else 10 ** (ringing(f[part], site.ringing)[:, None] / 20)
+        up = None if louder is None else 10 ** (ringing(f[part][:, None], site.ringing, corner) / 20)
         return np.stack([s[part] if m is None else s[part] * (np.where(m, up, 1) if m is louder else m) for m in choices], -1)
     waves = np.concatenate([P.waves(f[x], (p[x], q[x], sent(x)))[1].astype(np.complex64) for x in (slice(i, i + 2000) for i in range(0, len(f), 2000))])
 
@@ -602,10 +616,12 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     alone = {n: _upper(db(x), fill) for n, x in alone.items()}
     dip, dip_every, pol = level.max(1) - raw.max(1), every - raw_every, level.argmax(1)
     strong = outside(np.minimum(dip, dip_every))
-    if louder is None:
+    if louder is None and not round_:
         rung = rung_every = ringing(f[read], site.ringing) if quiet else np.zeros(len(read))
     else:
-        rung, rung_every = (np.maximum(_upper(db(x), fill) - y, 0) for x, y in ((rung, level.max(1)), (rung_every, every)))
+        add = ringing(f[read], site.ringing, round_)
+        up, up_every = (raw.max(1) + add, raw_every + add) if louder is None else (db(rung), db(rung_every))
+        rung, rung_every = (np.maximum(_upper(x, fill) - y, 0) for x, y in ((up, level.max(1)), (up_every, every)))
     h, az = np.divmod(where[outside(dip), pol], len(turns))
     th, ph = np.divmod(place[outside(dip_every)], len(site.around))
 
@@ -625,7 +641,7 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
                "measured": None if site.measured is None else np.round(np.degrees(site.measured), 9)}
         for i, n in enumerate(parts, 1):
             out[group_quantity(n)] = db(reading(k, rays, i, _turned)[:, rows].max((0, 1)))
-        out["Ringing"] = out["RingingAllAngles"] = np.full(361, float(ringing(f[k], site.ringing)) if quiet else 0.0)
+        out["Ringing"] = out["RingingAllAngles"] = np.full(361, float(ringing(f[k], site.ringing, round_)) if quiet else 0.0)
         if louder is not None:
             last = len(choices) - 1
             out["Ringing"] = np.maximum(db(reading(k, rays, last, _turned)[:, rows].max((0, 1))) - out["Emission"], 0)
@@ -654,7 +670,7 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     limit = limit_line(props, site.distance, f[read])
     if fs[-1] < 1e9 * (1 - 1e-6) or fs[0] > F_LOW * (1 + 1e-6):
         P.notes.append(f"The sweep covers {fs[0] / 1e6:.4g} to {fs[-1] / 1e6:.4g} MHz, not all of 30 MHz to 1 GHz")
-    P.notes += SG.hints(P.signals, P.names, ev, P.T, ringing=False) + SG.known(P.signals, P.T, top)
+    P.notes += SG.hints(P.signals, P.names, ev, P.T, ringing=False) + SG.known(P.signals, ev, P.T, top)
     if floor_missing(props):
         P.notes.append(floor_missing(props))
     # reactive near field of a small source, 1/(kr)^2 against 1: about 1 dB at 3 m and 30 MHz
@@ -667,9 +683,9 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
             "EmissionAllAngles": every, "MarginAllAngles": limit - every, "ElevationAllAngles": 90 - np.degrees(site.sphere[th]),
             "AzimuthAllAngles": np.where((th == 0) | (th == len(site.sphere) - 1), 0.0, np.degrees(site.around[ph])), "over_azimuth": over_azimuth,
             "EmissionFullTurn": whole, **{group_quantity(n): x for n, x in alone.items()}, "groups": list(parts), "shares": shares,
-            "Ringing": rung, "RingingAllAngles": rung_every, "ringing": site.ringing if quiet else 0.0, "quiet": quiet if rest else [],
-            "pattern": pattern, "angles": None if site.measured is None else np.degrees(site.measured), "bytes": rays.nbytes + ball.nbytes,
-            "Vertical": pol == 1, "period": P.T, "solved": fs, "notes": P.notes}
+            "Ringing": rung, "RingingAllAngles": rung_every, "ringing": site.ringing if quiet else 0.0, "quiet": quiet if rest else [], "round": bool(round_),
+            "sharp": SG.sharp_from(P.signals, P.names, ev), "pattern": pattern, "angles": None if site.measured is None else np.degrees(site.measured),
+            "bytes": rays.nbytes + ball.nbytes, "Vertical": pol == 1, "period": P.T, "solved": fs, "notes": P.notes}
 
 
 def _check_steps(P: Ports, rays: np.ndarray, fs: np.ndarray, board: bool = False) -> None:

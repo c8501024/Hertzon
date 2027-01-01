@@ -49,7 +49,7 @@ def _build(p, d):
 
 def test_dipole_half_model_with_a_symmetry_plane():
     """The half dipole: arms cut at x = 0, a Perfect H symmetry plane on the region face there, radiation on
-    the other faces, and the port at twice the impedance of the full model (half the current, same voltage)."""
+    the other faces, and the port impedance of the full model: the plane's multiplier 0.5 accounts for the cut port."""
     p = Project.load(EX / "Dipole.hzn")
     full, half = p.design("HalfWave1GHz"), p.design("HalfWave1GHz_Half")
     tess = _build(p, half)
@@ -62,7 +62,8 @@ def test_dipole_half_model_with_a_symmetry_plane():
     assert half.settings["AutoOpen"] == "Off"
     ev = p.design("HalfWave1GHz").evaluator(p)
     assert ev.value(half.excitations[0].props["Impedance"]) == pytest.approx(
-        2 * ev.value(full.excitations[0].props["Impedance"]))
+        ev.value(full.excitations[0].props["Impedance"]))
+    assert sym.props["ImpedanceMultiplier"] == "0.5"
 
 
 def test_microstrip_dc_block_is_a_grouped_chip_capacitor():
@@ -137,7 +138,10 @@ BENCH = EX / "benchmark"
 def test_benchmark_projects_use_the_current_format(path):
     """Tools > Solver Benchmark times the current default refinement; the comparison projects carry their method
     in the name (_aura, _local, _remesh, _stable) and have an hzAURA variant next to every local one."""
-    assert json.loads(path.read_text(encoding="utf-8"))["version"] == FILE_VERSION
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    # the hash of a suite file names its model on the benchmark site, so a file is not written again for a new version
+    # that changes nothing in it: version 3 is about the multiplier of Symmetry boundaries only
+    assert raw["version"] >= 2 and not any(b["kind"] == "Symmetry" for d in raw["designs"] for b in d["boundaries"])
     methods = {s.props["RefinementMethod"] for d in Project.load(path).designs for s in d.setups}
     if path.parent.name == "scaling" or path.stem.endswith("_aura"):
         assert methods == {"hzAURA (EMerge)"}

@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..model.design import Assignment, Command, Design, GeoObject, Project, Setup, Sweep
+from ..model.design import Assignment, Command, Design, FaceRef, GeoObject, Project, Setup, Sweep
 
 C0 = 299792458.0
 CONDUCTOR_BOUNDARIES = ("Perfect E", "Finite Conductivity")
@@ -111,12 +111,14 @@ def line_objects(center, normal, size: float, length: float, objects: dict, skip
 
 def aux_project(project: Project, design: Design, port: Assignment, center, normal, size: float,
                 objects: dict, keep: list[str], length: float, fmin: float, fmax: float,
-                signal: tuple = (), across=None) -> Project:
+                signal: tuple = (), across=None, planes=()) -> Project:
     """A project with the line that `port` feeds: every object in `keep` is cut by the plane a little behind the
     port, swept over `length` along `normal` (into the line) and limited to a window around the port; the port
     sheet sits at both ends. objects: name -> bbox of the model objects (m). The objects in `signal` (the
     conductor at the end of the voltage line) keep only the width of the port, across = (direction, half
-    width): another line of the same copper nearby (the other arm of a junction) is not part of this line."""
+    width): another line of the same copper nearby (the other arm of a junction) is not part of this line.
+    planes: the symmetry planes that cut the port, (E or H, unit normal parallel to an axis, offset, impedance
+    multiplier). They cut the line as well, so the port simulation gives the values for the full structure."""
     c, n = np.asarray(center, float), np.asarray(normal, float)
     delta = 0.05 * size
     reach = 5.0 * size
@@ -131,6 +133,11 @@ def aux_project(project: Project, design: Design, port: Assignment, center, norm
         a, b = c[axis] + n[axis] * (-size), c[axis] + n[axis] * (length + size)
         lo[axis], hi[axis] = min(a, b), max(a, b)
         window = (lo, hi)
+    # the side of the model at each plane: (axis, True for a plane at its lower end)
+    cuts = [(int(np.argmax(np.abs(m))), c @ m > c0 if m[np.argmax(np.abs(m))] > 0 else c @ m < c0)
+            for _, m, c0, _ in planes]
+    for (k, low), (_, m, c0, _) in zip(cuts, planes):
+        window[0 if low else 1][k] = c0 / m[k]
     port_objs = list(port.objects)
     for o in d.live_objects():
         if o.name in port_objs:
@@ -147,7 +154,7 @@ def aux_project(project: Project, design: Design, port: Assignment, center, norm
                 ua = int(np.argmax(np.abs(across[0])))
                 if abs(across[0][ua]) > 0.999 and ua != axis:
                     half = float(across[1]) + 0.05 * size
-                    lo[ua], hi[ua] = c[ua] - half, c[ua] + half
+                    lo[ua], hi[ua] = max(lo[ua], c[ua] - half), min(hi[ua], c[ua] + half)
             w = d.add_object("CreateBox", name=d.unique_name(f"HZN_Window_{o.name}"), material="vacuum",
                              Position=_vec(lo), XSize=_fmt(hi[0] - lo[0]), YSize=_fmt(hi[1] - lo[1]),
                              ZSize=_fmt(hi[2] - lo[2]))
@@ -182,6 +189,26 @@ def aux_project(project: Project, design: Design, port: Assignment, center, norm
         d.mesh_ops = []
     d.settings["AutoOpen"] = "Auto Open - Filter"
     d.settings["FilterAirMargin"] = _fmt(max(3.0 * size, 1e-3))
+    if planes:
+        # an air box of its own, which ends exactly at the planes
+        d.settings["AutoOpen"] = "Off"
+        ends = [np.minimum(c, c + length * n), np.maximum(c, c + length * n)]
+        for bb in [objects[o] for o in keep] + [[*(c - size / 2), *(c + size / 2)]]:
+            for side, edge, far in ((0, bb[:3], np.minimum), (1, bb[3:], np.maximum)):
+                inside = np.clip(np.asarray(edge, float), *window)
+                inside[axis] = ends[side][axis]
+                ends[side] = far(ends[side], inside)
+        ends = [ends[0] - max(3.0 * size, 1e-3), ends[1] + max(3.0 * size, 1e-3)]
+        for (k, low), (_, m, c0, _) in zip(cuts, planes):
+            ends[0 if low else 1][k] = c0 / m[k]
+        air = d.add_object("CreateBox", name=d.unique_name("HZN_Air"), material="air", Position=_vec(ends[0]),
+                           **{f"{a}Size": _fmt(x) for a, x in zip("XYZ", ends[1] - ends[0])})
+        face = [2 * k + (not low) for k, low in cuts]           # of a box: -X, +X, -Y, +Y, -Z, +Z
+        for i, (kind, _, _, mult) in zip(face, planes):
+            d.boundaries.append(Assignment(name=f"HZN_Sym{i}", kind="Symmetry", faces=[FaceRef(air.name, i)],
+                                           props={"Type": f"Perfect {kind}", "ImpedanceMultiplier": f"{mult:.9g}"}))
+        d.boundaries.append(Assignment(name="HZN_Open", kind="Radiation", props={"Order": "First order"},
+                                       faces=[FaceRef(air.name, i) for i in range(6) if i not in face]))
     d.reports = []
     for attr in ("parametrics", "optimizations"):
         if hasattr(d, attr):
@@ -312,6 +339,10 @@ def signature(p: Project, center, normal, updir, size: float) -> str:
     for b in d.boundaries:
         for o in b.objects:
             roles.setdefault(o, []).append(json.dumps([b.kind, sorted(b.props.items())]))
+        if b.kind == "Symmetry":            # planes of a cut port: how they lie to the port (u, v, n)
+            for f in b.faces:
+                way = [round(abs(float(x[f.face // 2]))) for x in (u, v, n)]
+                roles.setdefault(f.obj, []).append(json.dumps([b.kind, sorted(b.props.items()), way]))
     prev = gmsh.model.getCurrent()
     gmsh.model.add("hertzon_port_signature")
     try:

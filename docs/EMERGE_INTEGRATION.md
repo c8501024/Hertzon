@@ -214,7 +214,9 @@ switches them on and draws the curved tetrahedra.
   (limit), with up to 0.13 difference in S above cutoff. Below the waveguide cutoff the fit does not
   converge, and whether the reduced basis accepts a check point depends on the run.
 - **Fast sweep memory**: the Rotman lens sweep (11 ports, 49k tetrahedra, 9 frequencies) grows past 14 GB.
-- **Symmetry planes and ports**: the port impedance factor of a symmetry plane (`ImpedanceMultiplier`) is
-  not applied in the solver, so a port cut by a symmetry plane is referred to the impedance of the half port.
+- **Symmetry planes and ports** (done): EMerge solves the part of the port in the model, a lumped port with the
+  impedance Z / `ImpedanceMultiplier`. Hertzon's port post-processing gives Zo, the reference impedances and S for
+  the full structure (`zmult` in `ports.json`, `results.impedance_multipliers`). The line of a port simulation (`port_parasitics`) is cut by
+  the same planes. S-parameters to a port beside the plane and the plotted fields stay those of the part in the model.
   Far fields are mirrored at symmetry planes (`farfield_post.mirrored`, same scaling as EMerge's
   `farfield(syms=...)` after #75); directivity and pattern do not depend on the port impedance.

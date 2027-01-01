@@ -45,18 +45,23 @@ def test_from_the_board_file_to_the_verdict(server, tmp_path):  # noqa: F811
     assert SG.get(made)["ports"] == SG.get(shipped)["ports"] and SG.get(made)["Frequency"] == SG.get(shipped)["Frequency"]
     assert made.emissions[0].props == shipped.emissions[0].props and made.setups[0].props == shipped.setups[0].props
 
-    # chapter 22: the edges and the ringing from the file of an oscilloscope. Nothing is left that could be added in light red
-    found = call(server, "read_waveform", file=board["waveforms"])["columns"]
+    # chapter 22: the waveforms in the file of an oscilloscope. Nothing is left that could be added in light red
+    assert call(server, "read_waveform", file=board["waveforms"])["next"].startswith("Ask for the bandwidth of the oscilloscope")
+    found = call(server, "read_waveform", file=board["waveforms"], bandwidth="500MHz")["columns"]
     voltage, current = (found[c] for c in ("Switch node (V)", "Current of Q1 (A)"))
-    assert "ringing 41 % at 129 MHz" in voltage["looks_like"] and "ringing 73 % at 134 MHz" in current["looks_like"]
-    assert 150 < current["good_up_to_MHz"] < voltage["good_up_to_MHz"] < 200
-    call(server, "set_signals", ports={"Q1_pad5_2": current["signal"], "Q2_pad5_2": voltage["signal"]})
-    out = call(server, "emc_test")
-    peak = out["peaks"][0]
-    assert peak["margin_dB"] == pytest.approx(18.2, abs=0.7) and peak["freq_MHz"] == pytest.approx(135, abs=3)
-    assert "inging" not in out["verdict"] and "margin_with_ringing_dB" not in peak
+    assert "ringing 40 % at 129 MHz" in voltage["looks_like"] and "ringing 74 % at 135 MHz" in current["looks_like"]
+    assert 150 < current["good_up_to_MHz"] < voltage["good_up_to_MHz"] < 230
+    for way in ("waveform", "trapezoid"):                          # the trapezoid with its edges, corners and ringing says the same
+        s = call(server, "set_signals", files=[board["waveforms"]], ports={"Q1_pad5_2": current[way], "Q2_pad5_2": voltage[way]})
+        assert "problem" not in s
+        out = call(server, "emc_test")
+        peak = out["peaks"][0]
+        assert peak["margin_dB"] == pytest.approx(18.0, abs=0.7) and peak["freq_MHz"] == pytest.approx(135, abs=3)
+        assert "inging" not in out["verdict"] and "margin_with_ringing_dB" not in peak and "corner" not in out["verdict"]
+    # without the two small capacitors the board resonates at the end of the band
     call(server, "set_signals", ports={"C2_pad1_2": {"Drive": "Open"}, "C3_pad1_2": {"Drive": "Open"}})
-    assert call(server, "emc_test")["verdict"].startswith("Over the limit")
+    out = call(server, "emc_test")
+    assert out["peaks"][0]["margin_dB"] < 5 and out["peaks"][0]["freq_MHz"] > 980 and "Other directions than those measured are over the limit" in out["verdict"]
 
 
 def test_motor_controller(server):  # noqa: F811

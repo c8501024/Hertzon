@@ -21,7 +21,7 @@ def shown_props(props: dict, data: dict) -> list[schema.Prop]:
     out = []
     for p in schema.SIGNAL:
         if p.name != "Drive" and (p.name in SERIES) != (drive == "Passive") and drive != "Source" or \
-                drive == "Open" and p.name != "Drive":
+                drive == "Open" and p.name != "Drive" or p.name == "Start" and not props.get("Start", "").strip():
             continue
         if p.name == "Column":
             p = dataclasses.replace(p, type="choice", choices=tuple(f"{f}{SG.SEP}{c}" for f, d in data.items() for c in d["columns"]))
@@ -80,12 +80,12 @@ class SignalsTab(QWidget):
         row.addWidget(self.freq)
         load = QPushButton("Load Waveforms...")
         load.setToolTip("A text file (CSV) of a circuit simulation or an oscilloscope: the time in the first column, voltages and "
-                        "currents in the others")
+                        "currents in the others. The selected ports get them as their waveforms, a current that in A")
         load.clicked.connect(self.load)
         row.addWidget(load)
         self.take = QPushButton("Trapezoid from Waveform")
-        self.take.setToolTip("The port gets a trapezoid with the levels, the edges and the ringing of its loaded waveform. It has no noise of "
-                             "the oscilloscope, which hides the harmonics of a measured waveform at high frequencies")
+        self.take.setToolTip("The selected ports get a trapezoid with the levels, the edges, their corners and the ringing of their waveforms: to try "
+                             "what slower edges or less ringing change. For the comparison with a limit keep the waveforms, they are closer to the truth")
         self.take.clicked.connect(self._trapezoid)
         self.take.setEnabled(False)
         row.addWidget(self.take)
@@ -168,25 +168,35 @@ class SignalsTab(QWidget):
             for n in self.selected():
                 p = self.signals["ports"][n]
                 if name == "Waveform" and value == "Data" and not p["Column"]:
-                    p["Column"] = next((f"{f}{SG.SEP}{c}" for f, d in self.signals["data"].items() for c in d["columns"]), "")
+                    p["Column"] = SG.column_for(self.signals, p["Drive"])
             # deferred: the change comes from a combo box of the grid that is replaced
             QTimer.singleShot(0, self._selected)
         self.preview()
 
-    def _found(self, p: dict) -> dict:
+    def _found(self, port: str) -> dict:
         """What the loaded waveform of a port looks like (waveform_file.describe), {} without one."""
+        p = self.signals["ports"].get(port)
+        if p is None:
+            return {}
         name, _, col = p.get("Column", "").partition(SG.SEP)
         d = self.signals["data"].get(name)
         if p["Drive"] not in SG.DRIVEN or p["Waveform"] != "Data" or d is None or col not in d["columns"]:
             return {}
-        if (name, col, id(d)) not in self._looks:
-            self._looks[name, col, id(d)] = SG.describe(SG._apart(np.asarray(d["t"], float)), d["columns"][col])
-        return self._looks[name, col, id(d)]
+        try:
+            width = SG.bandwidth(port, p, self.ev)
+        except SG.SignalError:                  # the preview says so
+            width = None
+        key = name, col, id(d), width
+        if key not in self._looks:
+            self._looks[key] = SG.describe(SG._apart(np.asarray(d["t"], float)), d["columns"][col], width)
+        return self._looks[key]
 
     def _trapezoid(self) -> None:
-        p = self.signals["ports"][self.port()]
-        found = self._found(p)
-        p.update(SG.trapezoid(found, "A" if p["Drive"] == "Current" else "V"))
+        found = self._found(self.port())
+        for n in self.selected():
+            p, looks = self.signals["ports"][n], self._found(n)
+            if "duty" in looks:
+                p.update(SG.trapezoid(looks, "A" if p["Drive"] == "Current" else "V"))
         own, text = 1e-3 * found["frequency"], self.freq.text().strip()
         try:
             here = 1e-3 / SG.period({**self.signals, "Frequency": text}, self.ev) if text else None
@@ -217,12 +227,16 @@ class SignalsTab(QWidget):
             return
         name = Path(path).name
         self.signals["data"][name] = d
-        p = self.signals["ports"].get(self.port())
-        if p is not None and p["Drive"] in SG.DRIVEN and not p["Column"]:
-            p.update(Waveform="Data", Column=f"{name}{SG.SEP}{next(iter(d['columns']))}")
+        ports = [self.signals["ports"][n] for n in self.selected()]
+        for p in ports:
+            if p["Drive"] in SG.DRIVEN and not p["Column"]:
+                p.update(Waveform="Data", Column=SG.column_for(self.signals, p["Drive"], name))
         self._fill()
         self._selected()
-        self.info.setText(" ".join([f"{name}: {len(d['t'])} points, {', '.join(d['columns'])}.", *(x + "." for x in d["notes"]), self.info.text()]))
+        text = [f"{name}: {len(d['t'])} points, {', '.join(d['columns'])}.", *(x + "." for x in d["notes"])]
+        if not any(p["Waveform"] == "Data" and p["Column"].partition(SG.SEP)[0] == name for p in self.signals["ports"].values()):
+            text.append("No port has it yet: choose Data as the waveform of a port and then its column.")
+        self.info.setText(" ".join([*text, self.info.text()]))
 
     # ---- preview -----------------------------------------------------------------------------------------------------
     def preview(self) -> None:
@@ -231,7 +245,8 @@ class SignalsTab(QWidget):
         n = self.port()
         s, text = {**self.signals, "Frequency": self.freq.text().strip()}, ""
         p = s["ports"].get(n)
-        self.take.setEnabled(p is not None and "duty" in self._found(p))
+        found = self._found(n)
+        self.take.setEnabled("duty" in found)
         if p is not None and p["Drive"] in SG.DRIVEN:
             unit = "A" if p["Drive"] == "Current" else "V"
             try:
@@ -256,8 +271,7 @@ class SignalsTab(QWidget):
                     ax.tick_params(labelsize=8)
                     ax.xaxis.label.set_size(8)
                     ax.yaxis.label.set_size(8)
-                found = self._found(p)
-                notes = [*([SG.describe_text(found, unit)] if found else []), *SG.known({**s, "ports": {n: p}}, T, 1e9), *notes]
+                notes = [*([SG.describe_text(found, unit)] if found else []), *SG.known({**s, "ports": {n: p}}, self.ev, T, 1e9), *notes]
                 text = " ".join([f"Period {T * scale:.6g} {tu} ({1e-3 / T:.6g} kHz).", *(x + "." for x in notes)])
             except Exception as e:  # noqa: BLE001  (shown where the preview would be)
                 self.fig.clear()

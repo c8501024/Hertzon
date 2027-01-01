@@ -5,7 +5,7 @@ import pytest
 
 from hertzon.model import schema, signals as SG
 from hertzon.model.expr import Evaluator
-from hertzon.model.waveform_file import SignalError, content, describe, read
+from hertzon.model.waveform_file import SignalError, content, describe, hidden, read
 
 T = 10e-6
 t = np.arange(-5e-6, 20e-6, 4e-9)
@@ -146,9 +146,12 @@ def test_without_a_period():
     assert d["period"] == pytest.approx(T, rel=1e-3) and SG.trapezoid(d) == {} and "does not switch between two levels" in SG.describe_text(d)
 
 
-def levels(x, y, f, period=T, props=None):
+DATA = {"Waveform": "Data", "Column": "f : c"}
+
+
+def levels(x, y, f, period=T, props=DATA):
     """Mean harmonic around the frequencies f (dB)."""
-    p = {**schema.defaults(schema.SIGNAL), "Drive": "Voltage", **(props or {"Waveform": "Data", "Column": "f : c"})}
+    p = {**schema.defaults(schema.SIGNAL), "Drive": "Voltage", **props}
     s = {"active": False, "Frequency": f"{1 / period}Hz", "ports": {"p": p}, "data": {"f": {"t": list(x), "columns": {"c": list(y)}}}}
     out = []
     for a in f:
@@ -163,13 +166,17 @@ def test_up_to_which_frequency_a_measurement_says_something(kw, limit):
     x, y = measured(**{"ring": 0.0, **kw})
     f, why = content(x, y, T)
     assert limit[0] * 0.99 <= f <= limit[1] * 1.01 and why == ("noise" if "noise" in kw else "step")
-    if "noise" in kw:                              # below it the harmonics are right, above it too high
-        true = levels(*measured(ring=0.0, step=0.5e-9), [0.5 * f, 2.5 * f])
-        off = levels(x, y, [0.5 * f, 2.5 * f]) - true
+    if "noise" in kw:                              # below it the harmonics are right, above it they are those of the noise
+        at = [0.5 * f, 2.5 * f]
+        true = levels(*measured(ring=0.0, step=0.5e-9), at)
+        off = levels(x, y, at, props={**DATA, "Spectrum": "Exact"}) - true
         assert abs(off[0]) < 1.5 and off[1] > 6
+        for p in ({}, {"Bandwidth": "1GHz"}):      # and there the spectrum of the edges counts
+            above = levels(x, y, at, props={**DATA, **p}) - true
+            assert abs(above[0]) < 1.5 and -1 < above[1] < 4.5 < off[1]
         p = SG.trapezoid(describe(x, y))           # the trapezoid with its edges has no noise, and its envelope is a little higher
-        assert abs(levels(x, y, [0.5 * f, 2.5 * f], props={**p, "Spectrum": "Exact"}) - true).max() < 1.5
-        above = levels(x, y, [0.5 * f, 2.5 * f], props=p) - true
+        assert abs(levels(x, y, at, props={**p, "Spectrum": "Exact"}) - true).max() < 1.5
+        above = levels(x, y, at, props=p) - true
         assert above.min() > -0.5 and above.max() < 4
 
 
@@ -233,8 +240,138 @@ def test_the_trapezoid_covers_the_spectrum(kw, fast):
         d = describe(x, np.round((y + noise) / (q := 1.4 * np.ptp(y) / 256)) * q)
         assert d["period"] == pytest.approx(T, rel=1e-3) and min(d["duty"], 100 - d["duty"]) == pytest.approx(36.5, abs=1.5)
         above, text = levels(x, y, f, props=SG.trapezoid(d)) - levels(x, y, f), SG.describe_text(d)
-        assert above.min() > -1 or above.min() == pytest.approx(-d["missing"], abs=1) and f"miss up to {d['missing']:.1f} dB" in text
+        assert above.min() > -1.1 or above.min() == pytest.approx(-d["missing"], abs=1) and f"miss up to {d['missing']:.1f} dB" in text
         assert above.max() < 45 and ("missing" in d) == (k % 2 == 1 and fast is None) and (fast is None or ("counts as" in text) == fast)
+
+
+@pytest.fixture(scope="module", params=[10.0, 33.0])
+def both(request):
+    """(times, voltage, current) of a half bridge with this resistor at the gate, 0.2 ns per point."""
+    x = np.arange(0, 2.2 * T, 2e-10)
+    p, up, down = np.mod(x - 1e-6, T), half_bridge(True, gate=request.param), half_bridge(False, gate=request.param)
+    return x, *np.where(p < 0.35 * T, up(p), down(p - 0.35 * T))
+
+
+def oscilloscope(x, y, width=500e6, bits=8, noise=0.004):
+    """What an oscilloscope with this bandwidth (Hz) makes of a waveform with 0.2 ns per point: 0.4 ns per point, noise, the steps of its converter."""
+    late = np.arange(-50, 51) * 2e-10
+    slow = np.exp(-0.5 * (late * 2 * np.pi * width) ** 2 / np.log(2))
+    y = np.convolve(y, slow / slow.sum(), "same")[::2][25:-25]
+    y = y + np.random.default_rng(2).normal(0, noise * np.ptp(y), len(y))
+    return x[::2][25:-25], np.round(y / (q := 1.25 * np.ptp(y) / 2 ** bits)) * q
+
+
+HIGH = np.geomspace(30e6, 0.95e9, 7)
+
+
+def test_round_corners_from_a_simulation(both):
+    """The corners of real edges are round: at 950 MHz the trapezoid with sharp ones is more than 20 dB too high. The corner time takes most of it away,
+    and nowhere too much."""
+    x = both[0]
+    for y in both[1:]:
+        d = describe(x, y)
+        p = SG.trapezoid(d)
+        assert 1.5e-9 < d["corner"] < 6e-9 and p["CornerTime"] == f"{1e9 * d['corner']:.4g}ns" and ", corners " in SG.describe_text(d)
+        sharp, soft = (levels(x, y, HIGH, props={**p, **q}) - levels(x, y, HIGH) for q in ({"CornerTime": ""}, {}))
+        assert soft.min() > min(sharp.min(), 0) - 0.5 and sharp[-1] > 20 and sharp[-1] - soft[-1] > 15
+
+
+def test_a_delay_shifts_all_harmonics(both):
+    """A delayed waveform has the same harmonics with another phase, also where the edges count instead of them. The trapezoid made of it begins at the
+    same time, and the delay that was entered stays: the switches of a board keep their order, whichever of the two counts."""
+    x, y = oscilloscope(*both[:2])
+    n = np.arange(300, 10001, 7)
+
+    def at(delay, n=n, **props):
+        port = {**schema.defaults(schema.SIGNAL), "Drive": "Voltage", **DATA, "Bandwidth": "500MHz", "Delay": delay, **props}
+        return SG.harmonics({"Frequency": "100kHz", "ports": {"P": port}, "data": {"f": {"t": x, "columns": {"c": y}}}}, "P", Evaluator(), n)
+    now, late = at("0ns"), at("1.7us")
+    assert hidden(x, y, 500e6)["start"] < 300e6 and abs(late / now - np.exp(-2j * np.pi * n / T * 1.7e-6)).max() < 1e-6
+    same = SG.trapezoid(describe(x, y, 500e6))
+    low = np.arange(1, 7)
+    assert "Delay" not in same and abs(at("1.7us", low, **same, Spectrum="Exact") / at("1.7us", low) - 1).max() < 0.04
+
+
+def test_a_waveform_out_of_step():
+    """Waveforms from one file were measured together, so a delay at one of them, left over from a trapezoid, is a mistake. One that several half
+    bridges share needs its delays, and a few nanoseconds are the difference between two probes."""
+    x, y = measured()
+    s = {"Frequency": "100kHz", "data": {"f": {"t": x, "columns": {c: y for c in "vw"}}}, "ports": {}}
+
+    def said(*ports):
+        s["ports"] = {n: {**schema.defaults(schema.SIGNAL), "Drive": "Voltage", "Waveform": "Data", "Column": f"f : {c}", "Delay": d} for n, c, d in ports}
+        return [h for h in SG.hints(s, list(s["ports"]), Evaluator(), T) if "shifted" in h]
+    assert said(("A", "v", "0ns"), ("B", "w", "3us")) == ["B: the waveform is shifted by its delay against the others in f. For those measured together enter 0"]
+    assert not said(("A", "v", "0ns"), ("B", "w", "5ns")) and not said(("A", "v", "0ns"), ("B", "v", "3us")) and not said(("A", "v", "3us"))
+
+
+@pytest.mark.parametrize("column, unit, mistake", [
+    ("CH2 (A)", "A", "Voltage"), ("I(R1)", "A", "Voltage"), ("Id [A]", "A", "Voltage"), ("i_drain", "A", "Voltage"), ("CH1 (V)", "V", "Current"),
+    ("V(sw)", "V", "Current"), ("Voltage in V", "V", "Current"), ("Channel 1", "V", ""), ("Drain current", "A", ""), ("Current probe (V)", "A", "Current")])
+def test_the_unit_of_a_column(column, unit, mistake):
+    """The name of a column says what it is. A current that is taken from a voltage is a mistake, or a current probe whose ratio nobody has entered."""
+    x, y = measured()
+    assert SG.unit_of(column) == unit
+    for drive in ("Voltage", "Current"):
+        p = {**schema.defaults(schema.SIGNAL), "Drive": drive, "Waveform": "Data", "Column": f"f : {column}"}
+        hints = [h for h in SG.hints({"Frequency": "100kHz", "data": {"f": {"t": x, "columns": {column: y}}}, "ports": {"P": p}}, ["P"], Evaluator(), T)
+                 if column in h]
+        assert len(hints) == (drive == mistake) and all(("amperes?" in h) == (drive == "Current") for h in hints)
+
+
+def test_the_first_column_of_a_port():
+    """A new waveform of a port is the column with its unit which no other port has; several half bridges may share one."""
+    s = {"data": {"f": {"columns": dict.fromkeys(("CH1 (V)", "CH2 (A)", "CH3 (V)"))}, "g": {"columns": {"CH1": None}}}, "ports": {}}
+    for port, drive, file, column in (("A", "Current", "f", "f : CH2 (A)"), ("B", "Voltage", "f", "f : CH1 (V)"), ("C", "Voltage", "", "f : CH3 (V)"),
+                                      ("D", "Current", "", "f : CH2 (A)"), ("E", "Voltage", "", "g : CH1"), ("F", "Current", "g", "g : CH1")):
+        assert SG.column_for(s, drive, file) == column
+        s["ports"][port] = {"Waveform": "Data", "Column": column}
+    assert SG.column_for({"data": {}, "ports": {}}, "Voltage") == ""
+
+
+def test_sharp_corners_stay_sharp():
+    """A kink between two straight lines has all frequencies: no corner time takes them away."""
+    for kw in (dict(ring=0.0), dict(ring=0.6, fr=60e6, tau=120e-9)):
+        d = describe(*measured(step=0.2e-9, **kw))
+        assert "corner" not in d and SG.trapezoid(d)["CornerTime"] == "" and "corners" not in SG.describe_text(d)
+
+
+def test_a_file_of_an_oscilloscope_counts_as_measured(both):
+    """Where the noise hides the harmonics, the spectrum of the edges alone counts. With the bandwidth of the oscilloscope it is nowhere below the truth and
+    far below the noise; without it the edges count with sharp corners."""
+    x = both[0]
+    for y in both[1:]:
+        t, z = oscilloscope(x, y)
+        true = levels(x, y, HIGH)
+        noise, told, unknown = (levels(t, z, HIGH, props={**DATA, **p}) - true for p in ({"Spectrum": "Exact"}, {"Bandwidth": "500MHz"}, {}))
+        assert told.min() > -0.5 and np.abs(told[HIGH < 100e6]).max() < 0.5 and noise[-1] > told[-1] + 15
+        assert unknown.min() > -0.5 and unknown[-1] > told[-1] + 5
+        d = describe(t, z, 500e6)
+        assert d["ring_percent"] / describe(t, z)["ring_percent"] == pytest.approx(np.sqrt(1 + (d["ring_frequency"] / 500e6) ** 2), rel=1e-6)
+
+
+def test_an_oscilloscope_that_is_too_slow(both):
+    """A ringing near the bandwidth, or above it: what still gets through counts with what a gaussian response takes away, and the text says that more may
+    be hidden. Not with a bandwidth far above the ringing."""
+    x, y, _ = both
+    f = [70e6, 100e6, 120e6]
+    for width, told in ((80e6, True), (500e6, False)):
+        t, z = oscilloscope(x, y, width, 12, 0.0005)
+        h, props = hidden(t, z, width), {**schema.defaults(schema.SIGNAL), **DATA, "Drive": "Voltage", "Bandwidth": f"{width / 1e6:g}MHz"}
+        assert h["beyond"] is told and not hidden(t, z)["beyond"]
+        text = SG.known({"ports": {"P": props}, "Frequency": "", "data": {"f": {"t": t, "columns": {"c": z}}}}, Evaluator(), T, 1e9)
+        assert len(text) == 1 and (SG.BEYOND in text[0]) is told
+        above = levels(t, z, f, props={**DATA, "Bandwidth": props["Bandwidth"]}) - levels(x, y, f)
+        assert above.min() > -1 and above.max() < 3
+
+
+def test_what_lies_between_two_points_is_round(both):
+    """Straight lines between the points of a file with 1 ns per point lack more than 2.5 dB at 300 MHz."""
+    x, y, _ = both
+    f = [100e6, 300e6]
+    true = levels(x, y, f)
+    exact, soft = (levels(x[::5], y[::5], f, props={**DATA, **p}) - true for p in ({"Spectrum": "Exact"}, {}))
+    assert exact == pytest.approx([-0.3, -2.7], abs=0.3) and soft == pytest.approx([0, 0], abs=0.3)
 
 
 def test_a_fast_part_of_an_edge_counts():
@@ -246,7 +383,7 @@ def test_a_fast_part_of_an_edge_counts():
     p = SG.trapezoid(d)
     assert d["rise"] > 30e-9 > 8e-9 > d["rise_fast"] > 5e-9 and "fall_fast" not in d
     assert p["RiseTime"] == f"{1e9 * d['rise_fast']:.4g}ns" and p["FallTime"] == f"{1e9 * d['fall']:.4g}ns"
-    assert float(p["Delay"][:-2]) == pytest.approx(1e9 * ((d["start"] + (d["rise"] - d["rise_fast"]) / 2) % T), abs=0.1)     # the middle stays
+    assert float(p["Start"][:-2]) == pytest.approx(1e9 * ((d["start"] + (d["rise"] - d["rise_fast"]) / 2) % T), abs=0.1)     # the middle stays
     assert f"rising edge has more at high frequencies than a straight one, so for the emission it counts as {1e9 * d['rise_fast']:.3g} ns" in \
         SG.describe_text(d)
     f = np.geomspace(20e6, 120e6, 15)

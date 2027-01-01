@@ -1,0 +1,956 @@
+{
+ "name": "TDR_Launch",
+ "designs": [
+  {
+   "name": "KnownStep",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "w": "10mm",
+    "h": "2mm",
+    "L": "40mm"
+   },
+   "objects": [
+    {
+     "name": "Air1",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "0,0,0",
+        "XSize": "w",
+        "YSize": "L",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "air",
+     "solve_inside": true,
+     "model": true,
+     "color": "#e6f2ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Dielectric",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "0,L,0",
+        "XSize": "w",
+        "YSize": "L",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "Diel225",
+     "solve_inside": true,
+     "model": true,
+     "color": "#bebebe",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Air2",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "0,2*L,0",
+        "XSize": "w",
+        "YSize": "L",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "air",
+     "solve_inside": true,
+     "model": true,
+     "color": "#e6f2ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "SideWalls",
+     "kind": "Perfect H",
+     "props": {},
+     "faces": [
+      {
+       "obj": "Air1",
+       "face": 0,
+       "sig": [
+        0.0,
+        0.02,
+        0.001,
+        -1.0,
+        0.0,
+        0.0,
+        8e-05,
+        1.0
+       ]
+      },
+      {
+       "obj": "Air1",
+       "face": 1,
+       "sig": [
+        0.01,
+        0.02,
+        0.001,
+        1.0,
+        0.0,
+        0.0,
+        8e-05,
+        1.0
+       ]
+      },
+      {
+       "obj": "Dielectric",
+       "face": 0,
+       "sig": [
+        0.0,
+        0.060000000000000005,
+        0.001,
+        -1.0,
+        0.0,
+        0.0,
+        8e-05,
+        1.0
+       ]
+      },
+      {
+       "obj": "Dielectric",
+       "face": 1,
+       "sig": [
+        0.01,
+        0.060000000000000005,
+        0.001,
+        1.0,
+        0.0,
+        0.0,
+        8e-05,
+        1.0
+       ]
+      },
+      {
+       "obj": "Air2",
+       "face": 0,
+       "sig": [
+        0.0,
+        0.1,
+        0.001,
+        -1.0,
+        0.0,
+        0.0,
+        7.999999999999999e-05,
+        1.0
+       ]
+      },
+      {
+       "obj": "Air2",
+       "face": 1,
+       "sig": [
+        0.01,
+        0.1,
+        0.001,
+        1.0,
+        0.0,
+        0.0,
+        7.999999999999999e-05,
+        1.0
+       ]
+      }
+     ],
+     "objects": [],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "1",
+     "kind": "Wave Port",
+     "props": {
+      "PortNumber": "1",
+      "NumberOfModes": "1",
+      "ModeType": "TEM",
+      "ImpedanceDefinition": "Zpv",
+      "IntegrationLine": "w/2,0,0;w/2,0,h",
+      "Renormalize": "False",
+      "RenormImpedance": "50ohm",
+      "Deembed": "False",
+      "DeembedDistance": "0",
+      "ReferenceConductor": ""
+     },
+     "faces": [
+      {
+       "obj": "Air1",
+       "face": 2,
+       "sig": [
+        0.005,
+        0.0,
+        0.001,
+        0.0,
+        -1.0,
+        0.0,
+        2e-05,
+        1.0
+       ]
+      }
+     ],
+     "objects": [],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "2",
+     "kind": "Wave Port",
+     "props": {
+      "PortNumber": "2",
+      "NumberOfModes": "1",
+      "ModeType": "TEM",
+      "ImpedanceDefinition": "Zpv",
+      "IntegrationLine": "w/2,3*L,0;w/2,3*L,h",
+      "Renormalize": "False",
+      "RenormImpedance": "50ohm",
+      "Deembed": "False",
+      "DeembedDistance": "0",
+      "ReferenceConductor": ""
+     },
+     "faces": [
+      {
+       "obj": "Air2",
+       "face": 3,
+       "sig": [
+        0.005,
+        0.12000000000000001,
+        0.001,
+        0.0,
+        1.0,
+        0.0,
+        2e-05,
+        1.0
+       ]
+      }
+     ],
+     "objects": [],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "10GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "4",
+      "MaximumDeltaS": "0.01",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Interpolating",
+        "Distribution": "Linear Count",
+        "Start": "0.1GHz",
+        "Stop": "10GHz",
+        "Step": "0.1GHz",
+        "Count": "100",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "emissions": [],
+   "reports": [
+    {
+     "name": "TDR 1",
+     "kind": "TDR",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "TDRZ(1)"
+     ],
+     "props": {}
+    },
+    {
+     "name": "TDR Table 1",
+     "kind": "TDR Table",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "TDRZ(1)",
+      "TDRZ(2)"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  },
+  {
+   "name": "CoaxLaunch",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "h": "0.508mm",
+    "w": "1.1mm",
+    "r_pin": "0.4mm",
+    "r_coax": "1.34mm",
+    "r_gap": "0.6mm",
+    "r_pad": "0.6mm",
+    "L_coax": "6mm",
+    "L": "12mm",
+    "B": "8mm",
+    "back": "4mm",
+    "H_air": "4mm"
+   },
+   "objects": [
+    {
+     "name": "Coax",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "0,0,-L_coax",
+        "Axis": "Z",
+        "Radius": "r_coax",
+        "Height": "L_coax",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Pin",
+        "KeepOriginals": "True"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "Teflon (tm)",
+     "solve_inside": true,
+     "model": true,
+     "color": "#f0f0f0",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Substrate",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-B/2,-back,0",
+        "XSize": "B",
+        "YSize": "back+L",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Pin",
+        "KeepOriginals": "True"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "Rogers RO4350B (tm)",
+     "solve_inside": true,
+     "model": true,
+     "color": "#6a7f3a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Air",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-B/2,-back,h",
+        "XSize": "B",
+        "YSize": "back+L",
+        "ZSize": "H_air"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "air",
+     "solve_inside": true,
+     "model": true,
+     "color": "#e6f2ff",
+     "transparency": 0.9,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Pin",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "0,0,-L_coax",
+        "Axis": "Z",
+        "Radius": "r_pin",
+        "Height": "L_coax+h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "pec",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d6a45c",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Ground",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-B/2,-back,0",
+        "Axis": "Z",
+        "XSize": "B",
+        "YSize": "back+L",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Opening",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Opening",
+     "history": [
+      {
+       "kind": "CreateCircle",
+       "props": {
+        "CenterPosition": "0,0,0",
+        "Axis": "Z",
+        "Radius": "r_gap",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Ground",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Trace",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-w/2,0,h",
+        "Axis": "Z",
+        "XSize": "w",
+        "YSize": "L-1mm",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "Pad",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Pad",
+     "history": [
+      {
+       "kind": "CreateCircle",
+       "props": {
+        "CenterPosition": "0,0,h",
+        "Axis": "Z",
+        "Radius": "r_pad",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Trace",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Port2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-w/2,L-1mm,0",
+        "Axis": "Y",
+        "XSize": "w",
+        "YSize": "1",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "PerfE_Ground",
+     "kind": "Perfect E",
+     "props": {
+      "InfGroundPlane": "False"
+     },
+     "faces": [],
+     "objects": [
+      "Ground"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "PerfE_Trace",
+     "kind": "Perfect E",
+     "props": {
+      "InfGroundPlane": "False"
+     },
+     "faces": [],
+     "objects": [
+      "Trace"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Rad_Air",
+     "kind": "Radiation",
+     "props": {
+      "Order": "First order",
+      "FarFieldReference": "True"
+     },
+     "faces": [
+      {
+       "obj": "Air",
+       "face": 5,
+       "sig": [
+        1.965116437629977e-19,
+        0.004,
+        0.004508,
+        0.0,
+        0.0,
+        1.0,
+        0.000128,
+        1.0
+       ]
+      }
+     ],
+     "objects": [],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "Coax",
+     "kind": "Wave Port",
+     "props": {
+      "PortNumber": "1",
+      "NumberOfModes": "1",
+      "ModeType": "TEM",
+      "ImpedanceDefinition": "Zpv",
+      "IntegrationLine": "r_pin,0,-L_coax;r_coax,0,-L_coax",
+      "Renormalize": "False",
+      "RenormImpedance": "50ohm",
+      "Deembed": "False",
+      "DeembedDistance": "0",
+      "ReferenceConductor": ""
+     },
+     "faces": [
+      {
+       "obj": "Coax",
+       "face": 2,
+       "sig": [
+        -5.421010862427522e-19,
+        4.8668971304894914e-20,
+        -0.006000000000000001,
+        0.0,
+        0.0,
+        -1.0,
+        5.138388944211465e-06,
+        1.0000000000000002
+       ]
+      }
+     ],
+     "objects": [],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Microstrip",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "2",
+      "Impedance": "50ohm",
+      "IntegrationLine": "0,L-1mm,0;0,L-1mm,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "Port2"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "20GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "8",
+      "MaximumDeltaS": "0.01",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Interpolating",
+        "Distribution": "Linear Count",
+        "Start": "0.1GHz",
+        "Stop": "20GHz",
+        "Step": "0.1GHz",
+        "Count": "200",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "emissions": [],
+   "reports": [
+    {
+     "name": "TDR 1",
+     "kind": "TDR",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "TDRZ(1)"
+     ],
+     "props": {}
+    },
+    {
+     "name": "TDR over the Opening",
+     "kind": "TDR",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "TDRZ(1)"
+     ],
+     "props": {
+      "families": "Opening"
+     }
+    },
+    {
+     "name": "S-Parameters",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(1,1))",
+      "dB(S(2,1))"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [
+    {
+     "name": "Opening",
+     "sweeps": [
+      {
+       "variable": "r_gap",
+       "type": "Single value",
+       "start": "0.6mm",
+       "sync": ""
+      },
+      {
+       "variable": "r_gap",
+       "type": "Single value",
+       "start": "0.8mm",
+       "sync": ""
+      },
+      {
+       "variable": "r_gap",
+       "type": "Single value",
+       "start": "1mm",
+       "sync": ""
+      },
+      {
+       "variable": "r_gap",
+       "type": "Single value",
+       "start": "1.34mm",
+       "sync": ""
+      }
+     ],
+     "setups": [
+      "Setup1"
+     ],
+     "calcs": [],
+     "props": {
+      "SaveFields": "False",
+      "ParallelVariations": "1"
+     }
+    }
+   ],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  }
+ ],
+ "variables": {},
+ "materials": [
+  {
+   "name": "Diel225",
+   "permittivity": "2.25",
+   "permeability": "1",
+   "conductivity": "0",
+   "loss_tangent": "0",
+   "magnetic_loss_tangent": "0",
+   "color": "#bebebe",
+   "pec": false,
+   "library": "Project",
+   "description": "",
+   "dispersion": "None",
+   "measured_frequency": "1GHz",
+   "eps_static": "4.6",
+   "eps_infinity": "4.2",
+   "relaxation_frequency": "1GHz",
+   "refractive_index": "1.5",
+   "extinction": "0",
+   "sellmeier_b": "",
+   "sellmeier_c": "",
+   "anisotropic": false,
+   "permittivity_tensor": "",
+   "permeability_tensor": "",
+   "loss_tangent_tensor": "",
+   "emsutil_key": ""
+  }
+ ],
+ "open_design": "",
+ "format": "hertzon-project",
+ "version": 3
+}

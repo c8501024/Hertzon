@@ -255,8 +255,8 @@ solves start immediately. On Linux without a desktop, run under `xvfb-run`.
 3. Select faces (**F**) or objects (**O**) and assign **Boundaries** (Perfect E/H, Finite
    Conductivity, Impedance, Lumped RLC, Radiation, PML, Symmetry) and **Excitations** (Wave Port,
    Lumped Port, Incident Plane Wave). With Symmetry boundaries a half or quarter model is enough for the
-   far field, which includes the mirror images; a port cut by the plane is still referred to the
-   impedance of the half port ([BACKLOG.md](BACKLOG.md)). Primary / Secondary (periodic) boundaries make
+   far field, which includes the mirror images; the impedance multiplier of the boundary (2 for Perfect E, 0.5 for
+   Perfect H) refers a port cut by the plane to the full structure. Primary / Secondary (periodic) boundaries make
    the model a unit cell of an infinite array, with the scan angle on the Secondary boundaries; Floquet
    ports above and below the cell excite and absorb the plane waves TE00 and TM00 and the grating modes.
    The **Lumped Elements** tab inserts chip resistors, inductors and capacitors (0201 to 1206 and RF
@@ -364,6 +364,7 @@ reports and field plots ready: after **Analyze All** (F5) double-click a report,
 | `examples/Dipole.hzn` | Half-wave dipole for 1 GHz with a lumped port, **Auto Open**, gain, impedance and antenna parameters; second design: the **half model with a Symmetry boundary** (Perfect H), whose far field includes the mirror image ([tutorial](docs/TUTORIAL.md#3-half-wave-dipole)) |
 | `examples/DifferentialPair.hzn` | 100 Ω edge-coupled microstrip pair on RO4350B with the **terminal solution**: one wave port per end with a terminal per trace (even and odd mode each absorbed with its own propagation constant), **differential pairs** and the mixed-mode S-parameters `S(Diff1,Diff1)`, `S(Comm1,Diff1)`, sweep 1-12 GHz ([tutorial](docs/TUTORIAL.md#9-a-differential-pair-with-the-terminal-solution)) |
 | `examples/GroundedCPW.hzn` | 50 Ω **grounded coplanar waveguide** on RO4350B with a **wave port** at each end: the top grounds reach the perfectly conducting side walls, so each port face sees the trace and one ground, and a drawn **Integration Line** (trace to ground plane) sets the line impedance; S-parameters, Zo and Gamma 1-20 GHz |
+| `examples/TDR_Launch.hzn` | **TDR report**: impedance over the round-trip time from S-parameters; a parallel-plate line with known impedances (75.3 / 50.2 / 75.3 Ω) and a **coax-to-microstrip launch** whose ground opening is tuned with a parametric sweep ([tutorial](docs/TUTORIAL.md#23-tdr-of-a-coax-to-microstrip-launch)) |
 | `examples/FSS_UnitCell.hzn` | Frequency selective surface: a cross dipole on RO3003 as the **periodic unit cell** of an infinite array (Primary / Secondary boundaries, scan angle `scan_theta`), **Floquet ports** below and above with TE00 and TM00, transmission and reflection 6-18 GHz |
 | `examples/GerberTestBoard.hzn` | Two-layer board with copper shapes, cut-outs, a via (grouped with its pad) and holes: the test case of **File > Export > Gerber** ([docs](docs/GERBER_EXPORT.md)) |
 | `examples/StubFilter.hzn` | **Circuit design**: a 2.45 GHz band-stop filter of two open microstrip stubs on RO4350B with automatic tee junctions, analyzed in a moment, and its **3D layout** created from the schematic (every dimension a variable), solved full-wave and tuned ([tutorial](docs/TUTORIAL.md#11-a-stub-filter-as-a-circuit-and-its-3d-layout), [docs](docs/CIRCUIT.md)) |
