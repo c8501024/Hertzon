@@ -456,8 +456,8 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
     elif not open_bc:
         add("Boundaries and Excitations", "ok", "Outer boundary is Perfect E (closed problem)")
         from ..solver import scaling
-        if ports and scaling.enlarged(design, ev).enlarged != 1 and \
-                any(s.props.get("PortsOnly") != "True" for s in design.setups):
+        if any(e.kind == "Wave Port" and e.enabled for e in design.excitations) and \
+                scaling.enlarged(design, ev).enlarged != 1 and any(s.props.get("PortsOnly") != "True" for s in design.setups):
             add("Boundaries and Excitations", "warning", "The outer walls are perfect conductors: light radiated by a "
                 "bend, a taper or a splitter stays in the model, and its loss comes out too small. Assign Radiation or "
                 "PML to the outer faces of the cladding (the ports may lie on them)")

@@ -223,6 +223,7 @@
     }
    ],
    "spheres": [],
+   "emissions": [],
    "reports": [
     {
      "name": "Effective Index",
@@ -480,6 +481,7 @@
     }
    ],
    "spheres": [],
+   "emissions": [],
    "reports": [
     {
      "name": "Effective Index",

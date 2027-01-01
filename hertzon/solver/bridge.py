@@ -1677,7 +1677,8 @@ class Bridge:
             elif e.kind == "Lumped Port" and np.imag(lumped_impedance(ev, p)):
                 renorm, renorm_ohm = p.get("Impedance"), ohm_json(lumped_impedance(ev, p))
             self.port_map.append({"name": e.name, "number": num, "kind": e.kind, "modes": modes,
-                                  "mode_names": FLOQUET_MODES[:modes] if e.kind == "Floquet Port" else None,
+                                  "mode_names": (FLOQUET_MODES + [f"Mode{i}" for i in range(3, modes + 1)])[:modes]
+                                  if e.kind == "Floquet Port" else None,
                                   "renorm": renorm, "renorm_ohm": renorm_ohm,
                                   "deembed": ev.length(p["DeembedDistance"]) if p.get("Deembed") == "True" else 0.0,
                                   **(parasitics if e.kind == "Lumped Port" else {})})
@@ -1703,6 +1704,9 @@ class Bridge:
             self.store.write_json("terminals.json", term.info())
         else:
             (self.store.folder / "terminals.json").unlink(missing_ok=True)
+        self.write_port_map()
+
+    def write_port_map(self) -> None:
         self.store.write_json("ports.json", self.port_map)
         # a port with several terminals: the fields are stored per terminal (1 W incident on the terminal, the
         # other terminals terminated in their reference impedances), so Edit Sources can drive a differential
@@ -1822,6 +1826,7 @@ class Bridge:
         ordered by their cutoff at the highest frequency. Every mode is absorbed with its own propagation
         constant, also at oblique incidence. The port face has to be normal to z."""
         import gmsh
+        from . import periodic as PER
         if self.cell is None:
             raise RuntimeError(f"Floquet port '{e.name}' needs a periodic cell: assign Primary / Secondary "
                                "boundary pairs to the side faces")
@@ -1831,8 +1836,25 @@ class Bridge:
                                "angles are measured from z)")
         p, ev = e.props, self.ev
         n = max(1, ev.integer(p.get("NumberOfModes", "2") or "2"))
-        er = ev.value(p.get("Permittivity", "1") or "1")
-        return self.m.mw.bc.floquet_port(sel, num, number_of_modes=n, er=er)
+        behind = float(np.real(self.materials_behind(tags)[0][0].er.scalar(adaptive_frequencies(self.setup, ev)[0])))
+        er = ev.value(p["Permittivity"]) if p.get("Permittivity", "").strip() else behind
+        if abs(er - behind) > 0.02 * behind:
+            warn(f"Floquet port '{e.name}': the material behind it has the permittivity {behind:.4g}, its Medium permittivity is "
+                 f"{er:.4g}. The port reflects a part of the waves. Leave the field empty to use that of the material")
+        port = self.m.mw.bc.floquet_port(sel, num, number_of_modes=n, er=er)
+        port.lattice = PER.lattice(self.cell)
+        if port.lattice is None:
+            if n > 2:
+                raise RuntimeError(f"Floquet port '{e.name}': the grating modes (more than two) need a cell that repeats in two "
+                                   "directions, a Primary / Secondary pair for each")
+            return port
+        f, r = highest_frequency(self.design, self.setup, ev), range(-9, 10)
+        orders = [(a, b) for a in r for b in r if port.order_direction(f, a, b) is not None]
+        if 2 * len(orders) > max(n, 2):
+            warn(f"Floquet port '{e.name}': waves leave the cell in {len(orders)} directions at {scaling.freq_text(f)}, the orders "
+                 f"{', '.join(map(str, orders[:9]))}. Set Number of modes to {2 * len(orders)} (two per order); the port "
+                 "reflects a part of the orders that it does not have")
+        return port
 
     def back_port_with_void(self, port: str, tags: list[int]) -> None:
         """A wave port on a face of a PEC solid (e.g. the bottom of a coax bore in a metal body) has the
@@ -2490,7 +2512,21 @@ class Bridge:
         emit("done", elapsed=time.time() - self.t0)
         hard_exit()
 
+    def name_grating_modes(self) -> None:
+        """Floquet ports with more than TE00 and TM00: the solver chooses their grating modes at the highest frequency of a
+        run. TEm10 is the order -1 along the first period (a name for report expressions has no minus sign)."""
+        from emerge._emerge.physics.microwave.bcs.port_bcs import FloquetPort
+        names = {}
+        for bc in self.m.mw.bc.oftype(FloquetPort):
+            if len(bc.port_modes) > 2:
+                names[bc.port_number] = [f"{pol}{a}{b}".replace("-", "m") for _, a, b, pol in bc.floquet_modes()]
+        if any(names.get(q["number"], q["mode_names"]) != q["mode_names"] for q in self.port_map if "mode_names" in q):
+            for q in self.port_map:
+                q["mode_names"] = names.get(q["number"], q["mode_names"])
+            self.write_port_map()
+
     def save_s(self, name: str, f, S, z0, solved=None, ports_only: bool = False) -> None:
+        self.name_grating_modes()
         gamma, zo = port_data(f)
         if MODE_LINES and TERMINALS is None and zo is not None and len(zo):
             # the renormalization refers a mode with its own Integration Line to its Zo along that line

@@ -7,9 +7,9 @@ the GitHub release notes.
 
 ### Added
 - **Integrated optics, first step:** dielectric waveguides and small components at optical wavelengths, solved with the 3D FEM
-  and compared with a 2D mode solver, FDTD and the Mie series ([docs](docs/PHOTONICS.md)). Five examples under File > Open
-  Example: `Photonics_StripWaveguide`, `Photonics_RibWaveguide`, `Photonics_NitrideWaveguide`, `Photonics_Bend90` and
-  `Photonics_DirectionalCoupler`.
+  and compared with a 2D mode solver, FDTD, coupled wave analysis and the Mie series ([docs](docs/PHOTONICS.md)). Six examples
+  under File > Open Example: `Photonics_StripWaveguide`, `Photonics_RibWaveguide`, `Photonics_NitrideWaveguide`,
+  `Photonics_Bend90`, `Photonics_DirectionalCoupler` and `Photonics_GratingMirror`.
   - A frequency can be given as a wavelength in vacuum (`1550nm`), also as Start, Stop and Step of a sweep. The model unit can
     be nm. Reports of light are drawn over the wavelength or over the frequency in THz (**X axis**), with markers and export.
   - Materials have two optical models: refractive index with extinction, and the Sellmeier equation. The library has silicon,
@@ -21,6 +21,7 @@ the GitHub release notes.
     exported and imported. Models below 10 THz are solved as before.
   - Radiation and PML end a model in its own material, such as the glass around a silicon core. Validate warns when light that a
     bend or a splitter radiates cannot leave the model.
+  - The AI assistants know how such a model is built, and read the effective and group index of the modes over the wavelength.
 - **Radiated emission of power boards (experimental):** the field of a switching converter at 10 m, 3 m or any other distance against
   the limit line of EN 55032, EN 55011, EN IEC 61000-6-3 and -6-4, FCC Part 15 or your own, each with its use, such as
   *(industrial)*. Right-click **Results > EMC Test...**, choose the standard, the distance and how the board lies on the table (with a
@@ -78,6 +79,9 @@ the GitHub release notes.
 - **Field plots on a symmetry plane:** a plot on a plane that lies exactly in an outer face of the model, such as XY at the
   symmetry plane of a half model, showed only a few spots of the field or nothing. It covers the whole plane now.
 - **PML on a dielectric object:** the object and its layers became air. Both keep the material of the object.
+- **Floquet ports:** grating modes, a **Number of modes** above two, stopped the solution with an error. A port in a material such
+  as a substrate takes its permittivity from there; it counted as air and reflected a part of the waves. The log names the
+  diffraction orders that a port does not have.
 - **Validate through the MCP server:** two overlapping bodies of the same material no longer count as a possible conflict.
 - **Port Field Display:** a port with the impedance definition Zwave shows that impedance, like Solution Data. After a sweep with
   **Solve Ports Only** every frequency has its own mode fields; those of the last frequency were shown for all.

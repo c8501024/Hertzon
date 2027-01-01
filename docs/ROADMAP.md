@@ -92,8 +92,8 @@ touch the EMerge core should go upstream to EMerge, so that Hertzon does not dep
   with its own propagation constant, see [EMERGE_CHANGES.md](EMERGE_CHANGES.md)).
 - [ ] **1.2 Periodic boundaries (L).** Primary/secondary boundaries, Floquet ports, impedance
   multiplier for symmetry. Done so far: periodic cells from Primary / Secondary pairs with scan angles or
-  phase delays, Floquet ports with TE00 and TM00. Open: higher Floquet modes, TM00 at oblique incidence,
-  rotated periodicity, impedance multiplier. *Used by arrays, metamaterials and step 6 (grating couplers).*
+  phase delays, Floquet ports with TE00, TM00 and grating modes. Open: rotated periodicity, impedance
+  multiplier. *Used by arrays, metamaterials and step 6 (grating couplers).*
 - [ ] **1.3 Dispersive and anisotropic materials (M).** Debye, Djordjevic-Sarkar, Drude/Lorentz,
   tensors. *Used by steps 2 and 6.*
 - [ ] **1.4 Field post-processing (M–L).** Fields calculator, losses, quality factor Q, field export,
@@ -227,8 +227,9 @@ problems for wave ports and is the natural starting point.
   *Needs 0.3.*
 - [ ] **6.4 3D devices (L).** FEM for compact structures such as ring resonators, couplers and grating
   couplers (with periodicity from 1.2); FDTD for larger ones through openEMS or MEEP. *Needs 1.2, 2.* Started: bends and
-  directional couplers up to some ten µm with the 3D FEM, compared with MEEP ([docs](PHOTONICS.md#accuracy)). Open:
-  other light than the port modes is reflected at a port, rings, grating couplers and FDTD.
+  directional couplers up to some ten µm and gratings as periodic cells with the 3D FEM, compared with MEEP and RCWA
+  ([docs](PHOTONICS.md#accuracy)). Open: other light than the port modes is reflected at a port, rings, grating
+  couplers and FDTD.
 - [ ] **6.5 Eigenmode expansion (L).** For long, slowly varying structures such as tapers and MMI
   couplers. *Needs 6.2.*
 - [ ] **6.6 Photonic circuits (M).** Device S-matrices as blocks in the circuit design from step 3.

@@ -305,6 +305,7 @@
     }
    ],
    "spheres": [],
+   "emissions": [],
    "reports": [
     {
      "name": "Transmission",
@@ -597,6 +598,7 @@
     }
    ],
    "spheres": [],
+   "emissions": [],
    "reports": [
     {
      "name": "Index Difference",

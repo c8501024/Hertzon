@@ -1,0 +1,484 @@
+{
+ "name": "Photonics_GratingMirror",
+ "designs": [
+  {
+   "name": "Grating",
+   "units": "um",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "P": "650nm",
+    "w": "420nm",
+    "h": "400nm",
+    "len": "150nm",
+    "air": "0.8um",
+    "scan_theta": "0deg"
+   },
+   "objects": [
+    {
+     "name": "Cell",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-P/2,-len/2,-air",
+        "XSize": "P",
+        "YSize": "len",
+        "ZSize": "2*air+h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#e6f2ff",
+     "transparency": 0.9,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Bar",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-w/2,-len/2,0um",
+        "XSize": "w",
+        "YSize": "len",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Side_Primary_X",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-P/2,-len/2,-air",
+        "Axis": "X",
+        "XSize": "1",
+        "YSize": "len",
+        "ZSize": "2*air+h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.9,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Side_Secondary_X",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "P/2,-len/2,-air",
+        "Axis": "X",
+        "XSize": "1",
+        "YSize": "len",
+        "ZSize": "2*air+h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.9,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Side_Primary_Y",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-P/2,-len/2,-air",
+        "Axis": "Y",
+        "XSize": "P",
+        "YSize": "1",
+        "ZSize": "2*air+h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.9,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Side_Secondary_Y",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-P/2,len/2,-air",
+        "Axis": "Y",
+        "XSize": "P",
+        "YSize": "1",
+        "ZSize": "2*air+h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.9,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortFace1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-P/2,-len/2,-air",
+        "Axis": "Z",
+        "XSize": "P",
+        "YSize": "len",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.9,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortFace2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-P/2,-len/2,air+h",
+        "Axis": "Z",
+        "XSize": "P",
+        "YSize": "len",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.9,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "Primary_X",
+     "kind": "Primary",
+     "props": {
+      "UVector": "-P/2,-len/2,-air;-P/2,len/2,-air"
+     },
+     "faces": [],
+     "objects": [
+      "Side_Primary_X"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Secondary_X",
+     "kind": "Secondary",
+     "props": {
+      "Primary": "Primary_X",
+      "UVector": "P/2,-len/2,-air;P/2,len/2,-air",
+      "PhaseMode": "Scan Angles",
+      "ScanTheta": "scan_theta",
+      "ScanPhi": "0deg",
+      "PhaseDelay": "0deg"
+     },
+     "faces": [],
+     "objects": [
+      "Side_Secondary_X"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Primary_Y",
+     "kind": "Primary",
+     "props": {
+      "UVector": "-P/2,-len/2,-air;P/2,-len/2,-air"
+     },
+     "faces": [],
+     "objects": [
+      "Side_Primary_Y"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Secondary_Y",
+     "kind": "Secondary",
+     "props": {
+      "Primary": "Primary_Y",
+      "UVector": "-P/2,len/2,-air;P/2,len/2,-air",
+      "PhaseMode": "Scan Angles",
+      "ScanTheta": "scan_theta",
+      "ScanPhi": "0deg",
+      "PhaseDelay": "0deg"
+     },
+     "faces": [],
+     "objects": [
+      "Side_Secondary_Y"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "Below",
+     "kind": "Floquet Port",
+     "props": {
+      "PortNumber": "1",
+      "NumberOfModes": "2",
+      "Permittivity": ""
+     },
+     "faces": [],
+     "objects": [
+      "PortFace1"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Above",
+     "kind": "Floquet Port",
+     "props": {
+      "PortNumber": "2",
+      "NumberOfModes": "2",
+      "Permittivity": ""
+     },
+     "faces": [],
+     "objects": [
+      "PortFace2"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [
+    {
+     "name": "Core_Mesh",
+     "kind": "Length Based Inside Selection",
+     "props": {
+      "MaxLength": "80nm",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Bar"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Cell_Mesh",
+     "kind": "Length Based Inside Selection",
+     "props": {
+      "MaxLength": "200nm",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Cell"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "1550nm",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "3",
+      "MaximumDeltaS": "0.01",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Discrete",
+        "Distribution": "Linear Step",
+        "Start": "1300nm",
+        "Stop": "1800nm",
+        "Step": "10nm",
+        "Count": "101",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "emissions": [],
+   "reports": [
+    {
+     "name": "Reflected Power",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "mag(S(Below_TM00,Below_TM00))^2",
+      "mag(S(Below_TE00,Below_TE00))^2"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Transmission",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(Above_TM00,Below_TM00))",
+      "dB(S(Above_TE00,Below_TE00))"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [
+    {
+     "name": "Mag_E_Cut",
+     "quantity": "Mag_E",
+     "solution": "Setup1 : LastAdaptive",
+     "faces": [],
+     "objects": [],
+     "plane": "XZ@0",
+     "props": {
+      "port": "2",
+      "freq": "0",
+      "phase": "0"
+     }
+    }
+   ],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  }
+ ],
+ "variables": {},
+ "materials": [],
+ "open_design": "",
+ "format": "hertzon-project",
+ "version": 2
+}

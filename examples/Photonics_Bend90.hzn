@@ -399,6 +399,7 @@
     }
    ],
    "spheres": [],
+   "emissions": [],
    "reports": [
     {
      "name": "Bend Loss",

@@ -12,6 +12,7 @@ from hertzon.solver import bridge, scaling
 from hertzon.solver.results import effective_index, results_dir
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+pytestmark = pytest.mark.usefixtures("mesh_sizes_restored")
 
 
 @pytest.fixture(scope="module")

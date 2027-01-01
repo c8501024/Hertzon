@@ -22,7 +22,7 @@ import numpy as np
 from ..model import schema
 from ..model.design import (Project, Design, Command, Assignment, FaceRef, Setup, Sweep, InfiniteSphere, CoordSys,
                             Report, FieldPlot, FieldExpression, Optimization, ParametricSetup, project_from_dict)
-from ..model.expr import LENGTH_UNITS
+from ..model.expr import C0, LENGTH_UNITS, OPTICAL_HZ
 from ..solver import sweeps as sweeps_mod
 from ..model.materials import OPTICAL_MODELS, parse_color
 from . import live
@@ -92,7 +92,8 @@ Conventions
 - Light (from 10 THz): units nm or um; a frequency can be a wavelength in vacuum ("1550nm"). Materials silicon_optical,
   silica_optical, silicon_nitride_optical, or add_material with n and k. A Wave Port over core and cladding with the setup
   property PortsOnly is a mode solver (traces re(Neff(1)), Ng(1)). In 3D assign Radiation to the outer faces of the cladding
-  and give a port behind a bend several modes. Start from open_example Photonics_StripWaveguide or Photonics_Bend90.
+  and give a port behind a bend several modes. Gratings: one cell with Primary, Secondary and Floquet Port. Start from
+  open_example Photonics_StripWaveguide, Photonics_Bend90 or Photonics_GratingMirror.
 - Solution frequency: the operating frequency (antennas) or the highest frequency of interest (filters).
   Keep MaximumPasses and MaximumRefinement moderate at first; large models take minutes to hours.
 - Objects consumed by a boolean (Subtract tools ...) disappear from the model but stay in the history.
@@ -2396,25 +2397,62 @@ def _segments(f, y, level):
     return out
 
 
+def _nm(f: float) -> float:
+    return _r(C0 / f * 1e9)
+
+
+def _mode_indices(data: dict, rows: list[dict]) -> dict:
+    """Light: the effective and the group index of the first two modes of every wave port, at up to 21 wavelengths."""
+    from ..solver.results import effective_index, group_index
+    f = np.asarray(data["freq"], float)
+    k = np.unique(np.linspace(0, len(f) - 1, min(21, len(f))).astype(int))
+    n, g, modes = effective_index(data)[k], group_index(data)[k], {}
+    for i, q in enumerate(rows):
+        if q.get("kind") != "Floquet Port" and q["mode"] <= 2 and np.isfinite(n[:, i]).all():
+            modes[q["label"].replace(":Mode", "_M")] = {
+                "n_eff": [_r(x) for x in n[:, i].real],
+                **({"n_g": [_r(x, 5) for x in g[:, i]]} if np.isfinite(g[:, i]).all() else {})}
+    return {"wavelength_nm": [_nm(x) for x in f[k]], "modes": modes} if modes else {}
+
+
 def _sp_summary(data: dict) -> dict:
+    from ..solver.results import port_entries
     f = np.asarray(data["freq"], float)
     Sm = np.asarray(data["S"])
     n = Sm.shape[1]
     res = {"ports": [p.get("name") for p in data.get("ports", [])] or list(range(1, n + 1)),
            "freq_GHz": [_r(f.min() / 1e9), _r(f.max() / 1e9)], "points": len(f)}
+    rows, light = port_entries(data.get("ports", [])), f.min() >= OPTICAL_HZ
+    if light and data.get("gamma") is not None and len(rows) == np.shape(data["gamma"])[-1]:
+        res.update(_mode_indices(data, rows))
+    if data.get("ports_only"):
+        res["note"] = "Solve Ports Only: port modes and no S-parameters; fields and impedances with kind='ports'"
+        return res
+    shown = range(n)
+    if n > 8 and len(rows) == n and len(rows) > len(data["ports"]):
+        shown = [i for i, q in enumerate(rows) if q["mode"] == 1]
+        res["note"] = ("S between the first modes of the ports, " + ", ".join(f"{i + 1} = {rows[i]['label']}" for i in shown)
+                       + "; other modes with kind='sparameters', params=['S(1,2)', ...]")
+
+    def at(k):
+        return {"at_nm": _nm(f[k])} if light else {"at_GHz": _r(f[k] / 1e9)}
+
+    def low(y):
+        bands = _segments(f, y, -10)
+        return {"below_-10dB_nm": [[_nm(b * 1e9), _nm(a * 1e9)] for a, b in bands]} if light else {"below_-10dB_GHz": bands}
     params = {}
-    for i in range(n):
-        for j in range(n):
+    for i in shown:
+        for j in shown:
             y = _db(Sm[:, i, j])
             key = f"S({i + 1},{j + 1})"
             if len(f) == 1:
                 params[key] = {"dB": _r(y[0], 4), "phase_deg": _r(np.degrees(np.angle(Sm[0, i, j])), 4)}
             elif i == j:
                 k = int(np.argmin(y))
-                params[key] = {"min_dB": _r(y[k], 4), "at_GHz": _r(f[k] / 1e9), "below_-10dB_GHz": _segments(f, y, -10)}
+                params[key] = {"min_dB": _r(y[k], 4), **at(k), **low(y)}
             else:
                 k = int(np.argmax(y))
-                params[key] = {"max_dB": _r(y[k], 4), "at_GHz": _r(f[k] / 1e9), "min_dB": _r(y.min(), 4)}
+                params[key] = {"max_dB": _r(y[k], 4), **at(k), "min_dB": _r(y.min(), 4)}
     res["S"] = params
     return res
 
@@ -2492,7 +2530,7 @@ def _study_results(ctx: Ctx, name: str, kind: str, args) -> dict:
 
 
 def sp_table(f, Sm, args: dict, ev) -> list[dict]:
-    """Rows {freq_GHz, Sij_dB, Sij_deg} of S-parameters (args: params, frequencies or max_points)."""
+    """Rows {freq_GHz, Sij_dB, Sij_deg} of S-parameters (args: params, frequencies or max_points); light: wavelength_nm too."""
     f = np.asarray(f, float)
     n = Sm.shape[1]
     params = args.get("params") or [f"S{i + 1}{1}" for i in range(n)]
@@ -2504,7 +2542,7 @@ def sp_table(f, Sm, args: dict, ev) -> list[dict]:
         rows = [(f[k], k) for k in np.unique(np.linspace(0, len(f) - 1, min(m, len(f))).astype(int))]
     table = []
     for _, k in rows:
-        r = {"freq_GHz": _r(f[k] / 1e9)}
+        r = {"freq_GHz": _r(f[k] / 1e9), **({"wavelength_nm": _nm(f[k])} if f[k] >= OPTICAL_HZ else {})}
         for p, (i, j) in zip(params, ij):
             v = Sm[k, i, j]
             r[p + "_dB"] = _r(_db(v), 4)
@@ -2534,7 +2572,7 @@ def _sweep_solution(st, sols):
     """A solution with at least 3 frequencies (a sweep), else None."""
     for sol in [s for s in sols if s != "LastAdaptive"] + ["LastAdaptive"]:
         data = st.sparams(sol)
-        if data is not None and len(np.atleast_1d(data["freq"])) >= 3:
+        if data is not None and len(np.atleast_1d(data["freq"])) >= 3 and not data.get("ports_only"):
             return sol, data
     return None
 
@@ -2675,6 +2713,8 @@ def t_get_results(args):
         data = st.sparams(sol)
         if data is None:
             raise ToolError(f"No S-parameters for '{sol}'; solutions: {sols}" + ("" if sols else _unsolved(ctx, setup)))
+        if data.get("ports_only"):
+            raise ToolError(f"'{sol}' has no S-parameters: the setup solves only the port modes (PortsOnly); use kind='ports'")
         f = np.asarray(data["freq"], float)
         Sm = np.asarray(data["S"])
         out_ = {"solution": sol, "ports": Sm.shape[1], "rows": sp_table(f, Sm, args, ev)}

@@ -11,6 +11,7 @@ solver: it gives the modes with their effective index, group index and fields, a
 | `examples/Photonics_NitrideWaveguide.hzn` | Silicon nitride, 1 µm x 400 nm, quasi-TE and quasi-TM mode around 1550 nm and 1310 nm |
 | `examples/Photonics_Bend90.hzn` | Bend of 90 degrees with a radius of 2 µm and its loss; the loss against the radius (Parametric *Radius*) |
 | `examples/Photonics_DirectionalCoupler.hzn` | Two strips with a gap of 100 nm and S-bends to four ports; half of the power in each output at 1550 nm |
+| `examples/Photonics_GratingMirror.hzn` | One cell of a grating: silicon bars in air reflect more than 99 % of the light polarized across them from 1370 to 1660 nm |
 
 `python examples/make_photonics.py` makes them. All sizes are variables of the design.
 
@@ -101,6 +102,20 @@ wavelength takes about as long):
 
 Components of some ten µm are practical on a desktop computer, a ring of 100 µm is not.
 
+## Periodic structures
+
+Films, gratings and photonic crystal slabs are solved as one cell: **Primary** and **Secondary** on its sides and a **Floquet
+Port** above and below. With two modes a port has both polarizations, in the example `S(Below_TM00,Below_TM00)` with E across
+the bars and `S(Below_TE00,Below_TE00)` with E along them. The scan angles of the Secondary boundaries tilt the incident light,
+in the example with the variable `scan_theta`. The example solves 51 wavelengths in 14 s.
+
+- **Substrate.** Leave **Medium permittivity** of the port empty: the port has that of the material behind it, such as the glass
+  under a grating. The scan angle is the angle in air; in a material with the index n the light runs at sin θ / n.
+- **Diffraction orders.** A period longer than the wavelength in the material (1073 nm in glass at 1550 nm), or a shorter one with
+  tilted light, sends waves into other directions too. The log then names the orders and the **Number of modes** to set, two
+  per order. `S(Below_TE10,Above_TE00)` is the order 1 and `S(Below_TEm10,Above_TE00)` the order −1 along the first period;
+  |S|² is the power of an order that leaves the cell.
+
 ## How it is solved
 
 - **Size.** The CAD kernel takes points closer than 0.1 µm for one point. From 10 THz up Hertzon therefore builds and solves the
@@ -139,6 +154,18 @@ or finer:
 | Bend, 500 nm wide, radius 1 µm | loss | 0.45 dB | 0.42 dB |
 | Bend, 500 nm wide, radius 2 µm | loss | 0.074 dB | 0.067 dB |
 | Coupler, 450 nm wide, gap 100 nm, 3 µm long with S-bends | through / cross | −2.77 / −3.62 dB | −2.65 / −3.70 dB |
+
+Periodic structures at 1550 nm, a silicon film against the exact solution and the grating of the example against rigorous coupled
+wave analysis (grcwa). TE is the polarization with E along the bars:
+
+| Structure | Quantity | Hertzon | Reference |
+|---|---|---|---|
+| Film of 220 nm | \|S11\| | 0.0645 | 0.0639 |
+| Film of 220 nm, 30 degrees, TE and TM | \|S11\| | 0.1338, 0.0980 | 0.1334, 0.0977 |
+| Grating, TE and TM | reflected power | 0.5501, 0.9975 | 0.5491, 0.9975 |
+| Grating, 10 degrees, TE and TM | reflected power | 0.5969, 0.9891 | 0.5960, 0.9902 |
+| Bars of 600 nm x 220 nm every 1.2 µm on glass, light from the air, TE and TM | transmitted power, order 0 | 0.745, 0.513 | 0.747, 0.512 |
+| | transmitted power, orders 1 and −1 each | 0.105, 0.193 | 0.104, 0.193 |
 
 Scattering works as in the tutorial of the [radar cross section](TUTORIAL.md#4-radar-cross-section-of-a-sphere), with an
 incident plane wave and a far field setup. Spheres with one wavelength of air around them, or 300 nm for the small one, against

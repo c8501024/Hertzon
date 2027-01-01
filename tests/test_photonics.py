@@ -15,10 +15,11 @@ from hertzon.model.expr import C0, Evaluator, clean_length, clean_point, fmt_opt
 from hertzon.model.materials import SYSTEM_BY_NAME, Material, dispersive_eps
 from hertzon.model.validate import broken_body_notes, validate
 from hertzon.solver import bridge, scaling
-from hertzon.solver.results import ResultStore, effective_index, group_index
+from hertzon.solver.results import ResultStore, effective_index, group_index, row_names
 from hertzon.solver.sweeps import sweep_frequencies
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+pytestmark = pytest.mark.usefixtures("mesh_sizes_restored")
 STRIP = EXAMPLES / "Photonics_StripWaveguide.hzn"
 
 
@@ -254,16 +255,18 @@ def test_a_sheet_a_few_100_nm_away_lies_outside():
 
 def test_closed_walls_are_named():
     """Perfect conductors around a bend or a splitter keep the light it radiates in the model."""
-    p = Project.load(STRIP)
-    d = p.design("Strip")
-    def notes():
+    def notes(p, d):
         return [c.message for c in validate(p, d) if c.level == "warning" and "outer walls are perfect conductors" in
                 c.message]
-    assert not notes()
+    p = Project.load(STRIP)
+    d = p.design("Strip")
+    assert not notes(p, d)
     d.boundaries.clear()
-    assert notes()
+    assert notes(p, d)
     d.setups[0].props["PortsOnly"] = "True"             # the modes alone need no open boundary
-    assert not notes()
+    assert not notes(p, d)
+    cell = Project.load(EXAMPLES / "Photonics_GratingMirror.hzn")       # the sides repeat, the Floquet ports absorb
+    assert not notes(cell, cell.designs[0])
 
 
 def solve(tmp_path, p: Project, design: str) -> ResultStore:
@@ -391,3 +394,45 @@ def test_rib_index(tmp_path):
     p.design("Rib").setups[0].sweeps.clear()
     n = effective_index(solve(tmp_path, p, "Rib").sparams("LastAdaptive"))[0, 0].real
     assert n == pytest.approx(2.5694, abs=0.002)
+
+
+def test_grating_at_an_angle(tmp_path):
+    """One cell with Floquet ports, light at 10 degrees to the normal. RCWA (grcwa, 61 orders): 99.0 % of the power comes back
+    with E across the bars, 59.6 % with E along them."""
+    p = Project.load(EXAMPLES / "Photonics_GratingMirror.hzn")
+    d = p.designs[0]
+    d.variables["scan_theta"] = "10deg"
+    d.setups[0].sweeps.clear()
+    power = np.abs(solve(tmp_path, p, d.name).sparams("LastAdaptive")["S"][0]) ** 2
+    assert [power[1, 1], power[0, 0]] == pytest.approx([0.990, 0.596], abs=0.006)
+    assert power.sum(axis=0) == pytest.approx(np.ones(4), abs=1e-3)
+
+
+def test_grating_on_glass_with_its_orders(tmp_path, capsys):
+    """Bars every 1.2 um on glass, where the wavelength is 1073 nm: light from above also leaves in the orders -1 and 1. RCWA
+    (grcwa, 101 orders): 74.7 % straight on and 10.4 % in each order with E along the bars, 51.2 % and 19.3 % across them."""
+    em = pytest.importorskip("emerge")
+    p = Project.load(EXAMPLES / "Photonics_GratingMirror.hzn")
+    d = p.designs[0]
+    d.variables.update(P="1200nm", w="600nm", h="220nm", air="1um", len="200nm")
+    d.obj("Cell").history[0].props.update(Position="-P/2,-len/2,0um", ZSize="air+h")
+    d.add_object("CreateBox", name="Glass", material="silica_optical", Position="-P/2,-len/2,-air", XSize="P", YSize="len",
+                 ZSize="air")
+    d.mesh_ops[1].objects.append("Glass")
+    d.setups[0].sweeps.clear()
+    for e in d.excitations:
+        e.props["NumberOfModes"] = "6"
+    sp = solve(tmp_path, p, d.name).sparams("LastAdaptive")
+    assert '"level": "warning"' not in capsys.readouterr().out
+    assert row_names(sp["ports"])[:6] == [f"Below_{m}" for m in ("TE00", "TM00", "TEm10", "TMm10", "TE10", "TM10")]
+    power = np.abs(sp["S"][0, :6, 6:8]) ** 2
+    assert power[::2, 0] == pytest.approx([0.747, 0.104, 0.104], abs=0.004)
+    assert power[1::2, 1] == pytest.approx([0.512, 0.193, 0.193], abs=0.004)
+
+    def warnings(**props):
+        d.excitations[0].props.update(props)
+        with em.Simulation("warnings", save_file=False) as m:
+            bridge.Bridge(p, d, d.setups[0], tmp_path / "w").prepare(m)
+        return capsys.readouterr().out
+    assert "orders (-1, 0), (0, 0), (1, 0). Set Number of modes to 6" in warnings(NumberOfModes="2")
+    assert "has the permittivity 2.085, its Medium permittivity is 1" in warnings(Permittivity="1")

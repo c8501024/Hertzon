@@ -6,8 +6,10 @@
 * NitrideWaveguide: silicon nitride, 1 um x 400 nm, with its quasi-TE and quasi-TM mode around 1550 nm and 1310 nm.
 * Bend90: a bend of 90 degrees with a radius of 2 um and its loss.
 * DirectionalCoupler: two strips with a gap of 100 nm and S-bends to four ports, half of the power in each output.
+* GratingMirror: silicon bars in air every 650 nm, a mirror for light polarized across them from 1370 to 1660 nm.
 
-The bend and the coupler are half models: their fields are symmetric about the middle plane of the silicon.
+The bend and the coupler are half models: their fields are symmetric about the middle plane of the silicon. The grating is one
+cell of a periodic structure.
 
 Run: python examples/make_photonics.py
 """
@@ -41,9 +43,9 @@ def port(d: Design, number: int, modes: int = 1, name: str = "", **rect) -> None
     d.excitations.append(Assignment(name or str(number), "Wave Port", q, objects=[sheet.name]))
 
 
-def mesh(d: Design, cores: list[str], core: str, cladding: str) -> None:
+def mesh(d: Design, cores: list[str], core: str, cladding: str, around: str = "Cladding") -> None:
     """The longest edges in the cores and in the cladding, whose field decays within about 130 nm."""
-    for name, size, objects in (("Core_Mesh", core, cores), ("Cladding_Mesh", cladding, ["Cladding"])):
+    for name, size, objects in (("Core_Mesh", core, cores), (f"{around}_Mesh", cladding, [around])):
         q = schema.defaults(schema.MESH_OPS["Length Based Inside Selection"])
         q.update(MaxLength=size)
         d.mesh_ops.append(Assignment(name, "Length Based Inside Selection", q, objects=objects))
@@ -87,9 +89,9 @@ def parametric(d: Design, name: str, variable: str, steps: tuple[str, str, str],
                             props={"families": name, "family_x": f"var:{variable}"}))
 
 
-def field_plot(d: Design) -> None:
-    fp = FieldPlot("Mag_E_Chip", "Mag_E", "Setup1 : LastAdaptive", plane="XY@0")
-    fp.props.update(port="1", freq="0", phase="0")
+def field_plot(d: Design, name: str = "Mag_E_Chip", plane: str = "XY@0", excitation: str = "1") -> None:
+    fp = FieldPlot(name, "Mag_E", "Setup1 : LastAdaptive", plane=plane)
+    fp.props.update(port=excitation, freq="0", phase="0")
     d.field_plots.append(fp)
 
 
@@ -231,8 +233,50 @@ def coupler() -> Project:
     return p
 
 
+def grating() -> Project:
+    """One period P of bars along y, and a short piece of their length. The side faces repeat the cell, and the Floquet ports
+    below and above bring the light with E along the bars (TE00) and across them (TM00)."""
+    p = Project("Photonics_GratingMirror")
+    d = p.designs[0]
+    d.name = "Grating"
+    d.units = "um"
+    d.variables.update({"P": "650nm", "w": "420nm", "h": "400nm", "len": "150nm", "air": "0.8um", "scan_theta": "0deg"})
+    d.add_object("CreateBox", name="Cell", material="vacuum", Position="-P/2,-len/2,-air", XSize="P", YSize="len",
+                 ZSize="2*air+h").transparency = 0.9
+    solid(d, "Bar", SILICON, Position="-w/2,-len/2,0um", XSize="w", YSize="len", ZSize="h")
+
+    def sheet(name: str, position: str, axis: str, **size) -> list[str]:
+        o = d.add_object("CreateRectangle", name=name, Position=position, Axis=axis, **size)
+        o.transparency = 0.9
+        return [o.name]
+
+    for name, corner, end, axis, size in (
+            ("Primary_X", "-P/2,-len/2,-air", "-P/2,len/2,-air", "X", {"YSize": "len"}),
+            ("Secondary_X", "P/2,-len/2,-air", "P/2,len/2,-air", "X", {"YSize": "len"}),
+            ("Primary_Y", "-P/2,-len/2,-air", "P/2,-len/2,-air", "Y", {"XSize": "P"}),
+            ("Secondary_Y", "-P/2,len/2,-air", "P/2,len/2,-air", "Y", {"XSize": "P"})):
+        kind = name[:-2]
+        q = schema.defaults(schema.BOUNDARIES[kind])
+        q["UVector"] = f"{corner};{end}"
+        if kind == "Secondary":
+            q.update(Primary=f"Primary_{axis}", ScanTheta="scan_theta")
+        faces = sheet(f"Side_{name}", corner, axis, ZSize="2*air+h", **size)
+        d.boundaries.append(Assignment(name, kind, q, objects=faces))
+    for i, (name, z) in enumerate((("Below", "-air"), ("Above", "air+h")), 1):
+        q = schema.defaults(schema.EXCITATIONS["Floquet Port"])
+        q.update(PortNumber=str(i), NumberOfModes="2")
+        d.excitations.append(Assignment(name, "Floquet Port", q, objects=sheet(f"PortFace{i}", f"-P/2,-len/2,{z}", "Z",
+                                                                              XSize="P", YSize="len")))
+    mesh(d, ["Bar"], "80nm", "200nm", "Cell")
+    setup(d, "1550nm", "1300nm", "1800nm", "10nm", MaximumPasses="3", MaximumDeltaS="0.01")
+    report(d, "Reflected Power", "mag(S(Below_TM00,Below_TM00))^2", "mag(S(Below_TE00,Below_TE00))^2")
+    report(d, "Transmission", "dB(S(Above_TM00,Below_TM00))", "dB(S(Above_TE00,Below_TE00))")
+    field_plot(d, "Mag_E_Cut", "XZ@0", "2")
+    return p
+
+
 def make() -> list[Project]:
-    return [strip(), rib(), nitride(), bend(), coupler()]
+    return [strip(), rib(), nitride(), bend(), coupler(), grating()]
 
 
 if __name__ == "__main__":
