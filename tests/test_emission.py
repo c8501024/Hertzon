@@ -136,14 +136,16 @@ def test_percent_may_carry_its_sign():
 
 
 def _of_two(high="Current", low="Voltage", link="Passive", group="", ring="15", **more):
-    return _signals({"High": dict(Drive=high, Group=group, **more), "Low": dict(Drive=low, Group=group, RingAmplitude=ring), "C": dict(Drive=link)})
+    return _signals({"High": dict(Drive=high, Group=group, **{"RingAmplitude": ring, **more}), "Low": dict(Drive=low, Group=group, RingAmplitude=ring),
+                     "C": dict(Drive=link)})
 
 
 @pytest.mark.parametrize("signals, texts", [
     (_of_two(), []), (_of_two(high="Source", low="Source", link="Open"), ["Nothing is connected to C"]),
     (_of_two(high="Voltage"), ["No port has a current"]), (_of_two(high="Voltage", group="A"), ["High, Low: only voltages, which short"]),
     (_of_two(low="Current"), ["No port has a voltage"]), (_of_two(link="Open"), ["No port holds a capacitor", "Nothing is connected to C"]),
-    (_of_two(DutyCycle="0.4"), ["High: a duty cycle of 0.4 %, 40 ns"]), (_of_two(ring="0"), ["No ringing at the edges"]),
+    (_of_two(DutyCycle="0.4"), ["High: a duty cycle of 0.4 %, 40 ns"]), (_of_two(ring="0"), ["No ringing at the edges. Most"]),
+    (_of_two(RingAmplitude="0"), ["No ringing at the edges of High. Most"]),
     (_of_two(high="Source", low="Source", ring="0"), [])])        # it can ring by itself, with its impedance and the loop
 def test_what_looks_like_a_mistake_is_said(signals, texts):
     said = SG.hints(signals, ["High", "Low", "C"], EV, 1e-5)
@@ -628,6 +630,48 @@ def test_the_parts_of_two_sources_add_up(two):
     w, n = EM.port_waves(st, d, ev, "Sweep", 120e6)
     w1, w2 = (EM.port_waves(st, d, ev, "Sweep", 120e6, x)[0] for x in ("P1", "P2"))
     assert n == 12 and all(w1[m] + w2[m] == pytest.approx(w[m]) for m in w)
+
+
+def test_what_a_ringing_can_add():
+    """The allowance: the quality factor of a resonant circuit, for a ringing at any frequency up to 500 MHz."""
+    f = np.array([30e6, 100e6, 300e6, 500e6, 600e6, 700e6, 1e9])
+    for size in (10.0, 20.0, 6.0):
+        add, q = EM.ringing(f, size), 10 ** (size / 20)
+        assert np.allclose(add[:4], size) and np.all(np.diff(add) <= 0) and add[5] < 0.5 and add[6] == 0
+        assert add[4] == pytest.approx(-20 * math.log10(abs(1 - 1.2 ** 2 + 1.2j / q)))
+    assert np.all(EM.ringing(f, 0.0) == 0)
+    for text in ("-1", "70", "much"):
+        with pytest.raises(EM.EmissionError, match="llowance for ringing"):
+            EM.Site(_site(RingingAllowance=text), EV)
+    assert EM.Site(_site(RingingAllowance="6 dB"), EV).ringing == 6 and EM.Site(_site(RingingAllowance=""), EV).ringing == 0
+    assert EM.Site({k: v for k, v in _site().items() if k != "RingingAllowance"}, EV).ringing == 10       # a setup of an older file
+
+
+def test_ringing_that_is_not_in_the_signals_is_named_and_sized(two):
+    p, d, st = two
+    ev, edges = d.evaluator(p), dict(Drive="Current", RiseTime="2ns", FallTime="2ns", DutyCycle="37", Spectrum="Exact")
+    both = lambda a="0", b="0", more="1A", **k: SG.set_(d, _signals({"P1": dict(edges, High="2A", RingAmplitude=a),  # noqa: E731
+                                                                     "P2": dict(edges, High=more, RingAmplitude=b, **k)}, "10MHz"))
+    both()
+    r = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
+    assert np.all(r["Ringing"] == 10) and np.all(r["RingingAllAngles"] == 10) and (r["ringing"], r["quiet"]) == (10, [])
+    assert np.all(r["over_azimuth"](120e6)["Ringing"] == 10) and EM.worst(r, 1)[0]["Ringing"] == 10
+    assert not any("inging" in x for x in r["notes"])                                       # the verdict says it, with what it means
+    assert not EM.emission(st, d, ev, "Sweep", _site(Up="+X", RingingAllowance="0"))["Ringing"].any()
+    # one of two has a ringing: the allowance is for the other one alone, as if its current were that much higher
+    both("20")
+    r = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
+    both("20", more=f"{10 ** 0.5}A")
+    q = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
+    assert r["quiet"] == ["P2"] and r["ringing"] == 10 and 0 < r["Ringing"].min() and r["Ringing"].max() < 10
+    assert np.allclose(r["Emission"] + r["Ringing"], q["Emission"], atol=0.01)
+    assert np.allclose(r["EmissionAllAngles"] + r["RingingAllAngles"], q["EmissionAllAngles"], atol=0.01)
+    a, b = (x["over_azimuth"](120e6) for x in (r, q))
+    assert np.allclose(a["Emission"] + a["Ringing"], b["Emission"], atol=0.01)
+    assert np.allclose(a["EmissionAllAngles"] + a["RingingAllAngles"], b["EmissionAllAngles"], atol=0.01)
+    both("20", "10")                                        # both have one
+    r = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
+    assert not r["Ringing"].any() and not r["RingingAllAngles"].any() and r["ringing"] == 0
 
 
 def test_slow_switching_is_read_like_its_single_edges(two):

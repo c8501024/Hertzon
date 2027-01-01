@@ -295,6 +295,19 @@ class EmcTestDialog(QDialog):
         note.setWordWrap(True)
         note.setStyleSheet(theme.css("color:#6b7280"))
         left.addWidget(note)
+        from ..model import signals as SG
+        try:
+            s = SG.get(doc.design)
+            quiet = SG.without_ringing(s, [e.name for e in doc.design.ports()], doc.evaluator()) if s else []
+            add = EM.Site(self.base, doc.evaluator()).ringing if quiet else 0.0
+        except Exception:  # noqa: BLE001 - what is wrong is said where it is entered
+            quiet, add = [], 0.0
+        self.ringing = QLabel(f"The signals {'of ' + ', '.join(quiet[:3]) + (' and others ' if len(quiet) > 3 else ' ') if quiet else ''}have no ringing. "
+                              f"The reports show in light red that it can add about {add:g} dB around its frequency.")
+        self.ringing.setWordWrap(True)
+        self.ringing.setStyleSheet(theme.css("color:#b36b00"))
+        self.ringing.setVisible(add > 0)
+        left.addWidget(self.ringing)
         left.addStretch(1)
         self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.buttons.accepted.connect(self.accept)

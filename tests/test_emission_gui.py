@@ -76,9 +76,11 @@ def test_new_setup_report_and_delete(window):
     assert names == ["Emission_10m", "Emission_3m", "Emission_one_angle"]
 
 
-def _solved():
+def _solved(ringing=0.0):
     """An emission result: one harmonic per MHz, the peak at 148 MHz; 700 MHz only shows straight up."""
+    from hertzon.solver import emission as EM
     f = np.arange(30, 1001) * 1e6
+    ring = EM.ringing(f, ringing)
     level = 10 - 30 * abs(np.log(f / 148e6)) + np.where(f / 1e6 % 2 == 0, 0, -30)
     every = np.maximum(level + 1, np.where(abs(f - 700e6) < 1e5, 20.0, -90.0))
     lim = np.where(f <= 230e6, 30.0, 37.0)
@@ -90,7 +92,8 @@ def _solved():
         a = np.arange(361.0)
         v = 10 + 20 * np.log10(np.maximum(abs(np.cos(np.radians(a))), 1e-4))
         return {"freq": at, "measured": np.array([90.0]), "EmissionFullTurn": v, "Azimuth": a, "EmissionHorizontal": v - 5, "EmissionVertical": v, "Emission": v, "Limit": n[:361] + 30,
-                "Margin": 30 - v, "EmissionAllAngles": n[:361] + 11, "AntennaHeight": n[:361] + (height or 1)}
+                "Margin": 30 - v, "EmissionAllAngles": n[:361] + 11, "AntennaHeight": n[:361] + (height or 1), "Ringing": n[:361] + EM.ringing(at, ringing),
+                "RingingAllAngles": n[:361] + EM.ringing(at, ringing)}
 
     def pattern(at):
         t, p = np.meshgrid(np.radians(np.arange(181)), np.radians(np.arange(361)), indexing="ij")
@@ -101,7 +104,7 @@ def _solved():
             "ElevationAllAngles": n + 90, "AzimuthAllAngles": n, "over_azimuth": over, "bytes": 1,
             "EmissionFullTurn": level, "groups": ["High_side", "Low_side"], "shares": lambda k: {"High_side": 80.0, "Low_side": 20.0},
             "Emission_High_side": level - 1, "Emission_Low_side": level - 9, "pattern": pattern, "Vertical": n == 0,
-            "period": 1e-6, "solved": f[::10], "notes": []}, asked
+            "period": 1e-6, "solved": f[::10], "notes": [], "Ringing": ring, "RingingAllAngles": ring, "ringing": ringing, "quiet": []}, asked
 
 
 def test_all_angles_and_over_the_turntable(window, monkeypatch):
@@ -138,6 +141,49 @@ def test_all_angles_and_over_the_turntable(window, monkeypatch):
     assert head[-2:] == ["Share_High_side [%]", "Share_Low_side [%]"] and rows[0][-2:] == [80, 20]
     assert round(rows[0][0]) == 148 and 700 in [round(x[0]) for x in rows]
     assert all(v == round(v, 1) for x in rows for v in x[1:])                  # tenths of a dB and of a percent
+
+
+def test_ringing_that_is_missing_is_a_light_red_area(window, monkeypatch, tmp_path):
+    """Over the highest curve, in every picture and in the exported numbers, and in words with the frequencies where it would be too much."""
+    from hertzon.gui import reports as R
+    from hertzon.solver import emission as EM
+    asked = _solved()[1]
+    result = [_solved(30.0)[0]]
+    monkeypatch.setattr(EM, "emission", lambda *a, **k: result[0])
+    monkeypatch.setattr(R, "_emissions", {})
+
+    def area(tab):
+        return [c for c in tab.fig.axes[0].collections if c.get_label().startswith("Ringing")]
+
+    def shown(kind, **props):
+        window.create_report(kind, props=props)
+        return window.report_tabs[window.des.reports[-1].name]
+    tab = shown("Emission")
+    ax, (red,) = tab.fig.axes[0], area(tab)
+    assert red.get_label() == "Ringing can add 30 dB" in [t.get_text() for t in ax.get_legend().get_texts()] and 0 < red.get_alpha() < 0.3
+    x, y = red.get_paths()[0].vertices.T
+    assert y.max() == pytest.approx(40, abs=0.1) and x[y.argmax()] == pytest.approx(148) and ax.get_ylim()[1] > 40
+    assert "no ringing. It can add about 30 dB around its frequency (light red): over the limit if it rings at" in tab.info.text()
+    head, rows = tab._export_rows()
+    k = head.index("Emission+Ringing [dBµV/m]")
+    top = {round(x[k - 1]): x[k] for x in rows if np.isfinite(x[k])}
+    assert top[148] == pytest.approx(40) and top[1000] == pytest.approx(result[0]["Emission"][-1])
+    tab = shown("Emission", angles="all")                    # over all angles, not over the level of the test site
+    (red,), head = area(tab), tab._export_rows()[0]
+    assert red.get_paths()[0].vertices[:, 1].max() == pytest.approx(41, abs=0.1) and "EmissionAllAngles+RingingAllAngles [dBµV/m]" in head
+    tab.report.traces[:] = ["Margin"]                        # a margin gets smaller
+    tab.refresh()
+    (red,), head = area(tab), tab._export_rows()[0]
+    assert red.get_paths()[0].vertices[:, 1].min() == pytest.approx(-10, abs=0.1) and head[-1] == "Margin-Ringing [dB]"
+    tab = shown("Emission Angle", freq="148MHz")
+    assert len(area(tab)) == 1 and "no ringing, which can add about 30 dB at this frequency" in tab.info.text() and asked == []
+    assert "no ringing, which can add about 30 dB at this frequency" in shown("Emission Pattern", freq="148MHz").info.text()
+    head, rows = shown("Emission Table")._export_rows()
+    assert rows[0][head.index("Ringing [dB]")] == 30
+    result[0] = _solved()[0]                                 # the signals have their ringing now
+    R._emissions.clear()
+    tab = shown("Emission")
+    assert not area(tab) and "inging" not in tab.info.text() and not any("inging" in h for h in tab._export_rows()[0])
 
 
 def test_a_result_near_or_over_the_limit_is_said(window, monkeypatch):
@@ -212,7 +258,7 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
     m = QMenu()
     window._fill_report_menu(m)
     assert m.actions()[0].text() == "EMC Test..."
-    seen = []
+    seen, ringing = [], False
 
     def choose(dlg):
         dlg.show()
@@ -223,6 +269,7 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
         assert "Converted" in dlg.limit.text()
         dlg.distance.setCurrentText("3m")
         assert "Converted" not in dlg.limit.text() and "40 dBµV/m to 88 MHz" in dlg.limit.text()
+        assert dlg.ringing.isVisible() is not ringing and ("of High_side have no ringing" in dlg.ringing.text()) is not ringing
         dlg.distance.setCurrentText("three")
         assert not dlg.buttons.button(dlg.buttons.StandardButton.Ok).isEnabled()
         dlg.distance.setCurrentText("3m")
@@ -255,8 +302,9 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
     # the switches of an imported board have no levels yet: the Signals tab opens before the analysis is offered
     from hertzon.model import signals as SG
     s = SG.get(window.des)
-    s["ports"]["High_side"].update(High="", RiseTime="")
+    s["ports"]["High_side"].update(High="", RiseTime="", RingAmplitude="15%", RingFrequency="150MHz")
     SG.set_(window.des, s)
+    ringing = True
     opened = []
     monkeypatch.setattr(window, "edit_sources", lambda signals=False: opened.append((signals, len(analyzed))))
     window.emc_test()

@@ -909,6 +909,10 @@ EMISSION: list[Prop] = [
            "devices in the USA. Class A is for commercial and industrial, Class B for residential use. Custom: the points in Limit points"),
     P("LimitPoints", "text", "", label="Limit points", visible_if=("Limit", "Custom"),
       help="Frequency in MHz and field in dBuV/m at this distance, for example '30 40; 230 40; 230 47; 1000 47'"),
+    P("RingingAllowance", "float", "10", label="Allowance for ringing (dB)",
+      help="Most switches ring after an edge. While the signals have no ringing, the reports show in light red how much it can add around "
+           "its frequency, which can be any up to about 500 MHz. 10 dB are usual, 20 dB possible when little damps it. 0: none, when the "
+           "measured waveforms do not ring"),
 ]
 
 SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Planar MoM", "Electrostatic")

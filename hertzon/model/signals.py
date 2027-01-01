@@ -305,8 +305,15 @@ def unit_of(column: str) -> str:
     return "A" if re.search(r"(?:[\[(/,]|\bin\s|^)\s*(a|amps?|amperes?)\s*[\])]?\s*$|^i[a-z]?\s*\(|^i[_ ]|\bcurrent\b", column.strip(), re.I) else "V"
 
 
-def hints(signals: dict, names: list[str], ev, T: float) -> list[str]:
-    """What looks like a mistake in the signals of the ports `names`, in words."""
+def without_ringing(signals: dict, names: list[str], ev) -> list[str]:
+    """The ports of `names` whose edges do not ring: a voltage or a current as a trapezoid without it. A waveform of a file has what was
+    measured, and behind R, L and C the circuit rings by itself."""
+    return [n for n, p in _driven(signals).items() if n in names and p["Drive"] != "Source" and p["Waveform"] != "Data"
+            and not _number(n, p, ev, "RingAmplitude")]
+
+
+def hints(signals: dict, names: list[str], ev, T: float, ringing: bool = True) -> list[str]:
+    """What looks like a mistake in the signals of the ports `names`, in words. ringing: also that they have none."""
     out, driven = [], {n: p for n, p in _driven(signals).items() if n in names}
     parts: dict[str, list[str]] = {}
     for n, p in driven.items():
@@ -335,9 +342,12 @@ def hints(signals: dict, names: list[str], ev, T: float) -> list[str]:
             other.setdefault(f"{1e-3 / own:.3g} kHz", []).append(n)
     out += [f"{', '.join(x)}: the waveform switches at {f}, but the switching frequency is {1e-3 / T:.3g} kHz. Enter that of the waveform"
             for f, x in other.items()]
-    if driven and not any(p["Drive"] == "Source" or p["Waveform"] == "Data" or _number(n, p, ev, "RingAmplitude") for n, p in driven.items()):
-        out.append("No ringing at the edges. Most half bridges ring after an edge, somewhere between 30 and 300 MHz, which can raise the emission "
-                   "there by 10 dB and more: take its size, frequency and decay from an oscilloscope or a circuit simulation")
+    quiet = without_ringing(signals, names, ev) if ringing else []
+    if quiet:
+        out.append(f"No ringing at the edges{'' if len(quiet) == len(driven) else ' of ' + ', '.join(quiet)}. Most half bridges ring after an edge, between "
+                   "about 30 and 300 MHz, with a very small loop up to 500 MHz, which raises the emission there by about 10 dB, or more when "
+                   "little damps it: take its size, frequency and decay from an oscilloscope or a circuit simulation. Until then the emission reports show "
+                   "in light red what it can add")
     off = [n for n in names if (signals["ports"].get(n) or {}).get("Drive", "Open") == "Open"]
     if off:
         out.append(f"Nothing is connected to {', '.join(off)}")

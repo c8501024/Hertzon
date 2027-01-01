@@ -98,7 +98,7 @@ def test_the_test_in_words():
 def _result(level, every):
     f = np.array([50e6, 150e6, 400e6])
     lim = np.array([30.0, 30.0, 37.0])
-    return {"freq": f, "Margin": lim - level, "MarginAllAngles": lim - every, "Limit": lim}
+    return {"freq": f, "Margin": lim - level, "MarginAllAngles": lim - every, "Limit": lim, "Ringing": np.zeros(3), "ringing": 0.0, "quiet": []}
 
 
 def test_the_verdict():
@@ -116,3 +116,13 @@ def test_the_verdict():
     r = _result(np.zeros(3), np.zeros(3))
     r["Margin"] = r["MarginAllAngles"] = np.full(3, np.nan)
     assert emc.verdict(r) == "No limit line to compare with"
+
+
+def test_the_verdict_names_the_ringing_that_would_be_too_much():
+    r = {**_result(np.array([10.0, 24, 5]), np.array([10.0, 24, 5])), "Ringing": np.array([10.0, 10, 10]), "ringing": 10.0}
+    assert emc.verdict(r) == ("Below the limit: 6.0 dB margin, closest at 150 MHz. That is less than the uncertainty of a measurement (6.3 dB). The signals have "
+                              "no ringing. It can add about 10 dB around its frequency: over the limit if it rings at 150 MHz")
+    r.update(Margin=r["Margin"] + 10, quiet=["Q1", "Q2"])
+    assert emc.verdict(r).endswith("The signals have no ringing at Q1, Q2. It can add about 10 dB around its frequency: even then the board stays 6.0 dB below the limit")
+    assert emc.ringing_text({**r, "Margin": np.full(3, np.nan)}).endswith("around its frequency")
+    assert emc.ringing_text({**r, "ringing": 0.0}) == ""

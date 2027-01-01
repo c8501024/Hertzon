@@ -230,8 +230,9 @@ def emission_result(ctx, st, ev, name, label, count: int) -> dict:
     tenths = lambda x: round(float(x), 1) + 0.0  # noqa: E731  (+ 0.0: no -0.0)
 
     def level(w, more=""):
+        ring = {"margin_with_ringing_dB": tenths(w["Margin" + more] - w["Ringing" + more])} if r["ringing"] else {}
         return {"level_dBuV_per_m": tenths(w["Emission" + more]),
-                **({"limit_dBuV_per_m": tenths(w["Limit"]), "margin_dB": tenths(w["Margin" + more])} if np.isfinite(w["Limit"]) else {})}
+                **({"limit_dBuV_per_m": tenths(w["Limit"]), "margin_dB": tenths(w["Margin" + more]), **ring} if np.isfinite(w["Limit"]) else {})}
     count = max(1, min(50, count))
 
     def parts(w):
@@ -253,7 +254,8 @@ def emission_result(ctx, st, ev, name, label, count: int) -> dict:
                        "in one bandwidth are added in phase (upper bound), and dips between them that come from the duty cycle are left out. peaks_all_angles: the same for every direction of the whole "
                        "sphere, any polarization and the floor reflection at its best; shows what the test site misses. sources_percent: what each source "
                        "(ports with the same Group in set_signals, else each driven port) adds to the peak, together 100; a negative one weakens it. "
-                       + ALONE}
+                       + ("margin_with_ringing_dB: the signals have no ringing, and this is what would be left with the RingingAllowance of the emission "
+                          "setup. With the real ringing in set_signals it is computed instead. " if r["ringing"] else "") + ALONE}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -275,7 +277,8 @@ def _with_unit(x, unit: str) -> str:
 def _emc_props(args) -> dict:
     """The arguments of emc_test as properties of an emission setup."""
     out = {name: _with_unit(args[key], unit) for key, name, unit in (
-        ("distance", "Distance", "m"), ("table_height", "TableHeight", "m"), ("first_angle", "AngleStart", "deg")) if args.get(key) is not None}
+        ("distance", "Distance", "m"), ("table_height", "TableHeight", "m"), ("first_angle", "AngleStart", "deg"),
+        ("ringing_allowance", "RingingAllowance", "")) if args.get(key) is not None}
     if args.get("standard") is not None:
         out["Limit"] = str(args["standard"])
     if args.get("limit_points"):
@@ -422,6 +425,8 @@ TOOLS = [
                   "up": {"type": "string", "description": "axis of the model that points up on the table: +Z (default), -Z, +X, -X, +Y, -Y"},
                   "table_height": {"type": ["string", "number"], "description": "m, default 0.8"},
                   "metal_floor": {"type": "boolean", "description": "default true; false: a fully anechoic room, which has limits of its own in the EN standards"},
+                  "ringing_allowance": {"type": "number", "description": "dB that a ringing may add while set_signals has none (default 10; 0: none, when "
+                                        "measured waveforms do not ring)"},
                   "limit_points": {"type": "string", "description": "a limit line of your own instead of a standard: MHz and dBuV/m at this distance, "
                                    "e.g. \"30 40; 230 40; 230 47; 1000 47\""},
                   "name": {"type": "string", "description": "of the emission setup; an existing one is changed"},

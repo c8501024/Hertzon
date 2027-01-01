@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QComboBox, QLi
 
 from . import theme
 from ..model.design import Report
-from ..model.emc import UNCERTAINTY, emission_report, over_limit  # noqa: F401
+from ..model.emc import UNCERTAINTY, emission_report, over_limit, ringing_text  # noqa: F401
 from ..model.schema import limit_name
 from ..post.quantities import (NF_FUNCS, MAGNITUDE_FUNCS, quantity_meta, functions_for, phasor_value,  # noqa: F401
                                migrate_near_report, NF_QUANTITIES, nf_name, QuantityMeta)
@@ -2477,6 +2477,7 @@ class ReportWindow(QWidget):
                 curves += [(f"re({name})", xs, g.real), (f"im({name})", xs, g.imag)]
             return xlabel, curves
         from .tuning import TUNED
+        plain = []
         for tr in self.report.traces:
             for suffix, root in variations:
                 try:
@@ -2486,6 +2487,12 @@ class ReportWindow(QWidget):
                         raise
                     continue
                 curves.append((with_unit(self.doc, tr) + suffix, xs, y))
+                plain.append((tr + suffix, xs, y))
+        band = self._ringing_band(plain, data)
+        if band is not None:                    # the outer edge of the light red area
+            every = "AllAngles" if any(c[0].endswith("AllAngles") for c in plain) else ""
+            under = band[0].startswith("Margin")
+            curves.append((f"Margin{every}-Ringing{every} [dB]" if under else f"Emission{every}+Ringing{every} [dBµV/m]", band[1], band[2 if under else 3]))
         if kind not in ("Data Table", "Antenna Parameters Table", "Emission Table"):
             xlabel = p.get("xlabel") or xlabel
         return xlabel, curves
@@ -2980,6 +2987,11 @@ class ReportWindow(QWidget):
                             alpha=kw.get("alpha", 1.0), label="_nolegend_")
             colors.setdefault(tr, line.get_color())
             curves.append((tr + suffix, xs, y, target, line.get_color()))
+        band = self._ringing_band([c[:3] for c in curves], data)
+        if band is not None:                    # under the curves, in the light red of a warning
+            name, xs, lo, hi = band
+            next(c[3] for c in curves if c[0] == name).fill_between(xs, lo, hi, color=theme.ink("#c0392b"), alpha=0.14, lw=0, zorder=1,
+                                                                    label=f"Ringing can add {data['emission']['ringing']:g} dB")
         self._draw_markers(ax, curves, unit, xlabel)
         if passes:
             from matplotlib.ticker import MaxNLocator
@@ -2990,7 +3002,8 @@ class ReportWindow(QWidget):
                     flat_ylim(a, [c[2] for c in curves if c[3] is a])
         if self.report.kind == "Emission":              # the zeros between the harmonics are not the subject
             top = max(np.nanmax(c[2]) for c in curves if np.any(np.isfinite(c[2]))) if curves else 60.0
-            ax.set_ylim(max(ax.get_ylim()[0], top - 80), top + 6)
+            high = top if band is None else max(top, np.nanmax(band[3]))
+            ax.set_ylim(max(ax.get_ylim()[0], top - 80), high + 6)
         if self.report.kind == "Emission Angle":
             from matplotlib.ticker import MultipleLocator
             top = max(np.nanmax(c[2]) for c in curves if np.any(np.isfinite(c[2]))) if curves else 60.0
@@ -3044,6 +3057,21 @@ class ReportWindow(QWidget):
         self.info.setText(f"{len(data['freq'])} points, {what}"
                           "Double-click: marker. Right-click: markers, axes, traces, copy, templates.")
 
+    def _ringing_band(self, curves: list, data: dict) -> tuple | None:
+        """(trace, x, lower, upper edge) of the light red area of an emission report: what a ringing could add that is not in the signals. It
+        lies on the highest of the levels shown, or under the lowest margin. curves: [(trace, x, y)]."""
+        if self.report.kind not in ("Emission", "Emission Angle") or not data.get("emission", {}).get("ringing"):
+            return None
+        for names, sign in ((("Emission", "EmissionHorizontal", "EmissionVertical", "EmissionFullTurn", "EmissionAllAngles"), 1),
+                            (("Margin", "MarginAllAngles"), -1)):
+            shown = [c for c in curves if c[0] in names]
+            if shown:
+                y = np.array([c[2] for c in shown])
+                edge = y.max(0) if sign > 0 else y.min(0)
+                more = data["antenna"]["RingingAllAngles" if any(c[0].endswith("AllAngles") for c in shown) else "Ringing"]
+                return (shown[int(np.argmax(sign * y.max(1)))][0], shown[0][1], *((edge, edge + more) if sign > 0 else (edge - more, edge)))
+        return None
+
     def _emission_text(self, data: dict) -> str:
         """Conditions and result of an emission report in words."""
         from ..solver import emission as EM
@@ -3057,6 +3085,8 @@ class ReportWindow(QWidget):
                 f"the {dict(X='Y', Y='Z', Z='X')[p['Up'][1]]} axis to the antenna. EmissionAllAngles: the highest over all elevations."
             if at is not None:
                 text += f" At the {len(at)} measured angle{'s' * (len(at) > 1)} (dots): {np.interp(at, a['Azimuth'], a['Emission']).max():.1f} dBµV/m."
+            if a["Ringing"].max() > 0:
+                text += f" Light red: the signals have no ringing, which can add about {a['Ringing'].max():.3g} dB at this frequency."
             return theme.css(text)
         w = EM.worst(r, 1)
         out = f"{p['Distance']}, {p['Site'].lower()}, {r.get('harmonics', len(r['freq']))} harmonics of {1e-3 / r['period']:.5g} kHz. "
@@ -3074,7 +3104,8 @@ class ReportWindow(QWidget):
             m = w["MarginAllAngles"]
             out += f"All angles: {red.format('over', -m) if m < 0 else f'{m:.1f} dB'} at {w['freq'] / 1e6:.5g} MHz, elevation " \
                    f"{w['ElevationAllAngles']:.0f} deg, azimuth {w['AzimuthAllAngles']:.0f} deg. "
-        warn = "".join(f"<br><span style='color:#b36b00'>{n}</span>" for n in r["notes"])
+        ring = ringing_text(r, " (light red)")
+        warn = "".join(f"<br><span style='color:#b36b00'>{n}</span>" for n in ([ring] if ring else []) + r["notes"])
         return theme.css(out + "Estimate for the board alone, no proof of compliance: cables and enclosure are not included." + warn)
 
     def _apply_axes(self, ax, ax2) -> None:

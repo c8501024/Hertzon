@@ -122,3 +122,14 @@ def test_preview_and_parts_left_out(report, tmp_path):
     ax = report.fig.axes[0]                                          # the screen keeps everything
     assert ax.get_title() and [t.get_text() for t in ax.texts] == ["m1"] and len(ax.get_lines()) == lines
     assert report.report.props["bandwidth"] == "dB(S(1,1))" and report.markers
+
+
+def test_areas_keep_their_light_colour_without_transparency():
+    """EPS draws everything opaque: the area between two curves is mixed with the white behind it, as a span is."""
+    from matplotlib.figure import Figure
+    from hertzon.gui.figure_export import flatten_alpha
+    fig = Figure()
+    ax = fig.add_subplot()
+    area, span = ax.fill_between([0, 1], [0, 0], [1, 2], color="#c0392b", alpha=0.14, lw=0), ax.axvspan(0, 1, color="#c0392b", alpha=0.14)
+    flatten_alpha(fig)
+    assert area.get_alpha() is None and np.allclose(area.get_facecolor()[0], span.get_facecolor()) and np.allclose(area.get_facecolor()[0][:3], 0.965, atol=0.09)

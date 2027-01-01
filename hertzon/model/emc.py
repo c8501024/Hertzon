@@ -87,7 +87,7 @@ def emission_report(kind: str, angles: str = "", design=None) -> tuple[list[str]
     own = [q for q in more if q.startswith("Emission_")]
     limit = {"trace:Limit": LIMIT_STYLE}
     if kind == "Emission Table":
-        return [q for q in EM.QUANTITIES if q != "Emission"] + more[len(own):], {}
+        return [q for q in EM.QUANTITIES if q not in ("Emission", "RingingAllAngles")] + more[len(own):], {}
     if kind == "Emission Pattern":
         return ["Emission", *own, "Limit"], limit
     if kind == "Emission Angle":
@@ -98,17 +98,38 @@ def emission_report(kind: str, angles: str = "", design=None) -> tuple[list[str]
         "xlog": "True", **limit}
 
 
-def over_limit(r: dict) -> str:
-    """The frequencies where a result (solver.emission.emission) is over the limit line: '50 MHz and 148 to 152 MHz'; '' for none."""
-    f = r["freq"][r["Margin"] < 0] / 1e6
+def over_limit(r: dict, more=0.0, digits: int = 4) -> str:
+    """The frequencies where a result (solver.emission.emission) is over the limit line, with `more` dB on top: '50 MHz and 148 to 152 MHz';
+    '' for none."""
+    f = r["freq"][r["Margin"] - more < 0] / 1e6
     parts = np.split(f, np.flatnonzero(f[1:] > 1.02 * f[:-1]) + 1) if len(f) else []        # what is closer than 2 % belongs together
-    words = [f"{x[0]:.4g} MHz" if f"{x[0]:.4g}" == f"{x[-1]:.4g}" else f"{x[0]:.4g} to {x[-1]:.4g} MHz" for x in parts[:5]]
+    ends = [[f"{float(f'{y:.{digits}g}'):g}" for y in (x[0], x[-1])] for x in parts[:5]]
+    words = [f"{a} MHz" if a == b else f"{a} to {b} MHz" for a, b in ends]
     words += [f"{len(parts) - 5} more places"] if len(parts) > 5 else []
     return " and ".join([", ".join(words[:-1]), words[-1]] if words[1:] else words)
 
 
+def ringing_text(r: dict, where: str = "") -> str:
+    """What a ringing that is not in the signals could change at a result, in words; '' when there is nothing to add. where: how the plots
+    show it."""
+    if not r["ringing"]:
+        return ""
+    text = f"The signals have no ringing{' at ' + ', '.join(r['quiet']) if r['quiet'] else ''}. It can add about {r['ringing']:g} dB around its frequency{where}"
+    left = r["Margin"] - r["Ringing"]
+    if not np.any(np.isfinite(left)):
+        return text
+    if np.nanmin(left) >= 0:
+        return f"{text}: even then the board stays {np.nanmin(left):.1f} dB below the limit"
+    return f"{text}: over the limit if it rings at {over_limit(r, r['Ringing'], 3)}"
+
+
 def verdict(r: dict) -> str:
     """The result of an EMC test (solver.emission.emission) in words."""
+    ring = ringing_text(r)
+    return _verdict(r) + (f". {ring}" if ring else "")
+
+
+def _verdict(r: dict) -> str:
     m = r["Margin"]
     if not np.any(np.isfinite(m)):
         return "No limit line to compare with"

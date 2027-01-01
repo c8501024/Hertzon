@@ -12,6 +12,7 @@ its vertical axis. The largest value counts, as in a measurement.
 - dBuV/m of the effective value.
 - All angles: the highest field in any direction of the whole sphere, up and down included, for the worst orientation of the
   antenna, and doubled where the floor reflects. No angle, height or position of the board on the test site gives more.
+- Ringing: how much a ringing could add that is not in the signals, see `ringing`.
 An estimate for the board alone: cables, enclosure and the parts themselves radiate too and are not in the model.
 """
 from __future__ import annotations
@@ -26,12 +27,13 @@ from ..model import signals as SG
 C0 = 299792458.0
 F_LOW = 30e6                   # radiated emission is measured from here on
 QUANTITIES = ("Emission", "EmissionHorizontal", "EmissionVertical", "Limit", "Margin", "AntennaHeight", "Azimuth", "EmissionAllAngles",
-              "MarginAllAngles", "ElevationAllAngles", "AzimuthAllAngles", "EmissionFullTurn")
+              "MarginAllAngles", "ElevationAllAngles", "AzimuthAllAngles", "EmissionFullTurn", "Ringing", "RingingAllAngles")
 UNITS = {"Emission": "dBµV/m", "EmissionHorizontal": "dBµV/m", "EmissionVertical": "dBµV/m", "Limit": "dBµV/m",
          "Margin": "dB", "AntennaHeight": "m", "Azimuth": "deg", "EmissionAllAngles": "dBµV/m", "MarginAllAngles": "dB",
-         "ElevationAllAngles": "deg", "AzimuthAllAngles": "deg", "EmissionFullTurn": "dBµV/m"}
+         "ElevationAllAngles": "deg", "AzimuthAllAngles": "deg", "EmissionFullTurn": "dBµV/m", "Ringing": "dB", "RingingAllAngles": "dB"}
 MOST_HARMONICS = 1_000_000
 READ_STEP = 10e3               # Hz between two readings of the receiver, a twelfth of its bandwidth
+RINGING_TO = 500e6             # the highest frequency of a ringing: a loop of half a nanohenry; most half bridges ring at 30 to 300 MHz
 # dBuV/m: {(from, to) in MHz: {distance in m: value}}, on a test site with a metal floor. Quasi-peak up to 1 GHz, average above, where
 # the average limit is the stricter one
 _ABOVE = {"A": {(1000, 3000): {3: 56}, (3000, 6000): {3: 60}}, "B": {(1000, 3000): {3: 50}, (3000, 6000): {3: 54}}}
@@ -286,6 +288,14 @@ def _numbers(P: Ports, low: float = 0.0, high: float | None = None) -> np.ndarra
     return n
 
 
+def ringing(f, size: float) -> np.ndarray:
+    """What a ringing can add (dB) at the frequencies f (Hz) to the emission of edges without any. The inductance of a loop and the capacitance
+    of its switch are a resonant circuit. At its own frequency it raises the spectrum of an edge by its quality factor, `size` in dB, and above
+    it lets less and less through. Which frequency that is the signals do not say: any up to RINGING_TO."""
+    q, r = 10 ** (size / 20), np.maximum(np.asarray(f, float) / RINGING_TO, 1.0)
+    return np.maximum(-20 * np.log10(np.hypot(1 - r * r, r / q)), 0.0)
+
+
 # ---- the test site --------------------------------------------------------------------------------------------------
 class Site:
     """Distances, heights and directions of an emission setup."""
@@ -337,6 +347,13 @@ class Site:
             th.append(np.arccos(-(self.scan + self.height) / self.r2))
         self.theta = np.concatenate(th)
         self.center = R.T @ np.asarray(center, float)
+        text = str(props.get("RingingAllowance", "10")).strip() or "0"
+        try:
+            self.ringing = float(ev.value(text[:-2] if text.lower().endswith("db") else text))
+        except Exception as e:  # noqa: BLE001  (not an expression)
+            raise EmissionError(f"Allowance for ringing: {e}") from e
+        if not 0 <= self.ringing <= 60:
+            raise EmissionError("The allowance for ringing must be between 0 and 60 dB")
 
     def waves(self, E: np.ndarray, f: float) -> np.ndarray:
         """(component, theta, phi) of the far field E (3, theta, phi) on the whole sphere, with the phases relative to the middle of
@@ -493,6 +510,10 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     parts = groups(P.signals, P.names)
     if len(parts) < 2:
         parts = {}
+    # the allowance for ringing: for the edges without any. Where all are, it is added to the result, else computed as one more choice below
+    quiet = SG.without_ringing(P.signals, P.names, ev) if site.ringing else []
+    rest = [x for x in P.names if x not in quiet and P.signals["ports"].get(x, {}).get("Drive") in SG.DRIVEN]
+    louder = np.isin(P.names, quiet) if quiet and rest else None
     slope = _slopes(fs)
 
     def bound(a: int, b: int) -> tuple[int, int]:
@@ -500,9 +521,13 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
         return max(0, a - reach), min(len(f), b + reach)
 
     # the waves at the ports: of all signals, then of every group alone, while the others stay connected with nothing from them
-    choices = [None, *parts.values()]
-    waves = np.concatenate([P.waves(f[i:i + 2000], (p[i:i + 2000], q[i:i + 2000], np.stack(
-        [s[i:i + 2000] if m is None else s[i:i + 2000] * m for m in choices], -1)))[1].astype(np.complex64) for i in range(0, len(f), 2000)])
+    choices = [None, *parts.values(), *([louder] if louder is not None else [])]
+
+    def sent(part: slice) -> np.ndarray:
+        """The signals (harmonic, port, choice) at a part of the harmonics."""
+        up = None if louder is None else 10 ** (ringing(f[part], site.ringing)[:, None] / 20)
+        return np.stack([s[part] if m is None else s[part] * (np.where(m, up, 1) if m is louder else m) for m in choices], -1)
+    waves = np.concatenate([P.waves(f[x], (p[x], q[x], sent(x)))[1].astype(np.complex64) for x in (slice(i, i + 2000) for i in range(0, len(f), 2000))])
 
     def fields(a: int, b: int, r: np.ndarray, which) -> list[np.ndarray]:
         """The fields r (rays: at the antenna, ball: on the sphere) of the harmonics a to b, for each of the numbers `which` of the choices."""
@@ -537,13 +562,19 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     turns = site.around if site.measured is None else site.measured
     best, every, whole = np.zeros((len(read), 2)), np.zeros(len(read)), np.zeros(len(read))
     alone = {n: np.zeros(len(read)) for n in parts}
+    rung, rung_every = np.zeros(len(read)), np.zeros(len(read))
     where, place = np.zeros((len(read), 2), int), np.zeros(len(read), int)
     step = max(32, 4 * reach // (read[1] if read[1:].size else 1), min(120, int(4e6 / rays[0, 0].size)))
     for a in range(0, len(read), step):
         rows = read[a:a + step]
         b, ends = a + len(rows), bound(rows[0], rows[-1] + 1)
-        around = received(fields(*ends, ball, [0])[0], site.any_field, rows)
+        around = fields(*ends, ball, [0] if louder is None else [0, len(choices) - 1])
+        if louder is not None:
+            rung_every[a:b] = received(around[1], site.any_field, rows).reshape(b - a, -1).max(-1)
+        around = received(around[0], site.any_field, rows)
         E = fields(*ends, rays, range(len(choices)))
+        if louder is not None:
+            rung[a:b] = received(E[-1], site.field, rows, at_steps).reshape(b - a, -1).max(-1)
         tot = received(E[0], site.field, rows)
         whole[a:b] = tot.reshape(b - a, -1).max(-1)
         if at_steps is not None:
@@ -571,6 +602,10 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     alone = {n: _upper(db(x), fill) for n, x in alone.items()}
     dip, dip_every, pol = level.max(1) - raw.max(1), every - raw_every, level.argmax(1)
     strong = outside(np.minimum(dip, dip_every))
+    if louder is None:
+        rung = rung_every = ringing(f[read], site.ringing) if quiet else np.zeros(len(read))
+    else:
+        rung, rung_every = (np.maximum(_upper(db(x), fill) - y, 0) for x, y in ((rung, level.max(1)), (rung_every, every)))
     h, az = np.divmod(where[outside(dip), pol], len(turns))
     th, ph = np.divmod(place[outside(dip_every)], len(site.around))
 
@@ -590,6 +625,11 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
                "measured": None if site.measured is None else np.round(np.degrees(site.measured), 9)}
         for i, n in enumerate(parts, 1):
             out[group_quantity(n)] = db(reading(k, rays, i, _turned)[:, rows].max((0, 1)))
+        out["Ringing"] = out["RingingAllAngles"] = np.full(361, float(ringing(f[k], site.ringing)) if quiet else 0.0)
+        if louder is not None:
+            last = len(choices) - 1
+            out["Ringing"] = np.maximum(db(reading(k, rays, last, _turned)[:, rows].max((0, 1))) - out["Emission"], 0)
+            out["RingingAllAngles"] = np.maximum(db(reading(k, ball, last, _turned).max(0)) - out["EmissionAllAngles"], 0)
         return out
 
     def pattern(at: float) -> dict:
@@ -614,7 +654,7 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     limit = limit_line(props, site.distance, f[read])
     if fs[-1] < 1e9 * (1 - 1e-6) or fs[0] > F_LOW * (1 + 1e-6):
         P.notes.append(f"The sweep covers {fs[0] / 1e6:.4g} to {fs[-1] / 1e6:.4g} MHz, not all of 30 MHz to 1 GHz")
-    P.notes += SG.hints(P.signals, P.names, ev, P.T) + SG.known(P.signals, P.T, top)
+    P.notes += SG.hints(P.signals, P.names, ev, P.T, ringing=False) + SG.known(P.signals, P.T, top)
     if floor_missing(props):
         P.notes.append(floor_missing(props))
     # reactive near field of a small source, 1/(kr)^2 against 1: about 1 dB at 3 m and 30 MHz
@@ -627,6 +667,7 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
             "EmissionAllAngles": every, "MarginAllAngles": limit - every, "ElevationAllAngles": 90 - np.degrees(site.sphere[th]),
             "AzimuthAllAngles": np.where((th == 0) | (th == len(site.sphere) - 1), 0.0, np.degrees(site.around[ph])), "over_azimuth": over_azimuth,
             "EmissionFullTurn": whole, **{group_quantity(n): x for n, x in alone.items()}, "groups": list(parts), "shares": shares,
+            "Ringing": rung, "RingingAllAngles": rung_every, "ringing": site.ringing if quiet else 0.0, "quiet": quiet if rest else [],
             "pattern": pattern, "angles": None if site.measured is None else np.degrees(site.measured), "bytes": rays.nbytes + ball.nbytes,
             "Vertical": pol == 1, "period": P.T, "solved": fs, "notes": P.notes}
 

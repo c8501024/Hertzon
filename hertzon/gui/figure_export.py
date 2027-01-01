@@ -9,6 +9,7 @@ from pathlib import Path
 
 import matplotlib
 from matplotlib.backends.backend_pdf import RendererPdf
+from matplotlib.collections import PolyCollection
 from matplotlib.colors import to_rgb, to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
@@ -180,6 +181,12 @@ def flatten_alpha(fig) -> None:
             art.set_alpha(None)
             art.set_facecolor(face)
             art.set_edgecolor(edge)
+    for art in fig.findobj(lambda a: isinstance(a, PolyCollection) and a.get_array() is None):      # the area between two curves
+        alpha = art.get_alpha()
+        face, edge = ([mix(c, alpha) for c in colours] for colours in (art.get_facecolor(), art.get_edgecolor()))
+        art.set_alpha(None)
+        art.set_facecolor(face)
+        art.set_edgecolor(edge)
 
 
 def preview(fig, choice: Choice, width: int, height: int) -> bytes:
