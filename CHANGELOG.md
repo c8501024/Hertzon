@@ -22,6 +22,11 @@ the GitHub release notes.
   - Radiation and PML end a model in its own material, such as the glass around a silicon core. Validate warns when light that a
     bend or a splitter radiates cannot leave the model.
   - The AI assistants know how such a model is built, and read the effective and group index of the modes over the wavelength.
+- **Circuits of guided light:** the tab **Photonics** of a circuit design has a waveguide, a phase shifter, a directional coupler, a
+  1x2 splitter and a grating coupler. A solved cross-section gives a waveguide its index over the wavelength, and a solved 3D
+  component is a block between them. Interferometers and filters are solved in about a second and tuned with sliders, and a ring too
+  large for 3D is made of its coupling region and waveguides ([docs](docs/PHOTONICS.md#circuits-of-components)). Two more
+  examples: `Photonics_Interferometer` and `Photonics_LargeRing`.
 - **TDR report:** the impedance along a line, connector or launch over the round-trip time, computed from the S-parameters of a sweep
   without another solve: **Results > Create TDR Report** as a plot or a data table, with markers, CSV export and the variations of a
   parametric setup. All ports are referred to one real impedance first (50 ohm, or the *Reference* of the report), also wave ports

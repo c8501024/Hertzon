@@ -8,9 +8,11 @@
 * DirectionalCoupler: two strips with a gap of 100 nm and S-bends to four ports, half of the power in each output.
 * RingResonator: a ring with a radius of 2.5 um between two straight strips and its resonances from 1500 to 1600 nm.
 * GratingMirror: silicon bars in air every 650 nm, a mirror for light polarized across them from 1370 to 1660 nm.
+* Interferometer: a circuit design of grating couplers, a splitter, two arms with a heater and a directional coupler.
+* LargeRing: a ring with a radius of 10 um as a circuit of its coupling region, solved in 3D, and two waveguides.
 
-The bend, the coupler and the ring are half models: their fields are symmetric about the middle plane of the silicon. The grating is one
-cell of a periodic structure.
+The bend, the coupler and the rings are half models: their fields are symmetric about the middle plane of the silicon. The
+grating is one cell of a periodic structure.
 
 Run: python examples/make_photonics.py
 """
@@ -23,8 +25,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from hertzon.model import schema  # noqa: E402
+from hertzon.model.circuit import TYPES, Component, Wire, optical_sweep, pins  # noqa: E402
 from hertzon.model.design import (Assignment, Command, Design, FaceRef, FieldPlot, ParametricSetup, Project,  # noqa: E402
-                                  Report, Setup, Sweep)
+                                  Report, Setup, Sweep, circuit_setup)
 
 SILICON, SILICA, NITRIDE = "silicon_optical", "silica_optical", "silicon_nitride_optical"
 COLORS = {SILICON: "#7d7fa6", SILICA: "#bcd8e8", NITRIDE: "#6fa58d"}
@@ -52,17 +55,23 @@ def mesh(d: Design, cores: list[str], core: str, cladding: str, around: str = "C
         d.mesh_ops.append(Assignment(name, "Length Based Inside Selection", q, objects=objects))
 
 
-def boundary(d: Design, name: str, kind: str, sides: str, **props) -> None:
-    """A boundary on the faces of the cladding named by their outward direction ("-x +x +z")."""
+def face_centers(d: Design, project: Project | None = None):
+    """The middle of each face of the cladding in metres."""
     from hertzon.kernel import occ as K
     from hertzon.solver import scaling
     K.ensure_gmsh("make_photonics")
-    _, tess = K.draw(d, scaling.enlarged(d, d.evaluator()), ["Cladding"])
-    t = tess["Cladding"]
-    faces = []
-    for side in sides.split():
-        axis, sign = "xyz".index(side[1]), 1 if side[0] == "+" else -1
-        faces.append(max(range(len(t.face_center)), key=lambda i: sign * t.face_center[i][axis]))
+    _, tess = K.draw(d, scaling.enlarged(d, d.evaluator(project)), ["Cladding"])
+    return tess["Cladding"].face_center
+
+
+def boundary(d: Design, name: str, kind: str, sides: str | list[int], **props) -> None:
+    """A boundary on the faces of the cladding named by their outward direction ("-x +x +z") or by their number."""
+    faces = sides
+    if isinstance(sides, str):
+        center, faces = face_centers(d), []
+        for side in sides.split():
+            axis, sign = "xyz".index(side[1]), 1 if side[0] == "+" else -1
+            faces.append(max(range(len(center)), key=lambda i: sign * center[i][axis]))
     q = schema.defaults(schema.BOUNDARIES[kind])
     q.update(props)
     d.boundaries.append(Assignment(name, kind, q, faces=[FaceRef("Cladding", i) for i in faces]))
@@ -304,8 +313,112 @@ def grating() -> Project:
     return p
 
 
+def part(d: Design, name: str, kind: str, x: int, y: int, rot: int = 0, **props) -> None:
+    d.components.append(Component(name, kind, x, y, rot, {**TYPES[kind].props, **props}))
+
+
+def join(d: Design, *pairs: str) -> None:
+    """Wires between pins ("Split:2 Heater:1"), with their step in the middle, or at the second pin of an upright part."""
+    of = {c.name: c for c in d.components}
+    for pair in pairs:
+        (a, j), (b, k) = (q.split(":") for q in pair.split())
+        (x0, y0), (x1, y1) = pins(of[a])[int(j) - 1], pins(of[b])[int(k) - 1]
+        x = x1 if of[b].rot % 180 else (x0 + x1) // 20 * 10
+        points = [[x0, y0], [x, y0], [x, y1], [x1, y1]] if y0 != y1 else [[x0, y0], [x1, y1]]
+        d.wires.append(Wire([q for i, q in enumerate(points) if q not in points[:i]]))
+
+
+def circuit(name: str, step: str) -> Design:
+    """A circuit design that is analyzed from 1500 to 1600 nm."""
+    d = Design(name=name, kind="circuit", setups=[circuit_setup()])
+    optical_sweep(d)
+    d.setups[0].sweeps[0].props["Step"] = step
+    return d
+
+
+def interferometer() -> Project:
+    """Light from a fibre goes through two arms of different length and leaves into two fibres, in turn over the wavelength.
+    phi is the phase of the heater on one arm: 180 degrees swap the outputs. Index of the strip of Photonics_StripWaveguide."""
+    p = Project("Photonics_Interferometer")
+    d = circuit("Interferometer", "0.1nm")
+    p.designs[:] = [d]
+    d.variables.update({"arm": "100um", "dL": "50um", "phi": "0deg"})
+    part(d, "P1", "PORT", -480, 40, Num="1")
+    part(d, "Fibre_In", "GCOUPLER", -350, 0)
+    part(d, "Split", "YSPLIT", -250, 0)
+    part(d, "Heater", "PHASE", -130, -80, Phase="phi")
+    for name, x, y, length in (("Short", 10, -80, "arm"), ("Long", 10, 80, "arm+dL")):
+        part(d, name, "WGUIDE", x, y, L=length, Neff="2.4473", Ng="4.195")
+    part(d, "Mix", "DCOUPLER", 150, 0)
+    for i, y in ((2, -60), (3, 60)):
+        part(d, f"Fibre_{i}", "GCOUPLER", 280, y, 180)
+        part(d, f"P{i}", "PORT", 370, y + 40, Num=str(i))
+    join(d, "P1:1 Fibre_In:1", "Fibre_In:2 Split:1", "Split:2 Heater:1", "Heater:2 Short:1", "Split:3 Long:1", "Short:2 Mix:1",
+         "Long:2 Mix:3", "Mix:2 Fibre_2:2", "Mix:4 Fibre_3:2", "Fibre_2:1 P2:1", "Fibre_3:1 P3:1")
+    report(d, "Outputs", "dB(S(2,1))", "dB(S(3,1))")
+    return p
+
+
+def large_ring() -> Project:
+    """Only the part of the ring that lies beside the guide is solved in 3D, +-theta of it. In the circuit this region stands
+    twice, above and below, with the rest of the ring as waveguides between them. Ports as in the small ring: in at 1, through 2,
+    drop 4."""
+    p = Project("Photonics_LargeRing")
+    p.variables.update({"R": "10um", "theta": "32deg"})
+    d = p.designs[0]
+    d.name = "Coupling"
+    d.units = "um"
+    d.variables.update({"w": "450nm", "h": "220nm", "gap": "100nm", "side": "0.8um", "height": "0.8um",
+                        "r_i": "R-w/2-side", "r_o": "R+w/2+side",         # the cladding of the ring
+                        "x_p": "r_o*sin(theta)", "y_g": "R+w+gap", "Y": "y_g+w/2+side"})
+    corner = [f"{s}{r}*sin(theta),{r}*cos(theta)" for s, r in (("-", "r_o"), ("-", "r_i"), ("", "r_i"), ("", "r_o"))]
+    outline = ["-x_p,Y", *corner[:2], "0um,r_i", *corner[2:], "x_p,Y"]
+
+    def slab(name: str, material: str, height: str) -> None:
+        solid(d, name, material, "CreatePolyline", Points=";".join(q + ",0um" for q in outline), Closed="True", Covered="True")
+        d.obj(name).history.append(Command.new("SweepAlongVector", Vector=f"0um,0um,{height}"))
+
+    slab("Cladding", SILICA, "height")
+    for name, radius in (("Arc", "R+w/2"), ("Hole", "R-w/2")):
+        solid(d, name, SILICON, "CreateCylinder", CenterPosition="0um,0um,0um", Axis="Z", Radius=radius, Height="h/2")
+    slab("Region", SILICON, "h/2")
+    d.obj("Arc").history += [Command.new("Subtract", Tools="Hole", KeepOriginals="False"),
+                             Command.new("Intersect", Tools="Region", KeepOriginals="False")]
+    d.obj("Hole").consumed_by = d.obj("Region").consumed_by = "Arc"
+    solid(d, "Guide", SILICON, Position="-x_p,y_g-w/2,0um", XSize="2*x_p", YSize="w", ZSize="h/2")
+    center, ev = face_centers(d, p), d.evaluator(p)
+    of = lambda *at: min(range(len(center)), key=lambda i: sum((c - ev.length(t)) ** 2 for c, t in zip(center[i], at)))  # noqa: E731
+    ends = [of(x, y, "height/2") for x, y in (("-x_p", "y_g"), ("x_p", "y_g"), ("-R*sin(theta)", "R*cos(theta)"),
+                                              ("R*sin(theta)", "R*cos(theta)"))]
+    for i, face in enumerate(ends, 1):                      # the cladding ends across the guide and across the ring
+        q = schema.defaults(schema.EXCITATIONS["Wave Port"])
+        q["PortNumber"] = str(i)
+        d.excitations.append(Assignment(str(i), "Wave Port", q, faces=[FaceRef("Cladding", face)]))
+    middle = of("0um", "R", "0um")
+    boundary(d, "Open", "Radiation", [i for i in range(len(center)) if i not in (*ends, middle)])
+    boundary(d, "Middle", "Symmetry", [middle], Type="Perfect H")
+    mesh(d, ["Arc", "Guide"], "60nm", "200nm")
+    setup(d, "1550nm", "1500nm", "1600nm", "0.2nm", MaximumPasses="1")
+    d.setups[0].sweeps[0].props["SweepType"] = "Interpolating"
+    report(d, "Coupled Power", "mag(S(4,1))^2")
+    field_plot(d)
+
+    c = circuit("Ring", "0.01nm")
+    p.designs.append(c)
+    for name, y, rot in (("Upper", -140, 0), ("Lower", 140, 180)):
+        part(c, name, "EM", 0, y, rot, Design="Coupling", Solution="Setup1 : Sweep", Ports="4", PortNames="1,2,3,4")
+    for name, x in (("Left", -160), ("Right", 160)):
+        part(c, name, "WGUIDE", x, 0, 90, L="(pi-2*theta)*R", Design="Coupling")
+    for i, x, y in ((1, -260, -110), (2, 260, -110), (3, 260, 190), (4, -260, 190)):
+        part(c, f"P{i}", "PORT", x, y, Num=str(i))
+    join(c, "P1:1 Upper:1", "Upper:2 P2:1", "Upper:3 Left:1", "Upper:4 Right:1", "Lower:3 Right:2", "Lower:4 Left:2",
+         "P4:1 Lower:2", "Lower:1 P3:1")
+    report(c, "Through and Drop", "dB(S(2,1))", "dB(S(4,1))")
+    return p
+
+
 def make() -> list[Project]:
-    return [strip(), rib(), nitride(), bend(), coupler(), ring(), grating()]
+    return [strip(), rib(), nitride(), bend(), coupler(), ring(), grating(), interferometer(), large_ring()]
 
 
 if __name__ == "__main__":

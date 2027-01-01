@@ -31,7 +31,8 @@ LUMPED = ("R", "L", "C", "SRLC", "PRLC")
 SKIP = {"ATTEN": "the attenuator has no layout and was left out",
         "COAX": "a coaxial line has no planar layout and was left out",
         "DCFEED": "the DC feed is open at RF and was left out",
-        "SNP": "Touchstone blocks have no layout and were left out"}
+        "SNP": "Touchstone blocks have no layout and were left out",
+        **dict.fromkeys(CK.PHOTONIC_TYPES, "a photonic part has no layout yet and was left out")}
 LINK = "LayoutOf"                # design setting of a generated layout: the name of its circuit design
 PORT_MAP = "LayoutPorts"         # layout setting: port number -> part, terminal and pad it stands for (JSON)
 GAP = "1mm"                      # gap of a series lumped part (pad to pad)
