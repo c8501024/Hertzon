@@ -123,7 +123,7 @@ def text(data: dict, props: dict) -> str:
         ", with the reflection of the floor added in full below 1 GHz (upper bound). " if props["Site"] != "Free space" else ". ")
     out += f"Limit {10 ** (a['Limit'][0] / 20):.4g} µV/m ({a['Limit'][0]:.4g} dBµV/m). " if np.isfinite(a["Limit"][0]) else ""
     if data["emission"]["ringing"] and EM.ringing(data["at"], data["emission"]["ringing"]) > 0:
-        out += f"The signals have no ringing, which can add about {EM.ringing(data['at'], data['emission']['ringing']):.3g} dB at this frequency. "
+        out += f"No ringing is entered, which can add about {EM.ringing(data['at'], data['emission']['ringing']):.3g} dB at this frequency. "
     if data["emission"]["groups"]:
         out += "The parts add as waves, not as levels: they can also weaken each other."
     return out

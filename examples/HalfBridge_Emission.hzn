@@ -12,7 +12,7 @@
     "AutoOpenPadding": "",
     "FilterAirMargin": "12mm",
     "MaterialOverride": "True",
-    "Signals": "{\"active\": true, \"Frequency\": \"100kHz\", \"data\": {}, \"ports\": {\"C_link\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"40\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"40\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"15\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}}}"
+    "Signals": "{\"active\": true, \"Frequency\": \"100kHz\", \"data\": {}, \"ports\": {\"C_link\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"40\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"40\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"15\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}}}"
    },
    "variables": {
     "h": "1.6mm",
@@ -835,7 +835,8 @@
       "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
-      "LimitPoints": ""
+      "LimitPoints": "",
+      "RingingAllowance": "10"
      }
     },
     {
@@ -851,7 +852,8 @@
       "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
-      "LimitPoints": ""
+      "LimitPoints": "",
+      "RingingAllowance": "10"
      }
     },
     {
@@ -867,7 +869,8 @@
       "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
-      "LimitPoints": ""
+      "LimitPoints": "",
+      "RingingAllowance": "10"
      }
     }
    ],
@@ -1016,7 +1019,7 @@
     "AutoOpenPadding": "120mm",
     "FilterAirMargin": "12mm",
     "MaterialOverride": "True",
-    "Signals": "{\"active\": true, \"Frequency\": \"100kHz\", \"data\": {}, \"ports\": {\"C_link\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"40\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"0\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"40\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"15\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}}}"
+    "Signals": "{\"active\": true, \"Frequency\": \"100kHz\", \"data\": {}, \"ports\": {\"C_link\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"40\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"40\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"15\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}}}"
    },
    "variables": {
     "h": "1.6mm",
@@ -1869,7 +1872,8 @@
       "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
-      "LimitPoints": ""
+      "LimitPoints": "",
+      "RingingAllowance": "10"
      }
     },
     {
@@ -1885,7 +1889,8 @@
       "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
-      "LimitPoints": ""
+      "LimitPoints": "",
+      "RingingAllowance": "10"
      }
     },
     {
@@ -1901,7 +1906,8 @@
       "HeightStep": "",
       "Up": "+Z",
       "Limit": "EN 55032 Class B",
-      "LimitPoints": ""
+      "LimitPoints": "",
+      "RingingAllowance": "10"
      }
     }
    ],

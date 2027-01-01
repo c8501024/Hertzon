@@ -27,8 +27,8 @@ def _signals_table(d, ev) -> dict:
     rows = {}
     for e in d.ports():
         p = s["ports"].get(e.name) or schema.defaults(schema.SIGNAL)
-        needed = p["Drive"] in SG.DRIVEN and p["Waveform"] != "Data" and ("High", "RiseTime", "FallTime") or ()
-        calm = p.get("RingAmplitude") in (None, "", "0") and ("RingAmplitude", "RingFrequency", "RingDecay") or ()
+        needed = p["Drive"] in SG.DRIVEN and p["Waveform"] != "Data" and ("High", "RiseTime", "FallTime", "RingAmplitude") or ()
+        calm = p.get("RingAmplitude") in (None, "", "0") and ("RingFrequency", "RingDecay") or ()
         rows[e.name] = {"Drive": "Open"} if p["Drive"] == "Open" else \
             {x.name: p.get(x.name) or "" for x in schema.SIGNAL if (p.get(x.name) or x.name in needed) and x.name not in calm
              and (p["Drive"] in SG.DRIVEN or x.name in ("Drive", "R", "L", "C")) and schema.is_visible(x, p)
@@ -254,8 +254,8 @@ def emission_result(ctx, st, ev, name, label, count: int) -> dict:
                        "in one bandwidth are added in phase (upper bound), and dips between them that come from the duty cycle are left out. peaks_all_angles: the same for every direction of the whole "
                        "sphere, any polarization and the floor reflection at its best; shows what the test site misses. sources_percent: what each source "
                        "(ports with the same Group in set_signals, else each driven port) adds to the peak, together 100; a negative one weakens it. "
-                       + ("margin_with_ringing_dB: the signals have no ringing, and this is what would be left with the RingingAllowance of the emission "
-                          "setup. With the real ringing in set_signals it is computed instead. " if r["ringing"] else "") + ALONE}
+                       + ("margin_with_ringing_dB: no ringing is entered, and this is what would be left with the RingingAllowance of the emission "
+                          "setup. With RingAmplitude in set_signals (0: none) the real one is computed instead. " if r["ringing"] else "") + ALONE}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -425,8 +425,8 @@ TOOLS = [
                   "up": {"type": "string", "description": "axis of the model that points up on the table: +Z (default), -Z, +X, -X, +Y, -Y"},
                   "table_height": {"type": ["string", "number"], "description": "m, default 0.8"},
                   "metal_floor": {"type": "boolean", "description": "default true; false: a fully anechoic room, which has limits of its own in the EN standards"},
-                  "ringing_allowance": {"type": "number", "description": "dB that a ringing may add while set_signals has none (default 10; 0: none, when "
-                                        "measured waveforms do not ring)"},
+                  "ringing_allowance": {"type": "number", "description": "dB that a ringing may add while RingAmplitude in set_signals is empty (default 10; "
+                                        "0: nothing)"},
                   "limit_points": {"type": "string", "description": "a limit line of your own instead of a standard: MHz and dBuV/m at this distance, "
                                    "e.g. \"30 40; 230 40; 230 47; 1000 47\""},
                   "name": {"type": "string", "description": "of the emission setup; an existing one is changed"},

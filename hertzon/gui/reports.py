@@ -3086,7 +3086,7 @@ class ReportWindow(QWidget):
             if at is not None:
                 text += f" At the {len(at)} measured angle{'s' * (len(at) > 1)} (dots): {np.interp(at, a['Azimuth'], a['Emission']).max():.1f} dBµV/m."
             if a["Ringing"].max() > 0:
-                text += f" Light red: the signals have no ringing, which can add about {a['Ringing'].max():.3g} dB at this frequency."
+                text += f" Light red: no ringing is entered, which can add about {a['Ringing'].max():.3g} dB at this frequency."
             return theme.css(text)
         w = EM.worst(r, 1)
         out = f"{p['Distance']}, {p['Site'].lower()}, {r.get('harmonics', len(r['freq']))} harmonics of {1e-3 / r['period']:.5g} kHz. "

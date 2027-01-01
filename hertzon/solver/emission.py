@@ -510,8 +510,8 @@ def emission(st, design, ev, label: str, props: dict, progress=None) -> dict:
     parts = groups(P.signals, P.names)
     if len(parts) < 2:
         parts = {}
-    # the allowance for ringing: for the edges without any. Where all are, it is added to the result, else computed as one more choice below
-    quiet = SG.without_ringing(P.signals, P.names, ev) if site.ringing else []
+    # the allowance for ringing: for the edges whose ringing is open. Where all are, it is added to the result, else computed as one more choice below
+    quiet = SG.ringing_open(P.signals, P.names) if site.ringing else []
     rest = [x for x in P.names if x not in quiet and P.signals["ports"].get(x, {}).get("Drive") in SG.DRIVEN]
     louder = np.isin(P.names, quiet) if quiet and rest else None
     slope = _slopes(fs)

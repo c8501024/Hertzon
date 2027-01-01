@@ -144,9 +144,9 @@ def _of_two(high="Current", low="Voltage", link="Passive", group="", ring="15", 
     (_of_two(), []), (_of_two(high="Source", low="Source", link="Open"), ["Nothing is connected to C"]),
     (_of_two(high="Voltage"), ["No port has a current"]), (_of_two(high="Voltage", group="A"), ["High, Low: only voltages, which short"]),
     (_of_two(low="Current"), ["No port has a voltage"]), (_of_two(link="Open"), ["No port holds a capacitor", "Nothing is connected to C"]),
-    (_of_two(DutyCycle="0.4"), ["High: a duty cycle of 0.4 %, 40 ns"]), (_of_two(ring="0"), ["No ringing at the edges. Most"]),
-    (_of_two(RingAmplitude="0"), ["No ringing at the edges of High. Most"]),
-    (_of_two(high="Source", low="Source", ring="0"), [])])        # it can ring by itself, with its impedance and the loop
+    (_of_two(DutyCycle="0.4"), ["High: a duty cycle of 0.4 %, 40 ns"]), (_of_two(ring=""), ["No ringing is entered. Most"]),
+    (_of_two(RingAmplitude=" "), ["No ringing is entered for High. Most"]), (_of_two(ring="0"), []),
+    (_of_two(high="Source", low="Source", ring=""), [])])        # it can ring by itself, with its impedance and the loop
 def test_what_looks_like_a_mistake_is_said(signals, texts):
     said = SG.hints(signals, ["High", "Low", "C"], EV, 1e-5)
     assert len(said) == len(texts) and all(x.startswith(t) for x, t in zip(said, texts))
@@ -650,7 +650,7 @@ def test_what_a_ringing_can_add():
 def test_ringing_that_is_not_in_the_signals_is_named_and_sized(two):
     p, d, st = two
     ev, edges = d.evaluator(p), dict(Drive="Current", RiseTime="2ns", FallTime="2ns", DutyCycle="37", Spectrum="Exact")
-    both = lambda a="0", b="0", more="1A", **k: SG.set_(d, _signals({"P1": dict(edges, High="2A", RingAmplitude=a),  # noqa: E731
+    both = lambda a="", b="", more="1A", **k: SG.set_(d, _signals({"P1": dict(edges, High="2A", RingAmplitude=a),  # noqa: E731
                                                                      "P2": dict(edges, High=more, RingAmplitude=b, **k)}, "10MHz"))
     both()
     r = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
@@ -669,9 +669,10 @@ def test_ringing_that_is_not_in_the_signals_is_named_and_sized(two):
     a, b = (x["over_azimuth"](120e6) for x in (r, q))
     assert np.allclose(a["Emission"] + a["Ringing"], b["Emission"], atol=0.01)
     assert np.allclose(a["EmissionAllAngles"] + a["RingingAllAngles"], b["EmissionAllAngles"], atol=0.01)
-    both("20", "10")                                        # both have one
-    r = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
-    assert not r["Ringing"].any() and not r["RingingAllAngles"].any() and r["ringing"] == 0
+    for a, b in (("20", "10"), ("20", "0"), ("0", "0")):    # both are known, 0: none was measured
+        both(a, b)
+        r = EM.emission(st, d, ev, "Sweep", _site(Up="+X"))
+        assert not r["Ringing"].any() and not r["RingingAllAngles"].any() and r["ringing"] == 0
 
 
 def test_slow_switching_is_read_like_its_single_edges(two):

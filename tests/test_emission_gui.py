@@ -163,7 +163,7 @@ def test_ringing_that_is_missing_is_a_light_red_area(window, monkeypatch, tmp_pa
     assert red.get_label() == "Ringing can add 30 dB" in [t.get_text() for t in ax.get_legend().get_texts()] and 0 < red.get_alpha() < 0.3
     x, y = red.get_paths()[0].vertices.T
     assert y.max() == pytest.approx(40, abs=0.1) and x[y.argmax()] == pytest.approx(148) and ax.get_ylim()[1] > 40
-    assert "no ringing. It can add about 30 dB around its frequency (light red): over the limit if it rings at" in tab.info.text()
+    assert "No ringing is entered. It can add about 30 dB around its frequency (light red): over the limit if it rings at" in tab.info.text()
     head, rows = tab._export_rows()
     k = head.index("Emission+Ringing [dBµV/m]")
     top = {round(x[k - 1]): x[k] for x in rows if np.isfinite(x[k])}
@@ -176,8 +176,8 @@ def test_ringing_that_is_missing_is_a_light_red_area(window, monkeypatch, tmp_pa
     (red,), head = area(tab), tab._export_rows()[0]
     assert red.get_paths()[0].vertices[:, 1].min() == pytest.approx(-10, abs=0.1) and head[-1] == "Margin-Ringing [dB]"
     tab = shown("Emission Angle", freq="148MHz")
-    assert len(area(tab)) == 1 and "no ringing, which can add about 30 dB at this frequency" in tab.info.text() and asked == []
-    assert "no ringing, which can add about 30 dB at this frequency" in shown("Emission Pattern", freq="148MHz").info.text()
+    assert len(area(tab)) == 1 and "no ringing is entered, which can add about 30 dB at this frequency" in tab.info.text() and asked == []
+    assert "No ringing is entered, which can add about 30 dB at this frequency" in shown("Emission Pattern", freq="148MHz").info.text()
     head, rows = shown("Emission Table")._export_rows()
     assert rows[0][head.index("Ringing [dB]")] == 30
     result[0] = _solved()[0]                                 # the signals have their ringing now
@@ -269,7 +269,7 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
         assert "Converted" in dlg.limit.text()
         dlg.distance.setCurrentText("3m")
         assert "Converted" not in dlg.limit.text() and "40 dBµV/m to 88 MHz" in dlg.limit.text()
-        assert dlg.ringing.isVisible() is not ringing and ("of High_side have no ringing" in dlg.ringing.text()) is not ringing
+        assert dlg.ringing.isVisible() is not ringing and ("No ringing is entered for High_side." in dlg.ringing.text()) is not ringing
         dlg.distance.setCurrentText("three")
         assert not dlg.buttons.button(dlg.buttons.StandardButton.Ok).isEnabled()
         dlg.distance.setCurrentText("3m")

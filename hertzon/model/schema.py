@@ -817,8 +817,9 @@ SIGNAL: list[Prop] = [
       help="Time between the middles of the rising and the falling edge, in percent of the period"),
     P("RiseTime", "float", "10ns", label="Rise time (0 to 100 %)", visible_if=("Waveform", "Trapezoid")),
     P("FallTime", "float", "10ns", label="Fall time (0 to 100 %)", visible_if=("Waveform", "Trapezoid")),
-    P("RingAmplitude", "float", "0", label="Ringing (% of the step)", visible_if=("Waveform", "Trapezoid"),
-      help="A decaying oscillation after both edges; 0: none"),
+    P("RingAmplitude", "float", "", label="Ringing (% of the step)", visible_if=("Waveform", "Trapezoid"),
+      help="A decaying oscillation after both edges. 0: none, as a measurement shows. Empty: not known, and the emission reports show in light red "
+           "what it can add"),
     P("RingFrequency", "freq", "150MHz", label="Ringing frequency", visible_if=("Waveform", "Trapezoid")),
     P("RingDecay", "float", "20ns", label="Ringing decay time", visible_if=("Waveform", "Trapezoid"),
       help="Time in which the ringing falls to 37 %"),
@@ -910,9 +911,8 @@ EMISSION: list[Prop] = [
     P("LimitPoints", "text", "", label="Limit points", visible_if=("Limit", "Custom"),
       help="Frequency in MHz and field in dBuV/m at this distance, for example '30 40; 230 40; 230 47; 1000 47'"),
     P("RingingAllowance", "float", "10", label="Allowance for ringing (dB)",
-      help="Most switches ring after an edge. While the signals have no ringing, the reports show in light red how much it can add around "
-           "its frequency, which can be any up to about 500 MHz. 10 dB are usual, 20 dB possible when little damps it. 0: none, when the "
-           "measured waveforms do not ring"),
+      help="Most switches ring after an edge. While the ringing of a signal is empty, the reports show in light red how much it can add around "
+           "its frequency, which can be any up to about 500 MHz. 10 dB are usual, 20 dB possible when little damps it. 0: show nothing"),
 ]
 
 SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Planar MoM", "Electrostatic")

@@ -114,7 +114,7 @@ def ringing_text(r: dict, where: str = "") -> str:
     show it."""
     if not r["ringing"]:
         return ""
-    text = f"The signals have no ringing{' at ' + ', '.join(r['quiet']) if r['quiet'] else ''}. It can add about {r['ringing']:g} dB around its frequency{where}"
+    text = f"No ringing is entered{' for ' + ', '.join(r['quiet']) if r['quiet'] else ''}. It can add about {r['ringing']:g} dB around its frequency{where}"
     left = r["Margin"] - r["Ringing"]
     if not np.any(np.isfinite(left)):
         return text
