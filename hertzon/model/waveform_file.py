@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 MOST_POINTS = 100_000          # per file kept in a project
+LOW = 2 * np.pi * 20e6         # the emission begins at 30 MHz
 BEYOND = 1e30                  # oscilloscopes write such a value, or infinity, where the signal leaves the screen
 _TIME = {"s": 1.0, "sec": 1.0, "second": 1.0, "seconds": 1.0, "ms": 1e-3, "us": 1e-6, "ns": 1e-9, "ps": 1e-12}
 _NUMBER = r"([-+]?\d[\d.]*(?:e[-+]?\d+)?)"
@@ -322,14 +323,35 @@ def _edges(t: np.ndarray, v: np.ndarray, T: float, at: np.ndarray) -> list[tuple
     return out if len({e[3] > e[2] for e in out}) == 2 else sorted(out + short)
 
 
-def describe(t, v) -> dict:
+def describe(t, v, bandwidth: float | None = None) -> dict:
     """What a waveform that switches between two levels looks like, in the terms of the trapezoid (schema.SIGNAL): 'period' and
     'frequency', the settled levels 'low' and 'high', 'duty' (%), 'rise' and 'fall' (s, 0 to 100 %, extrapolated from 10 to
     90 %), 'start' of the last rising edge (s), and where it rings 'ring_percent', 'ring_frequency' and 'ring_decay'; 'low_goes' and 'high_goes',
     the first and the last value of a level that changes, such as the ramp of a current; 'rise_fast' and 'fall_fast' (s) where an edge has the
-    spectrum of a faster one, 'missing' and 'missing_at': see _cover; 'content', 'content_limit': see content; 'edge_step': distance of the points
-    on the edges (s). Always 'min' and 'max', and for a waveform that repeats without being like a trapezoid only its period and content with them."""
-    t, v = np.asarray(t, float), np.asarray(v, float)
+    spectrum of a faster one, 'corner' (s), 'missing' and 'missing_at': see _cover; 'content', 'content_limit': see content; 'edge_step':
+    distance of the points on the edges (s). Always 'min' and 'max', and for a waveform that repeats without being like a trapezoid only its period
+    and content with them. bandwidth (Hz): that of the oscilloscope with its probe; what they take away of the ringing and of the spectrum is added
+    again, see `lost`."""
+    out, spectra = _look(np.asarray(t, float), np.asarray(v, float), bandwidth)
+    return {**out, **_cover(out, spectra)} if spectra else out
+
+
+def lost(f, bandwidth: float | None):
+    """The factor by which an oscilloscope with this bandwidth (Hz) shows too little at the frequencies f: 3 dB there, as behind one resistor and
+    capacitor. Most fall a bit less before. Above its bandwidth the factor stays, nobody knows it."""
+    return np.sqrt(1 + np.minimum(np.asarray(f, float) / bandwidth, 1) ** 2) if bandwidth else 1.0
+
+
+def joined(f, t) -> np.ndarray | float:
+    """The factor by which the spectrum of straight lines between samples at the times t (s) is too low at the frequencies f (Hz): what lies between
+    two samples is round. 1 for the points of a circuit simulator, which are as close as the waveform needs."""
+    step = np.diff(t)
+    mean = float(np.median(step))
+    return 1 / np.sinc(np.minimum(np.asarray(f, float) * mean, 0.4)) ** 2 if step.min() > 0.5 * mean and step.max() < 1.5 * mean else 1.0
+
+
+def _look(t: np.ndarray, v: np.ndarray, bandwidth: float | None = None) -> tuple[dict, dict | None]:
+    """(what describe says without _cover, the spectra of the edges, None without regular ones)."""
     out = {"points": len(t), "duration": float(t[-1] - t[0]), "step": float(np.median(np.diff(t))), "min": float(v.min()), "max": float(v.max())}
     T, tries = _switching(t, v)
     if T:
@@ -345,7 +367,7 @@ def describe(t, v) -> dict:
             if (rise + fall) / 2 < min(on, T - on):
                 break
     else:
-        return out
+        return out, None
     # one height for both edges of the trapezoid: their mean in the power that they have from 30 MHz on, so a slow edge hardly counts. The level
     # that is the same at both stays
     below, above = (np.array([np.median([e[k] for e in up]), np.median([e[5 - k] for e in down])]) for k in (2, 3))
@@ -362,20 +384,43 @@ def describe(t, v) -> dict:
     out["edge_step"] = float(np.median(np.diff(t)[near]))
     out["start"], out["duty"] = max(e[0] for e in up) - 0.1 * rise, 100 * on / T
     rest, last = min(on, T - on), t >= t[-1] - T
-    noise = np.hypot(_noise(t[last], v[last], T) or 0, max(_step(v) / 12 ** 0.5, 0.0015 * swing)) / swing
+    sigma, digit = _noise(t[last], v[last], T) or 0.0, _step(v) / 12 ** 0.5
+    noise, quiet = np.hypot(sigma, max(digit, 0.0015 * swing)) / swing, max(float(np.hypot(sigma, digit)) / swing, 1e-5)
     out.update(_ringing(t, v / swing, edges, swing, rest, float(np.clip(4 * noise, 0.01, 0.04))))
-    return {**out, **_cover(t, v / swing, out, edges, noise)}
+    if "ring_percent" in out:
+        out["ring_percent"] *= float(lost(out["ring_frequency"], bandwidth))
+    return out, _spectra(t, v / swing, out, edges, noise, quiet, bandwidth)
 
 
-def _cover(t, v, out: dict, edges: list[tuple], noise: float) -> dict:
-    """What a trapezoid with the values of `out` would miss of the spectrum of the measured edges (v in parts of the swing, its noise too).
-    'rise_fast', 'fall_fast': the length (s) of the straight edge that covers the spectrum of an edge with a fast part, a step or a small ringing
-    in it.
-    'missing', 'missing_at' (dB, Hz): where no such edge does, by more than 2 dB above 20 MHz; a trapezoid is no picture of such a signal.
-    Only the places where the waveform moves faster than about 10 MHz count, whatever moves there, and no frequency at which the noise is closer
-    than 13 dB."""
+def soft_start(corner: float, wr: float) -> tuple[float, float]:
+    """(time (s) over which a ringing with the angular frequency wr starts where the corners take this time, factor for its size). It starts as
+    softly as the edge bends, but within half of its own period, and is as large afterwards as with a sharp corner."""
+    time = min(corner, np.pi / wr)
+    return time, float(1 / np.sinc(wr * time / 2 / np.pi))
+
+
+def corners(w, time: float, wr: float = 0.0) -> tuple:
+    """(factor for the edges, factor for the ringing) with which round corners change the upper bound of a spectrum at the angular frequencies w. A
+    corner that takes this time is a piece of a parabola, the sharp one averaged over it: sin(x) / x with x = w time / 2, at most 1 / x. At its own
+    frequency wr the ringing stays as high as with a sharp corner, and above it is never higher."""
+    if not time:
+        return 1.0, 1.0
+    edge = np.minimum(1, 2 / (w * time))
+    if not wr:
+        return edge, edge
+    start, size = soft_start(time, wr)
+    return edge, np.where(w <= wr, size * np.sinc(w * start / 2 / np.pi), np.minimum(1, 2 * size / (w * start)))
+
+
+def _spectra(t, v, out: dict, edges: list[tuple], noise: float, quiet: float, bandwidth: float | None = None) -> dict:
+    """The spectra of the measured edges, v in parts of the swing. 'w': angular frequencies; 'rise', 'fall': (power of the Fourier transform of the
+    slope with the noise in it, that of the noise alone, number of edges), the mean over the last edges and over 4 % of the frequency; 'step' (s);
+    'seen': where the points are close enough; 'known': below the bandwidth; 'clear': where both edges together stand 10 dB above the noise `quiet`.
+    `noise` is at least what the steps of an 8-bit converter make. Only the places where the waveform moves faster than about 10 MHz count, whatever
+    moves there."""
     step, T = out["edge_step"], out["period"]
-    x = np.arange(max(t[0], t[-1] - 5.5 * T), t[-1], max(step, T / 65536))
+    first = t[np.searchsorted(t, t[-1] - 5.5 * T)]          # from a point on: a value between two lacks high frequencies
+    x = np.arange(first, t[-1], max(step, T / 65536))
     step, y = float(x[1] - x[0]), np.interp(x, t, v)
     wide = max(int(25e-9 / step), 4)
     mean = lambda z, n: np.convolve(np.pad(z, n, "edge"), np.ones(2 * n + 1) / (2 * n + 1), "valid")  # noqa: E731
@@ -392,33 +437,122 @@ def _cover(t, v, out: dict, edges: list[tuple], noise: float) -> dict:
         parts["rise" if e[3] > e[2] else "fall"].append((whole, i, j))
     size = 4 * 2 ** int(np.ceil(np.log2(max(8, *(j - i for found in parts.values() for _, i, j in found)))))
     w = 2 * np.pi * np.fft.rfftfreq(size, step)[1:]
-    seen, ring, beside = w < 0.8 * np.pi / step, 0.0, True
-    if "ring_percent" in out:
-        wr, s = 2 * np.pi * out["ring_frequency"], 1 / out["ring_decay"]
-        ring = out["ring_percent"] / 100 * w * wr / abs((s + 1j * w) ** 2 + wr * wr)
-        beside = (w < 0.6 * wr) | (w > 1.6 * wr)            # next to the ringing its size decides, not the edge
     near, far = np.searchsorted(w, 0.98 * w), np.searchsorted(w, 1.02 * w)                      # noise has narrow peaks, a signal has none
-    own, fast, above = {}, {}, 0.0
+    result: dict = {"w": w, "step": step, "quiet": quiet, "seen": w < 0.8 * np.pi / step, "known": w <= 2 * np.pi * (bandwidth or np.inf)}
+    gain = lost(w / 2 / np.pi, bandwidth) ** 2
     for key, found in parts.items():
         found = [f for f in found if f[0]][-5:] or found[-1:]
         power = np.mean([abs(np.fft.rfft(bends[i:j], size)[1:]) ** 2 for _, i, j in found], 0) / (2 - 2 * np.cos(w * step))
         power = np.r_[0, np.cumsum(power)]
-        power = (power[far] - power[near]) / (far - near)
         floor = max(np.mean([(lively[i:j] ** 2).sum() for _, i, j in found]), 8) * noise ** 2 * (2 - 2 * np.cos(w * step))
+        result[key] = gain * (power[far] - power[near]) / (far - near), gain * floor, len(found)
+    result["clear"] = sum(result[key][0] - 10 * (quiet / noise) ** 2 * result[key][1] for key in parts) > 0
+    return result
+
+
+def _cover(out: dict, spectra: dict) -> dict:
+    """What a trapezoid with the values of `out` would miss of the spectra of the measured edges.
+    'rise_fast', 'fall_fast': the length (s) of the straight edge that covers the spectrum of an edge with a fast part, a step or a small ringing
+    in it.
+    'corner': the corner time (s) that the spectra allow, see _corner_time.
+    'missing', 'missing_at' (dB, Hz): where no such edge does, by more than 2 dB above 20 MHz; a trapezoid is no picture of such a signal. No
+    frequency counts at which the noise is closer than 13 dB."""
+    w, seen, wr = spectra["w"], spectra["seen"], 2 * np.pi * out.get("ring_frequency", 0.0)
+    ring, beside = _ring_bound(out, w), (w < 0.6 * wr) | (w > 1.6 * wr)         # next to the ringing its size decides, not the edge
+    own, fast, above = {}, {}, 0.0
+    for key in ("rise", "fall"):
+        power, floor, edges = spectra[key]
         above = above + power - 20 * floor
-        own[key] = np.maximum(np.sqrt(np.maximum(power - floor, 0)) - 2 * np.sqrt(floor / len(found)), 0)       # at least this much is not noise
+        own[key] = np.maximum(np.sqrt(np.maximum(power - floor, 0)) - 2 * np.sqrt(floor / edges), 0)            # at least this much is not noise
         more = seen & beside & (power > 20 * floor) & (own[key] > 1.12 * (np.minimum(1, 2 / (w * out[key])) + ring))
         if more.any():
-            fast[key] = max(step, float((2 / (w * (own[key] - ring))[more]).min()))
+            fast[key] = max(spectra["step"], float((2 / (w * (own[key] - ring))[more]).min()))
             if fast[key] > 0.85 * out[key]:
                 del fast[key]
-    use = seen & (w > 2 * np.pi * 20e6) & (above > 0)
+    use = seen & (w > LOW) & (above > 0)
     for times in ({**out, **fast}, out):
-        lack = sum(x ** 2 for x in own.values()) / sum((np.minimum(1, 2 / (w * times[key])) + ring) ** 2 for key in own)
+        straight = [np.minimum(1, 2 / (w * times[key])) for key in own]
+        lack = sum(x ** 2 for x in own.values()) / sum((x + ring) ** 2 for x in straight)
         if not use.any() or lack[use].max() < 10 ** 0.2:
-            return {f"{key}_fast": x for key, x in fast.items()}
+            longest = max(min(times[key] for key in own), np.pi / wr if wr else 0.0)
+            return {**{f"{key}_fast": x for key, x in fast.items()}, **_corner_time(spectra, straight, ring, wr, longest)}
     k = int(np.argmax(np.where(use, lack, 0)))
     return {"missing": float(10 * np.log10(lack[k])), "missing_at": float(w[k] / 2 / np.pi)}
+
+
+def _ring_bound(out: dict, w):
+    """The upper bound of the spectrum of the ringing in `out` at the angular frequencies w, as part of the swing like that of an edge; 0 without."""
+    if "ring_percent" not in out:
+        return 0.0
+    wr, s = 2 * np.pi * out["ring_frequency"], 1 / out["ring_decay"]
+    return out["ring_percent"] / 100 * w * wr / abs((s + 1j * w) ** 2 + wr * wr)
+
+
+def _clear_to(spectra: dict) -> float:
+    """The highest angular frequency at which the spectra of the edges stand clear of the noise, within the bandwidth; 0 without any above LOW."""
+    w = spectra["w"][spectra["clear"] & spectra["seen"] & spectra["known"]]
+    return float(w[-1]) if len(w) and w[-1] > LOW else 0.0
+
+
+def _corner_time(spectra: dict, edges: list, ring, wr: float, longest: float) -> dict:
+    """{'corner': s}: the longest corner time with which a trapezoid, the upper bounds of its edges and of its ringing, still covers the spectra of
+    the measured edges up to the highest frequency that is clear; {} where it makes no difference. Above that frequency nobody knows more: up to
+    1 GHz the corner takes no more away than there, as if the spectrum fell on like that of a sharp corner."""
+    w = spectra["w"]
+    on = (w > LOW) & (w <= _clear_to(spectra))
+    if not on.any():
+        return {}
+    w, edges, ring = w[on], [x[on] for x in edges], ring[on] if wr else 0.0
+    real = [np.sqrt(np.maximum(spectra[key][0][on], 0)) for key in ("rise", "fall")]                            # with the noise
+    sums = np.hypot, np.add                                                     # both edges together: on average, and where they add up
+    need = [np.minimum(f(*(x + ring for x in edges)), f(*real)) * (1 - 1e-9) for f in sums]
+    best = 0.0
+    for time in np.geomspace(0.1e-9, max(longest, 0.1e-9), 80):
+        a, b = corners(w, time, wr)
+        if any((f(*(x * a + ring * b for x in edges)) < x).any() for f, x in zip(sums, need)):
+            break
+        best = float(time)
+    best *= min(1.0, w[-1] / (2e9 * np.pi))
+    return {"corner": best} if best > 1e-9 / np.pi else {}
+
+
+def hidden(t, v, bandwidth: float | None = None) -> dict | None:
+    """The upper bound of the spectrum of a loaded waveform where its harmonics are hidden: by the noise of the oscilloscope, by the distance of the
+    points, or above its bandwidth (Hz). The noise of a whole period hides them, but the edges take a small part of it, and what moves there stands
+    out further. None for a waveform without regular edges. 'start' (Hz): where it is needed, see content; 'end' (Hz): up to where the edges stand
+    10 dB above the noise, at most the bandwidth. There they count as measured. Above it the spectrum falls on like that of a sharp corner, by 40 dB
+    per decade, or as that of the trapezoid with these corners and this ringing, if that is less, but not below what is still seen above the
+    bandwidth. 'noisy': from an oscilloscope. Without its bandwidth nobody knows what it takes away: then the bound is at least that of the trapezoid
+    with sharp corners. 'beyond': the edges stand clear up to the bandwidth and no ringing is seen well below it. One above it would not show, and the
+    trapezoid says nothing there. 'freq' (Hz), 'rise', 'fall': the bounds for the Fourier transform of the slope (V or A); 'at': the middles of the
+    last edges (s), 'period' (s)."""
+    out, spectra = _look(np.asarray(t, float), np.asarray(v, float), bandwidth)
+    last = _clear_to(spectra) if spectra else 0.0
+    if not last:
+        return None
+    w, seen, wr, width = spectra["w"], spectra["seen"], 2 * np.pi * out.get("ring_frequency", 0.0), 2 * np.pi * (bandwidth or np.inf)
+    beyond = last > 0.8 * width and not 0 < wr < 0.5 * width
+    passed = seen & spectra["clear"] & ~spectra["known"]                        # through the oscilloscope above its bandwidth, with the loss of a
+    more = passed * 10 ** (0.15 * (np.clip(w / width, 1, 2) ** 2 - 1))          # gaussian one: 3 dB at the bandwidth as in `lost`, 12 dB at twice it
+    x = np.geomspace(LOW, 2 * np.pi * 20e9, 700)
+    near = [slice(i, max(j, i + 1)) for i, j in zip(np.searchsorted(w, 0.97 * x), np.searchsorted(w, 1.03 * x))]
+    highest = lambda y, above: np.array([y[k].max() if q < w[seen][-1] else above for q, k in zip(x, near)])  # noqa: E731
+    fits, ring = _cover(out, spectra), _ring_bound(out, x)
+    bends = corners(x, fits.get("corner", 0.0), wr)
+    end, middle = (x > 0.8 * last) & (x <= last), out["start"] + out["rise"] / 2
+    result = {"start": max(min(out["content"], bandwidth or np.inf), LOW / 2 / np.pi), "end": float(last / 2 / np.pi), "freq": x / 2 / np.pi,
+              "at": (middle, middle + out["duty"] / 100 * out["period"]), "period": out["period"], "noisy": spectra["quiet"] > 1e-4, "beyond": beyond}
+    for key in ("rise", "fall"):
+        size, straight = np.sqrt(np.maximum(spectra[key][0], 0)), np.minimum(1, 2 / (x * fits.get(f"{key}_fast", out[key])))
+        measured, still = highest(size, np.inf), highest(size * more, 0.0)
+        fall = (measured * x)[end].max(initial=0.0) / x
+        if "missing" not in fits and not beyond:
+            like = straight * bends[0] + ring * bends[1]
+            fall = np.minimum(fall, like * max(1.0, (measured / like)[end].max(initial=0.0)))
+        bound = np.where(x <= last, measured, np.where(x <= width, np.minimum(measured, fall), np.maximum(fall, still)))
+        result[key] = (out["high"] - out["low"]) * (
+            np.maximum(bound, straight + ring) if result["noisy"] and not bandwidth else bound)
+    return result
 
 
 def _noise(t, v, T: float) -> float | None:

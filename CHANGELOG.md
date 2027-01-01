@@ -34,10 +34,13 @@ the GitHub release notes.
   nobody has entered it, the reports show this as a light red area above the emission, and the verdict names the ringing frequencies that would
   take the board over the limit. With a measured waveform the area is gone.
 - **Signals of the ports:** **Edit Sources > Signals** says what the ports are connected to in operation: voltages and currents
-  of the switches as trapezoids with ringing, or capacitors with R, L and C. **Load Waveforms...** reads the files of the common
-  oscilloscopes and circuit simulators and measures levels, edges, ringing and noise; **Trapezoid from Waveform** makes a signal without the
-  noise that covers the spectrum of the waveform. Edges and duty cycle count with the upper bound of their spectrum, since a gap in it can hide a
-  resonance. Another signal needs no new solve. Field plots and patterns can show the board with these signals.
+  of the switches as trapezoids with ringing, or capacitors with R, L and C. Edges and duty cycle count with the upper bound of their spectrum,
+  since a gap in it can hide a resonance. A **Corner time** makes the edges round as those of real switches, which radiate much less at high
+  frequencies than edges with sharp corners. Another signal needs no new solve. Field plots and patterns can show the board with these signals.
+- **Waveforms from an oscilloscope:** **Load Waveforms...** reads the files of the common oscilloscopes and circuit simulators and measures levels,
+  edges, corners, ringing and noise. Enter the bandwidth of the oscilloscope, and the emission follows the measured spectrum instead of the noise:
+  for 94 simulated half bridges on two boards, seen with 500 MHz and 8 bits, it was at most 1.8 dB too low and up to 200 MHz 4 dB too high in the
+  median. **Trapezoid from Waveform** gives the same signal in numbers, to try slower edges or less ringing.
 - **PCB import, Find Power Stage:** finds the half bridges of a KiCad board or an ODB++ job with their supply capacitors and
   shunts, chooses the nets that carry the power and makes the ports with their signals. Example boards
   `examples/BuckConverter.kicad_pcb` and `examples/MotorController.kicad_pcb` (**File > Open Example**).

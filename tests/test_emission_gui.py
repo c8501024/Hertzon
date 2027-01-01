@@ -86,11 +86,11 @@ def test_new_setup_report_and_delete(window):
     assert names == ["Emission_10m", "Emission_3m", "Emission_one_angle"]
 
 
-def _solved(ringing=0.0):
+def _solved(ringing=0.0, corner=0.0):
     """An emission result: one harmonic per MHz, the peak at 148 MHz; 700 MHz only shows straight up."""
     from hertzon.solver import emission as EM
     f = np.arange(30, 1001) * 1e6
-    ring = EM.ringing(f, ringing)
+    ring = EM.ringing(f, ringing, corner)
     level = 10 - 30 * abs(np.log(f / 148e6)) + np.where(f / 1e6 % 2 == 0, 0, -30)
     every = np.maximum(level + 1, np.where(abs(f - 700e6) < 1e5, 20.0, -90.0))
     lim = np.where(f <= 230e6, 30.0, 37.0)
@@ -114,7 +114,8 @@ def _solved(ringing=0.0):
             "ElevationAllAngles": n + 90, "AzimuthAllAngles": n, "over_azimuth": over, "bytes": 1,
             "EmissionFullTurn": level, "groups": ["High_side", "Low_side"], "shares": lambda k: {"High_side": 80.0, "Low_side": 20.0},
             "Emission_High_side": level - 1, "Emission_Low_side": level - 9, "pattern": pattern, "Vertical": n == 0,
-            "period": 1e-6, "solved": f[::10], "notes": [], "Ringing": ring, "RingingAllAngles": ring, "ringing": ringing, "quiet": []}, asked
+            "period": 1e-6, "solved": f[::10], "notes": [], "Ringing": ring, "RingingAllAngles": ring, "ringing": ringing, "quiet": [],
+            "round": bool(corner)}, asked
 
 
 def test_all_angles_and_over_the_turntable(window, monkeypatch):
@@ -194,6 +195,11 @@ def test_ringing_that_is_missing_is_a_light_red_area(window, monkeypatch, tmp_pa
     tab = shown("Emission Table")
     head, rows = tab._export_rows()
     assert rows[0][head.index("Ringing [dB]")] == 30 and "around its frequency: over the limit if" in tab.info.text()        # no light red in a table
+    result[0] = _solved(10.0, 5e-9)[0]                       # edges with round corners: the area is higher than the allowance, which counts from sharp ones
+    R._emissions.clear()
+    tab = shown("Emission")
+    (red,), most = area(tab), 10 + 20 * np.log10(np.pi * 500e6 * 5e-9)
+    assert red.get_label() == f"Ringing can add up to {most:.3g} dB" and "about 10 dB to the level of sharp corners around its frequency (light red)" in tab.info.text()
     result[0] = _solved()[0]                                 # the signals have their ringing now
     R._emissions.clear()
     tab = shown("Emission")
@@ -394,6 +400,34 @@ def test_limit_lines_show_where_they_apply(window):
     assert g.values["Limit"] == "EN IEC 61000-6-4" and changed
 
 
+def test_both_switches_take_their_column_of_a_file(window, tmp_path):
+    """Load Waveforms... with both switches selected: the voltage gets the column in V, the current that in A, and the bandwidth counts for both. A
+    second file changes nothing by itself, and the text says so."""
+    from PySide6.QtCore import QItemSelectionModel
+    from hertzon.gui.dialogs import EditSourcesDialog
+    t = np.arange(12500) * 2e-9
+    v = np.interp((t / 1e-5) % 1 * 1e-5, [0, 1e-6, 1.02e-6, 4.995e-6, 5.025e-6, 1e-5], [0, 0, 1, 1, 0, 0]) + np.random.default_rng(1).normal(0, 0.004, len(t))
+    for name in ("one.csv", "two.csv"):
+        (tmp_path / name).write_text("Time (s),CH1 (V),CH2 (A)\n" + "".join(f"{a:.9e},{48 * b:.4f},{20 * b:.4f}\n" for a, b in zip(t, v)))
+    d = EditSourcesDialog(window, window.des, project=window.doc.project)
+    tab = d.signals_tab
+    port = {tab.table.item(r, 0).text(): r for r in range(tab.table.rowCount())}
+    tab.table.selectRow(port["High_side"])
+    tab.table.selectionModel().select(tab.table.model().index(port["Low_side"], 0), QItemSelectionModel.Select | QItemSelectionModel.Rows)
+    tab.load(path=str(tmp_path / "one.csv"))
+    p = tab.signals["ports"]
+    assert p["High_side"]["Column"] == "one.csv : CH2 (A)" and p["Low_side"]["Column"] == "one.csv : CH1 (V)" and "No port has it" not in tab.info.text()
+    rows = {tab.grid.table.item(r, 0).text(): r for r in range(tab.grid.table.rowCount())}
+    tab.grid.table.item(rows["Bandwidth"], 1).setText("500MHz")
+    assert p["High_side"]["Bandwidth"] == p["Low_side"]["Bandwidth"] == "500MHz"
+    tab.load(path=str(tmp_path / "two.csv"))
+    assert p["High_side"]["Column"] == "one.csv : CH2 (A)" and "two.csv: 12500 points, CH1 (V), CH2 (A). No port has it yet" in tab.info.text()
+    tab.take.click()
+    assert p["High_side"]["Waveform"] == p["Low_side"]["Waveform"] == "Trapezoid"
+    assert float(p["High_side"]["High"][:-1]) == pytest.approx(20, abs=0.1) and float(p["Low_side"]["High"][:-1]) == pytest.approx(48, abs=0.2)
+    d.close()
+
+
 def test_trapezoid_from_a_loaded_waveform(window, tmp_path, monkeypatch):
     """The Signals tab: what is in the file of an oscilloscope, up to where it is right, and a trapezoid from it."""
     from PySide6.QtWidgets import QMessageBox
@@ -412,6 +446,12 @@ def test_trapezoid_from_a_loaded_waveform(window, tmp_path, monkeypatch):
     tab.signals["ports"]["Low_side"].update(Waveform="Data", Column="scope.csv : CH1 (V)")
     tab._selected()
     assert tab.take.isEnabled() and "duty cycle 40 %" in tab.info.text() and "noise" in tab.info.text()
+    rows = {tab.grid.table.item(r, 0).text(): r for r in range(tab.grid.table.rowCount())}
+    assert {"Waveform column", "Bandwidth", "Spectrum"} < set(rows) and not {"Corner time", "Rise time (0 to 100 %)", "Rising edge at"} & set(rows)
+    assert tab.grid.table.item(rows["Bandwidth"], 2).text() == "not known" and "Enter the bandwidth of the oscilloscope" in tab.info.text()
+    for text, answer in (("0.2MHz", "a bandwidth of 0.2 MHz is too low"), ("350MHz", "There the spectrum of its edges counts")):
+        tab.grid.table.item(rows["Bandwidth"], 1).setText(text)
+        assert answer in tab.info.text() and "Enter the bandwidth of" not in tab.info.text() and tab.take.isEnabled()
     tab.freq.setText("150kHz")
     tab.preview()
     assert "Low_side: the waveform switches at 100 kHz, but the switching frequency is 150 kHz" in tab.info.text()
@@ -422,4 +462,8 @@ def test_trapezoid_from_a_loaded_waveform(window, tmp_path, monkeypatch):
     p = tab.signals["ports"]["Low_side"]
     assert p["Waveform"] == "Trapezoid" and float(p["High"][:-1]) == pytest.approx(48, abs=0.1) and p["Drive"] == "Voltage"
     assert float(p["RiseTime"][:-2]) == pytest.approx(20, abs=1.5) and "noise" not in tab.info.text() and not tab.take.isEnabled()
+    rows = {tab.grid.table.item(r, 0).text(): r for r in range(tab.grid.table.rowCount())}
+    assert "Corner time" in rows and "Bandwidth" not in rows
+    # the edge stays where it is in the file, beside the delay of this port
+    assert float(tab.grid.table.item(rows["Rising edge at"], 1).text()[:-2]) > 0 and p["Delay"] == "0ns"
     d.close()
