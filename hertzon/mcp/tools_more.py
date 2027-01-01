@@ -836,6 +836,11 @@ def _part_props(ctype: str, props: dict | None, base: dict) -> dict:
         if k not in allowed:
             raise ToolError(f"{ctype} has no property '{k}'. Properties: {sorted(allowed)}")
         out[k] = _s(v)
+        if k == "RoughnessModel":
+            from ..model import schema
+            models = next(p.choices for p in schema.BOUNDARIES["Finite Conductivity"] if p.name == k)
+            if out[k] not in models:
+                raise ToolError(f"RoughnessModel is one of {', '.join(models)}")
     return out
 
 
@@ -1301,6 +1306,10 @@ def _lc_val(ev, p, x) -> float:
         if not (v > 0 or p.zero and v == 0):
             raise ToolError(f"{p.key} ({p.label}) must {'not be negative' if p.zero else 'be positive'}")
         return v
+    if p.kind == "choice":
+        if txt not in p.choices:
+            raise ToolError(f"{p.key} is one of {', '.join(p.choices)}")
+        return txt
     return ev.value(txt)
 
 
@@ -1336,6 +1345,10 @@ def t_line_calc(args):
                         + ", ".join(f"{p.key} ({p.label})" for p in t.params))
     try:
         v = {p.key: _lc_val(ev, p, given.get(p.key, p.default)) for p in t.params}
+        other = sorted(set(given) - {p.key for p in LC.used(kind, v)})
+        if other:
+            raise ToolError(f"{', '.join(other)} is not used by the RoughnessModel {v['RoughnessModel']}; set "
+                            "RoughnessModel, or leave it out")
         if v.get("Er", 1) < 1:
             raise ToolError("the permittivity Er must be at least 1")
         f = ev.freq(str(args.get("frequency", "1GHz")))
@@ -1387,8 +1400,8 @@ def t_line_calc(args):
         r = LC.analyze(kind, v, f, max(ln, 0.0))
     except (ValueError, ZeroDivisionError) as e:
         raise ToolError(str(e)) from e
-    out["values"] = {p.key: (f"{v[p.key] * 1e3:.6g} mm" if p.kind == "length" else f"{v[p.key]:.6g}")
-                     for p in t.params}
+    out["values"] = {p.key: (v[p.key] if p.kind == "choice" else f"{v[p.key] * 1e3:.6g} mm" if p.kind == "length"
+                             else f"{v[p.key]:.6g}") for p in LC.used(kind, v)}
     if ln > 0:
         out["values"]["length"] = f"{ln * 1e3:.6g} mm"
     out["results"] = _lc_results(r, ln)
@@ -1859,7 +1872,8 @@ TOOLS = [
          _schema({"kind": {"type": "string", "enum": list(_LC_TYPES), "description": "default Microstrip"},
                   "values": {"type": "object", "description": "the cross-section; numbers or expressions "
                              "with units, bare lengths in mm. Missing keys keep the defaults of the dialog. "
-                             "Keys: " + _LC_KEYS},
+                             "Keys: " + _LC_KEYS + ". RoughnessModel: Hammerstad-Jensen (default, uses Rq) or "
+                             "Huray (uses NoduleRadius and SurfaceRatio)"},
                   "frequency": {"type": ["string", "number"], "description": "e.g. '2.45GHz'; bare number "
                                                                              "in GHz (default 1)"},
                   "length": {"type": ["string", "number"], "description": "line length for phase and loss "

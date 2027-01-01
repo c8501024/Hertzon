@@ -153,6 +153,13 @@ def test_attenuation_of_a_rough_waveguide(tmp_path):
         assert alpha == pytest.approx((form * z).real, rel=0.03), name
     phase = np.angle(res["smooth"][0][1, 0] / res["rough"][0][1, 0]) / length
     assert phase == pytest.approx((form * (hc - 1) * zs).imag, rel=0.05)
+    # the Transmission Line Calculator says the same
+    from hertzon.model import line_calc as LC
+    v = {"A": a, "Bw": b, "Er": 1.0, "TanD": 0.0, "Cond": sigma}
+    smooth, rough = (LC.analyze("Rectangular waveguide", {**v, **x}, f).values for x in (
+        {}, {"RoughnessModel": "Huray", "NoduleRadius": radius, "SurfaceRatio": RATIO}))
+    assert alpha == pytest.approx(rough["alpha"], rel=0.05)
+    assert phase == pytest.approx(rough["beta"] - smooth["beta"], rel=0.06)
 
 
 def test_loss_of_a_rough_microstrip_line(tmp_path):
@@ -260,42 +267,7 @@ def test_bad_values_are_reported(bad, text):
     assert schema.huray(cu.props, d.evaluator(p)) == pytest.approx((0.4e-6, 2.9))
 
 
-# ---- conversions know the RMS roughness only: they say so -------------------------------------------------------
-def _layout():
-    from hertzon.model import circuit_layout as CL
-    from test_circuit_layout import P, _circuit, _line
-    p, d = _circuit(P("Port1", 0, 0), _line("MS1", 40, 0, L="10mm"), P("Port2", 80, 0))
-    d.components[0].props["Roughness"] = "1.8um"
-    layout = CL.layout_design(p, d)[0]
-    p.designs.append(layout)
-    for b in layout.boundaries:
-        if b.kind == "Finite Conductivity":
-            b.props.update(HURAY)
-    return p, layout
-
-
-def test_create_circuit_warns():
-    from hertzon.model import circuit_from_3d as CF
-    from hertzon.model import circuit_sync as CSY
-    p, layout = _layout()
-    circuit, notes = CF.circuit_from_design(p, layout)
-    assert next(c for c in circuit.components if c.type == "SUBST").props["Roughness"] == "0um"
-    assert sum("Huray" in n for n in notes) == 1
-    if circuit not in p.designs:
-        p.designs.append(circuit)
-    assert any("Huray" in n for n in CSY.rebuild(p, circuit))
-    for b in layout.boundaries:
-        b.props.pop("RoughnessModel", None)
-    assert not any("Huray" in n for n in CF.circuit_from_design(p, layout)[1])
-
-
-def test_update_layout_warns():
-    from hertzon.model import circuit_layout as CL
-    p, layout = _layout()
-    assert any("Huray" in w for w in CL.update_layout(p, layout))
-    assert not any("Huray" in w for w in CL.update_layout(p, layout))      # the copper now has the RMS roughness
-
-
+# ---- Planar MoM ------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("props, rough", [(HURAY, True), ({"Roughness": "1um"}, True), ({"Roughness": "0um"}, False),
                                           ({**HURAY, "SurfaceRatio": "0", "Roughness": "1um"}, False)])
 def test_planar_solver_says_that_it_leaves_it_out(props, rough):

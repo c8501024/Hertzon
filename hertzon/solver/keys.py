@@ -36,12 +36,19 @@ def _legacy_values(props: dict) -> dict:
     return out
 
 
+def _chosen_roughness(p: dict) -> dict:
+    """The Huray roughness was added later: only the values of the chosen model count."""
+    unused = ("Roughness",) if p.get("RoughnessModel") == "Huray" else ("RoughnessModel", "NoduleRadius", "SurfaceRatio")
+    return {k: v for k, v in p.items() if k not in unused}
+
+
 def model_key(project, design, setup) -> str:
     """Hash of everything that defines the solved problem and its meshing, except the convergence
     settings, sweeps and post-processing. Equal keys allow continuing the adaptive passes."""
     import hashlib
     from dataclasses import asdict
 
+    from ..model.circuit import ROUGH_TYPES
     from ..model.schema import is_planar
     d = asdict(design)
     for k in ("reports", "field_plots", "spheres", "emissions", "notes", "name", "setups", "optimetrics", "parametrics"):
@@ -63,14 +70,15 @@ def model_key(project, design, setup) -> str:
     d["objects"] = objs
     # coordinate systems only matter through the objects defined in them
     d.pop("working_cs", None)
+    # the same for the metal of circuits: a part without the Huray properties and one with their defaults are equal
+    for c in d.get("components", []):
+        if c.get("type") in ROUGH_TYPES:
+            c["props"] = _chosen_roughness(c.get("props", {}))
     # TwoSided was added later; where it equals the older meaning of UseThickness it changes nothing
     for b in d.get("boundaries", []):
         p = b.get("props", {})
         if b.get("kind") == "Finite Conductivity":
-            # the Huray roughness was added later: only the values of the chosen model count
-            unused = ("Roughness",) if p.get("RoughnessModel") == "Huray" else ("RoughnessModel", "NoduleRadius",
-                                                                                "SurfaceRatio")
-            p = b["props"] = {k: v for k, v in p.items() if k not in unused}
+            p = b["props"] = _chosen_roughness(p)
         if b.get("kind") == "Finite Conductivity" and p.get("TwoSided") == p.get("UseThickness", "False"):
             b["props"] = {k: v for k, v in p.items() if k != "TwoSided"}
         elif b.get("kind") == "Finite Conductivity" and p.get("TwoSided") == "True":
