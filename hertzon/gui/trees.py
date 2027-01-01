@@ -256,24 +256,7 @@ class ProjectTree(QTreeWidget):
                         it.setForeground(0, QBrush(QColor("#999")))
             g = self._item(dn, "Optimization", ("group", "Optimization"))
             g.setHidden(static)          # parametric and optimization goals work on S-parameter reports
-            from ..solver.parametric import design_variations, variation_label, current_values
-            try:
-                solved = design_variations(self.doc.project, des)
-            except Exception:  # noqa: BLE001
-                solved = []
-            cur = current_values(self.doc.project, des)
-            for ps in des.parametrics:
-                st = self._optim_status(ps.name)
-                pi = self._item(g, ps.name + {"running": "  [running]", "failed": "  [failed]",
-                                              "aborted": "  [aborted]"}.get(st, ""), ("param", ps.name))
-                for name, texts, _ in solved:
-                    if name != ps.name:
-                        continue
-                    shown = all(cur.get(k) == v for k, v in texts.items())
-                    vi = self._item(pi, variation_label(texts) + ("  [shown]" if shown else ""),
-                                    ("variation", ps.name, json.dumps(texts)))
-                    vi.setToolTip(0, "Double-click: show this variation (geometry, fields and reports, "
-                                     "without solving again)")
+            self._parametric_items(g, des)
             for op in des.optimetrics:
                 st = self._optim_status(op.name)
                 self._item(g, op.name + {"running": "  [running]", "failed": "  [failed]",
@@ -330,6 +313,27 @@ class ProjectTree(QTreeWidget):
                 it = self._item(ag, ctitle, ("ai_chat", cid), dot_icon(STATUS[st][0]), bold=st == "done")
                 it.setToolTip(0, f"{ctitle}\n{STATUS[st][1]}")
 
+    def _parametric_items(self, g, des) -> None:
+        """The parametric setups of a design and their solved variations, below its Optimization group."""
+        from ..solver.parametric import design_variations, variation_label, current_values
+        try:
+            solved = design_variations(self.doc.project, des)
+        except Exception:  # noqa: BLE001
+            solved = []
+        cur = current_values(self.doc.project, des)
+        for ps in des.parametrics:
+            st = self._optim_status(ps.name)
+            pi = self._item(g, ps.name + {"running": "  [running]", "failed": "  [failed]",
+                                          "aborted": "  [aborted]"}.get(st, ""), ("param", ps.name))
+            for name, texts, _ in solved:
+                if name != ps.name:
+                    continue
+                shown = all(cur.get(k) == v for k, v in texts.items())
+                vi = self._item(pi, variation_label(texts) + ("  [shown]" if shown else ""),
+                                ("variation", ps.name, json.dumps(texts)))
+                vi.setToolTip(0, "Double-click: show this variation (geometry, fields and reports, "
+                                 "without solving again)")
+
     def _circuit_children(self, dn, des) -> None:
         it = self._item(dn, "Schematic", ("schematic",))
         it.setToolTip(0, f"{len(des.components)} components")
@@ -343,6 +347,7 @@ class ProjectTree(QTreeWidget):
                 if sw.props.get("Enabled", "True") != "True":
                     it.setForeground(0, QBrush(QColor("#999")))
         g = self._item(dn, "Optimization", ("group", "Optimization"))
+        self._parametric_items(g, des)
         for op in des.optimetrics:
             st = self._optim_status(op.name)
             self._item(g, op.name + {"running": "  [running]", "failed": "  [failed]",
