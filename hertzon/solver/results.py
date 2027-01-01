@@ -511,12 +511,22 @@ def _pole_basis(s: np.ndarray, poles: np.ndarray) -> np.ndarray:
     return np.vstack((A.real, A.imag))
 
 
+def impedance_multipliers(ports: list, n: int) -> np.ndarray:
+    """Impedance multiplier of every row of S (zmult of ports.json): impedance of the port in the full structure over
+    that of the part a symmetry plane leaves in the model, 1 for a port no plane cuts."""
+    m = [float(q.get("zmult") or 1.0) for q in ports[:n]]
+    return np.array(m + [1.0] * (n - len(m)))
+
+
 def deembed_renormalize(S: np.ndarray, z0, ports: list, beta, freq=None) -> tuple[np.ndarray, np.ndarray]:
     """Wave-port de-embedding (beta: propagation constant per frequency and port, or None without
     de-embedding), the removal of the parasitics of lumped ports (freq: the frequencies of S, None without)
     and renormalization of the S-matrices (frequency x n x n) of the port rows `ports` (port_entries).
+    z0 and the parasitics are those of the solved model. A port cut by a symmetry plane (impedance_multipliers) is
+    referred to the same part of its reference impedance; the returned impedances are those of the full structure.
     Returns (S, reference impedance per row)."""
     n = S.shape[1]
+    mult = impedance_multipliers(ports, n)
     z0v = np.resize(np.asarray(z0, complex).ravel(), n)
     dist = np.array([float(q.get("deembed") or 0.0) for q in ports] + [0.0] * (n - len(ports)))
     if np.any(dist != 0) and beta is not None:
@@ -527,11 +537,11 @@ def deembed_renormalize(S: np.ndarray, z0, ports: list, beta, freq=None) -> tupl
     zref = []
     for i in range(n):
         r = ports[i].get("renorm_ohm") if i < len(ports) else None
-        zref.append(complex(r) if r is not None else z0v[i])
+        zref.append(complex(r) / mult[i] if r is not None else z0v[i])
     zref = np.array(zref)
     if np.allclose(zref, z0v):
-        return S, z0v
-    return renormalize(S, z0v, zref, power_rows(ports, n)), zref
+        return S, z0v * mult
+    return renormalize(S, z0v, zref, power_rows(ports, n)), zref * mult
 
 
 def lumped_parasitics(q: dict) -> tuple[float, float]:
@@ -623,7 +633,8 @@ def deembed_lumped_terminals(S: np.ndarray, freq, zref, rows: list) -> np.ndarra
     from .terminals import is_complex_ref, s_from_z, z_from_s
     S = np.asarray(S, complex)
     n = S.shape[1]
-    zr = np.resize(np.asarray(zref, complex).ravel(), n)
+    # the parasitics are those of the solved model: so is the reference of a port cut by a symmetry plane
+    zr = np.resize(np.asarray(zref, complex).ravel(), n) / impedance_multipliers(rows, n)
     if not is_complex_ref(zr):
         return deembed_lumped(S, freq, zr.real, rows)
     fl = np.resize(np.asarray(freq, float).ravel(), len(S))
@@ -669,7 +680,8 @@ def pass_postprocess(S, f: float, ports: list, z0, terminals: list | None = None
         g = np.asarray(gamma, complex).ravel()
         if len(g) == n:
             beta = (g / 1j)[None]
-    return deembed_renormalize(S, z0_solver if z0_solver is not None else z0, rows, beta, freq=fr)[0][0]
+    z = np.resize(np.asarray(z0_solver if z0_solver is not None else z0, complex).ravel(), n)
+    return deembed_renormalize(S, z / impedance_multipliers(rows, n), rows, beta, freq=fr)[0][0]
 
 
 def power_rows(ports: list, n: int) -> np.ndarray:

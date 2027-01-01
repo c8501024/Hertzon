@@ -495,19 +495,31 @@ symmetry plane. The finished design is `HalfWave1GHz_Half` in `examples/Dipole.h
 6. **Draw > Box** `AirBox`: Position `0,-r-pad,-g/2-Larm-pad`, XSize `r+pad`, YSize `2*(r+pad)`,
    ZSize `g+2*(Larm+pad)`, material **air**. Its face at x = 0 lies exactly on the cut faces of the arms.
 7. Press **F**, select the face of `AirBox` at x = 0 and choose **Simulation > Boundaries > Assign >
-   Symmetry**, type **Perfect H**. Select the other five faces and assign **Radiation**.
-8. Set the **Full port impedance** of the lumped port to `146ohm`. The symmetry plane cuts the port in half:
-   it sees the same voltage and half the current, so twice the impedance of the full port. (The impedance
-   multiplier of the Symmetry boundary is not applied by the solver yet, so set the port itself.)
+   Symmetry**, type **Perfect H**, **Impedance multiplier** `0.5`. Select the other five faces and assign **Radiation**.
+8. Leave the **Full port impedance** of the lumped port at `73ohm`, that of the whole dipole. The symmetry plane
+   cuts the port in half: the half in the model has the same voltage and half the current, so twice the impedance.
+   The impedance multiplier 0.5 takes this into account, and all results are those of the full dipole. (A
+   **Perfect E** plane through a port halves the voltage instead: multiplier 2.)
 9. **Validation Check**, **Analyze All**.
 
 ![Half model of the dipole](tutorial/dipole_half.png)
 *The half model: the air box drawn from the plane x = 0, whose face there is the Perfect H symmetry plane (highlighted). The half dipole lies on that face, in its middle.*
 
 > **What you should get** (Hertzon 0.2.2, hzAURA: 4 adaptive passes, 18 515 tetrahedra, 45 seconds on 4
-> cores instead of about three minutes for the full model): resonance at 0.978 GHz with 143.5 Ω against
-> the 146 Ω port, that is 71.8 Ω for the full dipole (full model: 71.6 Ω at 0.979 GHz). The peak gain of
+> cores instead of about three minutes for the full model): resonance at 0.978 GHz with about 72 Ω, as the
+> full model, against the 73 Ω port. The peak gain of
 > the mirrored far field is 2.4 dBi, 0.2 dB above the full model.
+
+Two things to know when you read the results of a half or quarter model:
+
+- **Ports beside the plane:** S-parameters between a port on the plane and a port beside it stay those of the part in the
+  model. The mirror image of the second port is not counted: a power divider cut in half shows 0 dB from the input to
+  the output, where the whole one has -3 dB to each of its two outputs.
+- **Fields:** far fields are those of 1 W into the full structure. Field plots show the fields of 1 W into the part in the
+  model, which is 2 W into the full structure with one plane and 4 W with two.
+
+A project saved with Hertzon 0.5.7 or earlier keeps its results: the multiplier had no effect then and is set to 1
+when the project is opened. If a plane cuts a port, a warning in the Message Manager names the value for it.
 
 Change `Larm` and **Analyze All** again to move the resonance. Or let **Simulation > Optimization > Add
 Optimization...** find the length for S11 < −20 dB at 1 GHz.

@@ -66,7 +66,7 @@ Legend: **✔** implemented and tested · **◐** implemented with limitations �
 | SMD components between two traces (0201 to 1206, vendor series, pads, optional 3D terminations, Touchstone parts) | Lumped Elements tab | `LumpedElement` | ✔ |
 | Radiation (first order) | Radiation | `AbsorbingBoundary` | ✔ (second order ◐) |
 | PML | PML (on region faces) and Auto Open | `pmlbox` | ✔ (far field also with a PML on region faces); the layers continue the material of the object |
-| Symmetry (Perfect E / Perfect H) | Symmetry | `PEC` / `PMC` | ✔ far field with mirror images at planes parallel to XY, YZ or ZX (impedance multiplier ✖) |
+| Symmetry (Perfect E / Perfect H) | Symmetry | `PEC` / `PMC` | ✔ far field with mirror images at planes parallel to XY, YZ or ZX; impedance multiplier for the ports a plane cuts (2 for Perfect E, 0.5 for Perfect H), S-parameters to ports beside the plane are those of the part in the model |
 | Periodic (Primary / Secondary) | Primary / Secondary | `Periodic` (periodic cell) | ✔ translated face pairs, scan angles or a phase delay (converted to scan angles at the solution frequency); rotated periodicity ✖ |
 | Layered Impedance | — | — | ✖ |
 

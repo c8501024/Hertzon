@@ -30,8 +30,8 @@ from . import cad_repair
 from . import sparta_setup
 from . import port_modes as PM
 from . import scaling
-from .results import (ResultStore, port_entries, deembed_renormalize, running_status, lumped_deembeds,
-                      deembed_lumped_terminals, STOP_REASONS)
+from .results import (ResultStore, port_entries, deembed_renormalize, impedance_multipliers, running_status,
+                      lumped_deembeds, deembed_lumped_terminals, STOP_REASONS)
 from .sweeps import single_point_warning, sweep_frequencies  # noqa: F401  (re-exported: bridge.sweep_frequencies)
 from .emerge_compat import amr as _amr
 
@@ -1106,7 +1106,7 @@ class Bridge:
                 self.open_faces = sel
             else:
                 self.open_faces = self.region_geo.boundary()
-        self.sym_faces = []
+        self.sym_faces, self.sym_mult = [], {}
         periodic = []
         for b in self.design.boundaries:
             if not b.enabled:
@@ -1123,6 +1123,7 @@ class Bridge:
             p, ev = b.props, self.ev
             if b.kind == "Symmetry":
                 self.sym_faces.append(("E" if p.get("Type", "Perfect E") == "Perfect E" else "H", b.name, tags))
+                self.sym_mult[b.name] = impedance_multiplier(ev, b)
             if b.kind == "Perfect E" or (b.kind == "Symmetry" and p.get("Type") == "Perfect E"):
                 mw.bc.PEC(sel)
             elif b.kind == "Perfect H" or (b.kind == "Symmetry" and p.get("Type") == "Perfect H"):
@@ -1373,17 +1374,46 @@ class Bridge:
         h = float(ext[hdir])
         return area / h, h, tuple(d)
 
-    def lumped_port_parasitics(self, a: Assignment, w: float, h: float, tags: list[int], d=(0, 0, 1)) -> dict:
+    def port_multiplier(self, e: Assignment, tags: list[int]) -> float:
+        """Impedance of the port e (faces tags) in the full structure over that of its part in the model: the product of
+        the impedance multipliers of the symmetry planes that cut it, 1 without one."""
+        mult, p = 1.0, e.props
+        # line models (xsection.py) count the half themselves; a wave impedance is that of the full structure already
+        own = p.get("CurrentLoop") or (e.kind == "Wave Port" and p.get("Renormalize") != "True" and
+                                       (p.get("ImpedanceDefinition") == "Zwave" or scaling.scale() != 1))
+        for kind, name, _ in cutting_planes(tags, getattr(self, "sym_faces", [])):
+            m = self.sym_mult.get(name, 1.0)
+            mult *= m
+            usual = 2.0 if kind == "E" else 0.5
+            if m == 1.0 and not own:
+                warn(f"Port '{e.name}' is cut by the symmetry plane '{name}' with the impedance multiplier 1: its "
+                     f"impedance is that of the part in the model. Set the multiplier to {usual:g} (Perfect {kind}) to "
+                     "give all port impedances for the full structure")
+            elif (m > 1.0) != (usual > 1.0) and m != 1.0:
+                warn(f"Symmetry plane '{name}': the impedance multiplier {m:g} is unusual for Perfect {kind} "
+                     f"(one plane: {usual:g})")
+        if mult != 1.0:
+            info(f"Port '{e.name}': cut by a symmetry plane, impedance of the full structure = {mult:g} x that of the "
+                 "part in the model")
+        return mult
+
+    def lumped_port_parasitics(self, a: Assignment, w: float, h: float, tags: list[int], d=(0, 0, 1),
+                               mult: float = 1.0) -> dict:
         """{"port_l": H, "port_c": F} removed from the S-parameters of a lumped port (De-embed port parasitics:
         Port simulation of the line it feeds, or Manual values), {} with None. With the port simulation and a
         de-embed distance also {"line": {"d": m, "freq", "zo", "eeff", ...}}: that length of the line goes too."""
         p, ev = a.props, self.ev
         mode = p.get("PortParasitics", "None")
         if mode == "Manual":
-            out = {"port_l": float(ev.value(p.get("PortInductance") or "0")),
-                   "port_c": float(ev.value(p.get("PortCapacitance") or "0"))}
+            # given for the whole port; removed from the part of it a symmetry plane leaves in the model
+            out = {"port_l": float(ev.value(p.get("PortInductance") or "0")) / mult,
+                   "port_c": float(ev.value(p.get("PortCapacitance") or "0")) * mult}
         elif mode == "Port simulation":
             out = self.simulate_port(a, w, h, tags, d)
+            if out and mult != 1.0:         # of the whole port, as the manual values
+                line = out["line"]
+                out = {"port_l": out["port_l"] / mult, "port_c": out["port_c"] * mult,
+                       "line": {**line, **{k: [z / mult for z in line[k]] for k in ("zo", "zo_im") if k in line}}}
             if not out:
                 return {}
         else:
@@ -1413,7 +1443,16 @@ class Bridge:
         lo, hi = gmsh.model.getParametrizationBounds(2, tags[0])
         nrm = np.asarray(gmsh.model.getNormal(tags[0], [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2]), float)[:3]
         nrm = nrm / (np.linalg.norm(nrm) or 1.0)
-        size = max(w, h)
+        # the line of a port cut by symmetry planes is cut by them, too; its size is that of the whole port
+        planes = [(kind, n, c0, self.sym_mult.get(name, 1.0))
+                  for kind, name, (n, c0) in cutting_planes(tags, getattr(self, "sym_faces", []))]
+        if any(np.abs(n).max() < 0.999 for _, n, _, _ in planes) or planes and np.abs(nrm).max() < 0.999:
+            warn(f"{a.name}: the port simulation of a port cut by a symmetry plane needs a plane and a line parallel to "
+                 "the axes; the port is not de-embedded")
+            return {}
+        up = np.asarray(d, float) / (np.linalg.norm(d) or 1.0)
+        along = [abs(float(n @ up)) > 0.7 for _, n, _, _ in planes]
+        size = max(w * 2 ** along.count(False), h * 2 ** along.count(True))
         tol = 1e-4 * size
         names = {o.name: o for o in self.design.live_objects() if o.model}
         objects = {nm: t.bbox for nm, t in self.tess.items() if nm in names and t is not None
@@ -1441,7 +1480,7 @@ class Bridge:
         sig = PP.signal_objects(pbox, d, objects, conductors - set(a.objects), tol)
         across = np.cross(nrm, np.asarray(d, float))
         lines = [PP.aux_project(self.project, self.design, a, c, nrm, size, objects, keep, L, f_lo, f_hi,
-                                signal=tuple(sig), across=(across, w / 2)) for L in (l1, l2)]
+                                signal=tuple(sig), across=(across, w / 2), planes=planes) for L in (l1, l2)]
         emit("progress", value=4, text=f"Port simulation of {a.name}")
         info(f"{a.name}: port simulation, lines of {l1 * 1e3:.4g} and {l2 * 1e3:.4g} mm with "
              f"{', '.join(keep) or 'no objects'}")
@@ -1569,6 +1608,7 @@ class Bridge:
         ZWAVE_PORTS.clear()
         HYBRID_PORTS.clear()
         MODE_LINES.clear()
+        PORT_MULT.clear()
         term = None
         if self.design.settings.get("SolutionType") == "Terminal" and self.plane_wave() is None:
             from .terminals import Terminals
@@ -1580,6 +1620,10 @@ class Bridge:
                 raise RuntimeError(f"Port '{e.name}' has no faces in the solver model")
             p = e.props
             num = ev.integer(p["PortNumber"])
+            zmult = self.port_multiplier(e, tags) if e.kind in ("Wave Port", "Lumped Port") else 1.0
+            if zmult != 1.0:
+                PORT_MULT[int(num)] = zmult
+            cut = {"zmult": zmult} if zmult != 1.0 else {}
             if e.kind == "Wave Port":
                 self.back_port_with_void(e.name, tags)
                 mt = p.get("ModeType", "Auto")
@@ -1644,22 +1688,23 @@ class Bridge:
                 zl = lumped_impedance(ev, p)
                 # the sheet of the FEM model is resistive (Re Z); a complex Z is the reference the S-parameters
                 # are referred to afterwards (power waves), like the renormalization of a wave port
-                port = mw.bc.LumpedPort(sel, num, width=w, height=h, direction=d, Z0=float(np.real(zl)))
+                # (of a port cut by a symmetry plane, the part in the model has its part of the impedance)
+                port = mw.bc.LumpedPort(sel, num, width=w, height=h, direction=d, Z0=float(np.real(zl)) / zmult)
                 line = self.lumped_voltage_line(e, tags)
                 if line is not None:
                     port.voltage_integration_line.append(line)
                 info(f"Lumped port {num}: width {w * 1e3:.4g} mm, height {h * 1e3:.4g} mm, direction {d}")
-                parasitics = self.lumped_port_parasitics(e, w, h, tags, d)
+                parasitics = self.lumped_port_parasitics(e, w, h, tags, d, zmult)
             else:  # Floquet
                 port = self.floquet_port(e, sel, tags, num)
             if term is not None:
                 if e.kind == "Wave Port":
                     tp["bc"] = port
-                    term.ports.append(tp)
+                    term.ports.append(dict(tp, **cut))
                 elif e.kind == "Lumped Port":
                     z = lumped_impedance(ev, p)
                     term.ports.append({"name": e.name, "number": num, "kind": "lumped", "z0": float(np.real(z)),
-                                       "terminals": [e.name], "zref": [z], **parasitics})
+                                       "terminals": [e.name], "zref": [z], **parasitics, **cut})
                 else:
                     raise RuntimeError(f"Port '{e.name}': {e.kind}s are not available in a terminal solution")
                 if e.kind == "Wave Port" and p.get("Deembed") == "True":
@@ -1675,7 +1720,7 @@ class Bridge:
                                   if e.kind == "Floquet Port" else None,
                                   "renorm": renorm, "renorm_ohm": renorm_ohm,
                                   "deembed": ev.length(p["DeembedDistance"]) if p.get("Deembed") == "True" else 0.0,
-                                  **(parasitics if e.kind == "Lumped Port" else {})})
+                                  **(parasitics if e.kind == "Lumped Port" else {}), **cut})
             info(f"Excitation '{e.name}' ({e.kind}) port {num} on {len(tags)} face(s)")
         pw = self.plane_wave()
         if pw is not None:
@@ -2528,7 +2573,7 @@ class Bridge:
             try:
                 for i, (port, _, mode_nr) in enumerate(self.m.mw.bc.iter_port_modes()):
                     if (int(port.port_number), int(mode_nr)) in MODE_LINES and i < len(z0) and i < zo.shape[1]:
-                        z0[i] = zo[0, i]
+                        z0[i] = zo[0, i] / record_multiplier(port)     # of the model, as z0
             except Exception:  # noqa: BLE001
                 pass
         z_solver = solver_reference(z0, self.port_map)
@@ -2607,8 +2652,9 @@ class Bridge:
 
     @staticmethod
     def port_mode_impedance(bc, k0: float, nr: int, md) -> complex:
-        """Zo of port mode nr (md, solved at k0) in the impedance definition of the port."""
-        return mode_zwave_at(bc, k0, nr) if int(bc.port_number) in ZWAVE_PORTS else _mode_z0(bc, nr, md)
+        """Zo of port mode nr (md, solved at k0) in the impedance definition of the port, for the full structure."""
+        return mode_zwave_at(bc, k0, nr) if int(bc.port_number) in ZWAVE_PORTS else \
+            _mode_z0(bc, nr, md) * record_multiplier(bc)
 
     def label_field_sources(self, meta: list) -> None:
         """Mode labels (mode type, "TE10-like", beta) of the stored excitations in field_sources.json and
@@ -2678,7 +2724,7 @@ class Bridge:
                 labels = portnumbers
             n = len(TERMINALS.names) if TERMINALS is not None else len(labels)
             nan = np.full((len(fr), n, n), np.nan, complex)
-            z0 = TERMINALS.zref if TERMINALS is not None else np.full(n, 50.0)
+            z0 = TERMINALS.zref if TERMINALS is not None else 50.0 / impedance_multipliers(port_entries(self.port_map), n)
             self.save_s(label, fr, nan, z0, solved=fr, ports_only=True)
             self.save_port_fields(label, fr, solved)
             info(f"Port modes of '{label}' at {len(fr)} frequenc{'y' if len(fr) == 1 else 'ies'}")
@@ -5267,6 +5313,7 @@ BETA: dict[float, np.ndarray] = {}     # solved frequency -> propagation constan
 PORT_RECORDS: dict[float, tuple] = {}  # solved frequency -> (gamma, Zo, mode types or None) per port mode
 PORT_MEDIUM: list = []                 # (mode type, er ur of the port face) per port mode, for Zwave
 ZWAVE_PORTS: set = set()               # wave ports with the impedance definition Zwave (Zo = wave impedance)
+PORT_MULT: dict[int, float] = {}       # port number -> impedance multiplier of a port cut by a symmetry plane
 MODE_LINES: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}   # (port, mode >= 2) -> its voltage line
 TERMINALS = None                       # terminals.Terminals of a Terminal design (set by the Bridge)
 HYBRID_PORTS: set = set()              # wave ports of dielectric (optical) waveguides, without a pair of conductors
@@ -5283,12 +5330,29 @@ def _record_port_data(entry, freq: float, m=None) -> None:
             kinds = None
             if m is not None:
                 beta, z = _mode_constants(m, freq, beta.copy(), z.copy())
+                z = _full_impedances(m, z)
                 kinds = _mode_kinds(m, freq, len(beta))
                 PORT_MEDIUM[:] = _mode_media(m, len(beta), kinds)
             BETA[float(freq)] = beta
             PORT_RECORDS[float(freq)] = (1j * beta, z, kinds)
     except Exception:  # noqa: BLE001
         pass
+
+
+def record_multiplier(port) -> float:
+    """Impedance multiplier of the recorded Zo of a port (PORT_MULT). The wave impedance (Zwave) is a ratio of the
+    fields, which a symmetry plane does not change."""
+    n = int(port.port_number)
+    return 1.0 if n in ZWAVE_PORTS else PORT_MULT.get(n, 1.0)
+
+
+def _full_impedances(m, z: np.ndarray) -> np.ndarray:
+    """The impedances z of the S-matrix rows of the model as those of the full structure (record_multiplier)."""
+    if PORT_MULT:
+        for i, (port, _, _) in enumerate(m.mw.bc.iter_port_modes()):
+            if i < len(z):
+                z[i] *= record_multiplier(port)
+    return z
 
 
 def _mode_constants(m, freq: float, beta: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -5618,6 +5682,53 @@ def port_beta(freq: np.ndarray, nports: int) -> np.ndarray:
     return out
 
 
+def impedance_multiplier(ev, b: Assignment) -> float:
+    """The impedance multiplier of a symmetry boundary: 2 for a Perfect E plane through a port (the model has half of
+    its voltage), 0.5 for a Perfect H plane (half of its current)."""
+    text = b.props.get("ImpedanceMultiplier", "1") or "1"
+    m = float(ev.value(text))
+    if not (np.isfinite(m) and m > 0):
+        raise RuntimeError(f"{b.name}: the impedance multiplier '{text}' must be positive")
+    return m
+
+
+def cutting_plane(port_tags: list[int], plane_tags: list[int]) -> tuple[np.ndarray, float] | None:
+    """(unit normal, offset) of the plane of the faces plane_tags when it cuts the port faces port_tags: an edge of
+    the port lies on one of these faces, the port itself does not. None otherwise."""
+    import gmsh
+    from .terminals import _curve_points
+    box = np.array([gmsh.model.getBoundingBox(2, t) for t in port_tags], float)
+    size = float(np.linalg.norm(box[:, 3:].max(axis=0) - box[:, :3].min(axis=0)))
+    tol = 1e-5 * size
+    curves = {abs(t) for f in port_tags for d, t in gmsh.model.getBoundary([(2, f)], combined=False, oriented=False)}
+    edges = [_curve_points(c, 9) for c in sorted(curves)]
+    centres = np.array([gmsh.model.occ.getCenterOfMass(2, t) for t in port_tags], float)
+    for s in plane_tags:
+        lo, hi = gmsh.model.getParametrizationBounds(2, s)
+        n = np.asarray(gmsh.model.getNormal(s, [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2]), float)[:3]
+        n = n / (np.linalg.norm(n) or 1.0)
+        c = float(n @ np.asarray(gmsh.model.occ.getCenterOfMass(2, s), float))
+        if np.all(np.abs(centres @ n - c) <= tol):
+            continue                        # the port lies in the plane
+        b = np.asarray(gmsh.model.getBoundingBox(2, s), float)
+        for p in edges:
+            if np.all(np.abs(n @ p - c) <= tol) and np.all(p >= b[:3, None] - tol) and np.all(p <= b[3:, None] + tol):
+                return n, c
+    return None
+
+
+def cutting_planes(port_tags: list[int], sym_faces: list) -> list[tuple[str, str, tuple[np.ndarray, float]]]:
+    """(E or H, boundary name, (normal, offset)) of the symmetry planes sym_faces [(E or H, name, face tags)] that cut the
+    port faces port_tags. A plane in two boundaries counts once."""
+    out = []
+    for kind, name, faces in sym_faces:
+        plane = cutting_plane(port_tags, faces)
+        if plane is not None and not any(abs(plane[0] @ n) > 1 - 1e-6 and abs(plane[1] - c * np.sign(plane[0] @ n)) < 1e-9
+                                         for _, _, (n, c) in out):
+            out.append((kind, name, plane))
+    return out
+
+
 def reference_impedance(ev, text: str) -> complex | float:
     """A reference impedance (ohm) that may be complex, e.g. ``12-150j ohm``; its real part must be positive."""
     z = ev.complex_value(text)
@@ -5647,11 +5758,12 @@ def power_wave_rows(port_map: list, n: int) -> np.ndarray:
 
 
 def solver_reference(z0, port_map: list):
-    """The solver's port impedances z0 when the port post-processing renormalizes S (stored with the
-    S-parameters for Edit Sources, results.fem_waves), else None."""
+    """The solver's port impedances z0, for the full structure, when the port post-processing renormalizes S (stored
+    with the S-parameters for Edit Sources, results.fem_waves), else None."""
     if TERMINALS is not None or not any(q.get("renorm_ohm") is not None for q in port_map):
         return None
-    return np.array(z0, complex)
+    z = np.array(z0, complex)
+    return z * impedance_multipliers(port_entries(port_map), z.shape[-1]) if z.ndim else z
 
 
 def postprocess_ports(freq, S, z0, port_map: list) -> tuple[np.ndarray, np.ndarray]:
