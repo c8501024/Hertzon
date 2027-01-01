@@ -214,6 +214,8 @@ class Document(QObject):
         t0 = time.time()
         des = self.design
         ev = self.evaluator()
+        from ..solver import scaling
+        big = scaling.enlarged(des, ev)         # bodies under 0.1 um (integrated optics)
         live = des.live_objects()
         keys = {o.name: K.object_key(des, o, ev) for o in live}
         regions = [o.name for o in live if o.history[0].kind == "CreateRegion"]
@@ -233,8 +235,7 @@ class Document(QObject):
             if build:
                 gmsh.model.remove()
                 gmsh.model.add("hertzon_gui")
-                ctx = K.build_design(des, ev, names=build)
-                tess = K.tessellate(ctx, self.display_quality) if ctx.built else {}
+                ctx, tess = K.draw(des, big, build, self.display_quality)
                 for n in build:
                     self.cache[n] = CacheEntry(keys[n], tess.get(n), ctx.errors.get(n), ctx.warnings.get(n))
                     if n in files and tess.get(n) is not None and not ctx.errors.get(n):
@@ -253,8 +254,7 @@ class Document(QObject):
                 if again:
                     gmsh.model.remove()
                     gmsh.model.add("hertzon_gui")
-                    ctx = K.build_design(des, ev, names=again, extra_bbox=bb)
-                    tess = K.tessellate(ctx, self.display_quality) if ctx.built else {}
+                    ctx, tess = K.draw(des, big, again, self.display_quality, extra_bbox=bb)
                     for n in again:
                         self.cache[n] = CacheEntry(keys[n] + str(bb), tess.get(n), ctx.errors.get(n))
 

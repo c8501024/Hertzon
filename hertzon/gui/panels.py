@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QFrame, QWidget, QVBoxLayout, QHBoxLayout, QLabel
 
 from . import theme
 from ..model import schema
+from ..model.expr import C0, OPTICAL_HZ, freq_text
 from ..model.materials import normalize_color
 from .props import PropertyGrid
 from ..solver.results import ResultStore, results_dir, STOP_REASONS
@@ -1121,8 +1122,9 @@ class SolutionDataDialog(QDialog):
                                     f"{p['memory']:.0f} MB" if p.get("memory") else ""] for p in prof]))
         ao = self.st.read_json("auto_open.json") if self.st else None
         if ao:
-            lay.addWidget(QLabel(f"Auto Open: {ao['kind']}, padding {ao['padding'] * 1e3:.4g} mm "
-                                 f"(lambda at lowest frequency {ao['lambda_low'] * 1e3:.4g} mm)"))
+            f, unit = (1e3, "mm") if ao["lambda_low"] > C0 / OPTICAL_HZ else (1e9, "nm")
+            lay.addWidget(QLabel(f"Auto Open: {ao['kind']}, padding {ao['padding'] * f:.4g} {unit} "
+                                 f"(lambda at lowest frequency {ao['lambda_low'] * f:.4g} {unit})"))
         return w
 
     # ---- convergence ---------------------------------------------------------------------------
@@ -1152,7 +1154,7 @@ class SolutionDataDialog(QDialog):
             qmap.update({"Power Balance": "power_balance", "Delta Efficiency": "delta_eff"})
         lay.addWidget(QLabel(f"Solved Passes: {len(passes)}    {state}    Target Max {dq}: "
                              f"{conv.get('max_delta_s', '')}    Adaptive frequency: "
-                             + ", ".join(f"{f / 1e9:.6g} GHz" for f in fa)))
+                             + ", ".join(freq_text(f) for f in fa)))
         row = QHBoxLayout()
         view = QComboBox()
         view.addItems(["Table", "Plot"])
@@ -1265,7 +1267,22 @@ class SolutionDataDialog(QDialog):
 
         def port_kind() -> str | None:
             """'gamma' or 'zo' when the Matrix list shows the port modes, else None (S, Y, Z)."""
-            return {"Gamma": "gamma", "Zo": "zo"}.get(kind.currentText())
+            return {"Gamma": "gamma", "Zo": "zo", "Neff": "neff", "Ng": "ng"}.get(kind.currentText())
+
+        def optical(d) -> bool:
+            """Light: effective and group index of the modes are listed, and the wavelength next to the frequency."""
+            if d is None or not len(d["freq"]):
+                return False
+            f = d.get("adaptive_freq", 0) if d.get("xaxis") == "Pass" else np.max(d["freq"])
+            return f >= OPTICAL_HZ
+
+        def freq_header(d) -> str:
+            return "Pass" if d.get("xaxis") == "Pass" else "Freq [THz] (wavelength)" if optical(d) else "Freq [GHz]"
+
+        def freq_cell(d, f) -> str:
+            if d.get("xaxis") == "Pass":
+                return str(int(f))
+            return f"{f / 1e12:.6g} ({C0 / f * 1e9:.6g} nm)" if optical(d) else f"{f / 1e9:.6g}"
 
         def load_kinds(d):
             # Gamma and Zo of the port modes: listed when the solution has them (wave ports; a ports only
@@ -1273,6 +1290,8 @@ class SolutionDataDialog(QDialog):
             old = kind.currentText()
             want = ["S", "Y", "Z"] if d is None or not d.get("ports_only") else []
             want += [k for k, key in (("Gamma", "gamma"), ("Zo", "zo")) if d is not None and key in d]
+            if optical(d) and "gamma" in d:
+                want += ["Neff"] + (["Ng"] if len(d["freq"]) > 1 and d.get("xaxis") != "Pass" else [])
             if [kind.itemText(i) for i in range(kind.count())] != want:
                 kind.blockSignals(True)
                 kind.clear()
@@ -1291,7 +1310,7 @@ class SolutionDataDialog(QDialog):
                 if passes:
                     fsel.addItems([f"Pass {int(x)}" for x in d["freq"]])
                 else:
-                    fsel.addItems([f"{f / 1e9:.6g} GHz" for f in d["freq"]])
+                    fsel.addItems([freq_text(f) for f in d["freq"]])
                 # a sweep opens as a table over frequency, a single point / passes as the matrix
                 fsel.setCurrentIndex(0 if len(d["freq"]) > 1 else 1)
             fsel.blockSignals(False)
@@ -1323,12 +1342,12 @@ class SolutionDataDialog(QDialog):
                 passes = d.get("xaxis") == "Pass"
                 table.setRowCount(len(d["freq"]))
                 table.setColumnCount(1 + len(pairs))
-                table.setHorizontalHeaderLabels(["Pass" if passes else "Freq [GHz]"]
+                table.setHorizontalHeaderLabels([freq_header(d)]
                                                 + [f"{k}{i + 1}{j + 1}" if n < 10 else f"{k}({i + 1},{j + 1})"
                                                    for i, j in pairs])
                 table.setVerticalHeaderLabels([str(r + 1) for r in range(len(d["freq"]))])
                 for r, f in enumerate(d["freq"]):
-                    table.setItem(r, 0, QTableWidgetItem(str(int(f)) if passes else f"{f / 1e9:.6g}"))
+                    table.setItem(r, 0, QTableWidgetItem(freq_cell(d, f)))
                     for c, (i, j) in enumerate(pairs):
                         table.setItem(r, c + 1, QTableWidgetItem(fmt_val(MM[r, i, j])))
                 table.resizeColumnsToContents()
@@ -1351,13 +1370,18 @@ class SolutionDataDialog(QDialog):
 
         def port_columns(d, key):
             """Gamma or Zo of the solution d (frequencies x port modes / terminals) and the column names."""
-            A = np.atleast_2d(np.asarray(d[key], complex))
+            A = effective_index(d) if key == "neff" else group_index(d).astype(complex) if key == "ng" else \
+                np.atleast_2d(np.asarray(d[key], complex))
             names = [n for n, _ in s_labels(self.st)]
             if len(names) != A.shape[1]:
                 names = [str(i + 1) for i in range(A.shape[1])]
             return A, names
 
         def port_val(v, key):
+            if key == "ng":
+                return f"{v.real:.6g}"
+            if key == "neff":           # beta / k0; the second number is the loss, k of n - jk
+                return f"{v.real:.6g}" if abs(v.imag) < 1e-9 * abs(v.real) else f"{v.real:.6g} - j{-v.imag:.4g}"
             if fmt.currentText() == "Real/Imag":
                 return f"{v.real:.5g} {'+' if v.imag >= 0 else '-'} j{abs(v.imag):.5g}"
             return f"{abs(v):.5g}, {np.degrees(np.angle(v)):.2f}°"     # dB of an impedance means nothing
@@ -1369,15 +1393,15 @@ class SolutionDataDialog(QDialog):
             A, names = port_columns(d, key)
             passes = d.get("xaxis") == "Pass"
             rows = range(len(d["freq"])) if fsel.currentIndex() == 0 else [fsel.currentIndex() - 1]
-            unit = "1/m" if key == "gamma" else "ohm"
+            unit = {"gamma": " [1/m]", "zo": " [ohm]"}.get(key, "")
             table.setRowCount(len(rows))
             table.setColumnCount(1 + len(names))
-            table.setHorizontalHeaderLabels(["Pass" if passes else "Freq [GHz]"]
-                                            + [f"{kind.currentText()} {n} [{unit}]" for n in names])
+            table.setHorizontalHeaderLabels([freq_header(d)]
+                                            + [f"{kind.currentText()} {n}{unit}" for n in names])
             table.setVerticalHeaderLabels([str(r + 1) for r in range(len(rows))])
             for r, k in enumerate(rows):
                 f = d["freq"][k]
-                table.setItem(r, 0, QTableWidgetItem(str(int(f)) if passes else f"{f / 1e9:.6g}"))
+                table.setItem(r, 0, QTableWidgetItem(freq_cell(d, f)))
                 for c in range(len(names)):
                     v = A[min(k, len(A) - 1), c]
                     table.setItem(r, c + 1, QTableWidgetItem("N/A" if np.isnan(v) else port_val(v, key)))
@@ -1440,7 +1464,7 @@ class SolutionDataDialog(QDialog):
         fmt.currentTextChanged.connect(fill)
         exp_ts.clicked.connect(export_ts)
         exp_csv.clicked.connect(export_csv)
-        from ..solver.results import s_labels
+        from ..solver.results import effective_index, group_index, s_labels
         load_freqs()
         # one entry per row of S: a port with several modes (Floquet TE00 / TM00) has a row per mode, a terminal
         # solution a row per terminal

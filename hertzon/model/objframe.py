@@ -138,7 +138,7 @@ def to_object_text(design, a, pts, ev, fmt=None) -> str:
     M = np.linalg.inv(assignment_matrix(design, a, ev))
     s = ev.unit_scale
     # the transformation adds float noise to coordinates that are 0 (#688)
-    return ";".join(",".join(fmt(x / s) for x in clean_point(p)) for p in _apply(M, pts))
+    return ";".join(",".join(fmt(x / s) for x in clean_point(p, design.units)) for p in _apply(M, pts))
 
 
 def to_object_coords(design, a, text: str, ev) -> str:

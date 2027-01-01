@@ -148,8 +148,8 @@ HELP: dict[str, str] = {
     "PortCapacitance": "Shunt capacitance across the lumped port removed from it.",
     "Impedance": "Port reference impedance (Ohm); may be complex (12-150j ohm), the S-parameters are then power "
                  "waves (S11 = 0 for the conjugate load).",
-    "Permittivity": "Relative permittivity of the medium at the Floquet port. EMerge's Floquet port assumes free "
-                    "space (1): put the port in air or vacuum.",
+    "Permittivity": "Relative permittivity of the medium at the Floquet port. Empty: that of the material behind "
+                    "the port face at the solution frequency, such as the glass under a grating.",
     "Theta": "Incidence angle theta.",
     "Phi": "Incidence angle phi.",
     "Polarization": "Polarization of the incident plane wave.",

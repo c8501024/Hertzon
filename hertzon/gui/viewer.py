@@ -2596,7 +2596,7 @@ class ModelerView(QWidget):
         if self.grid_spacing:
             return self.grid_spacing
         b = self.view_bbox()
-        size = max(b[3] - b[0], b[4] - b[1], b[5] - b[2], 1e-3)
+        size = max(b[3] - b[0], b[4] - b[1], b[5] - b[2]) or 1e-3         # a model of micrometres gets a fine grid
         g = self._grid_bounds()
         extent = max(g[3] - g[0], g[4] - g[1], g[5] - g[2])
         raw = max(size / 20, extent / self.GRID_MAX_LINES)

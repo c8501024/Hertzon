@@ -155,7 +155,7 @@ MAGNETIC = "int_vol({o}, 0.5*omega*mu0*mu_r*tandm*|H|^2)"
 
 def _loss_objects(ctx):
     """Meshed objects of a lossy dielectric or magnetic material (conductors dissipate on their surface)."""
-    from ..model.materials import is_conductor
+    from ..model.materials import OPTICAL_MODELS, is_conductor
     ev = ctx.des.evaluator(ctx.proj)
     out = []
     for o in ctx.des.live_objects():
@@ -173,7 +173,9 @@ def _loss_objects(ctx):
                 return abs(float(ev.value(t or "0")))
             except Exception:  # noqa: BLE001
                 return 0.0
-        if num(m.loss_tangent) or num(m.conductivity) or num(m.magnetic_loss_tangent) or \
+        optical = getattr(m, "dispersion", "") in OPTICAL_MODELS
+        if (num(m.extinction) if optical else num(m.loss_tangent)) or num(m.conductivity) or \
+                num(m.magnetic_loss_tangent) or \
                 getattr(m, "dispersion", "") in ("Djordjevic-Sarkar", "Debye"):
             out.append((o.name, o.material))
     return out

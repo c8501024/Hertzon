@@ -8,6 +8,7 @@ import pyvista as pv
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem, QComboBox,
                                QPushButton, QLabel, QDialogButtonBox, QHeaderView)
 
+from ..model.expr import freq_text
 from ..solver.results import ResultStore
 
 
@@ -219,6 +220,7 @@ def port_field_meshes(doc, port: str, solution: str | None = None, mode: int = 1
     row = next((m for m in q["modes"] if m["mode"] == mode and m["freq_index"] == freq_index), {})
     f = float(np.ravel(d["freq"])[freq_index]) if "freq" in d else 0.0
     g = row.get("gamma", [0.0, 0.0])
-    info = (f"{port}, mode {mode} ({row.get('type', '')}) at {f / 1e9:.6g} GHz: Zo = {row.get('zo', 0):.4g} ohm, "
+    what = (f"n_eff = {row['n_eff']:.5g}, " if row.get("n_eff") else f"Zo = {row.get('zo', 0):.4g} ohm, ")
+    info = (f"{port}, mode {mode} ({row.get('type', '')}) at {freq_text(f)}: {what}"
             f"Gamma = {g[0]:.4g} + j{g[1]:.4g} 1/m  ({solution})")
     return meshes, info

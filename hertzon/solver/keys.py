@@ -42,9 +42,10 @@ def _chosen_roughness(p: dict) -> dict:
     return {k: v for k, v in p.items() if k not in unused}
 
 
-def model_key(project, design, setup) -> str:
+def model_key(project, design, setup, signatures: bool = True) -> str:
     """Hash of everything that defines the solved problem and its meshing, except the convergence
-    settings, sweeps and post-processing. Equal keys allow continuing the adaptive passes."""
+    settings, sweeps and post-processing. Equal keys allow continuing the adaptive passes.
+    signatures: with those of the faces that carry an assignment (model.facetrack), see same_model."""
     import hashlib
     from dataclasses import asdict
 
@@ -93,6 +94,10 @@ def model_key(project, design, setup) -> str:
         on = set(b.get("objects", [])) | {f.get("obj") for f in b.get("faces", [])}
         if limit and not is_planar(design) and solid_conductors(project, design, on, limit):
             b["props"] = {**b.get("props", {}), "_SolidMetal": "v1"}
+    if not signatures:
+        for a in [*d.get("boundaries", []), *d.get("excitations", []), *d.get("mesh_ops", [])]:
+            for f in [*a.get("faces", []), *a.get("edges", [])]:
+                f["sig"] = []
     used = {o.get("orientation", "Global") for o in objs}
     if used <= {"Global"}:
         d.pop("coord_systems", None)
@@ -106,6 +111,12 @@ def model_key(project, design, setup) -> str:
         key["open_region_f"] = f"{f_open:.9g}"
     blob = json.dumps(key, sort_keys=True, default=str)
     return hashlib.sha1(blob.encode()).hexdigest()
+
+
+def same_model(key: str, project, design, setup) -> bool:
+    """Does KEY stand for this model? Also when it was solved from a file without signatures of its faces, written by a
+    script or through the MCP server: the window adds them as soon as it draws the model."""
+    return key == model_key(project, design, setup) or key == model_key(project, design, setup, signatures=False)
 
 
 def open_region_frequency(project, design, setup) -> float | None:
@@ -132,7 +143,7 @@ def open_region_frequency(project, design, setup) -> float | None:
 def outdated(status: dict, project, design, setup) -> bool:
     """The finished solution with this status.json was made with another model or another setup than there is now."""
     return status.get("state") == "done" and "model_key" in status and (
-        status["model_key"] != model_key(project, design, setup) or status.get("setup_key", "") != setup_key(setup, design))
+        status.get("setup_key", "") != setup_key(setup, design) or not same_model(status["model_key"], project, design, setup))
 
 
 def setup_key(setup, design=None) -> str:

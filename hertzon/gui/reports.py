@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QComboBox, QLi
 from . import theme
 from ..model.design import Report
 from ..model.emc import UNCERTAINTY, emission_report, over_limit, ringing_text  # noqa: F401
+from ..model.expr import C0, OPTICAL_HZ, freq_text, split_list
 from ..model.schema import limit_name
 from ..post.quantities import (NF_FUNCS, MAGNITUDE_FUNCS, quantity_meta, functions_for, phasor_value,  # noqa: F401
                                migrate_near_report, NF_QUANTITIES, nf_name, QuantityMeta)
@@ -46,7 +47,10 @@ FUNCS = ["dB", "mag", "ang_deg", "ang_rad", "re", "im", "dB10"]
 # Gamma is the propagation constant of the port modes (alpha + j beta, 1/m), next to their impedance Port Zo (the
 # wave impedance of a mode is Zo of a port with the impedance definition Zwave); the reflection coefficient of a
 # port is S(i,i) under S Parameter
-CATEGORIES = ["S Parameter", "Y Parameter", "Z Parameter", "VSWR", "Group Delay", "Port Zo", "Gamma"]
+CATEGORIES = ["S Parameter", "Y Parameter", "Z Parameter", "VSWR", "Group Delay", "Port Zo", "Gamma", "Effective Index",
+              "Group Index"]
+PORT_MODE_CATEGORIES = {"Port Zo": ("zo", "Zo"), "Gamma": ("gamma", "Gamma"), "Effective Index": ("gamma", "Neff"),
+                        "Group Index": ("gamma", "Ng")}
 FF_QUANTITIES = ["GainTotal", "RealizedGainTotal", "DirTotal", "GainTheta", "GainPhi", "GainLHCP", "GainRHCP",
                  "RealizedGainTheta", "RealizedGainPhi", "RealizedGainLHCP", "RealizedGainRHCP",
                  "DirLHCP", "DirRHCP", "rETotal", "rETheta", "rEPhi", "rELHCP", "rERHCP", "AxialRatioValue",
@@ -77,7 +81,7 @@ def ff_trace(tr: str) -> tuple[str, str]:
 
 
 # units of the report quantities (linear); dB of them is "dB", of an area "dBsm"
-_QTY_UNITS = {"S": "", "Y": "S", "Z": "Ω", "VSWR": "", "Zo": "Ω", "Zwave": "Ω", "Gamma": "1/m", "Freq": "Hz", "F": "Hz",
+_QTY_UNITS = {"S": "", "Y": "S", "Z": "Ω", "VSWR": "", "Zo": "Ω", "Zwave": "Ω", "Gamma": "1/m", "Neff": "", "Ng": "", "Freq": "Hz", "F": "Hz",
               "RadiatedPower": "W", "AcceptedPower": "W", "IncidentPower": "W", "MaxU": "W/sr",
               "ThetaAtMax": "deg", "PhiAtMax": "deg", **EMISSION_UNITS, "Energy": "J", "Power": "W", "Pass": ""}
 _QTY_UNITS.update({q: "V/m" if q.endswith("_E") or q.startswith("E_") else "A/m" for q in NF_QUANTITIES})
@@ -132,7 +136,7 @@ def trace_unit(doc, trace: str) -> str | None:
             return None
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             fn, args = node.func.id, node.args
-            if fn in ("S", "Y", "Z", "VSWR", "Zo", "Zwave", "Gamma"):
+            if fn in ("S", "Y", "Z", "VSWR", "Zo", "Zwave", "Gamma", "Neff", "Ng"):
                 return _QTY_UNITS[fn]
             if fn in SR.STATIC_UNITS and fn not in ("Energy", "Power"):
                 return SR.STATIC_UNITS[fn]          # C(T1,T1) [F], R(T2,T2) [Ω], V(Inner) [V] ...
@@ -478,8 +482,8 @@ FAMILY_KINDS = ("Rectangular", "Smith Chart", "Data Table", "Antenna Parameters"
                 "Radiation Pattern", "3D Polar Plot", "Monostatic RCS", "Monostatic RCS Table")
 FF_KINDS = ("Radiation Pattern", "3D Polar Plot")
 # complex quantities: a plot needs a function (mag, dB, re, im, ...), a bare one would silently be its magnitude
-COMPLEX_CATEGORIES = ("S Parameter", "Y Parameter", "Z Parameter", "Port Zo", "Gamma")
-_BARE_COMPLEX = re.compile(r"^(?:S|Y|Z|Zo|Zwave|Gamma)\([^()]+\)$")
+COMPLEX_CATEGORIES = ("S Parameter", "Y Parameter", "Z Parameter", "Port Zo", "Gamma", "Effective Index")
+_BARE_COMPLEX = re.compile(r"^(?:S|Y|Z|Zo|Zwave|Gamma|Neff)\([^()]+\)$")
 
 
 def explicit_magnitude(trace: str) -> str:
@@ -531,17 +535,43 @@ def load_solution(doc, solution: str, root=None) -> tuple[ResultStore, str, dict
     return st, sol, with_pairs(st.sparams(sol), doc.design)
 
 
-def x_axis(data: dict) -> tuple[np.ndarray, str, float]:
-    """(x values for plotting, axis label, scale from data['freq'] to x)."""
+WAVELENGTH, FREQUENCY = "@wavelength", "@frequency"      # X axis of a report over frequency, for light
+
+
+class FreqAxis:
+    """Frequencies (Hz) on the x axis of a report: in GHz; of light (from 10 THz) in THz, or as wavelengths in vacuum."""
+
+    def __init__(self, f, wavelength: bool = False):
+        light = np.size(f) > 0 and float(np.max(f)) >= OPTICAL_HZ
+        self.unit = ("nm" if wavelength else "THz") if light else "GHz"
+        self.label = "Wavelength [nm]" if self.unit == "nm" else f"Freq [{self.unit}]"
+
+    def x(self, f):
+        if self.unit == "nm":
+            return np.round(C0 / f * 1e9, 9)            # 1550, not 1550.0000000000002
+        return f / (1e12 if self.unit == "THz" else 1e9)
+
+    def hz(self, x):
+        return C0 / x * 1e9 if self.unit == "nm" else x * (1e12 if self.unit == "THz" else 1e9)
+
+
+def x_axis(data: dict, wavelength: bool = False) -> tuple[np.ndarray, str, str]:
+    """(x values for plotting, axis label, unit) of solution data; over the wavelength they fall."""
     if data.get("xaxis") == "Pass":
-        return data["freq"], "Pass", 1.0
+        return data["freq"], "Pass", ""
     if data.get("xaxis") == "Variable":
-        return data["freq"], data["xlabel"], 1.0
+        return data["freq"], data["xlabel"], data["xunit"]
     if "emission" in data:                  # as test reports show it
-        return data["freq"] / 1e6, "Freq [MHz]", 1e-6
+        return data["freq"] / 1e6, "Freq [MHz]", "MHz"
     if "static" in data:                    # a static solution: one value, no frequency
-        return data["freq"], "DC", 1.0
-    return data["freq"] / 1e9, "Freq [GHz]", 1e-9
+        return data["freq"], "DC", ""
+    axis = FreqAxis(data["freq"], wavelength)
+    return axis.x(data["freq"]), axis.label, axis.unit
+
+
+def rising(x, *ys) -> tuple:
+    """x and the values y over it from left to right: wavelengths fall where the frequencies of the data rise."""
+    return (x, *ys) if len(x) < 2 or x[0] <= x[-1] else (x[::-1], *(y[::-1] for y in ys))
 
 
 def hide_no_field(ax, ys: list) -> None:
@@ -1096,10 +1126,12 @@ class ReportWindow(QWidget):
         self._form = form
         self.xvar = self.xfreq = None
         if report.kind in self.XVAR_KINDS and not is_fields_report(doc, report):
-            # with a tuning model (Compute Derivatives): plot against a design variable at one frequency
+            # light: over frequency or wavelength; with a tuning model (Compute Derivatives): against a design
+            # variable at one frequency
             self.xvar = QComboBox()
-            self.xvar.setToolTip("Plot against frequency, or against a design variable over its tuning range at "
-                                 "one frequency (from the tuning model of the solution: Derivative Tuning)")
+            self.xvar.setToolTip("Plot against frequency (light also against the wavelength), or against a design "
+                                 "variable over its tuning range at one frequency (from the tuning model of the "
+                                 "solution: Derivative Tuning)")
             self.xfreq = QComboBox()
             self.xfreq.setToolTip("Frequency of the plot against a variable")
             form.addRow("X axis:", self.xvar)
@@ -1274,37 +1306,92 @@ class ReportWindow(QWidget):
         for w in (self.xvar, self.xfreq):
             w.blockSignals(True)
             w.clear()
-        self.xvar.addItem("Frequency", "")
+        light = self._add_frequency_axes()
         if m is not None:
             for name in m.variables:
                 self.xvar.addItem(name, name)
             for f in m.freq:
-                self.xfreq.addItem(f"{f / 1e9:.6g} GHz", float(f))
-        self.xvar.setCurrentIndex(max(self.xvar.findData(p.get("x_var", "")), 0))
+                self.xfreq.addItem(freq_text(f), float(f))
+        self.xvar.setCurrentIndex(max(self.xvar.findData(self._axis_choice(p.get("x_var", ""))), 0))
         want = float(p.get("x_freq", "") or "nan")
         if self.xfreq.count() and np.isfinite(want):
             self.xfreq.setCurrentIndex(min(range(self.xfreq.count()),
                                            key=lambda i: abs(self.xfreq.itemData(i) - want)))
         for w in (self.xvar, self.xfreq):
             w.blockSignals(False)
-        self._form.setRowVisible(self.xvar, m is not None)
-        self._form.setRowVisible(self.xfreq, m is not None and bool(self.xvar.currentData()))
+        self._form.setRowVisible(self.xvar, m is not None or light)
+        self._form.setRowVisible(self.xfreq, m is not None and self._over_variable())
+
+    def _light_setup(self) -> tuple[bool, bool]:
+        """(the setup of the solution is at optical frequencies, they are given as wavelengths)."""
+        setup, _, sol = [x.strip() for x in self.sol.currentText().partition(":")]
+        st = next((s for s in self.doc.design.setups if s.name == setup), None)
+        if st is None or self.report.kind not in ("Rectangular", "Data Table") or sol.startswith("AdaptivePasses"):
+            return False, False
+        sw = next((w for w in st.sweeps if w.name == sol), None)
+        text = sw.props.get("Start", "") if sw is not None else split_list(st.props.get("Frequency", "") or " ")[0]
+        try:
+            ev = self.doc.evaluator()
+            return ev.freq(text) >= OPTICAL_HZ, ev.wavelength(text) is not None
+        except Exception:  # noqa: BLE001  (a setup with a mistake: GHz)
+            return False, False
+
+    def _at(self, f: float) -> str:
+        """A frequency in a title: light as a wavelength where its setup is given in wavelengths."""
+        axis = FreqAxis([f], self._light_setup()[1])
+        return f"{axis.x(f):.6g} {axis.unit}"
+
+    def _add_frequency_axes(self) -> bool:
+        """The entries of the X axis list for a plot over frequency; True with the wavelength as a choice (light)."""
+        light = self._light_setup()[0]
+        if light:
+            self.xvar.addItem("Wavelength", WAVELENGTH)
+        self.xvar.addItem("Frequency", FREQUENCY if light else "")
+        return light
+
+    def _axis_choice(self, x: str) -> str:
+        """The stored X axis; light without a choice yet is drawn over what its setup is given in."""
+        light, wavelengths = self._light_setup()
+        if light:
+            return x or (WAVELENGTH if wavelengths else FREQUENCY)
+        return "" if x in (WAVELENGTH, FREQUENCY) else x
+
+    def _over_variable(self) -> bool:
+        """The X axis list stands at a variable or a trace, not at frequency or wavelength."""
+        return bool(self.xvar.currentData()) and self.xvar.currentData() not in (WAVELENGTH, FREQUENCY)
+
+    def _wavelength(self) -> bool:
+        """The report is drawn over the wavelength."""
+        return self._axis_choice(self.report.props.get("family_x" if self._family() else "x_var", "")) == WAVELENGTH
+
+    def _x_axis(self, data: dict) -> tuple[np.ndarray, str, str]:
+        """(x values, label, unit) of solution data on the x axis of this report."""
+        return x_axis(data, self._wavelength())
 
     def _xaxis_changed(self) -> None:
-        if self._family():
-            self.report.props["family_x"] = self.xvar.currentData() or ""
-            if self.xfreq.count():
-                self.report.props["family_freq"] = repr(self.xfreq.currentData())
-            self._form.setRowVisible(self.xfreq, bool(self.xvar.currentData()) and self.xfreq.count() > 1)
-            self.changed.emit()
-            self.refresh()
-            return
-        self.report.props["x_var"] = self.xvar.currentData() or ""
+        was = self._wavelength()
+        family = bool(self._family())
+        self.report.props["family_x" if family else "x_var"] = self.xvar.currentData() or ""
         if self.xfreq.count():
-            self.report.props["x_freq"] = repr(self.xfreq.currentData())
-        self._form.setRowVisible(self.xfreq, bool(self.xvar.currentData()))
+            self.report.props["family_freq" if family else "x_freq"] = repr(self.xfreq.currentData())
+        self._form.setRowVisible(self.xfreq, self._over_variable() and (self.xfreq.count() > 1 or not family))
+        if was != self._wavelength():
+            self._convert_axis_values(was)
         self.changed.emit()
         self.refresh()
+
+    def _convert_axis_values(self, was: bool) -> None:
+        """Markers and the x range after a change between frequency (was False) and wavelength (was True)."""
+        p = self.report.props
+        old, new = FreqAxis([OPTICAL_HZ], was), FreqAxis([OPTICAL_HZ], not was)
+        self.markers = [float(new.x(old.hz(m))) for m in self.markers if m > 0]
+        self._store_markers()
+        lo, hi = ((f"{new.x(old.hz(float(p[k]))):.6g}" if p.get(k) and float(p[k]) > 0 else "") for k in ("xmin", "xmax"))
+        for k, v in (("xmin", hi), ("xmax", lo), ("xdiv", "")):
+            if p.get(k) not in (None, ""):
+                p.pop(k)
+            if v:
+                p[k] = v
 
     def _xvar(self):
         """(model, variable index, frequency index) of a plot against a variable, None for frequency."""
@@ -1353,7 +1440,8 @@ class ReportWindow(QWidget):
             x = m.values[i] + np.linspace(lo, hi, XVAR_POINTS)
             S, z = m.sweep_variable(k, i, x - m.values[i], dp)
             _, _, base = load_solution(self.doc, key, None)
-            d = {kk: v for kk, v in (base or {}).items() if kk not in ("freq", "S", "z0", "solved", "gamma", "zo", "zwave")}
+            d = {kk: v for kk, v in (base or {}).items() if kk not in
+                 ("freq", "S", "z0", "solved", "gamma", "gamma_solved", "zo", "zwave")}
             d.update(S=S, z0=z)
         unit = m.units[i]
         d.update(freq=x, xaxis="Variable", xlabel=f"{m.variables[i]}" + (f" [{unit}]" if unit else ""),
@@ -1493,7 +1581,7 @@ class ReportWindow(QWidget):
     def _show_numbering(self, cat: str) -> None:
         """The names behind the numbers (Terminals: 1 = P1_TraceP, ...) under the quantity, and as tool tips of
         the quantities."""
-        rows = [] if cat in ("Equations", "Gamma") or cat in SR.ES_CATEGORIES or cat in SR.DC_CATEGORIES \
+        rows = [] if cat in ("Equations", "Gamma", "Effective Index", "Group Index") or cat in SR.ES_CATEGORIES or cat in SR.DC_CATEGORIES \
             or cat in SR.MS_CATEGORIES \
             else self._s_labels()
         names = {str(i + 1): n for i, (n, _) in enumerate(rows)}
@@ -1549,8 +1637,8 @@ class ReportWindow(QWidget):
             self.qty.addItems(value_names(self.doc, fields=is_fields_report(self.doc, self.report)))
             self.func.setCurrentText("<none>")       # values in their own unit (W, V, J, ...)
             return
-        if cat in ("Port Zo", "Gamma"):
-            key, fn = ("zo", "Zo") if cat == "Port Zo" else ("gamma", "Gamma")
+        if cat in PORT_MODE_CATEGORIES:
+            key, fn = PORT_MODE_CATEGORIES[cat]
             k = self._port_quantity_count(key)
             self.qty.addItems([f"{fn}({i})" for i in range(1, k + 1)])
             return
@@ -1751,7 +1839,7 @@ class ReportWindow(QWidget):
         for w in (self.xvar, self.xfreq):
             w.blockSignals(True)
             w.clear()
-        self.xvar.addItem("Frequency", "")
+        self._add_frequency_axes()
         freqs = []
         try:
             rows = self._family_rows()
@@ -1769,8 +1857,8 @@ class ReportWindow(QWidget):
             except Exception:  # noqa: BLE001
                 freqs = []
         for f in freqs:
-            self.xfreq.addItem(f"{f / 1e9:.6g} GHz", float(f))
-        self.xvar.setCurrentIndex(max(self.xvar.findData(p.get("family_x", "")), 0))
+            self.xfreq.addItem(freq_text(f), float(f))
+        self.xvar.setCurrentIndex(max(self.xvar.findData(self._axis_choice(p.get("family_x", ""))), 0))
         want = float(p.get("family_freq", "") or "nan")
         if self.xfreq.count() and np.isfinite(want):
             self.xfreq.setCurrentIndex(min(range(self.xfreq.count()),
@@ -1778,7 +1866,7 @@ class ReportWindow(QWidget):
         for w in (self.xvar, self.xfreq):
             w.blockSignals(False)
         self._form.setRowVisible(self.xvar, self.report.kind in self.FAMILY_X_KINDS)
-        self._form.setRowVisible(self.xfreq, bool(self.xvar.currentData()) and self.xfreq.count() > 1)
+        self._form.setRowVisible(self.xfreq, self._over_variable() and self.xfreq.count() > 1)
 
     @staticmethod
     def _swept(rows) -> list[str]:
@@ -1812,17 +1900,18 @@ class ReportWindow(QWidget):
             if data.get("xaxis") == "Pass":
                 raise RuntimeError("A plot against a variable needs a frequency solution (LastAdaptive or a "
                                    "sweep), not the adaptive passes")
-            xs, y = self._trace_xy(tr, folder)          # xs in GHz
+            xs, y = self._trace_xy(tr, folder)          # over the variable or the trace: xs in GHz, light in THz
             xs, y = np.asarray(xs, float), np.asarray(y, float)
             o = np.argsort(xs)
             xs, y = xs[o], y[o]
-            f = want * 1e-9 if np.isfinite(want) else xs[0]
+            axis = FreqAxis(data["freq"])
+            f = axis.x(want) if np.isfinite(want) else xs[0]
             if len(xs) == 1:
-                used.append(xs[0])
+                used.append(axis.hz(xs[0]))
                 return float(y[0])
             if f < xs[0] * (1 - 1e-9) or f > xs[-1] * (1 + 1e-9):
                 return float("nan")
-            used.append(f)
+            used.append(axis.hz(f))
             return float(np.interp(f, xs, y))
 
         if kind == "var":
@@ -1855,8 +1944,7 @@ class ReportWindow(QWidget):
                 pts = sorted(pts, key=lambda q: q[0])
                 curves.append((tr, g, np.array([q[0] for q in pts], float),
                                np.array([at(tr, folder) for _, folder in pts], float)))
-        f = (used[0] * 1e9) if used else float("nan")
-        return xlabel, curves, f
+        return xlabel, curves, used[0] if used else float("nan")
 
     def _draw_family_x(self) -> None:
         xlabel, curves, f = self._family_x_curves()
@@ -1902,7 +1990,7 @@ class ReportWindow(QWidget):
                 h2, l2 = ax2.get_legend_handles_labels()
                 hs, ls = hs + h2, ls + l2
             ax.legend(hs, ls, loc="best", fontsize=8)
-        at = f"   at {f / 1e9:.6g} GHz" if np.isfinite(f) else ""
+        at = f"   at {self._at(f)}" if np.isfinite(f) else ""
         ax.set_title(f"{self.report.name}   ({self.sol.currentText()}){at}", fontsize=10)
         self.canvas.draw_idle()
         n = len(self._family_rows())
@@ -1984,7 +2072,7 @@ class ReportWindow(QWidget):
         self._filling_freq = True
         self.ff_freq.clear()
         for kk, f in freqs:
-            self.ff_freq.addItem(f"{f / 1e9:.6g} GHz", f)
+            self.ff_freq.addItem(freq_text(f), f)
         self.ff_freq.setCurrentIndex(next((i for i, (kk, _) in enumerate(freqs) if kk == k), 0))
         self.ff_freq.setEnabled(len(freqs) > 1)
         self._filling_freq = False
@@ -2463,7 +2551,7 @@ class ReportWindow(QWidget):
             return ((p.get("xlabel") if kind != "Data Table" else None) or xl,
                     [(with_unit(self.doc, tr) + ("  " + g if g else ""), xs, y) for tr, g, xs, y in cs])
         _, _, data = self._data()
-        xlabel = x_axis(data)[1]
+        xlabel = self._x_axis(data)[1]
         variations = self._variations()
         curves = []
         if kind == "Smith Chart":
@@ -2602,15 +2690,15 @@ class ReportWindow(QWidget):
                 raise RuntimeError("the tuning model has no field values")
             return self._field_trace(expr, sol, root)
         data = self._sol_data(sol, root)
-        xs, _, _ = x_axis(data)
         if self.report.kind == "Emission" and expr == "Limit":       # with its steps, not only at the harmonics
             from ..solver import emission as EM
+            xs = x_axis(data)[0]
             f = np.unique(np.r_[np.geomspace(xs[0] * 1e6, xs[-1] * 1e6, 1001), 230e6, 230.001e6, 1e9, 1.000001e9])
             f = f[(f >= xs[0] * 1e6) & (f <= xs[-1] * 1e6)]
             es = data["setup"]
             return f / 1e6, EM.limit_line(es.props, self.doc.evaluator().length(es.props["Distance"]), f)
         v = eval_expr(data, expr, self._outvars())
-        return xs, (np.abs(v) if np.iscomplexobj(v) else v.astype(float))
+        return rising(self._x_axis(data)[0], np.abs(v) if np.iscomplexobj(v) else v.astype(float))
 
     def _solved_x(self, tr: str, root=None):
         """x values of the frequencies an interpolating sweep solved directly (its support points), when the
@@ -2632,8 +2720,7 @@ class ReportWindow(QWidget):
         f, sf = np.asarray(data["freq"], float), np.asarray(data["solved"], float)
         if len(sf) == 0 or len(sf) >= len(f):
             return None                     # every point solved (discrete sweep, single frequency)
-        _, _, scale = x_axis(data)
-        return np.sort(sf) * scale
+        return np.sort(self._x_axis({**data, "freq": sf})[0])
 
     def _field_trace(self, expr: str, sol: str | None, root=None):
         """A trace with values of the Fields Calculator: each named value at every frequency with saved
@@ -2659,7 +2746,7 @@ class ReportWindow(QWidget):
             for k in ("S", "Y", "Z", "VSWR"):
                 names[k] = (lambda k=k: lambda *a: eval_expr(sub, f"{k}({','.join(map(str, a))})"))()
         v = np.asarray(_ast_eval(expr, names)) * np.ones(len(f))
-        return f / 1e9, (np.abs(v) if np.iscomplexobj(v) else v.astype(float))
+        return rising(FreqAxis(f, self._wavelength()).x(f), np.abs(v) if np.iscomplexobj(v) else v.astype(float))
 
     def _sol_data(self, sol: str | None, root=None):
         cache = self.__dict__.setdefault("_cache", {})
@@ -2934,12 +3021,10 @@ class ReportWindow(QWidget):
         self.fig.clear()
         ax = self.fig.add_subplot(111)
         ax2 = None
-        xs0, xlabel, scale = x_axis(data)
+        _, xlabel, unit = self._x_axis(data)
+        unit = f" {unit}" if unit else ""
         passes = data.get("xaxis") == "Pass"
         var = data.get("xaxis") == "Variable"
-        unit = "" if passes else " MHz" if "emission" in data else " GHz"
-        if var:
-            unit = f" {data['xunit']}" if data["xunit"] else ""
         LS = {"Solid": "-", "Dashed": "--", "Dotted": ":", "Dash-Dot": "-."}
         SYM = {"None": None, "Circle": "o", "Square": "s", "Triangle": "^", "Cross": "x"}
         curves = []
@@ -3047,7 +3132,7 @@ class ReportWindow(QWidget):
             ax.axvline(data["x0"], color=theme.ink("#777"), lw=1.0, ls="--", alpha=0.7)
             if data["xnow"] != data["x0"]:
                 ax.axvline(data["xnow"], color=theme.ink("#777"), lw=1.0, alpha=0.7)
-            title += f"   at {data['at'] / 1e9:.6g} GHz" + (f"   ({', '.join(data['others'])})" if data["others"] else "")
+            title += f"   at {freq_text(data['at'])}" + (f"   ({', '.join(data['others'])})" if data["others"] else "")
         ax.set_title(title, fontsize=10)
         self.canvas.draw_idle()
         solved = data.get("solved")
@@ -3146,7 +3231,7 @@ class ReportWindow(QWidget):
             cache[key] = load_rcs(st, label, self._sphere_name(), self.doc.design)
         d = cache[key]
         passes = d.get("xaxis") == "Pass"
-        f = d["freq"] if passes else d["freq"] / 1e9
+        f, xl = (d["freq"], "Pass") if passes else (FreqAxis(d["freq"]).x(d["freq"]), FreqAxis(d["freq"]).label)
         cols = []
         for tr in self.report.traces:
             m = re.match(r"(\w+)\((\w+)\)", tr)
@@ -3155,7 +3240,7 @@ class ReportWindow(QWidget):
                 continue
             v = d[name]
             cols.append((tr, 10 * np.log10(np.maximum(v, 1e-300)) if func in ("dB10", "dBsm") else v))
-        return f, ("Pass" if passes else "Freq [GHz]"), passes, cols, d
+        return f, xl, passes, cols, d
 
     def _rcs_curves(self):
         """(x label, over passes, [(label, x, y)], note) of the monostatic RCS report. Nominal: the traces over
@@ -3163,7 +3248,7 @@ class ReportWindow(QWidget):
         variable (one curve per value of the other swept variables), else one curve per variation."""
         if not self._family():
             f, xl, passes, cols, d = self._rcs_series()
-            note = (f"{len(f)} adaptive passes at {d['adaptive_freq'] / 1e9:.6g} GHz" if passes
+            note = (f"{len(f)} adaptive passes at {freq_text(d['adaptive_freq'])}" if passes
                     else f"{len(f)} frequencies")
             return xl, passes, [(tr, f, y) for tr, y in cols], note
         from ..solver.parametric import variation_label
@@ -3222,23 +3307,24 @@ class ReportWindow(QWidget):
                                    np.array([float(y[0]) for y in ys])))
             f0 = float(rows[0][1]["freq"][0])
             return (f"{var} [{unit}]" if unit else var), False, curves, \
-                f"{len(rows)} variations of {self._family()} at {f0 / 1e9:.6g} GHz"
+                f"{len(rows)} variations of {self._family()} at {freq_text(f0)}"
         curves = []
         for tr in self.report.traces:
             for texts, d in rows:
                 y = dict(values(d)).get(tr)
                 if y is not None:
-                    x = d["freq"] if passes else d["freq"] / 1e9
+                    x = d["freq"] if passes else FreqAxis(d["freq"]).x(d["freq"])
                     curves.append((tr + "  " + variation_label(texts), np.asarray(x, float), y))
-        return ("Pass" if passes else "Freq [GHz]"), passes, curves, \
+        return ("Pass" if passes else FreqAxis(rows[0][1]["freq"]).label), passes, curves, \
             f"{len(rows)} variations of {self._family()}"
 
     def _eigen_series(self) -> tuple[np.ndarray, list[tuple[str, np.ndarray]]]:
-        """Mode numbers and the columns of the traces (Freq in GHz, Q; a lossless mode has Q = inf)."""
+        """Mode numbers and the columns of the traces (Freq in GHz, light in THz, Q; a lossless mode has Q = inf)."""
         modes = eigen_table(self.doc, self.sol.currentText())
-        vals = {"Freq": np.array([m["freq"] / 1e9 for m in modes]),
-                "Q": np.array([float(m["Q"]) for m in modes])}
-        heads = {"Freq": "Freq [GHz]", "Q": "Q"}
+        f = np.array([m["freq"] for m in modes], float)
+        axis = FreqAxis(f)
+        vals = {"Freq": axis.x(f), "Q": np.array([float(m["Q"]) for m in modes])}
+        heads = {"Freq": axis.label, "Q": "Q"}
         return np.arange(1, len(modes) + 1), [(heads[t], vals[t]) for t in self.report.traces if t in vals]
 
     def _draw_eigen(self) -> None:
@@ -3274,7 +3360,7 @@ class ReportWindow(QWidget):
         for tr, f, y in cols:
             line, = ax.plot(f, y, marker="o" if len(f) < 3 or passes or over_var else None, label=tr)
             curves.append((tr, f, y, ax, line.get_color()))
-        self._draw_markers(ax, curves, "" if passes or over_var else " GHz", xl)
+        self._draw_markers(ax, curves, "" if passes or over_var else " THz" if "THz" in xl else " GHz", xl)
         ax.set_xlabel(xl)
         if passes:
             from matplotlib.ticker import MaxNLocator
@@ -3511,11 +3597,12 @@ class ReportWindow(QWidget):
                     self.table.setItem(r, c, QTableWidgetItem("" if np.isnan(v) else f"{v:.6g}"))
             f = self._family_x_curves()[2]
             self.info.setText(f"{len(self._family_rows())} variations of {self._family()}"
-                              + (f" at {f / 1e9:.6g} GHz" if np.isfinite(f) else ""))
+                              + (f" at {self._at(f)}" if np.isfinite(f) else ""))
             return
         st, sol, data = self._data()
         cols = self._family_columns()
-        f, xlabel, _ = x_axis(data)
+        f, xlabel, _ = self._x_axis(data)
+        f, = rising(f)
         if self.report.traces and len(cols) and len(cols[0][1]) != len(f):
             f = self._trace_xy(self.report.traces[0], self._variations()[0][1])[0]   # field values: their freqs
         self.table.setColumnCount(1 + len(cols))
@@ -3634,7 +3721,7 @@ class ReportWindow(QWidget):
         variations = self._ff_variations()
         q = self._ff(variations[0][1])
         th, ph = q["_theta"], q["_phi"]
-        ftxt = f"{q['_freq'] / 1e9:.6g} GHz"
+        ftxt = freq_text(q["_freq"])
         if self.report.kind == "3D Polar Plot":
             import pyvista as pv
             tr = self.report.traces[0] if self.report.traces else "dB(GainTotal)"
