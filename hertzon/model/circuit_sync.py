@@ -20,7 +20,6 @@ import numpy as np
 
 from . import circuit as CK
 from . import circuit_from_3d as CF
-from . import schema
 from .design import Design, Project
 
 CAL = {"Cal_Er": "substrate permittivity", "Cal_L": "line lengths", "Cal_W": "line widths"}
