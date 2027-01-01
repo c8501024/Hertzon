@@ -98,11 +98,11 @@ def emission_report(kind: str, angles: str = "", design=None) -> tuple[list[str]
         "xlog": "True", **limit}
 
 
-def over_limit(r: dict, more=0.0, digits: int = 4) -> str:
+def over_limit(r: dict, more=0.0, digits: int = 4, near: float = 0.02) -> str:
     """The frequencies where a result (solver.emission.emission) is over the limit line, with `more` dB on top: '50 MHz and 148 to 152 MHz';
-    '' for none."""
+    '' for none. near: places that are closer than this part of their frequency are one."""
     f = r["freq"][r["Margin"] - more < 0] / 1e6
-    parts = np.split(f, np.flatnonzero(f[1:] > 1.02 * f[:-1]) + 1) if len(f) else []        # what is closer than 2 % belongs together
+    parts = np.split(f, np.flatnonzero(f[1:] > (1 + near) * f[:-1]) + 1) if len(f) else []
     ends = [[f"{float(f'{y:.{digits}g}'):g}" for y in (x[0], x[-1])] for x in parts[:5]]
     words = [f"{a} MHz" if a == b else f"{a} to {b} MHz" for a, b in ends]
     words += [f"{len(parts) - 5} more places"] if len(parts) > 5 else []
@@ -120,7 +120,7 @@ def ringing_text(r: dict, where: str = "") -> str:
         return text
     if np.nanmin(left) >= 0:
         return f"{text}: even then the board stays {np.nanmin(left):.1f} dB below the limit"
-    return f"{text}: over the limit if it rings at {over_limit(r, r['Ringing'], 3)}"
+    return f"{text}: over the limit if it rings at {over_limit(r, r['Ringing'], 3, 0.15)}"         # a ringing is about that wide
 
 
 def verdict(r: dict) -> str:

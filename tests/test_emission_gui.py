@@ -188,6 +188,9 @@ def test_ringing_that_is_missing_is_a_light_red_area(window, monkeypatch, tmp_pa
     tab = shown("Emission Angle", freq="148MHz")
     assert len(area(tab)) == 1 and "no ringing is entered, which can add about 30 dB at this frequency" in tab.info.text() and asked == []
     assert "No ringing is entered, which can add about 30 dB at this frequency" in shown("Emission Pattern", freq="148MHz").info.text()
+    (red,), tab = area(shown("Emission Angle", freq="600MHz")), shown("Emission Angle", freq="1000MHz")          # a part of it, nothing any more
+    assert 0 < float(red.get_label().split()[3]) < 20 and not area(tab) and "inging" not in tab.info.text()
+    assert not any("inging" in h for h in tab._export_rows()[0])
     head, rows = shown("Emission Table")._export_rows()
     assert rows[0][head.index("Ringing [dB]")] == 30
     result[0] = _solved()[0]                                 # the signals have their ringing now

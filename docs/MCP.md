@@ -166,6 +166,7 @@ iterate by hand, and the fewer tokens and the smaller the models it needs:
   shunts of a KiCad or ODB++ board and makes their ports, `set_signals` takes the voltages, currents and edges of the
   switches (`read_waveform` measures them in the file of an oscilloscope), and `emc_test` sets up the test of a standard
   and gives the margin to its limit, the peaks, what each source adds and the next step ([EMISSION.md](EMISSION.md)).
+  [Chapter 22 of the tutorial](TUTORIAL.md#22-the-emc-check-with-an-ai-assistant) is a whole conversation.
 - **Next: topology optimization.** From the author's research on pixelated antennas
   ([Mair & Baumgarten, Sci. Rep. 14, 26664, 2024](https://doi.org/10.1038/s41598-024-77695-x)): instead of
   tuning a few dimensions, the shape of the metal itself is optimized. As an MCP tool it lets an AI agent

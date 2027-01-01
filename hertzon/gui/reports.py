@@ -2990,8 +2990,9 @@ class ReportWindow(QWidget):
         band = self._ringing_band([c[:3] for c in curves], data)
         if band is not None:                    # under the curves, in the light red of a warning
             name, xs, lo, hi = band
+            most = (hi - lo).max() if "angle" in data else data["emission"]["ringing"]         # at the frequency of the report, or at any
             next(c[3] for c in curves if c[0] == name).fill_between(xs, lo, hi, color=theme.ink("#c0392b"), alpha=0.14, lw=0, zorder=1,
-                                                                    label=f"Ringing can add {data['emission']['ringing']:g} dB")
+                                                                    label=f"Ringing can add {most:.3g} dB")
         self._draw_markers(ax, curves, unit, xlabel)
         if passes:
             from matplotlib.ticker import MaxNLocator
@@ -3069,6 +3070,8 @@ class ReportWindow(QWidget):
                 y = np.array([c[2] for c in shown])
                 edge = y.max(0) if sign > 0 else y.min(0)
                 more = data["antenna"]["RingingAllAngles" if any(c[0].endswith("AllAngles") for c in shown) else "Ringing"]
+                if not np.any(more > 0):                    # above the frequencies that can ring
+                    return None
                 return (shown[int(np.argmax(sign * y.max(1)))][0], shown[0][1], *((edge, edge + more) if sign > 0 else (edge - more, edge)))
         return None
 

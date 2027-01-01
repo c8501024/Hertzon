@@ -126,3 +126,8 @@ def test_the_verdict_names_the_ringing_that_would_be_too_much():
     assert emc.verdict(r).endswith("No ringing is entered for Q1, Q2. It can add about 10 dB around its frequency: even then the board stays 6.0 dB below the limit")
     assert emc.ringing_text({**r, "Margin": np.full(3, np.nan)}).endswith("around its frequency")
     assert emc.ringing_text({**r, "ringing": 0.0}) == ""
+    # several half bridges in turn make a comb of peaks: places within the width of a ringing are one
+    f = np.arange(30, 1001.0)
+    comb = np.where((f < 200) & (f % 4 == 0), 5.0, 20.0)
+    r = {**r, "freq": 1e6 * f, "Margin": np.where(abs(f - 280) < 3, 5.0, comb), "Ringing": np.full(len(f), 10.0)}
+    assert emc.ringing_text(r).endswith("over the limit if it rings at 32 to 196 MHz and 278 to 282 MHz")

@@ -1922,6 +1922,9 @@ slower edges, as with a larger gate resistor. In **Edit Sources > Signals** ever
 ![Emission by half bridge](tutorial/emc_by_source.png)
 *By half bridge: A and B lead, C with its slow edges stays far below.*
 
+The light red area crosses the line here: with a ringing at 62 to 129 MHz or at 152 to 214 MHz the board can be over the limit. Many half
+bridges ring there, so this is a board where the ringing has to be measured.
+
 *Highest peaks* gives the shares. At the peak closest to the limit, 30.1 dBµV/m at 996.7 MHz, A and B add 42 to 46 % each and C 12 %. So a
 change at C would not help here.
 
