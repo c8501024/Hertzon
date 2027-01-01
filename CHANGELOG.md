@@ -19,8 +19,8 @@ the GitHub release notes.
   - Models from 10 THz up are built and solved 1000 times enlarged at 1/1000 of the frequency, because the CAD kernel takes points
     closer than 0.1 µm for one. The window, the results and STEP files have the real size, so a layer of 90 nm can be drawn,
     exported and imported. Models below 10 THz are solved as before.
-  - Radiation and PML end a model in its own material, such as the glass around a silicon core. Validate warns when light that a
-    bend or a splitter radiates cannot leave the model.
+  - Radiation and PML end a model in its own material, such as the glass around a silicon core, and a port absorbs all light that
+    reaches it, not only its modes. Validate warns when light that a bend or a splitter radiates cannot leave the model.
   - The AI assistants know how such a model is built, and read the effective and group index of the modes over the wavelength.
 - **Circuits of guided light:** the tab **Photonics** of a circuit design has a waveguide, a phase shifter, a directional coupler, a
   1x2 splitter and a grating coupler. A solved cross-section gives a waveguide its index over the wavelength, and a solved 3D

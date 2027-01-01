@@ -230,7 +230,7 @@ problems for wave ports and is the natural starting point.
   couplers (with periodicity from 1.2); FDTD for larger ones through openEMS or MEEP. *Needs 1.2, 2.* Started: bends,
   directional couplers and small rings up to some ten µm and gratings as periodic cells with the 3D FEM, compared with
   MEEP and RCWA ([docs](PHOTONICS.md#accuracy)), and larger rings from their coupling region and waveguides in a circuit
-  (6.6). Open: other light than the port modes is reflected at a port, grating couplers and FDTD.
+  (6.6). Open: grating couplers and FDTD.
 - [ ] **6.5 Eigenmode expansion (L).** For long, slowly varying structures such as tapers and MMI
   couplers. *Needs 6.2.*
 - [x] **6.6 Photonic circuits (M).** Device S-matrices as blocks in the circuit design from step 3

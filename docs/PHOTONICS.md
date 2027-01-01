@@ -53,7 +53,7 @@ A deposited film differs from these values; use those of your process where you 
 
 1. Set the units to nm or um. Draw the cladding as a box and the cores in it, and a rectangle over the whole cross-section at
    each end. Bodies may be thinner than 100 nm.
-2. Assign a **Wave Port** to each rectangle. **Number of modes** is the number of modes solved and absorbed.
+2. Assign a **Wave Port** to each rectangle. **Number of modes** is how many of its modes are solved and shown in the results.
 3. Give the setup the wavelength. With **Solve Ports Only** it is a 2D mode solver: no 3D solution, a few seconds.
 
 Results per port mode, in reports, Output Variables and Solution Data:
@@ -86,10 +86,12 @@ Hypercube + Nelder-Mead* meets the value to 0.0002 within about fifty. A design 
   the outer faces of the cladding. It absorbs light with the index of the material at each face, and the ports may lie on the
   same faces. A **PML** on the cladding gives the same result; its layers continue the cladding (a thickness of `0.3um` and 2
   layers are enough here).
-- **Stray light at the ports.** A port absorbs the modes it solves. Other light that reaches its face is reflected there. When
-  the result changes with the distance between bend and port, give the ports more modes: in the bend example eight, that of the
-  strip and seven of the cladding behind the port face. The S-parameters of a port with several modes carry its name:
-  `S(Out_M1,In_M1)`.
+- **Stray light at the ports.** A port shows the light of its modes in the S-parameters and absorbs all other light that
+  reaches its face, as an open wall does: what a bend or a splitter radiates, and modes of the guide that the port has not.
+  One mode per port is therefore enough. Take two to see how much light goes into the second mode: a silicon strip of 500 nm
+  has two for TE light at 1550 nm, and a splitter or a tight bend sends a few percent into the second one. The S-parameters of
+  a port with several modes carry its name: `S(Out_M1,In_M1)`. Leave a few hundred nanometres of straight guide before a port,
+  because the field close to a bend or a gap is not yet that of the guide.
 - **Half models.** Where the cross-section is symmetric about the middle plane of the core, draw the upper half and put
   **Symmetry** on that plane: *Perfect H* for quasi-TE modes, *Perfect E* for quasi-TM. S-parameters and indices are the same
   with half of the elements. The bend, the coupler and the ring are made this way.
@@ -188,7 +190,8 @@ in the example with the variable `scan_theta`. The example solves 51 wavelengths
   window, the results and STEP files have the real size; only the lines of the mesher in the log show the enlarged one.
 - **Ports.** Both E<sub>z</sub> and H<sub>z</sub> of an optical mode are large, so a port with one coefficient for the whole
   face loses about 20 % of the power of a silicon strip. Hertzon absorbs the mode with its full profile: in the example S11
-  is below −55 dB and |S21| is 1.000.
+  is below −55 dB and |S21| is 1.000. All other light meets the condition of an open wall (**Radiation**, first order): it
+  passes at right angles to the port, and at 45 degrees 3 % of its power comes back.
 
 ## Accuracy
 
@@ -216,9 +219,9 @@ or finer:
 
 | Component | Quantity | Hertzon | MEEP |
 |---|---|---|---|
-| Bend, 500 nm wide, radius 1 µm | loss | 0.45 dB | 0.42 dB |
-| Bend, 500 nm wide, radius 2 µm | loss | 0.074 dB | 0.067 dB |
-| Coupler, 450 nm wide, gap 100 nm, 3 µm long with S-bends | through / cross | −2.77 / −3.62 dB | −2.65 / −3.70 dB |
+| Bend, 500 nm wide, radius 1 µm | loss | 0.44 dB | 0.42 dB |
+| Bend, 500 nm wide, radius 2 µm | loss | 0.073 dB | 0.067 dB |
+| Coupler, 450 nm wide, gap 100 nm, 3 µm long with S-bends | through / cross | −2.74 / −3.59 dB | −2.65 / −3.70 dB |
 
 The ring of the example has resonances at 1511.3, 1546.3 and 1582.9 nm. Their distances of 35.0 and 36.6 nm are within 1 % of
 λ<sub>1</sub>λ<sub>2</sub> / (n<sub>g</sub> 2πR) with the group index of the straight guide. At the resonance the interpolating

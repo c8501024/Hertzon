@@ -38,13 +38,13 @@ def solid(d: Design, name: str, material: str, kind: str = "CreateBox", **props)
     o.color, o.transparency = COLORS[material], 0.85 if material == SILICA else 0.0
 
 
-def port(d: Design, number: int, modes: int = 1, name: str = "", **rect) -> None:
-    """A wave port on a rectangle of its own. With several modes the name of the port is in the traces: S(Out_M1,In_M1)."""
+def port(d: Design, number: int, modes: int = 1, **rect) -> None:
+    """A wave port on a rectangle of its own."""
     sheet = d.add_object("CreateRectangle", name=f"PortFace{number}", **rect)
     sheet.transparency = 0.8
     q = schema.defaults(schema.EXCITATIONS["Wave Port"])
     q.update(PortNumber=str(number), NumberOfModes=str(modes))
-    d.excitations.append(Assignment(name or str(number), "Wave Port", q, objects=[sheet.name]))
+    d.excitations.append(Assignment(str(number), "Wave Port", q, objects=[sheet.name]))
 
 
 def mesh(d: Design, cores: list[str], core: str, cladding: str, around: str = "Cladding") -> None:
@@ -180,8 +180,8 @@ def unite(d: Design, core: str, tools: list[str]) -> None:
 
 
 def bend() -> Project:
-    """In along +y at x = 0, out along +x. Each port has eight modes: that of the strip and the seven that the cladding
-    guides behind the port face, which absorb the light the bend has radiated towards the port."""
+    """In along +y at x = 0 (port 1), out along +x (port 2). The ports also absorb the light that the bend radiates towards
+    them."""
     p = Project("Photonics_Bend90")
     d = p.designs[0]
     d.name = "Bend"
@@ -194,16 +194,16 @@ def bend() -> Project:
     arc(d, "Arc", "-w/2,straight,0um", "-90deg", "R,straight,0um")
     solid(d, "Out", SILICON, Position="R,straight+R-w/2,0um", XSize="straight", YSize="w", ZSize="h/2")
     unite(d, "Core", ["Arc", "Out"])
-    port(d, 1, 8, "In", Position="-port_w/2,0um,0um", Axis="Y", XSize="port_w", ZSize="port_w/2")
-    port(d, 2, 8, "Out", Position="R+straight,straight+R-port_w/2,0um", Axis="X", YSize="port_w", ZSize="port_w/2")
+    port(d, 1, Position="-port_w/2,0um,0um", Axis="Y", XSize="port_w", ZSize="port_w/2")
+    port(d, 2, Position="R+straight,straight+R-port_w/2,0um", Axis="X", YSize="port_w", ZSize="port_w/2")
     mesh(d, ["Core"], "90nm", "200nm")
     boundary(d, "Open", "Radiation", "-x +x -y +y +z")
     boundary(d, "Middle", "Symmetry", "-z", Type="Perfect H")
     setup(d, "1550nm", "1500nm", "1600nm", "25nm", MaximumPasses="3", MaximumDeltaS="0.02")
-    report(d, "Bend Loss", "-dB(S(Out_M1,In_M1))")
-    report(d, "Reflection", "dB(S(In_M1,In_M1))")
+    report(d, "Bend Loss", "-dB(S(2,1))")
+    report(d, "Reflection", "dB(S(1,1))")
     field_plot(d)
-    parametric(d, "Radius", "R", ("1um", "3um", "0.5um"), "Loss over Radius", "-dB(S(Out_M1,In_M1))")
+    parametric(d, "Radius", "R", ("1um", "3um", "0.5um"), "Loss over Radius", "-dB(S(2,1))")
     return p
 
 

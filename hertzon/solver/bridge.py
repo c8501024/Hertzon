@@ -1678,7 +1678,7 @@ class Bridge:
                     HYBRID_PORTS.add(int(num))
                     if zname == "Zpv" and not p.get("IntegrationLine", "").strip():
                         ZWAVE_PORTS.add(int(num))       # no voltage: Zo = E_t / H_t
-                    info(f"Wave port '{e.name}': dielectric waveguide, absorbed with the field of its mode")
+                    info(f"Wave port '{e.name}': dielectric waveguide, its modes and all other light are absorbed")
                 if nmodes > 1:
                     # several modes: every mode is absorbed with its own propagation constant (TE10 and TE01
                     # of a waveguide, even and odd mode of coupled lines), modes solved at every frequency
@@ -1689,13 +1689,14 @@ class Bridge:
                         MULTI_TERMINAL_PORTS = True
                     port = mw.bc.WavePort(sel, num, number_of_modes=nmodes,
                                           modetype=None if mt == "Auto" else mt,
-                                          impedance_definition=zdef)
+                                          impedance_definition=zdef, absorb_rest=int(num) in HYBRID_PORTS)
                 elif int(num) in HYBRID_PORTS:
                     # an optical waveguide: E_z and H_z of its modes are not small, so one coefficient for the whole
                     # face (ModalPort) reflects and loses a part of the power (20 % for a silicon strip). The port
-                    # with the full mode profile absorbs the mode exactly
+                    # with the full mode profile absorbs the mode exactly, and all other light (from a bend or a
+                    # splitter) like an open wall
                     port = mw.bc.WavePort(sel, num, number_of_modes=1, modetype=None if mt == "Auto" else mt,
-                                          impedance_definition=zdef)
+                                          impedance_definition=zdef, absorb_rest=True)
                 else:
                     port = mw.bc.ModalPort(sel, num, modetype=None if mt == "Auto" else mt,
                                            number_of_modes=nmodes,

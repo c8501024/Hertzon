@@ -69,6 +69,7 @@ The maintainer may later take any of them into `main` in his own way.
 | Item | Hertzon code today | Why | Status |
 |---|---|---|---|
 | Wave port with several modes of different propagation constant (coupled microstrip lines: even and odd mode): the port condition uses the propagation constant of the first mode for all modes, so the others are not absorbed exactly | – | Needed for terminal wave ports on differential lines | `MultiModeWavePort` on `hertzon` (FennisRobert/EMerge#85, agreed with the Hertzon maintainer, 26 October 2026): the dense wave port condition of `WavePortIH` with one projection term per mode, each with its own propagation constant, and S-parameters from the same projection. Coupled microstrip: odd mode reflection −38 dB instead of −23 dB, S unitary to 1e-11. Since EMerge 3.0.0 on `main` as `WavePort(number_of_modes=N)` (with mode tracking over the sweep); Hertzon uses that since EMerge 3.0.5 |
+| A wave port absorbs its modes only. All other light that reaches it, such as what a bend or a splitter radiates, is reflected | – | Optical components: with one mode per port the loss of a splitter was wrong by up to a quarter and a ring sent light back | `WavePort(absorb_rest=True)` on `hertzon` (FennisRobert/EMerge#126, agreed with the Hertzon maintainer, 1 January 2027): the field without the modes of the port meets a first order absorbing condition. Off by default; Hertzon sets it at the ports of optical waveguides only |
 
 ### AI-written EMerge code: free to improve (R5)
 

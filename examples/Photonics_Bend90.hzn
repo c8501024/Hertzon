@@ -255,11 +255,11 @@
    ],
    "excitations": [
     {
-     "name": "In",
+     "name": "1",
      "kind": "Wave Port",
      "props": {
       "PortNumber": "1",
-      "NumberOfModes": "8",
+      "NumberOfModes": "1",
       "ModeType": "Auto",
       "ImpedanceDefinition": "Zpv",
       "IntegrationLine": "",
@@ -277,11 +277,11 @@
      "enabled": true
     },
     {
-     "name": "Out",
+     "name": "2",
      "kind": "Wave Port",
      "props": {
       "PortNumber": "2",
-      "NumberOfModes": "8",
+      "NumberOfModes": "1",
       "ModeType": "Auto",
       "ImpedanceDefinition": "Zpv",
       "IntegrationLine": "",
@@ -406,7 +406,7 @@
      "kind": "Rectangular",
      "solution": "Setup1 : Sweep",
      "traces": [
-      "-dB(S(Out_M1,In_M1))"
+      "-dB(S(2,1))"
      ],
      "props": {}
     },
@@ -415,7 +415,7 @@
      "kind": "Rectangular",
      "solution": "Setup1 : Sweep",
      "traces": [
-      "dB(S(In_M1,In_M1))"
+      "dB(S(1,1))"
      ],
      "props": {}
     },
@@ -424,7 +424,7 @@
      "kind": "Rectangular",
      "solution": "Setup1 : LastAdaptive",
      "traces": [
-      "-dB(S(Out_M1,In_M1))"
+      "-dB(S(2,1))"
      ],
      "props": {
       "families": "Radius",
@@ -469,7 +469,7 @@
      ],
      "calcs": [
       {
-       "calc": "-dB(S(Out_M1,In_M1))",
+       "calc": "-dB(S(2,1))",
        "solution": "Setup1 : LastAdaptive",
        "func": "Value",
        "start": "",
