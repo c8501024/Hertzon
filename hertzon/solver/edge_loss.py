@@ -37,30 +37,17 @@ was. Solid conductors have no free edges either; their corners are right without
 from __future__ import annotations
 
 import numpy as np
-from emerge._emerge.const import C0, MU0
+from emerge._emerge.const import C0
 from emerge._emerge.physics.microwave.bcs import PMC, LumpedElement, PEC, SurfaceImpedance, ThinConductor
 from emerge._emerge.physics.microwave.bcs.port_bcs import PortBC
+
+from .tlines import huray_factor
 
 G0, G1, Z, B, P = 0.4, 2.5, 0.45, 9.7, 0.9  # loss of the outermost row in the finite elements
 S0, S1 = 0.8, 19.0                          # the same of a strip with a single row of triangles
 EDGE = 110.0                                # thickness / distance at which real metal ends the growth of the current
 THIN = 0.034                                # the same distance in units of |Zs| / (w mu0) for thin metal
 THICKNESS = 35e-6                           # assumed when a boundary has no thickness (1 oz copper)
-
-
-def huray_factor(f: float, cond: float, radius: float, ratio: float, mur: float = 1.0) -> complex:
-    """Causal Huray factor Hc of rough metal at f (Hz), time convention e^{+jwt}: Z_rough = Hc Z_smooth.
-
-        Hc = 1 + 1.5 SR / (1 + (j 2 w / w0)^(-1/2))        w0 = 2 / (a^2 mu sigma)
-
-    radius: a (m) of the spherical nodules on the metal; ratio: SR = 4 pi a^2 N / A, the surface of the N nodules on
-    a flat area A relative to it (Hall-Huray surface ratio). J. E. Bracken, "A Causal Huray Model for Surface
-    Roughness", DesignCon 2012. The loss, Re(Hc (1 + j)), is that of the real Huray factor
-    1 + 1.5 SR / (1 + delta / a + delta^2 / (2 a^2)), and the reactance is the one that belongs to it."""
-    if radius <= 0 or ratio <= 0:
-        return 1 + 0j
-    x = 2 * np.pi * f * radius ** 2 * MU0 * mur * cond             # 2 w / w0 = 2 (a / delta)^2
-    return complex(1 + 1.5 * ratio / (1 + (1j * x) ** -0.5))
 
 
 def factor(h, x, z, single, ell: float, thickness: float, sides: int = 1) -> np.ndarray:

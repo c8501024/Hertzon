@@ -50,6 +50,55 @@ def loss_conductivity(f: float, cond: float, rq: float) -> float:
     return cond / roughness_factor(f, cond, rq) ** 2
 
 
+def huray_factor(f: float, cond: float, radius: float, ratio: float, mur: float = 1.0) -> complex:
+    """Causal Huray factor Hc of rough metal at f (Hz), time convention e^{+jwt}: Z_rough = Hc Z_smooth. The 3D solver
+    (edge_loss), the circuits and the line calculator use this one.
+
+        Hc = 1 + 1.5 SR / (1 + (j 2 w / w0)^(-1/2))        w0 = 2 / (a^2 mu sigma)
+
+    radius: a (m) of the spherical nodules on the metal; ratio: SR = 4 pi a^2 N / A, the surface of the N nodules on
+    a flat area A relative to it (Hall-Huray surface ratio). J. E. Bracken, "A Causal Huray Model for Surface
+    Roughness", DesignCon 2012. The loss, Re(Hc (1 + j)), is that of the real Huray factor
+    1 + 1.5 SR / (1 + delta / a + delta^2 / (2 a^2)), and the reactance is the one that belongs to it."""
+    if cond <= 0 or f <= 0 or radius <= 0 or ratio <= 0:
+        return 1 + 0j
+    x = 2 * math.pi * f * radius ** 2 * MU0 * mur * cond           # 2 w / w0 = 2 (a / delta)^2
+    return complex(1 + 1.5 * ratio / (1 + (1j * x) ** -0.5))
+
+
+def rough_surface(f: float, cond: float, rq: float = 0.0, huray: tuple[float, float] | None = None) \
+        -> tuple[float, float]:
+    """(loss, added reactance) of rough metal, both over the surface resistance Rs of smooth metal. huray: (nodule
+    radius in m, surface ratio), else Hammerstad-Jensen with the RMS roughness rq, which knows the loss only. The line
+    models leave out the reactance of smooth metal, also Rs; so does this."""
+    if huray is None:
+        return roughness_factor(f, cond, rq), 0.0
+    z = huray_factor(f, cond, *huray) * (1 + 1j)
+    return z.real, z.imag - 1
+
+
+def rough_line(line, f: float, cond: float, rq: float = 0.0, huray: tuple[float, float] | None = None):
+    """(Z0, gamma) of a line with rough metal, or a tuple of them for several modes. line(cond): the same of the line
+    with smooth metal of a conductivity.
+
+    Hammerstad-Jensen only raises the loss. The Huray model also adds the inductance that belongs to it: the current
+    that meets the resistance R = loss Rs r per metre meets the reactance X = added Rs r, in series with w L = Z0 beta
+    of the line. L grows by s^2 = 1 + X / (w L), so beta and Z0 grow by s, the attenuation of the metal, R / (2 Z0),
+    falls by s and that of the dielectric grows by s."""
+    if huray is None or cond <= 0 or f <= 0:
+        return line(loss_conductivity(f, cond, rq))
+    loss, added = rough_surface(f, cond, huray=huray)
+    rough, lossless = line(cond / loss ** 2), line(0.0)
+
+    def mode(z0, g, g0):
+        ac = g.real - g0.real
+        s = math.sqrt(1 + 2 * ac * added / loss / g.imag)          # R = 2 Z0 ac
+        return z0 * s, complex(ac / s + g0.real * s, g.imag * s)
+    if isinstance(rough[0], tuple):
+        return tuple(mode(*a, b[1]) for a, b in zip(rough, lossless))
+    return mode(*rough, lossless[1])
+
+
 # ---- thick metal: conductor loss and side walls ---------------------------------------------------------
 def loss_factor(z_air, t: float, w: float) -> float:
     """Resistance per metre of a line over the surface resistance (1/m), by Wheeler's incremental inductance rule:
@@ -663,19 +712,20 @@ def cross_y(f: float, w: tuple, h: float, t: float, er: float, tand: float, cond
     return _reduce(y, 4)
 
 
-def line_z0_gamma(kind: str, f: float, w: float, h: float, t: float, er: float, tand: float, cond: float):
-    """(Z0, gamma) of a microstrip ("MLIN") or stripline ("SLIN") of width w."""
+def line_z0_gamma(kind: str, f: float, w: float, h: float, t: float, er: float, tand: float, cond: float,
+                  rq: float = 0.0, huray: tuple[float, float] | None = None):
+    """(Z0, gamma) of a microstrip ("MLIN") or stripline ("SLIN") of width w; rq, huray: see rough_line."""
     fn = stripline if kind == "SLIN" else microstrip
-    return fn(f, w, h, t, er, tand, cond)
+    return rough_line(lambda c: fn(f, w, h, t, er, tand, c), f, cond, rq, huray)
 
 
 def synthesize(kind: str, z0: float, f: float, h: float, t: float, er: float, tand: float = 0.0,
-               cond: float = 5.8e7) -> float:
+               cond: float = 5.8e7, huray: tuple[float, float] | None = None) -> float:
     """Width of a microstrip ("MLIN") or stripline ("SLIN") with the impedance z0 at f (bisection)."""
     lo, hi = math.log(1e-3), math.log(1e2)
     for _ in range(80):
         mid = (lo + hi) / 2
-        if line_z0_gamma(kind, f, h * math.exp(mid), h, t, er, tand, cond)[0].real > z0:
+        if line_z0_gamma(kind, f, h * math.exp(mid), h, t, er, tand, cond, huray=huray)[0].real > z0:
             lo = mid
         else:
             hi = mid

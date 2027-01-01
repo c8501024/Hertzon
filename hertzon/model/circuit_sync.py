@@ -372,7 +372,7 @@ def rebuild(project: Project, circuit: Design) -> list[str]:
     out = [f"{circuit.name}: recognized again from {design.name}"]
     if added:
         out.append("new 3D design blocks (analyze them): " + ", ".join(added))
-    return out + schema.huray_note(design, "the circuit has smooth metal there (its lines know an RMS roughness only)")
+    return out
 
 
 def _block_key(d: Design):

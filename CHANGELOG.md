@@ -11,8 +11,13 @@ the GitHub release notes.
   other field solvers do. Its loss can grow to more than twice that of smooth metal, the limit of the Hammerstad-Jensen model, which
   matters for rough foil at high frequencies. It is the causal form (J. E. Bracken, DesignCon 2012), so the inductance of the
   surface grows with the loss and a resonance moves down a little. Hammerstad-Jensen stays the default, and existing results
-  stay valid. Planar MoM, circuits and the Transmission Line Calculator do not have the model; Validate and the conversions
-  between circuit and 3D say so where a design uses it.
+  stay valid. Planar MoM does not have the model; Validate says so where a design uses it.
+- **Circuits and Transmission Line Calculator, Huray surface roughness:** the Substrate part, the Coaxial Line and the calculator (also
+  the MCP tool `line_calc`) have the same choice *Roughness model*, with the formula of the 3D solver. It raises the conductor
+  loss of all lines, closed-form and simulated, and adds the inductance that belongs to it: on 0.1 mm at 10 GHz a 50 ohm
+  microstrip line has about 1 % more phase and 0.5 ohm more impedance ([details](docs/LINE_FORMULAS.md#surface-roughness)). A 3D
+  layout takes the model over, and a circuit made from a 3D design takes that of the traces. Hammerstad-Jensen stays the
+  default; existing circuits and their results do not change.
 
 ### Changed
 - **Planar MoM, surface roughness:** Validate and the notes of the solution now say that the planar solver takes the metal as

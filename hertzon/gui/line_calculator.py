@@ -455,9 +455,7 @@ class SketchView(QWidget):
 
 def type_icon(kind: str, size: QSize | None = None) -> QIcon:
     size = size or QSize(56, 36)
-    t = LC.TYPES[kind]
-    ev = Evaluator(model_unit="mm")
-    v = {p.key: (ev.length(p.default) if p.kind == "length" else ev.value(p.default)) for p in t.params}
+    v = LC.defaults(kind, Evaluator(model_unit="mm"))
     pm = QPixmap(size * 2)
     pm.setDevicePixelRatio(2)
     pm.fill(Qt.transparent)
@@ -547,6 +545,22 @@ def _deviation(value: float, base: float, unit: str) -> str:
     else:
         text, zero = f"{100 * (value / base - 1):+.1f} %", "0.0 %"
     return zero if text[1:] == zero else text
+
+
+class Choice(QComboBox):
+    """A choice among the inputs, read and set like a text field."""
+
+    def __init__(self, choices, text: str):
+        super().__init__()
+        self.addItems(choices)
+        self.setText(text)
+        self.textChanged = self.currentTextChanged
+
+    def text(self) -> str:
+        return self.currentText()
+
+    def setText(self, text: str) -> None:
+        self.setCurrentText(text)
 
 
 class LineCalculatorDialog(QDialog):
@@ -708,7 +722,8 @@ class LineCalculatorDialog(QDialog):
         self._clear(self.inputs, keep=(self.freq, self.length, *self.mask.values()))
         self.fields = {}
         row = 0
-        mat_keys = {"Er", "TanD", "Cond", "Rq"}
+        mat_keys = {"Er", "TanD", "Cond", *(p.key for p in LC.ROUGH)}
+        self._rough_fields = []              # (roughness model, field) of the values of one model
         for title, params in (("Geometry", [p for p in t.params if p.key not in mat_keys]),
                               ("Material", [p for p in t.params if p.key in mat_keys])):
             self.inputs.addWidget(_label(title, "Section"), row, 0, 1, 2)
@@ -722,15 +737,30 @@ class LineCalculatorDialog(QDialog):
                 self.inputs.addWidget(lib, row, 0, 1, 2)
                 row += 1
             for p in params:
-                e = QLineEdit(saved.get(p.key, p.default))
+                e = Choice(p.choices, saved.get(p.key, p.default)) if p.kind == "choice" else \
+                    QLineEdit(saved.get(p.key, p.default))
                 e.setToolTip(p.tip or "A value with its unit (mm, um, mil ...); without a unit: mm")
                 e.textChanged.connect(self._analyze)
                 e.installEventFilter(self)
                 e.setProperty("dim", p.key)
                 self.fields[p.key] = e
-                self.inputs.addWidget(_label(p.label, "Key"), row, 0)
-                self.inputs.addWidget(e, row, 1)
+                if p.model:                  # in the row of the roughness model: the window does not grow
+                    rough.addWidget(e, 1)
+                    self._rough_fields.append((p.model, e))
+                    continue
+                name = _label(p.label, "Key")
+                self.inputs.addWidget(name, row, 0)
+                if p.kind == "choice":
+                    self._rough_name = name
+                    rough = QHBoxLayout()
+                    rough.setSpacing(5)
+                    rough.addWidget(e)
+                    self.inputs.addLayout(rough, row, 1)
+                else:
+                    self.inputs.addWidget(e, row, 1)
                 row += 1
+        self.fields["RoughnessModel"].textChanged.connect(self._show_rough)
+        self._show_rough()
         if self._takes_mask():
             fields = QHBoxLayout()
             fields.setSpacing(5)
@@ -796,6 +826,14 @@ class LineCalculatorDialog(QDialog):
         self._focus = ""
         self._analyze()
 
+    def _show_rough(self, *_) -> None:
+        """Only the values of the chosen roughness model."""
+        chosen = self.fields["RoughnessModel"].text()
+        self._rough_name.setText("Roughness: radius, ratio" if chosen == LC.HURAY else "Surface roughness (RMS)")
+        self.fields["RoughnessModel"].setMinimumWidth(88 if chosen == LC.HURAY else 0)     # room for two values
+        for model, e in self._rough_fields:
+            e.setVisible(model == chosen)
+
     def eventFilter(self, obj, event):
         if isinstance(obj, QLineEdit) and event.type() in (QEvent.FocusIn, QEvent.FocusOut):
             self._focus = obj.property("dim") if event.type() == QEvent.FocusIn else ""
@@ -816,13 +854,17 @@ class LineCalculatorDialog(QDialog):
     # ---- values ------------------------------------------------------------------------------------------
     def values(self) -> dict[str, float]:
         out = {}
-        for p in LC.TYPES[self._current].params:
+        for p in LC.used(self._current, {"RoughnessModel": self.fields["RoughnessModel"].text()}):
             txt = self.fields[p.key].text()
+            if p.kind == "choice":
+                out[p.key] = txt
+                continue
             out[p.key] = self.ev.length(txt) if p.kind == "length" else self.ev.value(txt)
             if p.kind == "length" and (out[p.key] < 0 or out[p.key] == 0 and not p.zero):
                 raise ValueError(f"{p.label} must {'not be negative' if p.zero else 'be positive'}")
         if out.get("Er", 1) < 1:
             raise ValueError("the permittivity must be at least 1")
+        LC.roughness(out)                    # raises for values that make no sense
         return out
 
     def mask_values(self) -> dict[str, float] | None:
