@@ -1609,7 +1609,7 @@ REPORT_KINDS = {"Rectangular": "XY Plot", "Smith Chart": "Smith Chart", "Data Ta
                 "Near Field Line": "Near Field", "Monostatic RCS": "Monostatic RCS",
                 "Monostatic RCS Table": "Monostatic RCS Table", "Antenna Parameters": "Antenna Parameters Plot",
                 "Antenna Parameters Table": "Antenna Parameters Table", "Eigenmode Table": "Eigenmode Table",
-                "Emission": "Emission", "Emission All Angles": "Emission All Angles", "Emission by Source": "Emission by Source",
+                "TDR": "TDR", "TDR Table": "TDR Table", "Emission": "Emission", "Emission All Angles": "Emission All Angles", "Emission by Source": "Emission by Source",
                 "Emission Pattern": "Emission Pattern",
                 "Emission Angle": "Emission over Angle", "Emission Table": "Emission Table"}
 
@@ -1675,6 +1675,7 @@ def t_set_report(args):
             ["dBsm(MonostaticRCSTotal)"] if r.kind.startswith("Monostatic") else \
             ["dB(PeakGain)", "dB(PeakRealizedGain)", "dB(PeakDirectivity)"] if r.kind.startswith("Antenna") else \
             r.traces if r.kind.startswith("Emission") else \
+            [f"TDRZ({i})" for i in range(1, n + 1)][:4] if r.kind in ("TDR", "TDR Table") else \
             ["mag(ComplexMag_E)"] if r.kind == "Near Field Line" else [f"dB(S({i},1))" for i in range(1, n + 1)][:4]
     if created and fields and not r.traces:
         r.traces = [e.name for e in d.field_exprs][:1]
@@ -3323,7 +3324,8 @@ TOOLS = [
                   "replace": {"type": "boolean", "description": "replace equations of the same name (default true)"},
                   "import_file": {"type": "string"}, "export_file": {"type": "string"}}), t_set_equation),
     Tool("set_report", "Create or change a report (kind Rectangular, Smith Chart, Data Table, Radiation Pattern, "
-         "3D Polar Plot, Antenna Parameters, Monostatic RCS ...) with traces like dB(S(2,1)) or an equation; "
+         "3D Polar Plot, Antenna Parameters, Monostatic RCS, TDR ...) with traces like dB(S(2,1)) or an equation; "
+         "TDR shows TDRZ(1), the impedance over the round-trip time, and needs a sweep that starts at its step size; "
          "fields=true makes a Fields report of value equations over frequency. open=true opens it in the window.",
          _schema({"name": {"type": "string"}, "kind": {"type": "string", "enum": list(REPORT_KINDS)},
                   "solution": {"type": "string", "description": "'Setup1 : Sweep' or 'Setup1 : LastAdaptive'"},
