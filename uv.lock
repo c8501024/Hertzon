@@ -975,6 +975,38 @@ wheels = [
 ]
 
 [[package]]
+name = "gdstk"
+version = "1.0.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "typing-extensions", marker = "python_full_version < '3.11'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/1b/07/a3c747287a4dde3b1750a89085eee3addd4c15ae37910471b83827938013/gdstk-1.0.3.tar.gz", hash = "sha256:e9d5cd28da2c8973bc54a345227a1366c135b4f21953d3d5c2db1031b89fd46f", size = 326889, upload-time = "2026-12-09T11:12:31.736Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/60/25/1fe3373ce7e28a3677392b3ec26fa707c7db455263b74919cb6ee7a149a6/gdstk-1.0.3-cp310-cp310-macosx_10_9_universal2.whl", hash = "sha256:d9ed3fe67f5ecf906481be98352de0fde083a6f4837cd202d94aedd46dff6932", size = 950246, upload-time = "2026-12-09T11:10:45.921Z" },
+    { url = "https://files.pythonhosted.org/packages/ac/0f/4cd83bf8ec613180f499d5196de804ecfdebdcb59934940a0ec646e590e8/gdstk-1.0.3-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:e5ba7ef902a6fcb988b7f14e11c1fd305ff93093e9b06f618ab1ab73088e5970", size = 491724, upload-time = "2026-12-09T11:10:48.442Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/07/f9fec7bb759b18f82513622c0f3127b09c5225f3c55c3db3ba2622cde378/gdstk-1.0.3-cp310-cp310-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0c4f8330ed8fe6e6c513bd202657e16e87ceb8d7d6cca5307fc3b5145e9c81fb", size = 543074, upload-time = "2026-12-09T11:10:50.858Z" },
+    { url = "https://files.pythonhosted.org/packages/20/3a/51c5abe08fc1a006e4264b3f4f0989e6da688dd7194c284bddefbeedd2ae/gdstk-1.0.3-cp310-cp310-musllinux_1_2_x86_64.whl", hash = "sha256:8c7bc294342a859fa519a0f652a292560a919384977a37149a7e542cd4dd8f2d", size = 1582534, upload-time = "2026-12-09T11:10:54.669Z" },
+    { url = "https://files.pythonhosted.org/packages/3b/bc/40deea759de5fe15e473ff41092d4ca85e7e05172362a639ee76c9927e03/gdstk-1.0.3-cp310-cp310-win_amd64.whl", hash = "sha256:0f9e24b42dea9b6dab79fa15292fe7a87ced0b339435a0d729aa8a0a1ec0305a", size = 481905, upload-time = "2026-12-09T11:10:57.053Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/12/f638eb090228e332be7b9826d650ccc3cc4e7b407f579590a51a3775a104/gdstk-1.0.3-cp311-cp311-macosx_10_9_universal2.whl", hash = "sha256:1db21478625c0c60890a13c680c9d743c2e9e15d5b1690765d8655581137266f", size = 950255, upload-time = "2026-12-09T11:10:59.541Z" },
+    { url = "https://files.pythonhosted.org/packages/66/f1/888dbc6a39649c65b7796da50214509bf0a98ff38f82572e79e087f7bed8/gdstk-1.0.3-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:6848a4aca7938307805107858cef2e7ea96a4b64fd8f0f0424d08cacb9d71fe0", size = 491721, upload-time = "2026-12-09T11:11:02.086Z" },
+    { url = "https://files.pythonhosted.org/packages/d1/1a/52c40e5bd767d3523640149de826487a0e81ba76cc81dc687ff3c8696599/gdstk-1.0.3-cp311-cp311-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:36c927bf8d839b8125af0d7a70017def240e0959013b287e69a72e38f747c22d", size = 543105, upload-time = "2026-12-09T11:11:03.882Z" },
+    { url = "https://files.pythonhosted.org/packages/ac/2e/dc4ec4e10a72bd162a0286ae036483b6afac51c3166e6816ea4caf34aeb7/gdstk-1.0.3-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:d5e6bfa0eb0d75e2f39442a64a0cfcccc99d42580c51f7a0e4d2084e81a50c5d", size = 1582530, upload-time = "2026-12-09T11:11:06.264Z" },
+    { url = "https://files.pythonhosted.org/packages/79/0d/c7146525f7b0e7b3b2fb17f2d12bde1fbf7d406db6083fde71151832c982/gdstk-1.0.3-cp311-cp311-win_amd64.whl", hash = "sha256:2ad0e4306f1af4ad6f96adf53976409318cf58cbd8109d1de20fe9f55d1346ff", size = 481939, upload-time = "2026-12-09T11:11:09.062Z" },
+    { url = "https://files.pythonhosted.org/packages/de/ff/ef4d190c2fee7cd269715ca00addf17de2173b16c158ba62d64e180ea34c/gdstk-1.0.3-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:76e4d9a3cb8d1f80d4319a37943697a8f5e891bbcebd2eca21c586aa9af0a720", size = 950831, upload-time = "2026-12-09T11:11:12.933Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/64/1cfe66c516a64b29b0065cbea3aba2825dc32125991da6e9ac6cb1eeb39d/gdstk-1.0.3-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:2f5f5ebdd977d3a113dd21499582b08d501e077fae4f000dd0b87c825edd34cb", size = 491058, upload-time = "2026-12-09T11:11:15.816Z" },
+    { url = "https://files.pythonhosted.org/packages/82/c7/a1481cbe6252e45c5e650753c506c6c3e5071e46b2d9f3768cdaed460d74/gdstk-1.0.3-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:6169ef8652f2183d3ef431890f0e6c1fc89146b3881a0c7e4d9b2ca35a3ad80a", size = 543901, upload-time = "2026-12-09T11:11:18.424Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/18/e781de40b5c234322f66140be5e79975bd3b64fd18fdd366e96b048a69e1/gdstk-1.0.3-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:8f240de06f0e4c94cbf979541f4d7ae2e096e03ee2b92d2aaecbc4e95aae5912", size = 1583822, upload-time = "2026-12-09T11:11:23.864Z" },
+    { url = "https://files.pythonhosted.org/packages/67/fc/714ffe1471a37712808fbd426d50140ee48aa170b9a42fd24f24d7987c89/gdstk-1.0.3-cp312-cp312-win_amd64.whl", hash = "sha256:e25f2b792777baa5343d105767bd57235ca611db6c518aed8340a2296f962a32", size = 482193, upload-time = "2026-12-09T11:11:26.409Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/ce/0cecf865d36ede93fcd10e8a10e2c90f3920ecf0e9b49945eefbfd089eb5/gdstk-1.0.3-cp313-cp313-macosx_10_13_universal2.whl", hash = "sha256:c834c3b1f0a112436887f6a806616bad6ce9f6efb841813205d4e60f464617f5", size = 950801, upload-time = "2026-12-09T11:11:29.883Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/94/1bda906bfc7f8e4fb8a8c26651c744cc3c49c8ec480163eec1def76d691c/gdstk-1.0.3-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:4cb7f05ccd00faf8d09be29c8582f2684db018a09c35ede4c40c8726204481da", size = 491051, upload-time = "2026-12-09T11:11:32.638Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/f8/8e5aa3fce1e11c69eff933e334732e744c901f26afac4b24be4d09045da6/gdstk-1.0.3-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:2ddced88aca422a8212a9f75a629a4b6ec01704f827a46750f92c38b64fab52b", size = 543882, upload-time = "2026-12-09T11:11:35.447Z" },
+    { url = "https://files.pythonhosted.org/packages/d3/0b/e8d29febbde99a04855690c7232d5c6fce84184b6fee2583dd1a0989a907/gdstk-1.0.3-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:f997af1626537b3e30e4feb575b30c8cc81623db2f6d6dcc382e31fee649c164", size = 1583812, upload-time = "2026-12-09T11:11:40.399Z" },
+    { url = "https://files.pythonhosted.org/packages/30/3c/e1d080af21080abf502dc1421364f3d72e73607751841871dad52f207681/gdstk-1.0.3-cp313-cp313-win_amd64.whl", hash = "sha256:315db0bdb9f010a656e2ecbdadffcee1348b15cb6f64be5b76735b32eed7c426", size = 482175, upload-time = "2026-12-09T11:11:42.668Z" },
+]
+
+[[package]]
 name = "gerbonara"
 version = "1.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1071,6 +1103,7 @@ dependencies = [
     { name = "emerge", version = "3.1.0.post202701012219", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a290a1a/emerge-3.1.0.post202701012219-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "emerge", version = "3.1.0.post202701012219", source = { url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a290a1a/emerge-3.1.0.post202701012219-cp310-abi3-win_amd64.whl" }, marker = "platform_machine == 'AMD64' and sys_platform == 'win32'" },
     { name = "fast-simplification" },
+    { name = "gdstk", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or sys_platform == 'darwin'" },
     { name = "gmsh" },
     { name = "hertzon-mom" },
     { name = "hfsynpy" },
@@ -1110,6 +1143,7 @@ requires-dist = [
     { name = "emerge", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a290a1a/emerge-3.1.0.post202701012219-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" },
     { name = "emerge", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/c8501024/Hertzon/releases/download/emerge-a290a1a/emerge-3.1.0.post202701012219-cp310-abi3-win_amd64.whl" },
     { name = "fast-simplification", specifier = ">=0.1" },
+    { name = "gdstk", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or sys_platform == 'darwin'", specifier = ">=1.0" },
     { name = "gerbonara", marker = "extra == 'test'" },
     { name = "gmsh", specifier = ">=4.15,<5" },
     { name = "hertzon-mom", url = "https://github.com/c8501024/hertzon-mom/archive/3f02cc294a4e10e3fdefaa09a1b69f1d0f3c3738.zip" },

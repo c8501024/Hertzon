@@ -27,6 +27,12 @@ the GitHub release notes.
   component is a block between them. Interferometers and filters are solved in about a second and tuned with sliders, and a ring too
   large for 3D is made of its coupling region and waveguides ([docs](docs/PHOTONICS.md#circuits-of-components)). Two more
   examples: `Photonics_Interferometer` and `Photonics_LargeRing`.
+- **Chip layouts:** **File > Import GDS** makes a design from a cell of a photonic chip (GDSII, OASIS), ready to solve: bodies with the heights and
+  materials of a process, cladding, ports with the numbers of their labels, mesh, setup and reports. Four open processes are built in (gdsfactory,
+  SiEPIC EBeam, CORNERSTONE silicon and nitride), and your own can be saved. Of a whole chip an area is enough. The hundreds of corners of a bend
+  become a few arcs, and the cladding goes along with the guides where that saves memory; the dialog says how much the model will need.
+  **File > Export > GDS** writes a design as a cell with labels at its ports. AI assistants have `read_gds` and `import_gds`. Example: `PhotonicChip.gds`
+  ([docs](docs/PHOTONICS.md#chip-layouts)).
 - **TDR report:** the impedance along a line, connector or launch over the round-trip time, computed from the S-parameters of a sweep
   without another solve: **Results > Create TDR Report** as a plot or a data table, with markers, CSV export and the variations of a
   parametric setup. All ports are referred to one real impedance first (50 ohm, or the *Reference* of the report), also wave ports

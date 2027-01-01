@@ -35,6 +35,8 @@ dependencies = [
     "kicad-prism-geometry @ https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-win_amd64.whl ; sys_platform == 'win32' and platform_machine == 'AMD64'",
     "kicad-prism-geometry @ https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl ; sys_platform == 'linux' and platform_machine == 'x86_64'",
     "kicad-prism-geometry @ https://github.com/krishna-swaroop/KiCAD-Prism/releases/download/kicad-prism-geometry-v0.1.0/kicad_prism_geometry-0.1.0-cp310-abi3-macosx_11_0_arm64.whl ; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    # BSL-1.0, reads and writes the layouts of photonic chips (GDSII, OASIS). Where it has no wheel it is left out: the import says so.
+    "gdstk>=1.0 ; sys_platform == 'darwin' or (sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and platform_machine == 'x86_64')",
     "hfsynpy>=0.1.3",             # GPL-2.0+, microstrip synthesis of the filter and antenna design tools
     "keyring>=24",                # MIT, API tokens and keys of Tools > Options in the key store of the OS
     # GPL-2.0+, the 2.5D method of moments of the experimental "Planar MoM" design type (pure Python + numba,

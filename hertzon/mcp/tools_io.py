@@ -75,13 +75,28 @@ def t_export(args):
             return {"written": [], "messages": msgs}
         files = G.write(res, path, args.get("base") or d.name)
         return {"written": [str(p) for p in files], "messages": msgs}
+    if kind == "gds":
+        from ..gds import write as W
+        from ..gds.layout import SUFFIXES, LayoutError
+        from .tools_gds import own_processes
+        own_processes()
+        try:
+            s = W.sections(ctx.proj, d)
+            W.assign(s, ctx.proj, args.get("process") or "", halved=any(b.enabled and b.kind == "Symmetry" for b in d.boundaries))
+            if not path.lower().endswith(SUFFIXES):
+                path += ".gds"
+            lines = W.save(s, path, cell=args.get("base") or "")
+        except LayoutError as e:
+            raise ToolError(f"{str(e)[:1].upper()}{str(e)[1:]}") from None
+        return {"written": path, "content": lines, "notes": s.notes,
+                "not_written": [f"{', '.join(g.bodies)} ({g.material})" for g in s.groups if not g.use]}
     if kind == "script":
         from ..solver.script import design_to_script
         if not path.lower().endswith(".py"):
             path += ".py"
         Path(path).write_text(design_to_script(ctx.proj, d.name), encoding="utf-8")
         return {"written": path, "note": "stand-alone Python script driving EMerge for this design"}
-    raise ToolError("kind is touchstone, step, gerber or script")
+    raise ToolError("kind is touchstone, step, gerber, gds or script")
 
 
 # ------------------------------------------------------------------------------------------------
@@ -313,7 +328,9 @@ def t_list_examples(args):
         out.append({"name": f.stem, "designs": des, **({"notes": notes[:300]} if notes else {})})
     boards = [{"name": f.stem, "file": str(f), **({"waveforms": str(w)} if (w := f.with_name(f"{f.stem}_Waveforms.csv")).exists() else {}),
                "next": "read_board(files=[file]), then import_pcb"} for f in sorted(_examples_dir().glob("*.kicad_pcb"))]
-    return {"examples": out, **({"boards": boards} if boards else {}), "next": "open_example(name, path) copies one and opens it"}
+    chips = [{"name": f.stem, "file": str(f), "next": "read_gds(file), then import_gds"} for f in sorted(_examples_dir().glob("*.gds"))]
+    return {"examples": out, **({"boards": boards} if boards else {}), **({"chip_layouts": chips} if chips else {}),
+            "next": "open_example(name, path) copies one and opens it"}
 
 
 def t_open_example(args):
@@ -334,13 +351,15 @@ def t_open_example(args):
 
 TOOLS = [
     Tool("export", "Export: kind touchstone (S-parameters of a solution, .sNp), step (geometry), gerber (copper "
-         "layers as Gerber X2, outline and Excellon drills into the folder 'path', board plane from cs/plane) or "
+         "layers as Gerber X2, outline and Excellon drills into the folder 'path', board plane from cs/plane), "
+         "gds (chip layout, .gds or .oas: the bodies from above, each material and height on a layer, labels at the ports) or "
          "script (stand-alone EMerge Python script of the design).",
-         _schema({"kind": {"type": "string", "enum": ["touchstone", "step", "gerber", "script"]},
+         _schema({"kind": {"type": "string", "enum": ["touchstone", "step", "gerber", "gds", "script"]},
                   "path": {"type": "string"}, "setup": {"type": "string"}, "solution": {"type": "string"},
                   "units": {"type": "string", "enum": ["mm", "inch"]}, "cs": {"type": "string"},
                   "plane": {"type": "string", "enum": ["XY", "YZ", "ZX"]},
-                  "base": {"type": "string", "description": "file name base of the Gerber files"}},
+                  "base": {"type": "string", "description": "file name base of the Gerber files, name of the cell for gds"},
+                  "process": {"type": "string", "description": "gds: takes the layers of this process, see read_gds"}},
                  ["kind", "path"]), t_export, True),
     Tool("read_board", "Look into a KiCad board (.kicad_pcb) or an ODB++ job before importing it; changes nothing: size, layers, nets by copper "
          "area, parts with values, pads and places (parts or nets choose some), and the power stage found in it: half bridges, their supply "

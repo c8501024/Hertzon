@@ -154,7 +154,9 @@ Interpreting results (before you name a cause)
 - State a cause as confirmed only after a test that could have refuted it; otherwise call it a hypothesis.
 
 Files and boards
-- export: Touchstone, STEP, Gerber (with drills) or a stand-alone EMerge script. import_pcb reads a
+- read_gds / import_gds: a cell of a photonic chip layout (GDSII, OASIS) as a design ready to solve, with a port at
+  each waveguide that leaves it. export kind gds writes the bodies of a design as such a layout.
+- export: Touchstone, STEP, Gerber (with drills), GDS or a stand-alone EMerge script. import_pcb reads a
   KiCad board (.kicad_pcb) or an ODB++ job (.tgz, .zip), both with nets, or Gerber, Excellon and job
   files into the design; set_stackup defines the PCB layer stack (stk_ variables, one
   coordinate system per copper layer). list_examples / open_example start from a shipped example.
@@ -3488,8 +3490,9 @@ TOOLS = [
 
 from .guides import TOOLS as _GUIDE_TOOLS  # noqa: E402
 from .tools_emc import TOOLS as _EMC_TOOLS  # noqa: E402
+from .tools_gds import TOOLS as _GDS_TOOLS  # noqa: E402
 from .tools_io import TOOLS as _IO_TOOLS  # noqa: E402
 from .tools_more import TOOLS as _MORE_TOOLS  # noqa: E402
 from .tools_post import TOOLS as _POST_TOOLS  # noqa: E402
 
-TOOLS += _GUIDE_TOOLS + _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS + _EMC_TOOLS
+TOOLS += _GUIDE_TOOLS + _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS + _EMC_TOOLS + _GDS_TOOLS

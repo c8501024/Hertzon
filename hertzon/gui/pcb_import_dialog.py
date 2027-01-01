@@ -34,6 +34,8 @@ FILE_FILTER = "PCB files (*.kicad_pcb *.tgz *.tar.gz *.tar *.gbr *.ger *.gtl *.g
 class PreviewView(LayerView):
     """Top view of one file with the outline, the holes and the import area (Shift + drag)."""
 
+    port_color = PORT_COLOR
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.holes: list[tuple[float, float, float, bool]] = []
@@ -76,7 +78,7 @@ class PreviewView(LayerView):
             p.setBrush(QColor(0, 0, 0, 160))
             p.drawEllipse(c, r, r)
         for a, b in self.ports:
-            p.setPen(QPen(QColor(PORT_COLOR), 4, Qt.SolidLine, Qt.RoundCap))
+            p.setPen(QPen(QColor(self.port_color), 4, Qt.SolidLine, Qt.RoundCap))
             p.drawLine(self.to_screen(a), self.to_screen(b))
         if self.crop:
             a, b = self.to_screen(self.crop[:2]), self.to_screen(self.crop[2:])

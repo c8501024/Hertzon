@@ -224,8 +224,9 @@ problems for wave ports and is the natural starting point.
   modes, leakage loss; robust PMLs with complex coordinate stretching at high index contrast. Extend
   EMerge's port mode solver or use femwell. *Needs 6.1.* Done with EMerge's port mode solver: n<sub>eff</sub>,
   n<sub>g</sub> and mode profiles ([docs](PHOTONICS.md)). Open: bend modes, leakage loss and PMLs on the port face.
-- [ ] **6.3 GDS import with layer stack (M).** gdstk for GDS, gdsfactory for PDK components.
-  *Needs 0.3.*
+- [x] **6.3 GDS import with layer stack (M).** Cells of GDSII and OASIS files with the layers of a process as designs with ports
+  and mesh, and designs as cells, with gdstk ([docs](PHOTONICS.md#chip-layouts)). The components of gdsfactory and of foundry
+  libraries come as layouts. *Needs 0.3.*
 - [ ] **6.4 3D devices (L).** FEM for compact structures such as ring resonators, couplers and grating
   couplers (with periodicity from 1.2); FDTD for larger ones through openEMS or MEEP. *Needs 1.2, 2.* Started: bends,
   directional couplers and small rings up to some ten µm and gratings as periodic cells with the 3D FEM, compared with
