@@ -639,6 +639,7 @@ def read_eda(text: str) -> Eda:
 class Part:
     name: str
     pins: dict[int, tuple[str, tuple[float, float], float]] = field(default_factory=dict)   # name, place, clockwise turn
+    value: str = ""
 
 
 def read_parts(text: str, unit: float) -> list[Part]:
@@ -654,6 +655,8 @@ def read_parts(text: str, unit: float) -> list[Part]:
             out.append(Part(w[6]))
         elif len(w) > 7 and w[0] == "TOP" and out:
             out[-1].pins[int(w[1])] = (w[8] if len(w) > 8 else "", (float(w[2]) * unit, float(w[3]) * unit), float(w[4]))
+        elif out and (m := re.match(r"PRP\s+VALUE\s+'([^']*)'", raw, re.I)):
+            out[-1].value = m[1].strip()
     return out
 
 
@@ -930,12 +933,12 @@ def _pads(eda: Eda, parts: dict[str, list[Part]], feats: dict[str, Features], or
         if not part or not name or not by:
             continue
         drilled = bool(pin.holes) or len(by) > 1 and at is not None and tuple(np.round(at, 6)) in holes
-        for k in sorted(by):
-            g = G._clean(shapely.union_all([f.shape for f in by[k]]))
+        shapes = {k: G._clean(shapely.union_all([f.shape for f in by[k]])) for k in sorted(by)}
+        for k, g in shapes.items():
             pad = next((f for f in by[k] if f.kind == "P"), None)
             near = [lines[i] for i in tree.query(g, predicate="intersects") if line_of[i] == (k, pin.net)]
             out.append(P.Pad(part.name, name, "" if pin.net == K.NO_NET else pin.net, k, g, pad.angle if pad else -turn % 360,
-                             f"{pin.side}{pin.part}", drilled, near))
+                             f"{pin.side}{pin.part}", shapes if drilled else {}, near, value=part.value))
             if drilled:                           # a through-hole pad is one pad, not one per layer
                 break
     return P.name_pads(out)

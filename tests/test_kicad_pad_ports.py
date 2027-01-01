@@ -4,6 +4,7 @@ import os
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -352,7 +353,7 @@ def test_dialog(tmp_path):
     rows = {dlg.pads.item(k, 0).text(): dlg.pads.item(k, 0) for k in range(dlg.pads.rowCount())}
     assert list(rows) == ["J1.1", "J1.2#1", "J1.2#2", "J2.1", "R1.1", "R1.2"]
     assert dlg.plan.ports == [] and dlg.reference.currentText() == "GND"
-    assert not rows["J2.1"].flags() & Qt.ItemIsEnabled
+    assert not rows["J2.1"].flags() & Qt.ItemIsUserCheckable and "for a port between the two" in rows["J2.1"].toolTip()
     rows["R1.2"].setCheckState(Qt.Checked)
     rows["J1.1"].setCheckState(Qt.Checked)
     text = dlg.report.toPlainText()
@@ -459,31 +460,28 @@ def test_copper_beside_and_around_the_gap(tmp_path):
     assert not _one(pl, PAIR).reason
 
 
+def _leads(ref, pitch, d=1.0, shape="circle", nets=("RF", "SIG"), y=115):
+    """A part with two pins through the board."""
+    return _part(ref, 120, y, *(_pad(k + 1, (k - 0.5) * pitch, 0, d, d, n, shape, "thru_hole", "(drill 0.5)", '"*.Cu"') for k, n in enumerate(nets)))
+
+
 @pytest.mark.parametrize("items, pair, why", [
     ((_part("R1", 120, 115, _pad(1, -1, 0, 1, 1, "RF"), _pad(2, 1, 0, 1, 1, "RF")),), PAIR, "both pads are on the net RF"),
     ((_part("R1", 120, 115, _pad(1, -1, -1.5, 1, 1, "RF"), _pad(2, 1, 1.5, 1, 1, "SIG")),), PAIR, "do not face each other"),
-    ((_part("R1", 120, 115, _pad(1, -1, 0, 1, 1, "RF"), _pad(2, 1, 0, 1, 1, "SIG", angle=45)),), PAIR,
-     "do not face each other"),
     ((_part("R1", 120, 115, _pad(1, -1, -.4, 1, 1, "RF"), _pad(2, 1, .4, 1, 1, "SIG")),), PAIR, "less than half"),
     ((_part("R1", 120, 115, _pad(1, -1, 0, 1, 1, "RF"), _pad(2, 1, 0, 1, 1, "SIG", layers='"B.Cu"')),), PAIR,
      "on different layers"),
     ((_part("R1", 118, 115, _pad(1, 0, 0, 1, 1, "RF")), _part("R2", 121, 115, _pad(1, 0, 0, 1, 1, "SIG"))),
      ("R1.1", "R2.1"), "different parts"),
-    ((_part("R1", 120, 115, _pad(1, -1, 0, 1, 1, "RF"), _pad(2, 1, 0, 1, 1, "SIG", "circle", "thru_hole", "(drill 0.5)",
-                                                             '"*.Cu"')),), PAIR, "R1.2: it is a through-hole pad"),
-    ((_two(), _track(119, 115, 120, 115, "RF", 0.2)), PAIR, "copper of RF in the gap"),
+    # pins through the board, copper between them on every layer
+    ((_leads("R1", 2), *(_track(120, 112, 120, 118, "VCC", layer=k) for k in ("F.Cu", "In2.Cu", "B.Cu"))), PAIR, "copper of VCC in the gap"),
     ((_two(), _track(118, 114.5, 122, 114.5, "VCC", 0.1)), PAIR, "copper of VCC joins the two pads"),
     ((_two(), _track(120, 114.5, 120, 115.5, "RF")), PAIR, "copper of RF in the gap"),  # its net, but not on the pad
-    ((_two(), '(via (at 120 115) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (remove_unused_layers yes) '
+    ((_two(), '(via (at 120 115) (size 1.2) (drill 0.9) (layers "F.Cu" "B.Cu") (remove_unused_layers yes) '
               '(keep_end_layers no) (net 1))'), PAIR, "a plated hole goes through the gap"),
-    # behind a zone that belongs to pad 2 there is still other copper before pad 2
-    ((_two(), _sig_zone((119.8, 113.8), (121.5, 113.8), (121.5, 114.6), (121.2, 114.6), (121.2, 114.1), (119.9, 114.1),
-                        (119.9, 116), (119.8, 116)), _track(120.25, 114.5, 120.25, 115.5, "VCC", 0.1)), PAIR,
-     "copper of SIG and VCC in the gap"),
-    # copper of a pad of free form that divides the port
-    ((_part("R1", 120, 115, _pad(1, -1.43, -.39, .43, .43, "RF", "custom", "smd", "(options (clearance outline) (anchor "
-            "rect)) (primitives (gr_poly (pts (xy 0.12 0.28) (xy 0.33 -0.18) (xy -0.73 0.55)) (width 0.1) (fill yes)))"),
-            _pad(2, 1.43, -.3, 1.27, 1.05, "SIG", "oval")),), PAIR, "no straight gap"),
+    # copper of pad 2 around a track that joins it to pad 1
+    ((_two(), _sig_zone((119.6, 114.3), (122, 114.3), (122, 115.8), (119.6, 115.8)), _track(119, 115, 120, 115, "RF", 0.2)), PAIR,
+     "joins the two pads"),
 ])
 def test_no_port_between_pads(tmp_path, items, pair, why):
     p = Project()
@@ -491,6 +489,141 @@ def test_no_port_between_pads(tmp_path, items, pair, why):
     rep = B.build(p, d, _plan(tmp_path, *items, ports=[pair]))
     assert why in rep.ports_not_made[0]["reason"] and rep.ports_not_made[0]["to_pad"] == pair[1]
     assert not d.excitations and any(f"{pair[0]} to {pair[1]}" in t for t in rep.warnings)
+
+
+def _via_pads(*at):
+    """Pads of vias of another net on the top."""
+    return "".join(f'(via (at {x} {y}) (size 0.5) (drill 0.2) (layers "F.Cu" "B.Cu") (net 4))' for x, y in at)
+
+
+@pytest.mark.parametrize("items, length, width, where, trimmed", [
+    # a pour of the net of pad 2 up to the clearance around one half of pad 1
+    ((_part("R1", 120, 115, _pad(1, 0, -1.5, 3, 1, "RF"), _pad(2, 0, 1.5, 3, 1, "SIG")),
+      _sig_zone((120.3, 114.25), (122, 114.25), (122, 117), (118, 117), (118, 116.2), (119, 116.2))), 0.15, 1.05, (120.9, 114.07), False),
+    # vias of other nets between the pads of a wide shunt
+    ((_part("R1", 120, 115, _pad(1, -2.5, 0, 2, 5, "RF"), _pad(2, 2.5, 0, 2, 5, "SIG")), _via_pads((119, 113.4), (120.6, 113.2), (
+        120, 116.6))), 3.0, 2.15, (120, 115), False),
+    # a pad on its corner, a track with a round end in the middle, a pad of free form: copper is cut back
+    ((_part("R1", 120, 115, _pad(1, -1, 0, 1, 1, "RF"), _pad(2, 1, 0, 1, 1, "SIG", angle=45)),), 1.05, 0.45, (120, 115), True),
+    ((_two(), _track(119, 115, 120, 115, "RF", 0.2)), 1.0, 0.4, (120, 115.35), False),
+    ((_part("R1", 120, 115, _pad(1, -1.43, -.39, .43, .43, "RF", "custom", "smd", "(options (clearance outline) (anchor "
+            "rect)) (primitives (gr_poly (pts (xy 0.12 0.28) (xy 0.33 -0.18) (xy -0.73 0.55)) (width 0.1) (fill yes)))"),
+            _pad(2, 1.43, -.3, 1.27, 1.05, "SIG", "oval")),), 2.45, 0.5, (119.7, 114.7), True),
+    # copper of pad 2 in front of other copper
+    ((_two(), _sig_zone((119.8, 113.8), (121.5, 113.8), (121.5, 114.6), (121.2, 114.6), (121.2, 114.1), (119.9, 114.1),
+                        (119.9, 116), (119.8, 116)), _track(120.25, 114.5, 120.25, 115.5, "VCC", 0.1)), 0.2, 0.95, (119.6, 115), False),
+    # a via of pad 2 between the pads; a track that leaves pad 1 into the gap and turns there
+    ((_two(), '(via (at 120.2 115.05) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 3))'), 1.0, 0.273, (120, 114.57), False),
+    ((_part("R1", 120, 115, _pad(1, -1.55, 0, 1.3, 1.75, "RF"), _pad(2, 1.55, 0, 1.3, 1.75, "SIG")), _track(118.45, 115.02, 119.6, 115.02, "RF", 0.25),
+      _track(119.6, 115.02, 119.72, 115.14, "RF", 0.25), _track(119.72, 115.14, 119.72, 118, "RF", 0.25)), 1.14, 0.767, (120.33, 115.39), True),
+    # a part turned by 45° over the clearance between two areas that is not turned
+    ((_part("R1", 120, 115, _pad(1, -1, 0, 1, 1.2, "RF", angle=45), _pad(2, 1, 0, 1, 1.2, "SIG", angle=45), angle=45), _sig_zone(
+        (120.2, 110), (125, 110), (125, 120), (120.2, 120)), _track(119.3, 113.5, 119.3, 117.5, "RF", 0.8)), 0.4, 0.9, (119.9, 114.9), False),
+])
+def test_port_beside_the_straight_way(tmp_path, items, length, width, where, trimmed):
+    """Copper that leaves less than half of the straight gap free: the port goes where the copper of the two pads comes close,
+    as a rectangle that touches both over its whole width, so that the planar solver takes it."""
+    from shapely.geometry import Polygon
+    p = Project()
+    d = p.designs[0]
+    d.settings["SolutionType"] = "Planar MoM"
+    pl = _plan(tmp_path, *items, ports=[PAIR])
+    rep = B.build(p, d, pl)
+    assert rep.made["ports"] == 1, rep.warnings
+    q, r = rep.ports[0], P.place(pl)[0]
+    assert q["length_mm"] == pytest.approx(length, rel=0.12) and q["width_mm"] == pytest.approx(width, rel=0.12)
+    middle = Polygon(r.sheet).centroid
+    assert math.dist((middle.x * 1e3, -middle.y * 1e3), where) < 0.25
+    assert any("beside the straight way" in t and ("left out" in t) is trimmed for t in rep.warnings)
+    _joined(p, d, q)
+
+
+def _joined(p, d, q, layer=-1):
+    """The planar solver takes the port q: a rectangle on an interface (from the lowest one) whose two ends lie on different copper."""
+    from shapely.geometry import LineString, Polygon
+    from hertzon.solver.planar import extract
+    m = extract(p, d, d.evaluator(p), 1e9, finite=True)
+    k = sorted(m.metal)[layer]
+    metal, port = m.metal[k], m.ports[0]
+    assert port["gap"] * 1e3 == pytest.approx(q["length_mm"], abs=1e-4) and port["interface"] == k
+    a, n = (np.array(port[k]) for k in ("ref", "dir"))
+    t = np.array([-n[1], n[0]]) * port["width"] / 2
+    ends = [LineString([a + s * n - t, a + s * n + t]) for s in (0, port["gap"])]
+    gap = Polygon([*ends[0].coords, *list(ends[1].coords)[::-1]])
+    touched = [[g for g in metal.geoms if g.buffer(2e-7).covers(e)] for e in ends]
+    assert all(len(g) == 1 for g in touched) and touched[0][0] is not touched[1][0]
+    assert metal.intersection(gap).area < 1e-3 * gap.area
+
+
+@pytest.mark.parametrize("items, layer, k, length, width, trimmed", [
+    ((_leads("R1", 5, d=2),), "F.Cu", -1, 3.42, 1.0, True),                                                 # round pads
+    ((_leads("R1", 5, d=2, shape="rect"),), "F.Cu", -1, 3.0, 2.0, False),
+    ((_leads("R1", 5, d=2), _track(120, 110, 120, 120, "VCC")), "B.Cu", 0, 3.42, 1.0, True),          # a track between them on the top
+    ((_leads("R1", 5, d=2), _track(120, 114.5, 120, 110, "VCC")), "B.Cu", 0, 3.42, 1.0, True),        # the wider place
+    ((_leads("R1", 5, d=2), _track(120, 110, 120, 120, "VCC"), _track(120, 110, 120, 120, "VCC", layer="B.Cu")), "In2.Cu", 1, 3.42, 1.0, True),
+    # one pin through the board and a pad on the top or below
+    ((_part("R1", 120, 115, _pad(1, -1.5, 0, 1, 1, "RF"), _pad(2, 1.5, 0, 2, 2, "SIG", "circle", "thru_hole", "(drill 1)", '"*.Cu"')),), "F.Cu", -1, 1.6, 1.0, True),
+    ((_part("R1", 120, 115, _pad(1, -1.5, 0, 1, 1, "RF", layers='"B.Cu"'), _pad(2, 1.5, 0, 2, 2, "SIG", "circle", "thru_hole", "(drill 1)", '"*.Cu"')),), "B.Cu", 0,
+     1.6, 1.0, True),
+])
+def test_port_between_pins_through_the_board(tmp_path, items, layer, k, length, width, trimmed):
+    """A part with leads gets its port on the outer layer that has the wider place, else on an inner one. The report names it: its leads
+    are not in the model."""
+    p = Project()
+    d = p.designs[0]
+    d.settings["SolutionType"] = "Planar MoM"
+    rep = B.build(p, d, _plan(tmp_path, *items, ports=[PAIR]))
+    assert rep.made["ports"] == 1, rep.warnings
+    q = rep.ports[0]
+    assert q["layer"] == layer and (q["length_mm"], q["width_mm"]) == (pytest.approx(length, rel=0.12), pytest.approx(width, rel=0.12))
+    assert any("left out" in t for t in rep.warnings) is trimmed
+    assert any(t.startswith("Parts with leads: R1. ") for t in rep.warnings) is (items[0].count("thru_hole") == 2)
+    _joined(p, d, q, k)
+
+
+def _ring(net, *more, w=0.4):
+    """Copper of another net that runs through between the pads and round the part."""
+    at = [(120, 112), (120, 118), (125, 118), (125, 112), (120, 112)]
+    return (*(_track(*a, *b, net, w) for a, b in zip(at, at[1:])), *more)
+
+
+@pytest.mark.parametrize("solid", [False, True])
+def test_port_over_an_area_between_the_pads(tmp_path, solid):
+    """A ground area that runs through under the part: it is left out there, says the report, and stays in one piece."""
+    from shapely import union_all
+    from shapely.geometry import Polygon
+    p = Project()
+    d = p.designs[0]
+    pl = _plan(tmp_path, _two(), *_ring("GND"), ports=[PAIR])
+    if solid:
+        for i in pl.stackup.copper():
+            pl.stackup.layers[i].representation = S.SOLID
+    rep = B.build(p, d, pl)
+    q, r = rep.ports[0], P.place(pl)[0]
+    assert (q["length_mm"], q["width_mm"]) == (pytest.approx(1.0), pytest.approx(1.2))
+    assert sum("copper of GND runs through between the pads and is left out under the part (0.58 mm²)" in t for t in rep.warnings) == 1
+    made = _build(d, p)
+    import gmsh
+    occ = gmsh.model.occ
+    copper = [t for o in made if o.startswith("F_Cu_") for t in made[o]]
+    assert len(copper) == 3 and not rep.ports_not_made                                      # two pads and one piece of ground
+    port = occ.copy(made[q["object"]])
+    left, _ = occ.fragment(port, occ.copy(copper))                                          # it touches the pads only
+    whole = union_all([g for g in pl.copper(pl.copper_files()[1])]).difference(Polygon(r.clear)).area
+    assert sum(occ.getMass(*t) for t in copper) == pytest.approx(whole * (35e-6 if solid else 1), rel=1e-3)
+    assert occ.getMass(*made[q["object"]][0]) == pytest.approx(1.2e-6, rel=1e-3) and left
+    assert Polygon(r.clear).bounds[3] - Polygon(r.clear).bounds[1] == pytest.approx(1.44e-3)     # free beside the port, too
+
+
+@pytest.mark.parametrize("items, why", [
+    ((_two(), _track(120, 112, 120, 118, "VCC")), "copper of VCC in the gap"),                       # a track, it would be cut in two
+    ((_two(), *_ring("GND", _via_pads((120, 115)))), "in the gap"),                                      # a via in it
+    ((_part("R1", 120, 115, _pad(1, -1, 0, 1, 1.2, "RF"), _pad(2, 1, 0, 1, 1.2, "SIG"), _pad(3, 0, 0, 0.5, 1, "GND")), *_ring("GND")),
+     "copper of GND in the gap"),                                                                       # a pad of the part
+])
+def test_copper_between_the_pads_that_has_to_stay(tmp_path, items, why):
+    r = _one(_plan(tmp_path, *items), PAIR)
+    assert why in r.reason and not r.sheet and not r.clear
 
 
 def test_names_of_a_pair(tmp_path):
@@ -513,7 +646,7 @@ def test_dialog_port_between_pads(tmp_path):
 
     from hertzon.gui.pcb_import_dialog import PcbImportDialog
     app = QApplication.instance() or QApplication([])  # noqa: F841
-    _plan(tmp_path, _two(), _connector())
+    _plan(tmp_path, _two(), _connector(), _leads("C1", 5, d=2, nets=("GND", "VCC"), y=108))
 
     class Doc:
         project = Project()
@@ -543,6 +676,13 @@ def test_dialog_port_between_pads(tmp_path):
     select("R1.1", "R1.2")
     dlg.between.click()                                       # again: checked, not a second row
     assert dlg.plan.ports == [PAIR] and dlg.pads.rowCount() == n + 1 and dlg.pads.item(0, 0).checkState() == Qt.Checked
+    select("C1.1", "C1.2")                                    # pins through the board
+    dlg.between.click()
+    assert dlg.plan.ports == [PAIR, ("C1.1", "C1.2")] and "C1.1 to C1.2 (GND to VCC): on F.Cu across the gap" in dlg.report.toPlainText()
+    row = dlg.pads.item(1, 0)
+    assert row.text() == "C1.1 to C1.2" and row.checkState() == Qt.Checked and dlg.pads.item(1, 2).text() == "through"
+    row.setCheckState(Qt.Unchecked)
+    dlg.pairs.pop()
     dlg.nets.setText("GND, RF")                               # a pad that is not imported takes the pair along
     dlg._update()
     assert dlg.plan.ports == [] and dlg.pads.item(0, 0).text() != "R1.1 to R1.2"

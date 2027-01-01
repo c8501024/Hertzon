@@ -48,7 +48,7 @@ def calc_expression(doc, quantity: str) -> str | None:
         return quantity[1:]
     if quantity in QUANTITIES or quantity in STATIC_QUANTITIES or quantity in DC_QUANTITIES or \
             quantity in MS_QUANTITIES or \
-            quantity in ("Mesh", "RadiationField"):
+            quantity in ("Mesh", "RadiationField", "EmissionPattern", "NearMagneticField"):
         return None
     for e in getattr(getattr(doc, "design", None), "field_exprs", None) or []:
         if e.name == quantity:
@@ -356,6 +356,18 @@ def excitation_text(st, port: int) -> str:
     return f"port {port}"
 
 
+def signal_weights(doc, st, sol: str | None, f: float) -> tuple[dict[int, complex], str] | None:
+    """(amplitude of every port in sqrt(W), text for the plot title) while the signals of Edit Sources are active, for the
+    harmonic next to the frequency f of the solution "Setup1 : Sweep", or a strong one beside it."""
+    from ..model import signals as SG
+    if not SG.active(doc.design) or st.read_json("eigenmodes.json"):
+        return None
+    from ..solver.emission import harmonic_text, port_waves
+    label = (sol or "").rpartition(":")[2].strip() or "LastAdaptive"
+    w, n = port_waves(st, doc.design, doc.evaluator(), label, f)
+    return w, harmonic_text(doc.design, doc.evaluator(), n)
+
+
 def source_vector(doc, st, fields: dict, grid, which: str, fi: int, port: int,
                   solution: str | None = None) -> np.ndarray:
     """Field of the excitation as set in Edit Sources: port fields superposed with
@@ -393,7 +405,10 @@ def source_vector(doc, st, fields: dict, grid, which: str, fi: int, port: int,
         inc = E if which == "E" else np.cross(k[None, :], E) / 376.730313668
         return inc if ftype == "Incident" else tot - inc
     nums = [p.get("number") for p in pmap]
-    if srcs is None:
+    sig = signal_weights(doc, st, solution, float(fields[f"freq_{fi}"][0])) if f"freq_{fi}" in fields else None
+    if sig is not None:
+        a = {n: sig[0].get(n, 0.0) for n in nums}
+    elif srcs is None:
         a = {n: (1.0 if n == port else 0.0) for n in nums}
     else:
         a = {p.get("number"): (np.sqrt(s["mag"]) * np.exp(1j * np.radians(s["phase"]))
@@ -411,6 +426,9 @@ def source_vector(doc, st, fields: dict, grid, which: str, fi: int, port: int,
                 v = fields[kk].astype(np.complex128) * w
                 out = v if out is None else out + v
         return out if out is not None else 0 * fields[key].astype(np.complex128)
+    if sig is not None:
+        return sum((fields[f"{which}_{fi}_{n}"].astype(np.complex128) * w for n, w in a.items()
+                    if w != 0 and f"{which}_{fi}_{n}" in fields), 0 * fields[key].astype(np.complex128))
     if srcs is None:
         return fields[key].astype(np.complex128)
     for p in pmap:
@@ -1182,7 +1200,7 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
     pf = st.npz(f"fields_{sol}.npz") if (st.folder / f"fields_{sol}.npz").exists() else None
     planar = pf is not None and "planar" in pf
     if planar and "Jsurf" in quantity:
-        return planar_overlay(doc, st, pf, quantity, freq_index, port, at, spacing_m)
+        return planar_overlay(doc, st, pf, quantity, freq_index, port, at, spacing_m, sol)
     grid, fields = planar_grid(st, sol, pf) if planar else load_grid(st, sol)
     calc = calc_expression(doc, quantity)
     if planar and calc is not None:
@@ -1372,9 +1390,12 @@ def prepare_overlay(doc, view, quantity: str, solution: str, freq_index: int = 0
             inv = inv.ravel()
         sampled.append(s)
         shared.append(inv)
+    sig = None if static or f"freq_{freq_index}" not in fields or not quantity.endswith(("_E", "_H", "_J", "Jsurf")) \
+        and calc is None else signal_weights(doc, st, solution, float(fields[f"freq_{freq_index}"][0]))
+    text = sig[1] if sig is not None else excitation_text(st, port)
     return dict(at=at, quantity=quantity, jsurf=jsurf, work=work, sampled=sampled, shared=shared, arrows={},
                 spacing_m=spacing_m, note=note, freq_index=freq_index, port=port, freqs=frequencies(fields),
-                excitation=excitation_text(st, port),
+                excitation=text,
                 eigen=bool(st.read_json("eigenmodes.json")),
                 vector=vector, unit=unit, signed=signed, static=static)
 
@@ -1409,7 +1430,7 @@ def _above_metal(pf: dict) -> float:
 
 
 def planar_overlay(doc, st, fields: dict, quantity: str, freq_index: int, port: int, at: dict,
-                   spacing_m: float) -> dict:
+                   spacing_m: float, sol: str = "LastAdaptive") -> dict:
     """prepare_overlay of a planar (MoM) solution: the surface current on the metal of every layer, one value per
     triangle (constant on the RWG triangles), for the excitation set in Edit Sources or one port with 1 W."""
     from ..model import sources as SRC
@@ -1418,7 +1439,10 @@ def planar_overlay(doc, st, fields: dict, quantity: str, freq_index: int, port: 
                            "ComplexMag_Jsurf or Vector_Jsurf")
     pmap = st.read_json("ports.json", []) or []
     srcs = SRC.get(doc.design, SRC.field_names(st))
-    if srcs is None:
+    sig = signal_weights(doc, st, sol, float(fields[f"freq_{freq_index}"][0]))
+    if sig is not None:
+        weights = sig[0]
+    elif srcs is None:
         weights = {port: 1.0}
     else:
         weights = {int(p["number"]): np.sqrt(s["mag"]) * np.exp(1j * np.radians(s["phase"]))
@@ -1455,7 +1479,8 @@ def planar_overlay(doc, st, fields: dict, quantity: str, freq_index: int, port: 
     return dict(at=at, quantity=quantity, jsurf=True, work=work, sampled=sampled, shared=shared, arrows={},
                 spacing_m=spacing_m, note="  (planar solution: surface current on the metal)",
                 freq_index=freq_index, port=port, freqs=frequencies(fields),
-                excitation=excitation_text(st, port) if one else "the excitation of Edit Sources",
+                excitation=sig[1] if sig is not None else excitation_text(st, port) if one else
+                "the excitation of Edit Sources",
                 eigen=False, vector=quantity.startswith("Vector"), unit=base_unit(quantity), signed=False,
                 static=False)
 

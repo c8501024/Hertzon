@@ -45,6 +45,7 @@ NAV = [
         ("docs/TUNING.md", "Derivative tuning"),
         ("docs/LUMPED_ELEMENTS.md", "Lumped elements"),
         ("docs/PCB_IMPORT.md", "PCB import"),
+        ("docs/EMISSION.md", "EMC emission"),
         ("docs/GERBER_EXPORT.md", "Gerber export"),
         ("docs/REMOTE.md", "Remote and cloud solving"),
         ("docs/CLI.md", "Command line"),

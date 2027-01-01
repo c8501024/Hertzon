@@ -47,3 +47,30 @@ def test_the_overlap_check_finds_every_overlapping_pair_whatever_the_order_of_th
             gmsh.model.remove()
             gmsh.model.setCurrent(cur)
     assert len(ref) > 20 and got == ref, (len(got), len(ref))
+
+
+def test_a_via_through_a_layer_is_no_overlap_to_report():
+    """Without the exact check (MCP validate), only the boxes of the solids are compared: the vias of a board with four layers
+    gave a warning for every layer they go through, over 500 for one board."""
+    from hertzon.model.design import Project
+    from hertzon.model.validate import overlap_candidates, validate
+    K.ensure_gmsh("overlap_test")
+    p = Project()
+    d = p.designs[0]
+    d.add_object("CreateBox", "Core", material="FR4_epoxy", Position="0,0,0", XSize="20", YSize="20", ZSize="1")
+    d.add_object("CreateBox", "Prepreg", material="Teflon (tm)", Position="0,0,1", XSize="20", YSize="20", ZSize="0.2")
+    for i in range(3):
+        d.add_object("CreateCylinder", f"Via{i}", material="copper", CenterPosition=f"{4 + 4 * i},5,0.5", Axis="Z", Radius="0.3", Height="0.7")
+    d.add_object("CreateCylinder", "Barrel", material="pec", CenterPosition="4.2,5,0.6", Axis="Z", Radius="0.3", Height="1")
+
+    def warned():
+        tess = K.tessellate(K.build_design(d, d.evaluator(p)))
+        return sorted(c.message.split("'")[1::2] for c in validate(p, d, tess, {}) if "may intersect" in c.message)
+    assert warned() == [["Via0", "Barrel"]]                     # two metals: the FEM needs to know which one applies
+    d.settings["MaterialOverride"] = "False"
+    assert ["Core", "Via1"] in warned()                         # nothing wins by itself
+    del d.settings["MaterialOverride"]
+    d.settings["SolutionType"] = "Planar MoM"
+    assert warned() == [] and overlap_candidates(p, d, K.tessellate(K.build_design(d, d.evaluator(p)))) == ["Core", "Prepreg"]
+    d.add_object("CreateBox", "Glue", material="Teflon (tm)", Position="15,0,0.5", XSize="10", YSize="10", ZSize="0.3")
+    assert warned() == [["Core", "Glue"]]

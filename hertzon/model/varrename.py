@@ -67,6 +67,15 @@ def _list(xs: list, f) -> int:
     return n
 
 
+def _signals(des, f) -> int:
+    from . import signals as SG
+    s = SG.get(des)
+    n = 0 if s is None else sum(_props(p, f) for p in s["ports"].values()) + _props(s, f, skip=("active", "ports", "data"))
+    if n:
+        SG.set_(des, s)
+    return n
+
+
 def rename_in_design(des, f, old: str, new: str) -> int:
     """Apply the renamer f to every expression of the design; old/new rename the entries that name the variable
     itself (optimization and parametric variables). Returns the number of changed values."""
@@ -80,8 +89,9 @@ def rename_in_design(des, f, old: str, new: str) -> int:
         n += _props(s.props, f)
         for w in s.sweeps:
             n += _props(w.props, f)
-    for s in des.spheres:
+    for s in des.spheres + des.emissions:
         n += _props(s.props, f)
+    n += _signals(des, f)
     for cs in des.coord_systems:
         n += _props(cs.props, f)
     for r in des.reports:

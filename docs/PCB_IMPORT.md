@@ -48,6 +48,7 @@ The board file (KiCad 7 to 10) needs no plotting and says more than its Gerber f
 * Copper of different nets that touches (net ties, shorts, a zone filled before the last changes) is one object, and
   the report names the nets.
 * Back-drills, counterbores, countersinks and castellated edges are made as plain holes, with a warning.
+* A board saved by KiCad 5 or older is refused, since copper would be missing: open it in a newer KiCad, save it and import that file.
 
 Gerber and drill files in the same folder are not used, the board has everything they say.
 
@@ -83,12 +84,49 @@ second pad to the first. It needs no reference net.
 * **Other copper in the gap**: where a track or a zone reaches into the gap beside the port, the port gets narrower
   and keeps away from it. Where the zone around one of the pads comes closer than the pad, the port ends at the zone.
   The report says both.
-* **No port** is made, and the report says so, for: through-hole pads, pads of different parts or on different layers, two pads on
+* **Copper under the part**, such as a ground area that fills the space between the pads of a capacitor: the port goes to the place at the
+  pads or right beside them where the copper of the two nets comes closest. The report gives its length and width.
+* **Copper of another net that runs through between the pads**, such as a strip of ground under a transistor: the part bridges it, a flat
+  port cannot. The import leaves the copper out under the part and the report says how much. It does so only where this copper stays in one
+  piece. Where a track would be cut in two or a pad or a via lies there, the port is not made.
+* **Pins through the board**, such as those of a TO-247 transistor or a film capacitor: the port lies between the two pins on the outer layer that
+  has the wider place for it, and on an inner one when the copper on both outer layers is in the way. The round copper is cut to a straight
+  edge there. The leads and the body above the board are not in the model. The loop that they form adds to the inductance and to the emission,
+  so the report names these parts.
+* **No port** is made, and the report says so, for: pads of different parts or on different layers, two pads on
   one net, pads that do not face each other or are turned against each other, copper that joins the two pads, a plated
   hole in the gap, and a gap with less than half of its width free.
-* *Planar MoM* does not take these ports, it needs a ground plane below the port.
+* *Planar MoM* takes these ports with the setup option *Board: As drawn* and the copper as sheets. With *Board: Infinite* it
+  needs a ground plane below the port.
 
 The import makes no air region: add one before the solve, so that the ports lie inside the model.
+
+### Find Power Stage
+
+For the [radiated emission](EMISSION.md) of a switching converter, *Find Power Stage* in the import dialog chooses the nets and the ports of a
+KiCad or ODB++ board. It looks for half bridges: a net that one part joins to a supply (a net with capacitors to ground) and another part to
+the return of this supply. Then
+
+* **Only these nets** has the nets that carry the power: the supplies, the switching nodes, the returns with their shunts, and ground. Nothing of
+  the other nets comes into the model;
+* there is a **port** across every switch, every shunt and the capacitors of the supply, up to the twelve nearest to the switches;
+* after the import the ports have their **signals**: the high sides as currents, the low sides as voltages, all named after their half bridge.
+  Their levels and edges stay empty, only you know them, and Hertzon asks for them. Capacitors and shunts have their value from the board, with usual
+  parasitics where it says nothing: 5 mΩ and 0.8 nH for a capacitor, 1 mΩ and 0.5 nH for a shunt. With leads through the board it is 1 nH for each
+  millimetre between the pins, and 20 mΩ for a capacitor;
+* an empty design becomes a *Planar MoM* design.
+
+The dialog says what it found, and what it left out and why. **Read this list, it is a proposal.** Everything can still be changed in the lists of nets
+and pads. What to look for:
+
+* The names of the parts tell what they are, as usual in circuit diagrams: Q1 a transistor, U3 an integrated circuit, D2 a diode, C5, R12, L1. On a board
+  with other names nothing is found, and a level shifter with wide copper can look like a half bridge.
+* A small converter beside the half bridges gets ports without signals, because it switches at another frequency. Look at it in a run of its own.
+* A part whose pads lie on both sides of the board gets no port, and one where other copper leaves no place for it. The list names them and says why. A
+  switch without a port is missing in the emission: choose two of its pads yourself and press *Port between the two selected pads*.
+* An inductor gets no port: at the frequencies of the emission it is nearly open.
+
+In MCP `read_board` shows the parts, the nets and the power stage of a board file, and `import_pcb` takes `power_stage=true`.
 
 KiCad boards are read by the package `kicad-prism-geometry`, which is installed with Hertzon on Windows (x64), Linux
 (x86_64) and macOS (Apple silicon). Elsewhere the dialog says that it is missing, and the Gerber files of the board
@@ -155,5 +193,5 @@ resizes everything through the `stk_` variables.
 
 ## Not yet
 
-True arcs in the board outline (now segments), back-drilled holes, ports on the through-hole pads of a KiCad
-board.
+True arcs in the board outline (now segments), back-drilled holes, ports from a through-hole pad down to the reference net (between two of
+them there are ports, see above).

@@ -2,6 +2,7 @@
 before the pin changed still has the old EMerge and fails in confusing places, so check it first."""
 from __future__ import annotations
 
+import gc
 import json
 import os
 from pathlib import Path
@@ -67,6 +68,18 @@ def _memory_of_a_solver_process():
     with pytest.MonkeyPatch.context() as m:
         m.setattr(bridge, "_peak_rss", lambda: 0.0)
         yield
+
+
+@pytest.fixture
+def no_collection():
+    """For a test with a time limit: Python collects no garbage meanwhile. The tests share one process, and late in the full
+    suite a full collection goes through what two thousand tests left behind (windows with all their widgets). That takes
+    seconds, in whatever test it happens to start, and says nothing about the code under test."""
+    gc.disable()
+    try:
+        yield
+    finally:
+        gc.enable()
 
 
 def pytest_sessionfinish(session, exitstatus):
