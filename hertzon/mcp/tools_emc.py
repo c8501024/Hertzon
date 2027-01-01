@@ -294,8 +294,10 @@ def _emc_props(args) -> dict:
         out["Limit"] = str(args["standard"])
     if args.get("limit_points"):
         out.update(Limit="Custom", LimitPoints=str(args["limit_points"]))
-    if args.get("up") is not None:
-        out["Up"] = str(args["up"]).strip().upper() if str(args["up"]).strip()[:1] in "+-" else "+" + str(args["up"]).strip().upper()
+    for key, name in (("up", "Up"), ("front", "Front")):
+        if args.get(key) is not None:
+            axis = str(args[key]).strip().upper()
+            out[name] = axis if axis[:1] in ("+", "-") else "+" + axis
     if args.get("metal_floor") is not None:
         out["Site"] = "Ground plane" if args["metal_floor"] else "Free space"
     n = args.get("angles")
@@ -384,6 +386,8 @@ def t_emc_test(args):
     if es is None and "Limit" in new:                   # measured as the standards say, not with the few angles of the last test
         new = {**{p.name: p.default for p in schema.EMISSION if p.name in ("ScanStart", "ScanStop", "HeightStep", "AngleStep", "AngleStart")}, **new}
     props = _emission_props(ctx, new, base.props if base else None)
+    if "Front" in new and new["Front"][1] == props["Up"][1]:
+        raise ToolError(f"front: {new['Front']} points up or down, as {props['Up']} points up. Choose one of the four sides around it")
     if es is None and not name:                         # the same test again, else a new one next to it
         es = base if base and base.props == props else next((x for x in d.emissions if x.props == props), None)
     created = es is None
@@ -434,7 +438,10 @@ TOOLS = [
                   "first_angle": {"type": ["string", "number"], "description": "deg, with a number of angles"},
                   "antenna_heights": {"type": ["string", "number", "array"], "description": "\"scan\": 1 to 4 m, as in the standards (default); "
                                       "or the heights in m, e.g. [1]"},
-                  "up": {"type": "string", "description": "axis of the model that points up on the table: +Z (default), -Z, +X, -X, +Y, -Y"},
+                  "up": {"type": "string", "description": "how the board lies on the table, as the axis of the model that points up: +Z (default), "
+                         "-Z (turned over), +X, -X, +Y, -Y (standing)"},
+                  "front": {"type": "string", "description": "side of the board that faces the antenna at 0 deg, one of the four around the axis that "
+                            "points up: +X (default), -X, +Y, -Y, +Z, -Z. It matters with a number of angles and for a comparison with a measurement"},
                   "table_height": {"type": ["string", "number"], "description": "m, default 0.8"},
                   "metal_floor": {"type": "boolean", "description": "default true; false: a fully anechoic room, which has limits of its own in the EN standards"},
                   "ringing_allowance": {"type": "number", "description": "dB that a ringing may add while RingAmplitude in set_signals is empty (default 10; "

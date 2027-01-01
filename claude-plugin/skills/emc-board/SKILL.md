@@ -19,7 +19,8 @@ Ask in one message, and do not make values up. Where the user has none, propose 
 - **The product and where it is used**: this decides the standard. Residential means Class B or EN 61000-6-3, industrial
   Class A or EN 61000-6-4, and the industrial limits are about 10 dB higher. Multimedia equipment is EN 55032, scientific,
   medical and industrial equipment EN 55011, digital devices in the USA FCC Part 15.
-- **How the lab measures**, if the result is to be compared: 3 or 10 m, a full turn or only some angles, how the board lies.
+- **How the lab measures**, if the result is to be compared: 3 or 10 m, a full turn or only some angles, how the board lies
+  and which side of it faces the antenna at 0°.
 - **The switching**: supply voltage, current, switching frequency, duty cycle, rise and fall time at the switching node, or
   a file of the oscilloscope, which is better, with the bandwidth of the oscilloscope and its probe together. For several half
   bridges also the delay between them.

@@ -116,11 +116,11 @@ def test_emc_test_from_nothing_to_the_next_step(server, board, tmp_path):  # noq
     assert "3 m away, 1 to 4 m high, board" in fcc["test"] and "one full turn" in fcc["test"]
     assert "limit_note" not in fcc and "metal floor only" in _call(server, "emc_test", project=board, name=fcc["emission_setup"], metal_floor=False)["limit_note"]
     assert _call(server, "delete", project=board, names=[fcc["emission_setup"]])["deleted"]
-    changed = _call(server, "emc_test", project=board, name=lab["emission_setup"], up="-x", angles="full", metal_floor=False)
-    assert "-X axis" in changed["test"] and "free space" in changed["test"]
+    changed = _call(server, "emc_test", project=board, name=lab["emission_setup"], up="-x", front="z", angles="full", metal_floor=False)
+    assert "-X axis of the model up, +Z side to the antenna" in changed["test"] and "free space" in changed["test"]
     assert changed["limit_line"].startswith("52 falling to 45 dBµV/m at 230 MHz, 52 dBµV/m to 1 GHz") and "limit_note" not in changed
     assert len(Project.load(board).designs[0].emissions) == 2
-    for wrong in ({"angles": "many"}, {"antenna_heights": [1, 2, 4]}, {"distance": "0m"}, {"up": "W"}, {"limit_points": "x"}):
+    for wrong in ({"angles": "many"}, {"antenna_heights": [1, 2, 4]}, {"distance": "0m"}, {"up": "W"}, {"front": "W"}, {"front": "-X"}, {"limit_points": "x"}):
         assert _call(server, "emc_test", True, project=board, **wrong)
     assert len(Project.load(board).designs[0].emissions) == 2
     own = _call(server, "emc_test", project=board, limit_points="30 40; 230 40; 230 47; 1000 47", distance=3)

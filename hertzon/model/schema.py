@@ -911,11 +911,14 @@ EMISSION: list[Prop] = [
       help="Empty: the board turns in fine steps, so no angle is missed. 90deg: only four angles count, 360deg: only one, as in "
            "a measurement at fixed angles; compare with EmissionAllAngles, which has every direction"),
     P("AngleStart", "angle", "0deg", label="First turntable angle",
-      help="With a turntable step: the first angle. At 0deg the x axis of the board points to the antenna (axis pointing up +Z)"),
+      help="With a turntable step: the first angle. At 0deg the side chosen under 'Facing the antenna' points to the antenna"),
     P("HeightStep", "length", "", label="Antenna height step", visible_if=("Site", "Ground plane"),
       help="Empty: steps of 0.1 m. A step such as 1m: only these heights count"),
     P("Up", "choice", "+Z", label="Axis pointing up", choices=("+Z", "-Z", "+X", "-X", "+Y", "-Y"),
       help="Orientation of the board on the table: the model axis that points up"),
+    P("Front", "choice", "+X", label="Facing the antenna", choices=("+X", "-X", "+Y", "-Y", "+Z", "-Z"),
+      help="The side of the board that faces the antenna while the turntable is at 0 deg. The angles of all reports count from there. A side "
+           "that points up or down gives way to +X, or to +Y where X does"),
     P("Limit", "choice", "EN 55032 Class B", label="Limit line", choices=LIMITS, shown={k: limit_name(k) for k in LIMIT_USE},
       help="In parentheses: where the equipment is used. EN 55032: multimedia equipment. EN 55011: industrial, scientific and medical "
            "equipment, Class A up to 20 kVA. EN IEC 61000-6-4 and -6-3: equipment without its own standard. FCC Part 15: digital "

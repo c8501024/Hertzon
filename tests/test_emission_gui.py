@@ -294,7 +294,17 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
         assert not dlg.buttons.button(dlg.buttons.StandardButton.Ok).isEnabled()
         dlg.distance.setCurrentText("3m")
         before = dlg.picture.grab().toImage()
+        sides = lambda: [dlg.front.itemData(i) for i in range(dlg.front.count())]  # noqa: E731
+        assert sides() == ["+X", "+Y", "-X", "-Y"] and dlg.props["Front"] == "+X"
+        dlg.front.setCurrentIndex(dlg.front.findData("-Y"))
+        assert dlg.picture.grab().toImage() != before and np.array_equal(dlg.picture.site.R[:, 0], [0, -1, 0])
+        dlg.up.setCurrentIndex(dlg.up.findData("-Z"))
+        assert dlg.props["Front"] == "-Y" and sides() == ["+X", "-Y", "-X", "+Y"]               # turned over, the same side in front
+        dlg.up.setCurrentIndex(dlg.up.findData("+Y"))
+        assert dlg.props["Front"] == "+X"                                                       # this side points down now
         dlg.up.setCurrentIndex(dlg.up.findData("+X"))
+        assert dlg.props["Front"] == "+Y" and sides() == ["+Y", "+Z", "-Y", "-Z"]
+        dlg.front.setCurrentIndex(dlg.front.findData("+Z"))
         dlg.turn.setCurrentIndex(dlg.turn.findData("90deg"))
         drawn = []
         with monkeypatch.context() as c:
@@ -317,8 +327,8 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
     assert analyzed == [["Setup1"]] and [s.name for s in window.des.setups] == ["Setup1"]
     es = window.des.emissions[-1]
     assert es.name == "FCC_Part_15_Class_B_3m"
-    assert {k: es.props[k] for k in ("Distance", "Up", "AngleStep", "AngleStart", "Limit", "TableHeight")} == {
-        "Distance": "3m", "Up": "+X", "AngleStep": "90deg", "AngleStart": "45deg", "Limit": "FCC Part 15 Class B", "TableHeight": "0.8m"}
+    assert {k: es.props[k] for k in ("Distance", "Up", "Front", "AngleStep", "AngleStart", "Limit", "TableHeight")} == {
+        "Distance": "3m", "Up": "+X", "Front": "+Z", "AngleStep": "90deg", "AngleStart": "45deg", "Limit": "FCC Part 15 Class B", "TableHeight": "0.8m"}
     made = window.des.reports[n:]
     assert [r.kind for r in made] == ["Emission", "Emission", "Emission Angle"] and all(r.props["emission"] == es.name for r in made)
     assert made[1].traces == ["Emission", "Emission_High_side", "Emission_Low_side", "Limit"]
@@ -334,6 +344,38 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
     monkeypatch.setattr(window, "edit_sources", lambda signals=False: opened.append((signals, len(analyzed))))
     window.emc_test()
     assert opened == [(True, 1)] and len(analyzed) == 2
+
+
+def test_picture_of_the_board_from_every_side():
+    """The board on the table of the EMC test: its own colours, what is near covers what is far, and nothing of the air around it."""
+    from types import SimpleNamespace as N
+    from PySide6.QtGui import QColor
+    from hertzon.gui.board_image import EDGE, BoardImage
+    box = np.array([[0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6], [0, 5, 1], [0, 4, 5], [1, 5, 6], [1, 6, 2], [2, 6, 7], [2, 7, 3], [3, 7, 4], [3, 4, 0]])
+
+    def solid(name, lo, hi, color, dim=3, **props):
+        x = [[(lo, hi)[i][0], (lo, hi)[j][1], (lo, hi)[k][2]] for k in (0, 1) for i, j in ((0, 0), (1, 0), (1, 1), (0, 1))]
+        return (N(name=name, color=color, **{"material": "FR4_epoxy", "transparency": 0.6, "model": True, **props}),
+                N(points=np.array(x, np.float32), tris=box if dim == 3 else box[:2], dim=dim))
+    parts = [solid("Top", (12, 6, 1), (20, 10, 1), "#ff0000", 2, material="vacuum", transparency=0),            # a sheet on the corner +X +Y
+             solid("Board", (0, 0, 0), (20, 10, 1), "#00ff00"), solid("Bottom", (0, 0, -0.1), (8, 4, 0), "#0000ff", material="copper"),
+             solid("Air", (-50, -50, -50), (50, 50, 50), "#ffffff", material="vacuum"), solid("Case", (-9, -9, -9), (30, 30, 30), "#111111", transparency=0.9),
+             solid("Probe", (-5, 0, 0), (0, 5, 5), "#222222", model=False)]
+    b = BoardImage(N(design=N(objects=[o for o, _ in parts]), tess={o.name: t for o, t in parts}))
+    assert b.size == pytest.approx([20, 10, 1.1])
+
+    def corners(right, up):
+        """Left and right above, left and right below."""
+        img = b.image(right, up)
+        x, y = (6 * EDGE, img.width() - 6 * EDGE), (6 * EDGE, img.height() - 6 * EDGE)
+        assert QColor(img.pixelColor(img.width() // 2, 0)).name() == "#14281e"                  # the line around the board
+        return ["rgb"[int(np.argmax(QColor(img.pixelColor(i, j)).getRgb()[:3]))] for j in y for i in x]
+    assert corners((1, 0, 0), (0, 1, 0)) == ["g", "r", "g", "g"]                                # from above
+    assert corners((0, 1, 0), (-1, 0, 0)) == ["g", "g", "g", "r"]                               # +Y to the antenna
+    assert corners((1, 0, 0), (0, -1, 0)) == ["b", "g", "g", "g"]                               # turned over: the other side of it
+    img = b.image((1, 0, 0), (0, 1, 0))
+    assert (img.width(), img.height()) == (600, 303) and b.image((1, 0, 0), (0, 0, 1)).height() == 39
+    assert BoardImage(N(design=N(objects=[]), tess={})).image((1, 0, 0), (0, 1, 0)) is None
 
 
 def test_plots_of_the_board_in_operation(window, monkeypatch):

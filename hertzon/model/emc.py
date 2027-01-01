@@ -58,7 +58,7 @@ def site_text(props: dict, site: EM.Site) -> str:
     n = None if site.measured is None else np.degrees(site.measured)
     turn = "one full turn" if n is None else f"one angle ({n[0]:.4g} deg)" if len(n) == 1 else \
         f"{len(n)} angles" + (f" ({', '.join(f'{x:.4g}' for x in n)} deg)" if len(n) <= 8 else "")
-    return f"{far}, {props.get('Up', '+Z')} axis of the model up, {turn}"
+    return f"{far}, {EM.axis_name(site.R[:, 2])} axis of the model up, {EM.axis_name(site.R[:, 0])} side to the antenna at 0 deg, {turn}"
 
 
 def setup_name(props: dict, taken) -> str:

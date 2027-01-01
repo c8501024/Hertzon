@@ -79,10 +79,10 @@ def test_the_test_in_words():
     _, _, ev = _design()
     props = {x.name: x.default for x in schema.EMISSION}
     text = emc.site_text(props, Site(props, ev))
-    assert text == "Antenna 10 m away, 1 to 4 m high, board 0.8 m above a metal floor, +Z axis of the model up, one full turn"
-    props.update(Distance="3m", AngleStep="90deg", AngleStart="45deg", ScanStop="3m", HeightStep="1m", Up="-X")
+    assert text == "Antenna 10 m away, 1 to 4 m high, board 0.8 m above a metal floor, +Z axis of the model up, +X side to the antenna at 0 deg, one full turn"
+    props.update(Distance="3m", AngleStep="90deg", AngleStart="45deg", ScanStop="3m", HeightStep="1m", Up="-X", Front="-Z")
     text = emc.site_text(props, Site(props, ev))
-    assert "3 m away, 1 to 3 m high in steps of 1 m" in text and "-X axis" in text and "4 angles (45, 135, 225, 315 deg)" in text
+    assert "3 m away, 1 to 3 m high in steps of 1 m" in text and "-X axis of the model up, -Z side" in text and "4 angles (45, 135, 225, 315 deg)" in text
     props.update(Site="Free space", AngleStep="360deg")
     assert "in free space, no floor" in (text := emc.site_text(props, Site(props, ev))) and text.endswith("one angle (45 deg)")
     assert emc.limit_text({"Limit": "EN 55032 Class B"}, 10) == "30 dBµV/m to 230 MHz, 37 dBµV/m to 1 GHz, 39.5 dBµV/m to 3 GHz, 43.5 dBµV/m to 6 GHz"

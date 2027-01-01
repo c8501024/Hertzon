@@ -1942,8 +1942,8 @@ board. **Results > Plot on the Model > Emission in All Directions (3D)...** draw
 ![Emission in 3D around the board](tutorial/emc_pattern_3d.png)
 *µV/m at 10 m, the radius and the colour show the level.*
 
-For your own test, right-click **Results > EMC Test...** and choose the standard, the distance and how the board lies on the table
-([EMISSION.md](EMISSION.md#the-emc-test)).
+For your own test, right-click **Results > EMC Test...** and choose the standard, the distance, how the board lies on the table and which
+side faces the antenna ([EMISSION.md](EMISSION.md#the-emc-test)).
 
 ### 20.7 From a board file
 
@@ -2181,7 +2181,7 @@ follow the harmonics of the file.*
 > Together the margin is 22.6 dB at 135 MHz, and 17.2 dB in all directions.
 >
 > Look at 135 MHz first: vertical polarization, antenna at 1 m, turntable at 320°. I expect 17 dBµV/m there. At 60° and at 230° the vertical
-> field nearly disappears, which is a good check of the model. 0° means that the x axis of the board points to the antenna.
+> field nearly disappears, which is a good check of the model. 0° means that the +X side of the board faces the antenna.
 >
 > If you read much more, the cables radiate. Measure once with short cables or with ferrites on them.
 >

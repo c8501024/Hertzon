@@ -59,7 +59,6 @@ _ROOM = {
     "EN IEC 61000-6-4": {(30, 230): {3: (52, 45)}, (230, 1000): {3: 52}, **_ABOVE["A"]},
     "EN IEC 61000-6-3": {(30, 230): {3: (42, 35)}, (230, 1000): {3: 42}, **_ABOVE["B"]},
 }
-_UP = {"X": (1, 2, 0), "Y": (2, 0, 1), "Z": (0, 1, 2)}      # model axes that become x, y and up on the site
 
 
 class EmissionError(RuntimeError):
@@ -299,6 +298,21 @@ def ringing(f, size: float, corner=0.0) -> np.ndarray:
 
 
 # ---- the test site --------------------------------------------------------------------------------------------------
+def axes(up: str, front: str) -> np.ndarray:
+    """How the board lies, as the axes of the test site in the model (columns): the side that faces the antenna with the turntable at
+    0 deg, the one at 90 deg, and up. A front that points up or down gives way to +X, or to +Y where X points up or down."""
+    x, z = (np.eye(3)["XYZ".index(a[1])] * (1.0 if a[0] == "+" else -1.0) for a in (front, up))
+    if x @ z:
+        return axes(up, "+Y" if up[1] == "X" else "+X")
+    return np.stack([x, np.cross(z, x), z], 1)
+
+
+def axis_name(v) -> str:
+    """'+X' of a direction along an axis of the model."""
+    k = int(np.argmax(np.abs(v)))
+    return ("+" if v[k] > 0 else "-") + "XYZ"[k]
+
+
 class Site:
     """Distances, heights and directions of an emission setup."""
 
@@ -322,13 +336,7 @@ class Site:
                 self.scan = np.linspace(lo, hi, max(2, math.ceil((hi - lo) / rise) + 1)) if hi > lo else np.array([lo])
         else:
             self.height, self.scan = 0.0, np.array([0.0])
-        up = props.get("Up", "+Z")
-        x, y, z = _UP[up[1]]
-        R = np.zeros((3, 3))
-        R[x, 0], R[y, 1], R[z, 2] = 1.0, 1.0, 1.0
-        if up[0] == "-":
-            R[:, 1:] *= -1
-        self.R = R
+        self.R = R = axes(props.get("Up", "+Z"), props.get("Front", "+X"))
         # the board is turned in steps that follow its pattern
         step = min(10.0, math.degrees(C0 / f_max / 8 / size) if size > 0 else 10.0)
         fine = max(36, min(360, 2 * math.ceil(180 / step)))

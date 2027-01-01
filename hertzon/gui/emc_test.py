@@ -14,19 +14,21 @@ from ..model import schema
 from ..model.emc import REPORTS, STANDARDS, limit_text, setup_name, sources  # noqa: F401
 from ..solver import emission as EM
 from . import theme
+from .board_image import BoardImage
 
-LYING = (("Flat on the table", "+Z"), ("Flat, turned over", "-Z"), ("Standing, +X up", "+X"), ("Standing, -X up", "-X"),
+LYING = (("Lying flat, +Z up", "+Z"), ("Lying flat, turned over, -Z up", "-Z"), ("Standing, +X up", "+X"), ("Standing, -X up", "-X"),
          ("Standing, +Y up", "+Y"), ("Standing, -Y up", "-Y"))
 TURNS = (("Full turn (as in the standard)", ""), ("4 angles, every 90 deg", "90deg"), ("2 angles, 180 deg apart", "180deg"), ("1 angle", "360deg"))
 OWN = "Own step"
 
 
 class SitePicture(QWidget):
-    """The test site from the side and from above, not to scale."""
+    """The test site from the side and from above, not to scale, with the board of the design as it lies on the table."""
 
-    def __init__(self, size=(60.0, 40.0, 1.6), parent=None):
+    def __init__(self, board: BoardImage, parent=None):
         super().__init__(parent)
-        self.extent = np.maximum(np.asarray(size, float), 1e-9)       # of the model along x, y and z
+        self.board = board
+        self.extent = np.maximum(board.size if board.parts else (60.0, 40.0, 1.6), 1e-9)       # along x, y and z of the model
         self.props: dict = {}
         self.site = None
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -71,6 +73,18 @@ class SitePicture(QWidget):
             p.drawPolygon(QPolygonF([q, *(QPointF(q.x() - 8 * math.cos(t + d), q.y() - 8 * math.sin(t + d)) for d in (0.4, -0.4))]))
         p.restore()
 
+    def _board(self, p, r: QRectF, up: int) -> None:
+        """The board in a rectangle, magnified: seen from the side (up: 2) or from above (up: 1)."""
+        img = self.board.image(self.site.R[:, 0], self.site.R[:, up])
+        if img is None:
+            p.setPen(QPen(QColor("#14532d"), 1))
+            p.setBrush(QColor("#2e8b57"))
+            p.drawRect(r)
+            return
+        k = self.devicePixelRatioF()
+        img = img.scaled(max(1, round(r.width() * k)), max(1, round(r.height() * k)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        p.drawImage(r, img)
+
     def _side(self, p, r: QRectF) -> None:
         s = self.site
         lh = p.fontMetrics().height()
@@ -102,16 +116,13 @@ class SitePicture(QWidget):
             p.drawRect(QRectF(x0 - wide / 2, ty, wide, 7))
         # the board as it lies, magnified
         e = np.abs(s.R.T) @ self.extent
-        k = min(wide * 0.62 / e[0], r.height() * 0.24 / e[2], wide * 0.62 / max(self.extent))
+        k = min(wide * 0.84, r.height() * 0.3) / max(self.extent)
         bw, bh = max(5.0, e[0] * k), max(5.0, e[2] * k)
-        p.setPen(QPen(QColor("#14532d"), 1))
-        p.setBrush(QColor("#2e8b57"))
-        p.drawRect(QRectF(x0 - bw / 2, ty - bh, bw, bh))
-        name = lambda v: ("+" if v[np.argmax(abs(v))] > 0 else "-") + "XYZ"[int(np.argmax(abs(v)))]  # noqa: E731
+        self._board(p, QRectF(x0 - bw / 2, ty - bh, bw, bh), 2)
         p.setPen(QPen(self.ink, 1.4))
         ox = x0 - wide * 0.5 - 18
         self._arrow(p, QPointF(ox, ty - 2), QPointF(ox, ty - 34), False)
-        self._text(p, ox - 6, ty - 22, name(s.R[:, 2]), align=Qt.AlignRight)
+        self._text(p, ox - 6, ty - 22, EM.axis_name(s.R[:, 2]), align=Qt.AlignRight)
         # antenna
         mid = QPointF(x0, ty - bh / 2)
         low, high = (floor - float(s.scan[0]) * m, floor - float(s.scan[-1]) * m) if ground else (mid.y(), mid.y())
@@ -165,35 +176,33 @@ class SitePicture(QWidget):
         p.setPen(QPen(self.soft, 1))
         p.setBrush(QColor(theme.paper("#f1f5f9")))
         p.drawEllipse(c, R, R)
-        # wooden table and the board on it, at 0 deg
-        t = R * 0.62
+        # the wooden table, the directions in which the antenna sees the board, and the board on them as it lies at 0 deg
+        t, at = R * 0.66, s.measured
         p.setPen(QPen(QColor("#8a6236"), 1))
         p.setBrush(QColor("#c99b63"))
-        p.drawRect(QRectF(c.x() - t, c.y() - t * 0.7, 2 * t, 1.4 * t))
-        e = np.abs(s.R.T) @ self.extent
-        k = min(1.4 * t / e[0], 1.0 * t / e[1], 1.4 * t / max(self.extent))
-        bw, bh = max(5.0, e[0] * k), max(5.0, e[1] * k)
-        p.setPen(QPen(QColor("#14532d"), 1))
-        p.setBrush(QColor("#2e8b57"))
-        p.drawRect(QRectF(c.x() - bw / 2, c.y() - bh / 2, bw, bh))
-        name = lambda v: ("+" if v[np.argmax(abs(v))] > 0 else "-") + "XYZ"[int(np.argmax(abs(v)))]  # noqa: E731
-        # the directions in which the antenna sees the board; the name of its side lies above the line to 0 deg
-        at = s.measured
-        self._text(p, c.x() + (t + R) / 2, c.y() + (lh / 3 if at is None else -5), name(s.R[:, 0]), align=Qt.AlignHCenter)
-        p.setPen(QPen(self.red, 3))
+        p.drawRect(QRectF(c.x() - t, c.y() - t, 2 * t, 2 * t))
+        few = [math.radians(a) for a in np.degrees(at)] if at is not None and len(at) <= 72 else []
+        dots = [QPointF(c.x() + R * math.cos(a), c.y() - R * math.sin(a)) for a in few]
+        p.setPen(QPen(self.red, 1, Qt.DotLine))
+        for d in dots:
+            p.drawLine(c, d)
+        e = np.abs(s.R.T) @ self.extent * 1.7 * t / max(self.extent)
+        bw, bh = max(5.0, e[0]), max(5.0, e[1])
+        self._board(p, QRectF(c.x() - bw / 2, c.y() - bh / 2, bw, bh), 1)
+        # the name of its side lies above the line to 0 deg
+        self._text(p, c.x() + (t + R) / 2, c.y() + (lh / 3 if at is None else -5), EM.axis_name(s.R[:, 0]), align=Qt.AlignHCenter)
         if at is None:
+            p.setPen(QPen(self.red, 3))
             p.setBrush(Qt.NoBrush)
             p.drawEllipse(c, R, R)
-        for a in np.degrees(at) if at is not None and len(at) <= 72 else ():
-            x, y = c.x() + R * math.cos(math.radians(a)), c.y() - R * math.sin(math.radians(a))
-            p.setPen(QPen(self.red, 1, Qt.DotLine))
-            p.drawLine(c, QPointF(x, y))
+        for a, d in zip(few, dots):
             p.setPen(Qt.NoPen)
             p.setBrush(self.red)
-            p.drawEllipse(QPointF(x, y), 5, 5)
+            p.drawEllipse(d, 5, 5)
             if len(at) <= 8:                    # above the line to the antenna, or below it
-                self._text(p, x + (10 if math.cos(math.radians(a)) > -0.1 else -10), y + (-6 if math.sin(math.radians(a)) > -0.01 else lh * 0.9),
-                           f"{a:.4g}°", self.red, Qt.AlignLeft if math.cos(math.radians(a)) > -0.1 else Qt.AlignRight)
+                right = math.cos(a) > -0.1
+                self._text(p, d.x() + (10 if right else -10), d.y() + (-6 if math.sin(a) > -0.01 else lh * 0.9), f"{math.degrees(a):.4g}°",
+                           self.red, Qt.AlignLeft if right else Qt.AlignRight)
         # antenna to the right
         ax = r.right() - r.width() * 0.2
         p.setPen(QPen(self.soft, 1, Qt.DashLine))
@@ -209,7 +218,7 @@ class SitePicture(QWidget):
             self._text(p, x, r.top() + lh + 4, "The table turns once around: no angle is missed", self.red)
         else:
             self._text(p, x, r.top() + lh + 4, f"Measured only at {len(at)} angle{'s' if len(at) > 1 else ''} (red)", self.red)
-        self._text(p, x, r.bottom() - 10, f"0°: the {name(s.R[:, 0])} side of the board faces the antenna", self.soft)
+        self._text(p, x, r.bottom() - 10, f"0°: the {EM.axis_name(s.R[:, 0])} side of the board faces the antenna", self.soft)
 
 
 class EmcTestDialog(QDialog):
@@ -240,6 +249,9 @@ class EmcTestDialog(QDialog):
             self.up.addItem(text, key)
         self.up.setCurrentIndex(max(0, self.up.findData(self.base["Up"])))
         form.addRow("Board on the table:", self.up)
+        self.front = QComboBox()
+        self._sides()
+        form.addRow("Facing the antenna:", self.front)
         self.table = QLineEdit(self.base["TableHeight"])
         form.addRow("Table height:", self.table)
         self.turn = QComboBox()
@@ -308,15 +320,11 @@ class EmcTestDialog(QDialog):
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         left.addWidget(self.buttons)
-        try:
-            b = np.asarray(doc.model_bbox(), float)
-            size = b[3:] - b[:3]
-        except Exception:  # noqa: BLE001 - an empty model
-            size = (60.0, 40.0, 1.6)
-        self.picture = SitePicture(size, self)
+        self.picture = SitePicture(BoardImage(doc), self)
         lay.addWidget(self.picture, 1)
         self._form = form
-        for w in (self.standard, self.distance, self.up, self.turn, self.antenna, self.floor):
+        self.up.currentTextChanged.connect(self._sides)            # before _changed reads the side
+        for w in (self.standard, self.distance, self.up, self.front, self.turn, self.antenna, self.floor):
             w.currentTextChanged.connect(self._changed)
         for w in (self.table, self.step, self.first):
             w.textChanged.connect(self._changed)
@@ -329,6 +337,17 @@ class EmcTestDialog(QDialog):
         w.setCurrentText(now)
         return w
 
+    def _sides(self, *_) -> None:
+        """The four sides around the axis that points up, in the order in which the turntable shows them. The choice stays where it can."""
+        up = self.up.currentData()
+        R, now = EM.axes(up, up), EM.axis_name(EM.axes(up, self.front.currentData() or self.base["Front"])[:, 0])
+        self.front.blockSignals(True)
+        self.front.clear()
+        for v in (R[:, 0], R[:, 1], -R[:, 0], -R[:, 1]):
+            self.front.addItem(f"{EM.axis_name(v)} side at 0 deg", EM.axis_name(v))
+        self.front.setCurrentIndex(self.front.findData(now))
+        self.front.blockSignals(False)
+
     def _changed(self, *_) -> None:
         turn = self.turn.currentData()
         lo, hi, rise = self.antenna.currentData()
@@ -336,7 +355,8 @@ class EmcTestDialog(QDialog):
         for w, on in ((self.step, turn == OWN), (self.first, turn != ""), (self.table, ground), (self.antenna, ground)):
             self._form.setRowVisible(w, on)
         new = {**self.base, "Limit": self.standard.currentData(), "Distance": self.distance.currentText().strip(), "Up": self.up.currentData(),
-               "Site": self.floor.currentData(), "TableHeight": self.table.text().strip(), "ScanStart": lo, "ScanStop": hi, "HeightStep": rise,
+               "Front": self.front.currentData(), "Site": self.floor.currentData(), "TableHeight": self.table.text().strip(),
+               "ScanStart": lo, "ScanStop": hi, "HeightStep": rise,
                "AngleStep": self.step.text().strip() if turn == OWN else turn, "AngleStart": self.first.text().strip() or "0deg"}
         try:
             site = EM.Site(new, self.doc.evaluator())

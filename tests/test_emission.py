@@ -386,11 +386,18 @@ def test_dipole_over_the_metal_floor(p, f):
             assert abs(20 * np.log10(a / b)) < 0.5
 
 
-def test_axis_that_points_up_turns_the_board():
-    for up in ("+Z", "-Z", "+X", "-X", "+Y", "-Y"):
-        R = EM.Site(_site(Up=up), EV).R
-        assert np.linalg.det(R) == pytest.approx(1) and np.allclose(R.T @ R, np.eye(3))
-        assert R["XYZ".index(up[1]), 2] == (1 if up[0] == "+" else -1)
+def test_how_the_board_lies():
+    """One axis points up, one side to the antenna. A side that points up or down gives way to the next one."""
+    ways = ("+Z", "-Z", "+X", "-X", "+Y", "-Y")
+    for up in ways:
+        for front in ways:
+            R = EM.Site(_site(Up=up, Front=front), EV).R
+            assert np.linalg.det(R) == pytest.approx(1) and np.allclose(R.T @ R, np.eye(3))         # turned, not mirrored
+            assert EM.axis_name(R[:, 2]) == up
+            assert EM.axis_name(R[:, 0]) == (front if front[1] != up[1] else "+Y" if up[1] == "X" else "+X")
+    old = _site()
+    del old["Front"]                                        # a setup of an older file
+    assert np.array_equal(EM.Site(old, EV).R, np.eye(3))
 
 
 def test_limits():
@@ -815,6 +822,21 @@ def test_measured_angles_are_marked_and_the_whole_turn_stays(two):
     k = int(np.argmin(abs(lab["freq"] - 110e6)))
     assert np.interp(b["measured"], b["Azimuth"], b["Emission"]).max() == pytest.approx(lab["Emission"][k], abs=0.02)
     assert sum(lab["shares"](k).values()) == pytest.approx(100, abs=0.1)
+
+
+def test_side_that_faces_the_antenna(two):
+    """Another side in front moves the scale of the angles by 90 deg. What the whole turn shows stays the same."""
+    p, d, st = two
+    _drive(d, "2A", "1A")
+    at = lambda **x: EM.emission(st, d, d.evaluator(p), "Sweep", _site(Up="+X", **x))  # noqa: E731
+    y, z = at(Front="+Y"), at(Front="+Z")                   # with X up the order is Y, Z, -Y, -Z
+    assert y["Emission"] == pytest.approx(z["Emission"], abs=0.02) and np.ptp(y["over_azimuth"](110e6)["Emission"]) > 3
+    a, b = y["over_azimuth"](110e6), z["over_azimuth"](110e6)
+    for k in ("EmissionHorizontal", "EmissionVertical", "EmissionAllAngles", "Emission_P1"):
+        assert b[k][:271] == pytest.approx(a[k][90:], abs=0.02) and b[k][270:] == pytest.approx(a[k][:91], abs=0.02)
+    # one angle: the side in front, or the other one and a quarter turn
+    one, turned, other = at(Front="+Z", AngleStep="360deg"), at(Front="+Y", AngleStep="360deg", AngleStart="90deg"), at(Front="+Y", AngleStep="360deg")
+    assert one["Emission"] == pytest.approx(turned["Emission"], abs=0.02) and np.max(np.abs(one["Emission"] - other["Emission"])) > 1
 
 
 def test_harmonics_within_the_bandwidth_add_up(loop):

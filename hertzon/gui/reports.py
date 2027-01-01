@@ -3170,11 +3170,11 @@ class ReportWindow(QWidget):
         r, p = data["emission"], data["setup"].props
         if "angle" in data:
             a, h = data["angle"], self.report.props.get("height")
-            k, at = int(np.argmax(a["Emission"])), a["measured"]
+            k, at, R = int(np.argmax(a["Emission"])), a["measured"], EM.axes(p["Up"], p["Front"])
             text = f"{a['freq'] / 1e6:.6g} MHz, {p['Distance']}, {p['Site'].lower()}, " + (
                 f"antenna at {a['AntennaHeight'][0]:.4g} m. " if h else "the highest of all antenna heights. ") + \
-                f"Highest: {a['Emission'][k]:.1f} dBµV/m at {a['Azimuth'][k]:.4g} deg. At 0 deg the {p['Up'][1]} axis points up and " \
-                f"the {dict(X='Y', Y='Z', Z='X')[p['Up'][1]]} axis to the antenna. EmissionAllAngles: the highest over all elevations."
+                f"Highest: {a['Emission'][k]:.1f} dBµV/m at {a['Azimuth'][k]:.4g} deg. At 0 deg the {EM.axis_name(R[:, 0])} side of the board " \
+                f"faces the antenna, {EM.axis_name(R[:, 2])} points up. EmissionAllAngles: the highest over all elevations."
             if at is not None:
                 text += f" At the {len(at)} measured angle{'s' * (len(at) > 1)} (dots): {np.interp(at, a['Azimuth'], a['Emission']).max():.1f} dBµV/m."
             if a["Ringing"].max() > 0:
