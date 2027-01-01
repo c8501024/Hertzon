@@ -180,9 +180,9 @@ def test_example_files_are_current(tmp_path, maker):
         assert stored == made, p.name
 
 
-def drawn(d: Design, *names: str) -> tuple[Evaluator, dict]:
+def drawn(d: Design, *names: str, project: Project | None = None) -> tuple[Evaluator, dict]:
     K.ensure_gmsh("hertzon_test")
-    ev = scaling.enlarged(d, d.evaluator())
+    ev = scaling.enlarged(d, d.evaluator(project))
     ctx, tess = K.draw(d, ev, list(names) or K.model_names(d))
     assert not ctx.errors
     return ev, tess
@@ -192,8 +192,9 @@ def drawn(d: Design, *names: str) -> tuple[Evaluator, dict]:
 def test_examples_are_valid(file):
     p = Project.load(EXAMPLES / file)
     for d in p.designs:
-        _, tess = drawn(d)
-        assert not [c for c in validate(p, d, tess) if c.level in ("error", "warning")]
+        if d.kind == "3d":
+            _, tess = drawn(d, project=p)
+            assert not [c for c in validate(p, d, tess) if c.level in ("error", "warning")]
         assert d.reports and all(t for r in d.reports for t in r.traces)
 
 

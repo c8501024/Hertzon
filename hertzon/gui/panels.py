@@ -187,7 +187,7 @@ class PropertiesPanel(QWidget):
         info = CK.TYPES[comp.type]
         self.target = ("component", name)
         self.title.setText(f"{name} ({info.label})")
-        hidden = ("Thumbnail", "PortNames", "Ports")
+        hidden = ("Thumbnail", "PortNames", "Ports", *CK.unused_values(des, comp, self.doc.project))
         subs = tuple(c.name for c in des.components if c.type == "SUBST")
         length = {"W", "S", "L", "H", "T", "W1", "W2", "W3", "W4", "Di", "Do", "G", "D", "P", "Radius"}
         # the roughness models as on a Finite Conductivity boundary, only the values of the chosen one
@@ -199,6 +199,9 @@ class PropertiesPanel(QWidget):
                 continue
             if k == "Subst":
                 props.append(schema.P(k, "choice", "", label="Substrate", choices=subs or ("",)))
+            elif k == "Design" and comp.type == "WGUIDE":
+                names = CK.waveguide_designs(self.doc.project)
+                props.append(schema.P(k, "choice", "", label="Index from", choices=("", *names), shown={"": "Neff and Ng"}))
             elif k == "Backed":
                 props.append(schema.P(k, "choice", "False", label="Ground under the substrate",
                                       choices=("False", "True")))

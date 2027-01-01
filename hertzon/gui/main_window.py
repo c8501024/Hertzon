@@ -1156,6 +1156,17 @@ class MainWindow(QMainWindow):
         part(g, "TLOC")
         part(g, "TLSC")
 
+        # ---- Photonics: guided light (hertzon/solver/photonics.py)
+        pg = rb.page("Photonics")
+        g = pg.group("Waveguides")
+        part(g, "WGUIDE", True)
+        part(g, "PHASE", True)
+        g = pg.group("Splitters")
+        part(g, "DCOUPLER", True)
+        part(g, "YSPLIT", True)
+        g = pg.group("Fibre")
+        part(g, "GCOUPLER", True)
+
         # ---- Nonlinear: Hertzon's schematic and linear network; ngspice gives the bias point and the device
         # small-signal admittances, circuitRF the harmonic balance (see hertzon/solver/nonlinear.py)
         pg = rb.page("Nonlinear")
@@ -5549,7 +5560,8 @@ class MainWindow(QMainWindow):
             if not self.file_save():
                 return
         dock = getattr(self, "_circuit_tuning_dock", None)
-        if dock is None:
+        new = dock is None
+        if new:
             panel = CircuitTuningPanel(self, setup, sweep)
             dock = self._circuit_tuning_dock = self._dock("Circuit Tuning", panel, Qt.RightDockWidgetArea)
 
@@ -5563,6 +5575,8 @@ class MainWindow(QMainWindow):
             dock.widget().select(setup, sweep)
         dock.show()
         dock.raise_()
+        if new:                                 # as wide as it needs: the reports beside it show the tuned curves
+            self.resizeDocks([dock], [dock.sizeHint().width()], Qt.Horizontal)
 
     def compute_tuning(self, setup: str, sweep: str, variables: list[str], points: int) -> str:
         """Queue the tuning model of a sweep (reuses the adaptive mesh); returns the job key, '' if not."""

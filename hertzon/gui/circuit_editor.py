@@ -33,6 +33,7 @@ INKC = QColor(INK)
 PIN = QColor("#1d4f91")
 WIRE = QColor("#1f6f3f")
 COPPER = QColor("#c9952f")
+CORE, CLADDING = QColor("#3b6fd4"), QColor("#dfe8f7")       # a waveguide
 SUBSTRATE = QColor("#dfe6d0")
 FILL = QColor("#e9f1fb")
 # model state of an N-port block (solver.circuit.block_state): frame, fill, band text, mark
@@ -48,7 +49,8 @@ SIZES = {"GND": (24, 28), "MVIA": (28, 44), "PORT": (26, 80), "LABEL": (20, 20),
          "MTEE": (60, 40), "MCORN": (60, 60), "MMBEND": (60, 60), "MCURVE": (60, 60), "MSTEP": (60, 22), "MGAP": (60, 18),
          "MCROSS": (60, 60), "SLIN": (80, 24), "CPWLIN": (80, 26), "COAX": (80, 22), "SUBST": (80, 46), "SRLC": (80, 20), "PRLC": (80, 40),
          "ATTEN": (60, 24), "DCBLOCK": (60, 44), "DCFEED": (60, 44), "VDC": (28, 60), "IDC": (28, 60),
-         "SPICELIB": (80, 46)}
+         "SPICELIB": (80, 46), "WGUIDE": (80, 20), "PHASE": (60, 26), "DCOUPLER": (80, 40), "YSPLIT": (60, 40),
+         "GCOUPLER": (60, 30)}
 
 
 def snap(v: float) -> int:
@@ -190,6 +192,8 @@ def paint_symbol(p: QPainter, c: CK.Component, pen: QPen, img: QImage | None = N
         p.setBrush(QColor("#ffffff"))
         p.drawRect(QRectF(-20, -12, 40, 24))
         _small_text(p, QRectF(-20, -12, 40, 24), "dB")
+    elif t in CK.PHOTONIC_TYPES:
+        _photonic(p, t)
     elif t == "GND":
         p.drawLine(0, -10, 0, 0)
         _ground(p, 0)
@@ -418,8 +422,53 @@ def _model_frame(p: QPainter, c: CK.Component, w: float, h: float, state: str, p
     p.restore()
 
 
-def value_lines(c: CK.Component) -> list[str]:
-    """The values shown next to a part."""
+def _photonic(p: QPainter, t: str) -> None:
+    """The symbol of a photonic part: its waveguide cores in blue, for a wavelength part in their cladding."""
+    ink = p.pen()
+    core = QPen(CORE, 4, Qt.SolidLine, Qt.FlatCap, Qt.RoundJoin)
+
+    def guide(*pts):
+        """A core through the points, horizontal at each of them."""
+        path = QPainterPath(QPointF(*pts[0]))
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            path.cubicTo((x0 + x1) / 2, y0, (x0 + x1) / 2, y1, x1, y1)
+        p.drawPath(path)
+    if t == "WGUIDE":
+        p.setBrush(CLADDING)
+        p.drawRect(QRectF(-30, -9, 60, 18))
+        p.setPen(core)
+        guide((-40, 0), (40, 0))
+    elif t == "PHASE":
+        p.setPen(core)
+        guide((-30, 0), (30, 0))
+        p.setPen(ink)
+        p.setBrush(QColor("#ffffff"))
+        p.drawEllipse(QPointF(0, 0), 12, 12)
+        _small_text(p, QRectF(-12, -12, 24, 24), "\u03c6", 11)
+    elif t == "DCOUPLER":
+        p.setPen(core)
+        for s in (-1, 1):
+            guide((-40, 10 * s), (-16, 4 * s), (16, 4 * s), (40, 10 * s))
+    elif t == "YSPLIT":
+        p.setPen(core)
+        for s in (-1, 1):
+            guide((-30, 0), (-10, 0), (30, 10 * s))
+    else:                                       # grating coupler: teeth at the end of a taper, the fibre above them
+        p.setPen(Qt.NoPen)
+        p.setBrush(CORE)
+        p.drawPolygon(QPolygonF([QPointF(30, -2), QPointF(8, -9), QPointF(8, 9), QPointF(30, 2)]))
+        for x in (-14, -7, 0):
+            p.drawRect(QRectF(x, -9, 4, 18))
+        p.setPen(ink)
+        p.drawLine(-30, 0, -20, 0)
+        p.setBrush(QColor("#ffffff"))
+        p.drawEllipse(QPointF(-22, 0), 4, 4)
+    p.setPen(ink)
+    p.setBrush(Qt.NoBrush)
+
+
+def value_lines(c: CK.Component, light: bool = False) -> list[str]:
+    """The values shown next to a part. light: in a circuit of guided light a port has no impedance."""
     p = c.props
     t = c.type
     if t in ("R", "L", "C"):
@@ -428,9 +477,19 @@ def value_lines(c: CK.Component) -> list[str]:
         return [f"R={p.get('R')}  L={p.get('L')}  C={p.get('C')}"]
     if t == "PORT":
         num = p.get("Num", "").strip()
-        return [(f"Num={num}  " if num else "") + f"Z={p.get('Z0')}"]
-    if t == "ATTEN":
+        shown = [f"Num={num}"] if num else []
+        return ["  ".join(shown if light else [*shown, f"Z={p.get('Z0')}"])]
+    if t in ("ATTEN", "YSPLIT"):
         return [p.get("Loss", "")]
+    if t == "WGUIDE":
+        index = p.get("Design", "") or f"neff={p.get('Neff')}  ng={p.get('Ng')}"
+        return [f"L={p.get('L')}  {p.get('Alpha')} dB/cm", index]
+    if t == "PHASE":
+        return [p.get("Phase", "")]
+    if t == "DCOUPLER":
+        return [f"K={p.get('K')}"]
+    if t == "GCOUPLER":
+        return [f"{p.get('Loss')} at {p.get('Lambda')}", f"BW={p.get('BW')}"]
     if t in ("TLIN", "TLOC", "TLSC"):
         return [f"Z={p.get('Z0')}  E={p.get('E')}", f"F={p.get('F')}"]
     if t in ("MLIN", "MLOC", "MLSC", "SLIN"):
@@ -574,7 +633,7 @@ class ComponentItem(QGraphicsItem):
         w, h = body_size(c)
         if c.rot % 180:
             w, h = h, w
-        lines = value_lines(c)
+        lines = value_lines(c, self.editor.light)
         if c.type == "LABEL":
             text = c.props.get("Net", "")
             tw = fm.horizontalAdvance(text) + 8
@@ -924,6 +983,7 @@ class CircuitEditor(QWidget):
         self.library: PartLibrary | None = None
         self.scene = QGraphicsScene(self)
         self._rebuilding = False
+        self.light = False                          # a circuit of guided light: its ports show no impedance
         self.scene.selectionChanged.connect(self._selection_changed)
         self.scene.setSceneRect(-3000, -3000, 6000, 6000)
         lay = QVBoxLayout(self)
@@ -976,6 +1036,7 @@ class CircuitEditor(QWidget):
         self._ghost = None
         self._dragging_wires, self._drag_extra = None, []
         self._rebuilding = True
+        self.light = CK.guided_light(self.des, self.doc.project)
         self.scene.clear()
         for i, w in enumerate(self.des.wires):
             self.scene.addItem(WireItem(i, w))
@@ -1172,6 +1233,8 @@ class CircuitEditor(QWidget):
             # the first microstrip or stripline brings its substrate along
             self.des.components.append(CK.Component(c.props.get("Subst", "Sub1"), "SUBST", x, y - 120, 0,
                                                     dict(CK.TYPES["SUBST"].props)))
+        if ctype in CK.PHOTONIC_TYPES and CK.optical_sweep(self.des):
+            self.hint.setText("The sweep of this circuit now runs from 1500 to 1600 nm (Simulation > Sweep).")
         self._commit()
         return c
 
@@ -1183,6 +1246,10 @@ class CircuitEditor(QWidget):
         except KeyError:
             return
         if getattr(src, "kind", "3d") != "3d" or design == self.des.name:
+            return
+        from ..solver.photonics import is_cross_section
+        if is_cross_section(self.doc.project, src):         # only the modes of a waveguide: a length of it
+            self.place("WGUIDE", x, y, {"Design": design})
             return
         sols = em_solutions(self.doc.project, design)
         sol = next((s for s in sols if "LastAdaptive" not in s), sols[0] if sols else "")
@@ -1199,10 +1266,14 @@ class CircuitEditor(QWidget):
                                 CK.CIRCUIT_MODEL: cm})
         if not sols:
             self.hint.setText(f"{design} is not solved yet: analyze it before the circuit.")
+        else:
+            from ..solver.photonics import sweep_of_block
+            sweep_of_block(self.doc.project, self.des)
 
     def import_project_files(self, paths: list[str], x: int, y: int) -> list[str]:
         """Hertzon project files dropped on the schematic: their 3D designs are copied into this project (with
-        their results) and placed as 3D design blocks, one below the other. Returns the new block names."""
+        their results) and placed as 3D design blocks (the cross-section of a waveguide as a length of it), one below
+        the other. Returns the names of the new parts."""
         from ..model.circuit_embed import import_3d_designs
         self.doc.checkpoint()
         self._importing = True
@@ -1218,7 +1289,7 @@ class CircuitEditor(QWidget):
                 for n in names:
                     before = {c.name for c in self.des.components}
                     self.add_em_block(n, x, y + 120 * len(made))
-                    made += [c.name for c in self.des.components if c.name not in before and c.type == "EM"]
+                    made += [c.name for c in self.des.components if c.name not in before]
         finally:
             self._importing = False
         self.doc.commit("all", geometry=False)
@@ -1481,6 +1552,7 @@ class CircuitEditor(QWidget):
                 self._model_actions(m, it.comp)
             if it.comp.type == "EM":
                 m.addAction("Update ports and picture", lambda: self.update_block(it.comp.name))
+            if it.comp.props.get("Design"):
                 m.addAction("Open 3D design", lambda: self.doc.set_design(it.comp.props.get("Design", "")))
             m.addAction("Rotate (R)", self.rotate_selected)
             m.addAction("Mirror (M)", self.mirror_selected)
@@ -1517,11 +1589,15 @@ LABELS = {"Z0": "Impedance Z0", "E": "Electrical length", "F": "at frequency", "
           "Do": "Outer diameter", "Subst": "Substrate", "Net": "Net name", "Loss": "Attenuation",
           "W1": "Width W1 (main line)", "W2": "Width W2 (main line)", "W3": "Width W3 (branch)", "W4": "Width W4",
           "Backed": "Ground under the substrate", "D": "Via diameter D", "N": "Number of vias N",
-          "P": "Pitch P (centre to centre)"}
+          "P": "Pitch P (centre to centre)", "Design": "Index from", "Neff": "Effective index", "Ng": "Group index",
+          "Lambda": "at the wavelength", "Alpha": "Loss (dB/cm)", "Phase": "Phase", "K": "Coupled power K (0 to 1)",
+          "BW": "3 dB bandwidth"}
 
 
 # the rows of the surface roughness and the model each one belongs to ("": always shown)
 ROUGH_ROWS = {"RoughnessModel": "", "Roughness": "Hammerstad-Jensen", "NoduleRadius": "Huray", "SurfaceRatio": "Huray"}
+
+INDEX_ROWS = ("Neff", "Ng", "Lambda")           # of a waveguide without a solved design
 
 CALC_TYPES = ("MLIN", "MLOC", "MLSC", "SLIN")
 
@@ -1606,6 +1682,14 @@ class ComponentDialog(QDialog):
                     e.setEditable(True)
                     e.addItems([o.name for o in doc.design.components if o.type == "SUBST"])
                     e.setCurrentText(comp.props.get(k, default))
+                elif k == "Design":
+                    e = QComboBox()
+                    e.addItem("the values below", "")
+                    for d in CK.waveguide_designs(doc.project):
+                        e.addItem(f"3D design {d}", d)
+                    if comp.props.get(k) and e.findData(comp.props[k]) < 0:
+                        e.addItem(f"3D design {comp.props[k]} (not in the project)", comp.props[k])
+                    e.setCurrentIndex(max(e.findData(comp.props.get(k, default)), 0))
                 elif k in ("Backed", "RoughnessModel"):
                     e = QComboBox()
                     e.addItems(["False", "True"] if k == "Backed" else ["Hammerstad-Jensen", "Huray"])
@@ -1617,8 +1701,13 @@ class ComponentDialog(QDialog):
                     e.setToolTip(HELP[k])
                 self.fields[k] = e
                 form.addRow(LABELS.get(k, k), e)
+            self._form = form
+            if comp.type == "PORT" and CK.guided_light(doc.design, doc.project):
+                form.setRowVisible(self.fields["Z0"], False)
+            if "Design" in self.fields:
+                self.fields["Design"].currentIndexChanged.connect(self._show_index)
+                self._show_index()
             if "RoughnessModel" in self.fields:
-                self._form = form
                 self.fields["RoughnessModel"].currentTextChanged.connect(self._show_rough)
                 self._show_rough()
         lay.addLayout(form)
@@ -1635,8 +1724,14 @@ class ComponentDialog(QDialog):
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
 
+    def _show_index(self, *_) -> None:
+        for k in INDEX_ROWS:
+            self._form.setRowVisible(self.fields[k], not self._unused(k))
+
     def _unused(self, k: str) -> bool:
-        """A value of the roughness model that is not chosen."""
+        """A value of the roughness model that is not chosen, or an index that a solved design gives."""
+        if k in INDEX_ROWS:
+            return bool(self._text(self.fields["Design"]))
         model = ROUGH_ROWS.get(k)
         return bool(model) and self._text(self.fields["RoughnessModel"]) != model
 
@@ -1757,7 +1852,9 @@ class ComponentDialog(QDialog):
             self.file.setText(path)
 
     def _text(self, e) -> str:
-        return (e.currentText() if isinstance(e, QComboBox) else e.text()).strip()
+        if isinstance(e, QComboBox):
+            return (e.currentText() if e.currentData() is None else e.currentData()).strip()
+        return e.text().strip()
 
     def _ok(self) -> None:
         if getattr(self, "model", None) is not None and self.model.currentData() == CK.MODEL_CIRCUIT \
@@ -1766,7 +1863,7 @@ class ComponentDialog(QDialog):
             return
         ev = self.doc.design.evaluator(self.doc.project)
         for k, e in self.fields.items():
-            if k in ("Subst", "Net", "RoughnessModel") or (k == "Num" and not self._text(e)) or self._unused(k):
+            if k in ("Subst", "Net", "RoughnessModel", "Design") or (k == "Num" and not self._text(e)) or self._unused(k):
                 continue
             text = self._text(e).replace("dB", "") if k == "Loss" else self._text(e)
             msg = ev.check(text)

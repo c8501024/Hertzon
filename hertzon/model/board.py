@@ -36,7 +36,7 @@ from .kicad import KicadError
 BOARD = "Board"                      # circuit design setting: the board (JSON)
 NOT_ON_BOARD = ("GND", "LABEL", "SUBST", "SPICELIB")
 SKIPPED = {"ATTEN": "an attenuator has no layout", "COAX": "a coaxial line has no planar layout",
-           "DCFEED": "an ideal DC feed has no layout"}
+           "DCFEED": "an ideal DC feed has no layout", **dict.fromkeys(CK.PHOTONIC_TYPES, "a photonic part has no layout")}
 GAP_MM = 1.0                         # gap of a lumped part without a footprint
 TOL = 1e-4                           # mm: pins closer than this meet
 

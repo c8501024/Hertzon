@@ -22,6 +22,11 @@ the GitHub release notes.
   - Radiation and PML end a model in its own material, such as the glass around a silicon core. Validate warns when light that a
     bend or a splitter radiates cannot leave the model.
   - The AI assistants know how such a model is built, and read the effective and group index of the modes over the wavelength.
+- **Circuits of guided light:** the tab **Photonics** of a circuit design has a waveguide, a phase shifter, a directional coupler, a
+  1x2 splitter and a grating coupler. A solved cross-section gives a waveguide its index over the wavelength, and a solved 3D
+  component is a block between them. Interferometers and filters are solved in about a second and tuned with sliders, and a ring too
+  large for 3D is made of its coupling region and waveguides ([docs](docs/PHOTONICS.md#circuits-of-components)). Two more
+  examples: `Photonics_Interferometer` and `Photonics_LargeRing`.
 - **Radiated emission of power boards (experimental):** the field of a switching converter at 10 m, 3 m or any other distance against
   the limit line of EN 55032, EN 55011, EN IEC 61000-6-3 and -6-4, FCC Part 15 or your own, each with its use, such as
   *(industrial)*. Right-click **Results > EMC Test...**, choose the standard, the distance and how the board lies on the table (with a
