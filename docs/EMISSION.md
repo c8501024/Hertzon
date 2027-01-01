@@ -57,12 +57,17 @@ What it does well is to compare variants of one board: which layout, edge or cap
 
 ## The EMC test
 
-Right-click **Results** in the project tree and choose **EMC Test...**. Choose the standard, 3 m or 10 m, how the board lies on the
-wooden table (flat, turned over or standing on one of its sides), and whether the table turns once around, as in the standard, or the
-laboratory measures at fixed angles only: four of them are 0, 90, 180 and 270° unless you enter another first one. The picture shows the
-test site with these choices: from the side the distance, the table, the height of the antenna and the reflection on the floor, from above
-the measured angles in red. **OK** makes the emission setup and the checked reports.
-To change them later, right-click the setup under Radiation > **EMC Test (Picture)...**.
+Right-click **Results** in the project tree and choose **EMC Test...**. Choose the standard and 3 m or 10 m, and place the board:
+
+- **Board on the table**: flat, turned over or standing on one of its sides, as the axis of the model that points up.
+- **Facing the antenna**: the side of the board that points to the antenna while the turntable is at 0°. All angles count from there.
+- **Turntable**: once around, as in the standard, or fixed angles only, if the laboratory measures so. Four of them are 0, 90, 180 and 270°
+  unless you enter another first one.
+
+The picture shows the test site with these choices, and your board as it lies on the table: from the side the distance, the height of the
+antenna and the reflection on the floor, from above the side to the antenna and the measured angles in red. The distances are not to scale.
+**OK** makes the emission setup and the checked reports. To change them later, right-click the setup under Radiation > **EMC Test
+(Picture)...**.
 
 ![The EMC test](tutorial/emc_test.png)
 
@@ -268,8 +273,8 @@ which. Right-click a peak in the report for the surface current or the pattern a
 - **Frequencies**: the sweep has a step of 10 MHz, and what lies between is interpolated. A resonance of the copper areas can be narrower. The option
   *More frequencies at narrow resonances* of the sweep, which *EMC Test...* sets for a board, adds frequencies there. On a board of 160 × 99 mm the peak
   at 302 MHz was 3.2 dB too low without them; with 25 more the level agrees with a sweep of 1,941 frequencies within 0.2 dB everywhere.
-- **Margin**, **AntennaHeight** and **Azimuth** as further quantities. Azimuth 0 is the x axis of the board (with *Axis pointing
-  up* +Z).
+- **Margin**, **AntennaHeight** and **Azimuth** as further quantities. At azimuth 0 the side under *Facing the antenna* points to it,
+  +X unless you choose another one.
 
 ## All angles
 
@@ -321,8 +326,9 @@ the half bridge makes a new resonance near 0.95 GHz, and the margin falls from 2
 
 - **Over the Turntable Angle (Plot)** shows the level of one harmonic while the board turns, for all antenna heights or for the one
   you enter. Right-click a peak in the frequency plot to open it for this peak. **Export** gives the values as a table.
-- At 0° the x axis of the board points to the antenna (with *Axis pointing up* +Z). The angle grows from the x to the y axis. If
-  your turntable counts the other way, compare with 360° minus the angle.
+- At 0° the side of the board under **Facing the antenna** points to the antenna: choose the one that did in the laboratory. The angle
+  grows counterclockwise, seen from above: with +X in front and +Z up, the +Y side faces the antenna at 90°. If your turntable counts the
+  other way, compare with 360° minus the angle.
 - Some laboratories measure at one or four fixed angles only and take the highest value. Enter **Turntable step** 360deg for one
   angle or 90deg for four, 0, 90, 180 and 270°. If they begin elsewhere, enter the **First turntable angle**, and if the heights are
   fixed as well the **Antenna height step**.

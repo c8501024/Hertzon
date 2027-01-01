@@ -24,12 +24,12 @@ the GitHub release notes.
   - The AI assistants know how such a model is built, and read the effective and group index of the modes over the wavelength.
 - **Radiated emission of power boards (experimental):** the field of a switching converter at 10 m, 3 m or any other distance against
   the limit line of EN 55032, EN 55011, EN IEC 61000-6-3 and -6-4, FCC Part 15 or your own, each with its use, such as
-  *(industrial)*. Right-click **Results > EMC Test...**, choose the standard, the distance and how the board lies on the table (with a
-  picture of the test site), and Hertzon makes the setup and the reports: every harmonic as at the test site and in all directions,
-  the level over the angle of the turntable, polar cuts, how much each source such as a half bridge radiates, and the highest peaks. The
-  emission can be drawn in 3D around the model, and with Planar MoM the magnetic field some millimetres over the board. It is
-  an estimate for the board alone, without cables and enclosure, and no proof of compliance. Four example projects from a drawn half
-  bridge to a real motor controller, tutorial chapters 20 to 22, [docs/EMISSION.md](docs/EMISSION.md).
+  *(industrial)*. Right-click **Results > EMC Test...**, choose the standard, the distance, how the board lies on the table and which side
+  faces the antenna (a picture shows your board at the test site), and Hertzon makes the setup and the reports: every harmonic as at the
+  test site and in all directions, the level over the angle of the turntable, polar cuts, how much each source such as a half bridge
+  radiates, and the highest peaks. The emission can be drawn in 3D around the model, and with Planar MoM the magnetic field some
+  millimetres over the board. It is an estimate for the board alone, without cables and enclosure, and no proof of compliance. Four
+  example projects from a drawn half bridge to a real motor controller, tutorial chapters 20 to 22, [docs/EMISSION.md](docs/EMISSION.md).
 - **Ringing that is not known:** most half bridges ring after an edge, which typically adds 10 dB around the frequency of the ringing. As long as
   nobody has entered it, the reports show this as a light red area above the emission, and the verdict names the ringing frequencies that would
   take the board over the limit. With a measured waveform the area is gone.
