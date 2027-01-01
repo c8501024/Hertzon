@@ -64,7 +64,8 @@ Results per port mode, in reports, Output Variables and Solution Data:
 **Port Field Display** shows the fields of the modes. Their names say how they are polarized and give the index, for example
 "P1 M1 (hybrid, 99 % E along x, even in x, even in z, n_eff 2.4587)" for the quasi-TE mode of a chip in the xy plane. *Even*
 and *odd* describe the main component of E: in the mode of a coupler that is even in x both guides are in phase. The impedance
-Zo of such a mode is its wave impedance, because there is no pair of conductors for a voltage.
+Zo of such a mode is its wave impedance, unless the port has an Integration Line for a voltage. Metal may end on the port
+face as well, for example a heater above the core.
 
 The coupling length of a directional coupler follows from the ports alone: with two modes on the cross-section of both
 strips, L = λ / (2 (n<sub>1</sub> − n<sub>2</sub>)).
@@ -101,7 +102,8 @@ wavelength takes about as long):
 | 20 µm | 52,000 | 30 s | 3.8 GB |
 | 40 µm | 103,000 | 55 s | 7.1 GB |
 
-Components of some ten µm are practical on a desktop computer, a ring of 100 µm is not.
+Components of some ten µm are practical on a desktop computer. The ring of the example with a radius of 5 µm instead of 2.5 µm
+has 136,000 tetrahedra and takes 11.6 GB and about a minute per wavelength. A ring of 100 µm is too large.
 
 **Resonators** need an *Interpolating* sweep with fine steps. It solves as many wavelengths as it takes to find the resonances, in
 the example of the ring (60,000 tetrahedra, about 6 min) 25 for 1500 to 1600 nm in steps of 0.1 nm.

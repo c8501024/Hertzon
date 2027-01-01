@@ -354,6 +354,42 @@ def test_strip_waveguide_carries_its_mode_without_loss(tmp_path):
     assert 0.3 < np.abs(f["E_0_1"]).max() / np.abs(port["E_1_1_0"]).max() < 3
 
 
+def test_heater_above_the_waveguide(tmp_path):
+    """Two metals on the port face, as a heater and a plane below, are not the two conductors of a line: the port absorbed the
+    light with one impedance for its whole face, and the search for the impedance between the metals did not end."""
+    def heated(d, st):
+        d.variables["len"] = "0.4um"
+        for name, z in (("Heater", "1.1um"), ("Plane", "-1.25um")):
+            d.add_object("CreateBox", name=name, material="copper", Position=f"-0.5um,0um,{z}", XSize="1um", YSize="len",
+                         ZSize="0.1um")
+        st.props["MaximumPasses"] = "1"
+        st.sweeps.clear()
+    s = run(tmp_path, "Strip", heated).sparams("LastAdaptive")
+    assert abs(s["S"][0, 1, 0]) == pytest.approx(1, abs=2e-3) and abs(s["S"][0, 0, 0]) < 0.01
+    assert effective_index(s)[0, 0].real == pytest.approx(2.446, abs=0.004)
+
+
+def test_ports_side_by_side(tmp_path, maker, capsys):
+    """Each port of a crossing touches two other ports. They counted as the two conductors of a line as well."""
+    p = Project("P")
+    d = p.designs[0]
+    d.name, d.units = "D", "um"
+    maker["solid"](d, "Cladding", "silica_optical", Position="-1um,-1um,0um", XSize="2um", YSize="2um", ZSize="0.7um")
+    for name, x, y in (("Along_X", "1um", "0.225um"), ("Along_Y", "0.225um", "1um")):
+        maker["solid"](d, name, "silicon_optical", Position=f"-{x},-{y},0um", XSize=f"2*{x}", YSize=f"2*{y}", ZSize="0.11um")
+    for i, (x, axis, size) in enumerate((("-1um", "X", "YSize"), ("1um", "X", "YSize"), ("-1um", "Y", "XSize"),
+                                         ("1um", "Y", "XSize")), 1):
+        position = f"{x},-1um,0um" if axis == "X" else f"-1um,{x},0um"
+        maker["port"](d, i, Position=position, Axis=axis, ZSize="0.7um", **{size: "2um"})
+    maker["boundary"](d, "Open", "Radiation", "+z")
+    maker["boundary"](d, "Middle", "Symmetry", "-z", Type="Perfect H")
+    maker["setup"](d, "1550nm", "1500nm", "1600nm", "50nm", PortsOnly="True")
+    d.setups[0].sweeps.clear()
+    n = effective_index(solve(tmp_path, p, "D").sparams("LastAdaptive"))[0].real
+    assert np.ptp(n) < 0.01 and n.mean() == pytest.approx(2.35, abs=0.1)
+    assert capsys.readouterr().out.count("absorbed with the field of its mode") == 4
+
+
 def test_coupler_supermodes(tmp_path):
     """Two strips with a gap of 200 nm (in metres OpenCASCADE lost the bodies): the even mode, both guides in phase, has
     the higher index, the odd mode the lower one."""

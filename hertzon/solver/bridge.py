@@ -1519,11 +1519,9 @@ class Bridge:
              f"the largest one {self._fmt_line(a, b)}; set the Integration Line of the port to choose another")
         return Line.from_points(a, b, 101)
 
-    def hybrid_port(self, e: Assignment, tags: list[int]) -> bool:
-        """True for a wave port whose modes have both E_z and H_z: several dielectrics on the port face and no two
-        conductors (which would carry a quasi-TEM mode, as in a microstrip or coaxial line)."""
+    def port_dielectrics(self, tags: list[int]) -> set[str]:
+        """The materials on a port face that are no conductors. With two or more, the modes have both E_z and H_z."""
         import gmsh
-        from .terminals import port_conductors
         owner = {t: self.design.obj(n).material for t, (n, _) in self.volume_owners().items() if self.design.has_obj(n)}
         filling = set()
         for t in tags:
@@ -1536,11 +1534,7 @@ class Bridge:
                     filling.add("free space" if mat is None or mat.name in ("vacuum", "air") else mat.name)
                 except Exception:  # noqa: BLE001
                     filling.add(name)
-        if len(filling) < 2:
-            return False
-        if self._cond_faces is None:
-            self._cond_faces = self.terminal_conductor_faces()
-        return len(port_conductors(list(tags), self._cond_faces - {int(t) for t in tags})) < 2
+        return filling
 
     def mode_lines(self, e: Assignment, num: int, nmodes: int, zdef: str) -> None:
         """The Integration Lines of modes 2, 3, ... of a wave port (MODE_LINES): EMerge integrates every mode
@@ -1603,12 +1597,12 @@ class Bridge:
                     ZWAVE_PORTS.add(int(num))       # Zo = wave impedance of the mode (wave_impedance)
                 # the solver does not know Zwave: it computes Zpi (no line needed), replaced in the records
                 zdef = {"Zpv": "PV", "Zpi": "PI", "Zvi": "VI", "Zwave": "PI"}[zname]
-                if term is None and scaling.scale() != 1 and self.hybrid_port(e, tags):
+                if term is None and scaling.scale() != 1 and len(self.port_dielectrics(tags)) > 1:
+                    # also with metal on the face (a heater above the core): the light is not the wave between two metals
                     HYBRID_PORTS.add(int(num))
                     if zname == "Zpv" and not p.get("IntegrationLine", "").strip():
-                        ZWAVE_PORTS.add(int(num))       # no two conductors, no voltage: Zo = E_t / H_t
-                    info(f"Wave port '{e.name}': dielectric waveguide (no pair of conductors on the port face), "
-                         "absorbed with the field of its mode")
+                        ZWAVE_PORTS.add(int(num))       # no voltage: Zo = E_t / H_t
+                    info(f"Wave port '{e.name}': dielectric waveguide, absorbed with the field of its mode")
                 if nmodes > 1:
                     # several modes: every mode is absorbed with its own propagation constant (TE10 and TE01
                     # of a waveguide, even and odd mode of coupled lines), modes solved at every frequency
@@ -2074,7 +2068,7 @@ class Bridge:
         # Wave ports: Zo of TEM modes converged on a refined 2D copy of the port face (EMerge hertzon branch,
         # settings.mw_port_zo_refine); the 3D mesh and the port-normalized S-parameters stay the same
         if hasattr(self.m.settings, "mw_port_zo_refine"):
-            self.m.settings.mw_port_zo_refine = self.setup.props.get("ConvergePortZo", "True") == "True"
+            self.m.settings.mw_port_zo_refine = self.setup.props.get("ConvergePortZo", "True") == "True" and not HYBRID_PORTS
             try:
                 tol = float(self.setup.props.get("PortZoTolerance", "0.3"))
             except (TypeError, ValueError):
