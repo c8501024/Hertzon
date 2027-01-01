@@ -102,6 +102,16 @@ the GitHub release notes.
   **Solve Ports Only** every frequency has its own mode fields; those of the last frequency were shown for all.
 - **Solutions from the command line or the MCP server:** a solution of a design with ports or boundaries on faces no longer counts
   as outdated as soon as the window has drawn the design.
+- **Ports cut by a symmetry plane:** the **Impedance multiplier** of a Symmetry boundary is applied. Port impedances,
+  S-parameters and Zo of a half or quarter model are those of the full structure: enter 2 for a Perfect E plane (half of the
+  voltage) and 0.5 for a Perfect H plane (half of the current), and leave the port impedance as in the full model. It applies to
+  the lumped and wave ports the plane cuts, two planes multiply. The half dipole of the examples gives 72.4 ohm and S11 0.01 as
+  the full one. A cut port with the multiplier 1, the default, keeps its impedance as before and is named in a warning.
+  Up to now the multiplier had no effect, and the help named 2 for every plane. Projects of older versions keep their results:
+  their multiplier becomes 1 when they are opened, and the warning names the right value. The project file has version 3 for this.
+- **De-embedding of a lumped port cut by a symmetry plane:** the port simulation took the line behind the port as if it ended in
+  air at the plane. It is cut by the plane as well now, and gives the inductance and capacitance of the whole port, which are
+  also what *Manual* values stand for.
 
 ## 0.5.7 (2026-12-30)
 
