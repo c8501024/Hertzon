@@ -255,8 +255,8 @@ solves start immediately. On Linux without a desktop, run under `xvfb-run`.
 3. Select faces (**F**) or objects (**O**) and assign **Boundaries** (Perfect E/H, Finite
    Conductivity, Impedance, Lumped RLC, Radiation, PML, Symmetry) and **Excitations** (Wave Port,
    Lumped Port, Incident Plane Wave). With Symmetry boundaries a half or quarter model is enough for the
-   far field, which includes the mirror images; a port cut by the plane is still referred to the
-   impedance of the half port ([BACKLOG.md](BACKLOG.md)). Primary / Secondary (periodic) boundaries make
+   far field, which includes the mirror images; the impedance multiplier of the boundary (2 for Perfect E, 0.5 for
+   Perfect H) refers a port cut by the plane to the full structure. Primary / Secondary (periodic) boundaries make
    the model a unit cell of an infinite array, with the scan angle on the Secondary boundaries; Floquet
    ports above and below the cell excite and absorb the plane waves TE00 and TM00 and the grating modes.
    The **Lumped Elements** tab inserts chip resistors, inductors and capacitors (0201 to 1206 and RF

@@ -18,7 +18,8 @@ from .circuit import Component, Wire, from_dict as circuit_from_dict
 from .stackup import Stackup
 from .materials import Material, default_color, library_material, library_materials, normalize_color
 
-FILE_VERSION = 2     # 2: integration lines and U vectors in the coordinates of their object
+FILE_VERSION = 3     # 2: integration lines and U vectors in the coordinates of their object
+                     # 3: the solver applies the impedance multiplier of Symmetry boundaries
 
 
 def is_absolute_path(text: str) -> bool:
@@ -557,13 +558,26 @@ def design_from_dict(d: dict) -> Design:
     return des
 
 
+def _keep_port_impedances(des: Design) -> None:
+    """Before version 3 the impedance multiplier of a Symmetry boundary had no effect (#935). It becomes 1, so the
+    results stay as they were; the old value is kept for the key of the stored solutions (solver.keys)."""
+    for b in des.boundaries:
+        old = str(b.props.get("ImpedanceMultiplier") or "1").strip()
+        if b.kind == "Symmetry" and old != "1":
+            b.props.update(ImpedanceMultiplier="1", _ImpedanceMultiplier=b.props["ImpedanceMultiplier"])
+
+
 def project_from_dict(d: dict) -> Project:
     p = Project(name=d.get("name", "Project1"), designs=[])
     p.variables = dict(d.get("variables", {}))
     p.materials = [Material.from_dict(m) for m in d.get("materials", [])]
     p.designs = [design_from_dict(x) for x in d.get("designs", [])] or [Design()]
     p.open_design = str(d.get("open_design", "") or "")
-    if int(d.get("version", 1) or 1) < 2:
+    version = int(d.get("version", 1) or 1)
+    if version < 3:
+        for des in p.designs:
+            _keep_port_impedances(des)
+    if version < 2:
         from .objframe import migrate_global_points
         from ..kernel.occ import migrate_thicken_direction
         for des in p.designs:

@@ -6,7 +6,7 @@ import pytest
 
 from hertzon.model import lumped as LU
 from hertzon.model import objframe as OF
-from hertzon.model.design import Assignment, Command, FaceRef, Project, project_from_dict
+from hertzon.model.design import FILE_VERSION, Assignment, Command, FaceRef, Project, project_from_dict
 
 
 def _placed():
@@ -93,7 +93,7 @@ def test_older_files_are_converted():
     d.boundaries.append(Assignment("R1", "Lumped RLC", {"IntegrationLine": "x0,0,0;x0,2,0"}, objects=["T"]))
     d.variables["x0"] = "0.5"
     dd = p.to_dict()
-    assert dd["version"] == 2
+    assert dd["version"] == FILE_VERSION
     assert project_from_dict(dd).designs[0].excitations[0].props["IntegrationLine"] == "10.5,0,0;10.5,2,0"
     dd["version"] = 1
     q = project_from_dict(dd).designs[0]
