@@ -117,8 +117,11 @@ HELP: dict[str, str] = {
     "Exponent": "Grading exponent of the PML conductivity profile.",
     "MaxAttenuation": "Attenuation at the outer PML layer.",
     "Type": "Symmetry type: Perfect E (tangential E = 0) or Perfect H (tangential H = 0).",
-    "ImpedanceMultiplier": "Factor for port impedances when a symmetry plane cuts a port (2 for one plane). "
-                           "Not applied by the solver yet: a port cut by the plane is referred to the half port.",
+    "ImpedanceMultiplier": "Impedance of a port in the full structure over that of the part the symmetry plane leaves "
+                           "in the model: 2 for a Perfect E plane (half the voltage), 0.5 for a Perfect H plane (half "
+                           "the current). Applies to the ports the plane cuts; enter their impedances, and read all "
+                           "results, for the full structure. With two planes the factors multiply. S-parameters between "
+                           "a port on the plane and one beside it stay those of the part in the model.",
     "UVector": "In-plane U direction of the periodic boundary (origin;point). The solver links each Secondary "
                "face to the Primary face it is a translated copy of; rotated periodicity is not supported.",
     "Primary": "Primary boundary this secondary boundary is linked to. Its faces have to be the Primary faces "

@@ -437,7 +437,7 @@ def design_waveguide_filter(p: Project) -> Design:
                Renormalize="True", RenormImpedance="50ohm")
     b = Built(p, d)
     sym = b.faces("Guide", lambda c, n: abs(c[0] - 11.43) < 1e-6 and abs(n[0]) > 0.99)
-    boundary(d, "Symmetry", "Sym_PerfectH", faces=sym, Type="Perfect H", ImpedanceMultiplier="2")
+    boundary(d, "Symmetry", "Sym_PerfectH", faces=sym, Type="Perfect H", ImpedanceMultiplier="0.5")
     topw = b.faces("Guide", lambda c, n: abs(c[2] - 10.16) < 1e-6 and n[2] > 0.99)
     boundary(d, "Impedance", "TopWall_Rs", faces=topw, Resistance="0.03", Reactance="0.03")
     botw = b.faces("Guide", lambda c, n: abs(c[2]) < 1e-6 and n[2] < -0.99)

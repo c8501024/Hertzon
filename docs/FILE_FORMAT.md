@@ -1,4 +1,4 @@
-# The project file (`.hzn`), format version 2
+# The project file (`.hzn`), format version 3
 
 What a `.hzn` file contains and how Hertzon reads and writes it, for scripts and other tools. This is a description,
 not a frozen specification: the format grows with Hertzon, and this page is updated with it. The code is the
@@ -24,7 +24,7 @@ Results are not in the file; they live in the folder `<project>.hznresults/` nex
 {
   "name": "Filter",
   "format": "hertzon-project",
-  "version": 2,
+  "version": 3,
   "variables": {"f0": "2.45GHz"},        project variables, used by every design
   "materials": [ ... ],                  materials defined in the project
   "designs":   [ ... ],                  3D and circuit designs
@@ -196,14 +196,19 @@ pins and properties are `TYPES` in `hertzon/model/circuit.py`.
 
 ## 6. `version`
 
-`"format": "hertzon-project"` identifies the file; `version` is the format version, today **2** (since Hertzon 0.3.11,
-November 2026). A file without `version` is version 1.
+`"format": "hertzon-project"` identifies the file; `version` is the format version, today **3** (since the version
+after Hertzon 0.5.7). A file without `version` is version 1.
 
 The number changes only when data that is already in files has to be read differently, so that an old reader
-would build a different model from it. That happened once, from 1 to 2: integration lines and U vectors moved from
+would build a different model from it. That happened twice. From 1 to 2 (Hertzon 0.3.11): integration lines and U vectors moved from
 global coordinates to the coordinates of their object, and `ThickenSheet` got an explicit direction. When Hertzon
 opens a version 1 file, it converts the points and sets `ReverseDirection` where the old normal pointed the other
-way, so the model stays the same; the file is written as version 2 when it is saved.
+way, so the model stays the same.
+
+From 2 to 3: the solver applies the `ImpedanceMultiplier` of a `Symmetry` boundary to the ports the plane cuts. It had no
+effect before, so Hertzon sets it to 1 when it opens an older file, and the results stay the same. The old value is kept as
+`_ImpedanceMultiplier`, which only serves to recognize the stored solutions. A script that writes another multiplier than 1
+has to write version 3. An older file is written as version 3 when it is saved.
 
 Hertzon does not refuse a file with a higher version number today, so a reader should check `version` itself.
 
@@ -211,7 +216,7 @@ Hertzon does not refuse a file with a higher version number today, so a reader s
 
 New fields without a version change are the normal case. New keys, new properties of a command or assignment, new kinds and new choice
 values appear **without** a version change, together with a default that reproduces the old behaviour when they are
-missing. Older version 2 files simply lack them (for example `open_design` in
+missing. Older files simply lack them (for example `open_design` in
 the project or `connectors` in designs). A few small renames are also handled on loading without a version change, for example `Width`/`Height`
 of `CreateRectangle` becoming `XSize`/`YSize`/`ZSize`, or renamed values of `RefinementMethod`. Keys that start
 with `_` (such as `_BasisNames` in a setup) are internal markers of such conversions; please keep them.

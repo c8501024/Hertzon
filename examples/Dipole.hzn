@@ -442,7 +442,7 @@
      "kind": "Symmetry",
      "props": {
       "Type": "Perfect H",
-      "ImpedanceMultiplier": "1"
+      "ImpedanceMultiplier": "0.5"
      },
      "faces": [
       {
@@ -554,7 +554,7 @@
      "kind": "Lumped Port",
      "props": {
       "PortNumber": "1",
-      "Impedance": "146ohm",
+      "Impedance": "73ohm",
       "IntegrationLine": "0,0,-g/2;0,0,g/2"
      },
      "faces": [],
@@ -746,5 +746,5 @@
  "variables": {},
  "materials": [],
  "format": "hertzon-project",
- "version": 2
+ "version": 3
 }

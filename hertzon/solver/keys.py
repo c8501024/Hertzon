@@ -88,6 +88,15 @@ def model_key(project, design, setup, signatures: bool = True) -> str:
         if b.get("kind") == "Finite Conductivity" and not is_planar(design):
             # up to 0.4.30 the 3D FEM found too much loss along the free edges of sheets (edge_loss)
             b["props"] = {**b.get("props", {}), "_EdgeLoss": "v1"}
+        if b.get("kind") == "Symmetry":
+            # up to 0.5.7 the solver did not apply the impedance multiplier to the ports: another value than 1 is a new
+            # solution, and the 1 that an older project gets on loading stands for the value it had
+            p = b["props"] = dict(p)
+            old = p.pop("_ImpedanceMultiplier", None)
+            if str(p.get("ImpedanceMultiplier") or "1").strip() != "1":
+                p["_PortMultiplier"] = "v1"
+            elif old is not None:
+                p["ImpedanceMultiplier"] = old
     if not signatures:
         for a in [*d.get("boundaries", []), *d.get("excitations", []), *d.get("mesh_ops", [])]:
             for f in [*a.get("faces", []), *a.get("edges", [])]:
