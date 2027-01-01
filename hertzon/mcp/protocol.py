@@ -346,14 +346,19 @@ class Server:
             t = self.tools.get(params.get("name", ""))
             if t is None:
                 raise _RpcError(-32602, f"Unknown tool {params.get('name')!r}")
+            args = dict(params.get("arguments") or {})
+            known = t.schema.get("properties") or {}
+            other = [k for k in args if k not in known]              # a wrong name would go unnoticed
+            other = [{"type": "text", "text": f"Not used: {', '.join(other)}. The arguments of {t.name} are {', '.join(known) or 'none'}"}] if other else []
             try:
-                res = t.handler(dict(params.get("arguments") or {}))
-                return {"content": _content(res) + self._note(t.name), "isError": False}
+                if missing := [k for k in t.schema.get("required") or [] if args.get(k) is None]:
+                    raise ToolError(f"{t.name} needs {', '.join(missing)}. Its arguments: {', '.join(known)}")
+                return {"content": _content(t.handler(args)) + other + self._note(t.name), "isError": False}
             except ToolError as e:
-                return {"content": [{"type": "text", "text": f"Error: {e}"}], "isError": True}
+                return {"content": [{"type": "text", "text": f"Error: {e}"}] + other, "isError": True}
             except Exception as e:  # noqa: BLE001
                 traceback.print_exc(file=sys.stderr)
-                return {"content": [{"type": "text", "text": f"Error ({type(e).__name__}): {e}"}], "isError": True}
+                return {"content": [{"type": "text", "text": f"Error ({type(e).__name__}): {e}"}] + other, "isError": True}
         if method in ("resources/list", "resources/templates/list"):
             return {"resources": []} if method == "resources/list" else {"resourceTemplates": []}
         if method == "prompts/list":

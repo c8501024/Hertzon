@@ -25,9 +25,10 @@ def _legacy(c: dict) -> dict:
 
 
 def _legacy_values(props: dict) -> dict:
-    """Setup values under their former names (renamed choices must not invalidate solutions)."""
+    """Setup values under their former names (renamed choices must not invalidate solutions). Every setup read from a file has
+    _BasisNames, one that was just made in the window may not: the solver reads the file, and both must have the same key."""
     from ..model.schema import RENAMED_VALUES
-    out = dict(props)
+    out = {"_BasisNames": "v2", **props}
     for k, ren in RENAMED_VALUES.items():
         back = {new: old for old, new in ren.items()}
         if out.get(k) in back:
@@ -51,14 +52,14 @@ def model_key(project, design, setup, signatures: bool = True) -> str:
     from ..model.circuit import ROUGH_TYPES
     from ..model.schema import is_planar
     d = asdict(design)
-    for k in ("reports", "field_plots", "spheres", "notes", "name", "setups", "optimetrics", "parametrics"):
+    for k in ("reports", "field_plots", "spheres", "emissions", "notes", "name", "setups", "optimetrics", "parametrics"):
         d.pop(k, None)
     # equations of the Fields Calculator are post-processing (and left out, the keys of solutions of 0.2.3 and
     # earlier stay valid)
     d.pop("field_exprs", None)
     d.pop("field_funcs", None)
     if isinstance(d.get("settings"), dict):
-        d["settings"] = {k: v for k, v in d["settings"].items() if k not in ("OutputVariables", "Sources", "FieldType",
+        d["settings"] = {k: v for k, v in d["settings"].items() if k not in ("OutputVariables", "Sources", "Signals", "FieldType",
                                                                        "DifferentialPairs")}
     objs = []
     for o in d.get("objects", []):
@@ -133,6 +134,12 @@ def open_region_frequency(project, design, setup) -> float | None:
         return None
 
 
+def outdated(status: dict, project, design, setup) -> bool:
+    """The finished solution with this status.json was made with another model or another setup than there is now."""
+    return status.get("state") == "done" and "model_key" in status and (
+        status.get("setup_key", "") != setup_key(setup, design) or not same_model(status["model_key"], project, design, setup))
+
+
 def setup_key(setup, design=None) -> str:
     """Hash of the setup and its sweeps (a change marks the solution outdated). design: that of the setup."""
     import hashlib
@@ -143,11 +150,14 @@ def setup_key(setup, design=None) -> str:
     d.pop("name", None)
     d["props"] = _legacy_values(d.get("props", {}))
     d.get("props", {}).pop("SaveFields", None)
+    if d["props"].get("ViaSpacing", "") == "":
+        d["props"].pop("ViaSpacing", None)     # empty is the state of setups saved before the option existed
     if d["props"].get("Board") == "Infinite" or design is not None and not is_planar(design):
         d["props"].pop("Board", None)          # Infinite is the state of setups saved before the option existed
     for sw in d.get("sweeps", []):
         if "Enabled" in sw.get("props", {}):
             sw["props"]["Enabled"] = "True"    # enabling / disabling a sweep keeps the solution valid
-        if sw.get("props", {}).get("SaveFarFields", "False") == "False":
-            sw["props"].pop("SaveFarFields", None)   # off is the state of sweeps saved before the option existed
+        for k in ("SaveFarFields", "Resonances"):
+            if sw.get("props", {}).get(k, "False") == "False":
+                sw["props"].pop(k, None)       # off is the state of sweeps saved before the option existed
     return hashlib.sha1(json.dumps(d, sort_keys=True, default=str).encode()).hexdigest()

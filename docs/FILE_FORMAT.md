@@ -50,12 +50,13 @@ then the default applies):
 | `name` | design name, unique in the project |
 | `kind` | `"3d"` (default when missing) or `"circuit"` |
 | `units` | model length unit: `nm`, `um`, `mm`, `cm`, `m`, `mil`, `in`, ... |
-| `settings` | design settings: `SolutionType` (`Modal`, `Terminal`, `Eigenmode`, `Planar MoM`, `Electrostatic`, `DC Conduction`, `Magnetostatic`), auto open region, `MaterialOverride` |
+| `settings` | design settings: `SolutionType` (`Modal`, `Terminal`, `Eigenmode`, `Planar MoM`, `Electrostatic`, `DC Conduction`, `Magnetostatic`), auto open region, `MaterialOverride`, `Signals` (JSON text: signals of the ports for the emission, `{"active", "Frequency", "ports": {name: props}, "data": {file: {"t", "columns"}}}`) |
 | `variables` | design variables, name → expression |
 | `objects` | 3D objects with their modelling history (section 2) |
 | `boundaries`, `excitations`, `mesh_ops` | assignments on faces, objects or edges (section 3) |
 | `setups` | `{"name", "props", "sweeps": [{"name", "props"}], "eigen"}` |
 | `spheres` | far field (infinite sphere) definitions `{"name", "props"}` |
+| `emissions` | radiated emission setups (distance, test site, limit line) `{"name", "props"}` |
 | `reports`, `field_plots` | `{"name", "kind", "solution", "traces", "props"}`, `{"name", "quantity", "solution", "faces", "objects", "plane", "props"}` |
 | `coord_systems` | `{"name", "kind" ("Relative" or "Face"), "reference", "props"}` |
 | `field_exprs`, `field_funcs` | named Fields Calculator expressions and user functions |

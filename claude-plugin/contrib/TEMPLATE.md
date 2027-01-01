@@ -4,7 +4,7 @@
 - **GitHub:** <@your-github-name>
 - **ORCID:** <optional>
 - **Affiliation:** <optional>
-- **Skill it belongs to (if you know):** antenna-design / circuit-first / hf-design-loop / results-check / new skill
+- **Skill it belongs to (if you know):** antenna-design / circuit-first / emc-board / hf-design-loop / results-check / new skill
 
 ## When this applies
 

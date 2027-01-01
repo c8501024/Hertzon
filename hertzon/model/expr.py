@@ -18,12 +18,12 @@ LENGTH_UNITS = {
 FREQ_UNITS = {"Hz": 1.0, "kHz": 1e3, "MHz": 1e6, "GHz": 1e9, "THz": 1e12}
 ANGLE_UNITS = {"deg": math.pi / 180.0, "rad": 1.0, "degree": math.pi / 180.0}
 OTHER_UNITS = {
-    "ohm": 1.0, "Ohm": 1.0, "kOhm": 1e3, "MOhm": 1e6, "kohm": 1e3, "Mohm": 1e6,
+    "ohm": 1.0, "Ohm": 1.0, "mOhm": 1e-3, "mohm": 1e-3, "kOhm": 1e3, "MOhm": 1e6, "kohm": 1e3, "Mohm": 1e6,
     "V": 1.0, "mV": 1e-3, "uV": 1e-6, "kV": 1e3, "A": 1.0, "mA": 1e-3, "uA": 1e-6, "nA": 1e-9,
     "nH": 1e-9, "pH": 1e-12, "uH": 1e-6, "mH": 1e-3, "H": 1.0,
     "fF": 1e-15, "pF": 1e-12, "nF": 1e-9, "uF": 1e-6, "F": 1.0,
     "fC": 1e-15, "pC": 1e-12, "nC": 1e-9, "uC": 1e-6, "mC": 1e-3, "C": 1.0,
-    "S_per_m": 1.0, "siemens/m": 1.0, "W": 1.0, "mW": 1e-3, "s": 1.0, "ns": 1e-9, "ps": 1e-12,
+    "S_per_m": 1.0, "siemens/m": 1.0, "W": 1.0, "mW": 1e-3, "s": 1.0, "ms": 1e-3, "us": 1e-6, "ns": 1e-9, "ps": 1e-12,
 }
 ALL_UNITS: dict[str, float] = {**LENGTH_UNITS, **FREQ_UNITS, **ANGLE_UNITS, **OTHER_UNITS}
 
@@ -120,7 +120,8 @@ def _compiled(text: str, scale: tuple) -> tuple:
     refs: list[str] = []
     for node in ast.walk(tree):
         if not isinstance(node, _ALLOWED_NODES):
-            raise ExprError(f"Unsupported syntax in '{text}'")
+            raise ExprError(f"Unsupported syntax in '{text}'" + (
+                ". Write decimals with a point" if re.fullmatch(r"\s*[-+]?\d+,\d+\s*[^\W\d]*\s*", text) else ""))
         if isinstance(node, ast.Name) and node.id not in _FUNCS and node.id not in _CONSTS and node.id not in refs:
             refs.append(node.id)
     return compile(tree, "<expr>", "eval"), tuple(refs), has_unit

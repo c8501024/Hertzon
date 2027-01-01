@@ -40,6 +40,21 @@ def test_initialize_and_list(server):
     assert {"create_project", "add_object", "assign", "run_simulation", "get_results"} <= names
 
 
+def test_arguments_that_are_missing_or_unknown(server, tmp_path):
+    """The answer says which ones the tool has. An unknown one is not an error, but it does not go unnoticed."""
+    def ask(tool, **args):
+        r = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}})["result"]
+        return r["isError"], [c["text"] for c in r["content"]]
+    wrong, (text,) = ask("import_pcb", project=str(tmp_path / "p.hzn"))
+    assert wrong and text.startswith("Error: import_pcb needs files. Its arguments: project, ") and "power_stage" in text
+    call(server, "create_project", path=str(tmp_path / "p.hzn"))
+    wrong, (text, note) = ask("set_signals", signals={"P1": {"High": "24V"}})
+    assert wrong and note.startswith("Not used: signals. The arguments of set_signals are ") and "ports" in note        # there is no port yet
+    wrong, (text, note) = ask("get_project", projekt="p")
+    assert not wrong and json.loads(text)["designs"] and note.startswith("Not used: projekt. ")
+    assert len(ask("get_project")[1]) == 1
+
+
 def test_build_waveguide(server, tmp_path):
     p = tmp_path / "wg.hzn"
     call(server, "create_project", path=str(p), units="mm")

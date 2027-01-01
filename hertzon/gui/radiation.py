@@ -106,14 +106,14 @@ def load(doc, solution: str, sphere: str | None) -> tuple:
 def _values(doc, st, ff: dict, label: str, trace: str, k: int) -> dict:
     """The pattern at one frequency: angles, dB values and what the legend says."""
     from ..solver.ffquant import excited_quantities
-    q = excited_quantities(st, doc.design, ff, label, k)
+    q = excited_quantities(st, doc.design, ff, label, k, ev=doc.evaluator())
     func, quantity = ff_trace(trace or "dB(GainTotal)")
     if quantity not in q or quantity.startswith("_"):
         raise RuntimeError(f"Unknown far field quantity {quantity}")
     func = func if func in ("dB", "dB10", "dBsm") else "dB"
     return {"theta": q["_theta"], "phi": q["_phi"], "v": ff_db(func, quantity, q[quantity]), "quantity": quantity,
             "unit": "dBsm" if quantity.startswith("BistaticRCS") else "dB", "R": ff.get("cs_R"),
-            "freq": float(ff[f"freq_{k}"][0])}
+            "freq": float(ff[f"freq_{k}"][0]), "signals": q.get("_signals", "")}
 
 
 def _meshes(bbox, props: dict, d: dict, vmax: float) -> list:
@@ -148,7 +148,7 @@ def overlay(doc, fp) -> tuple[list, str]:
     rng = float(fp.props.get("range") or DEFAULTS["range"])
     return _meshes(doc.model_bbox(), fp.props, d, vmax), (
         f"3D pattern of {sph} at {freq_text(d['freq'])} ({setup} : {label}): max {d['unit']}({d['quantity']}) = "
-        f"{vmax:.2f} {d['unit']} ({rng:g} dB range shown)")
+        f"{vmax:.2f} {d['unit']} ({rng:g} dB range shown)" + (f", {d['signals']}" if d["signals"] else ""))
 
 
 def frames(doc, fp, freqs: list[float], step=None) -> list[list] | None:

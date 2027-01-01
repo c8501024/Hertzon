@@ -18,6 +18,7 @@ def sections() -> list[tuple[str, list]]:
     out = [("Object Attributes", schema.OBJECT_ATTRIBUTES), ("Design Settings", schema.DESIGN_SETTINGS),
            ("Solution Setup", schema.SETUP), ("Eigenmode Setup", schema.EIGEN_SETUP),
            ("Frequency Sweep", schema.SWEEP), ("Infinite Sphere", schema.INFINITE_SPHERE),
+           ("Emission Setup", schema.EMISSION), ("Signals of a Port", schema.SIGNAL),
            ("Optimization", schema.OPTIMIZATION)]
     out.append(("Electrostatic Setup", schema.STATIC_SETUP))
     out.append(("Magnetostatic Setup", schema.MS_SETUP))

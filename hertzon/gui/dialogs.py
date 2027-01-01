@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QColorDialog, QDialog, QVBoxLayout, QHBoxLayout, 
                                QApplication)
 
 from ..model import schema
-from ..model.design import Assignment, Setup, Sweep, InfiniteSphere, GeoObject
+from ..model.design import Assignment, EmissionSetup, Setup, Sweep, InfiniteSphere, GeoObject
 from ..model.expr import freq_text
 from ..model.materials import (DISPERSIONS, EMERGE_DISPERSION, EMERGE_LIBRARY, OPTICAL_MODELS, Material,
                                normalize_color)
@@ -517,6 +517,40 @@ def edit_sphere(parent, doc, sp: InfiniteSphere) -> bool:
     sp.name = dlg.name or sp.name
     sp.props = dlg.values
     return True
+
+
+def edit_emission(parent, doc, es: EmissionSetup, new: bool = False) -> bool:
+    """The Emission Setup dialog. Without a sweep that has the far fields of the band it offers to add what is needed."""
+    from ..model.emission_sweep import prepare
+    box = emission_box(doc) if new else None
+    dlg = NamedPropsDialog("Emission Setup", es.name, schema.EMISSION, es.props, doc.evaluator(), parent=parent, extra_widget=box,
+                           info="Where the radiated emission is evaluated. The signals of the ports are in Excitations > Edit Sources.")
+    if dlg.exec() != QDialog.Accepted:
+        return False
+    es.name = dlg.name or es.name
+    es.props = dlg.values
+    if box is not None and box.isChecked():
+        prepare(doc.project, doc.design, default_solver())
+    return True
+
+
+def emission_box(doc):
+    """The box, checked, that offers what an emission needs of the analysis; None where the design has it."""
+    from PySide6.QtWidgets import QCheckBox
+    from ..model import emission_sweep as ES
+    why = ES.missing(doc.design, doc.evaluator())
+    if not why:
+        return None
+    box = QCheckBox(ES.what(doc.design))
+    box.setChecked(True)
+    box.setToolTip(f"{why} The emission is computed from the far fields of a sweep. The other setups stay as they are.")
+    return box
+
+
+def default_solver() -> str:
+    """The matrix solver for new setups in Tools > Options."""
+    from PySide6.QtCore import QSettings
+    return str(QSettings("Hertzon", "Hertzon").value("hpc/default_solver", "Auto"))
 
 
 class SubtractDialog(QDialog):
@@ -2436,8 +2470,12 @@ class EditSourcesDialog(QDialog):
         from ..model import sources as SRC
         self.design, self.project = design, project
         self.setWindowTitle("Edit Sources")
-        self.resize(560, 320)
-        lay = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        outer.addWidget(self.tabs)
+        page = QWidget()
+        self.tabs.addTab(page, "Power and Phase")
+        lay = QVBoxLayout(page)
         # names: the terminals of a solved terminal design (its fields are stored per terminal), or the modes
         # of wave ports with several modes (fields stored per port mode)
         cur = SRC.get(design, names) or SRC.defaults(design, names)
@@ -2506,7 +2544,23 @@ class EditSourcesDialog(QDialog):
             bb.button(QDialogButtonBox.Apply).clicked.connect(lambda: on_apply(*self.values()))
         else:
             bb.button(QDialogButtonBox.Apply).hide()
-        lay.addWidget(bb)
+        outer.addWidget(bb)
+        self.signals_tab = None
+        if ports and schema.has_signals(design):
+            from .signals_tab import SignalsTab
+            self.signals_tab = SignalsTab(design, design.evaluator(project), self, "" if not names else
+                                          "Signals need ports with one mode each and a Modal or Planar MoM solution.")
+            self.tabs.addTab(self.signals_tab, "Signals")
+            if self.signals_tab.value():                    # a power board: its signals count, not the powers
+                self.tabs.setCurrentIndex(1)
+            self.resize(940, 680)
+        else:
+            self.tabs.tabBar().hide()
+            self.resize(560, 320)
+
+    def signals(self) -> dict | None:
+        """The entries of the Signals tab (model.signals), None without any."""
+        return self.signals_tab.value() if self.signals_tab is not None else None
 
     def values(self) -> tuple[dict, str]:
         return ({n: {"mag": self.mag[n].value(), "phase": self.ph[n].value()} for n in self.names},

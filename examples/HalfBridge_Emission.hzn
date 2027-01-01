@@ -1,0 +1,2054 @@
+{
+ "name": "HalfBridge_Emission",
+ "designs": [
+  {
+   "name": "HalfBridge_MoM",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Planar MoM",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True",
+    "Signals": "{\"active\": true, \"Frequency\": \"100kHz\", \"data\": {}, \"ports\": {\"C_link\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"40\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"40\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"15\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}}}"
+   },
+   "variables": {
+    "h": "1.6mm",
+    "W": "60mm",
+    "L": "40mm",
+    "edge": "1mm",
+    "gap": "0.5mm",
+    "wp": "4mm",
+    "y0": "12mm",
+    "H": "16mm",
+    "x1": "3mm",
+    "x2": "11.5mm",
+    "x3": "27.5mm",
+    "x4": "43.5mm",
+    "x5": "57mm",
+    "rv": "0.4mm"
+   },
+   "objects": [
+    {
+     "name": "Substrate",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "0mm,0mm,0mm",
+        "XSize": "W",
+        "YSize": "L",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "FR4_epoxy",
+     "solve_inside": true,
+     "model": true,
+     "color": "#5fb3a6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Ground",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "edge,edge,0mm",
+        "Axis": "Z",
+        "XSize": "W-2*edge",
+        "YSize": "L-2*edge",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "GND_Capacitor",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x1,y0,h",
+        "Axis": "Z",
+        "XSize": "x2-gap-(x1)",
+        "YSize": "H",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Supply",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x2,y0,h",
+        "Axis": "Z",
+        "XSize": "x3-gap-(x2)",
+        "YSize": "H",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "SwitchNode",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x3,y0,h",
+        "Axis": "Z",
+        "XSize": "x4-gap-(x3)",
+        "YSize": "H",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "GND_LowSide",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x4,y0,h",
+        "Axis": "Z",
+        "XSize": "x5-(x4)",
+        "YSize": "H",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via1",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+2mm,y0+2mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via2",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+2mm,y0+6mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via3",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+2mm,y0+10mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via4",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+2mm,y0+14mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via5",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+5mm,y0+2mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via6",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+5mm,y0+6mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via7",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+5mm,y0+10mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via8",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+5mm,y0+14mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via9",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+4mm,y0+2mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via10",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+4mm,y0+6mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via11",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+4mm,y0+10mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via12",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+4mm,y0+14mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via13",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+9mm,y0+2mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via14",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+9mm,y0+6mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via15",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+9mm,y0+10mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via16",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+9mm,y0+14mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Capacitor",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x2-gap,y0+H/2-wp/2,h",
+        "Axis": "Z",
+        "XSize": "gap",
+        "YSize": "wp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "HighSide",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x3-gap,y0+H/2-wp/2,h",
+        "Axis": "Z",
+        "XSize": "gap",
+        "YSize": "wp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "LowSide",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x4-gap,y0+H/2-wp/2,h",
+        "Axis": "Z",
+        "XSize": "gap",
+        "YSize": "wp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "Copper_Traces",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "True",
+      "Material": "copper",
+      "Conductivity": "58000000",
+      "Permeability": "1",
+      "RoughnessModel": "Hammerstad-Jensen",
+      "Roughness": "0um",
+      "NoduleRadius": "0.5um",
+      "SurfaceRatio": "2.9",
+      "UseThickness": "True",
+      "Thickness": "35um",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "Ground",
+      "GND_Capacitor",
+      "Supply",
+      "SwitchNode",
+      "GND_LowSide"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "C_link",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "1",
+      "Impedance": "50ohm",
+      "IntegrationLine": "x2,y0+H/2,h;x2-gap,y0+H/2,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "Capacitor"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "High_side",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "2",
+      "Impedance": "50ohm",
+      "IntegrationLine": "x3,y0+H/2,h;x3-gap,y0+H/2,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "HighSide"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Low_side",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "3",
+      "Impedance": "50ohm",
+      "IntegrationLine": "x4,y0+H/2,h;x4-gap,y0+H/2,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "LowSide"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "Frequency": "151.4MHz",
+      "Board": "As drawn",
+      "MeshLevel": "Fast",
+      "ViaSpacing": "",
+      "SaveFields": "False",
+      "Threads": "0"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Interpolating",
+        "Distribution": "Linear Count",
+        "Start": "30MHz",
+        "Stop": "1GHz",
+        "Step": "0.1GHz",
+        "Count": "98",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "True",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False",
+        "Resonances": "True"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [
+    {
+     "name": "Infinite Sphere1",
+     "props": {
+      "CoordinateSystem": "Global",
+      "PhiStart": "0deg",
+      "PhiStop": "360deg",
+      "PhiStep": "5deg",
+      "ThetaStart": "0deg",
+      "ThetaStop": "180deg",
+      "ThetaStep": "5deg"
+     }
+    }
+   ],
+   "emissions": [
+    {
+     "name": "Emission_10m",
+     "props": {
+      "Distance": "10m",
+      "Site": "Ground plane",
+      "TableHeight": "0.8m",
+      "ScanStart": "1m",
+      "ScanStop": "4m",
+      "AngleStep": "",
+      "AngleStart": "0deg",
+      "HeightStep": "",
+      "Up": "+Z",
+      "Limit": "EN 55032 Class B",
+      "LimitPoints": "",
+      "RingingAllowance": "10"
+     }
+    },
+    {
+     "name": "Emission_3m",
+     "props": {
+      "Distance": "3m",
+      "Site": "Ground plane",
+      "TableHeight": "0.8m",
+      "ScanStart": "1m",
+      "ScanStop": "4m",
+      "AngleStep": "",
+      "AngleStart": "0deg",
+      "HeightStep": "",
+      "Up": "+Z",
+      "Limit": "EN 55032 Class B",
+      "LimitPoints": "",
+      "RingingAllowance": "10"
+     }
+    },
+    {
+     "name": "Emission_one_angle",
+     "props": {
+      "Distance": "10m",
+      "Site": "Ground plane",
+      "TableHeight": "0.8m",
+      "ScanStart": "1m",
+      "ScanStop": "4m",
+      "AngleStep": "360deg",
+      "AngleStart": "90deg",
+      "HeightStep": "",
+      "Up": "+Z",
+      "Limit": "EN 55032 Class B",
+      "LimitPoints": "",
+      "RingingAllowance": "10"
+     }
+    }
+   ],
+   "reports": [
+    {
+     "name": "Emission at 10 m",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_10m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "All angles at 10 m",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionAllAngles",
+      "Emission",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_10m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "One angle against all angles",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionAllAngles",
+      "Emission",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_one_angle",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Emission over the turntable angle",
+     "kind": "Emission Angle",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "EmissionAllAngles",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_10m",
+      "freq": "151.4MHz",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Emission at 3 m",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_3m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Highest peaks at 10 m",
+     "kind": "Emission Table",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "Limit",
+      "Margin",
+      "AntennaHeight",
+      "Azimuth",
+      "EmissionAllAngles",
+      "MarginAllAngles",
+      "ElevationAllAngles",
+      "AzimuthAllAngles"
+     ],
+     "props": {
+      "emission": "Emission_10m"
+     }
+    }
+   ],
+   "field_plots": [
+    {
+     "name": "ComplexMag_Jsurf_Top",
+     "quantity": "ComplexMag_Jsurf",
+     "solution": "Setup1 : LastAdaptive",
+     "faces": [],
+     "objects": [
+      "GND_Capacitor",
+      "Supply",
+      "SwitchNode",
+      "GND_LowSide"
+     ],
+     "plane": "",
+     "props": {
+      "port": "1",
+      "freq": "0",
+      "phase": "0",
+      "Scale": "Use Limits",
+      "Log": "True",
+      "Min": "0.02",
+      "Max": "2"
+     }
+    }
+   ],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  },
+  {
+   "name": "HalfBridge_FEM",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Auto Open",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "120mm",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True",
+    "Signals": "{\"active\": true, \"Frequency\": \"100kHz\", \"data\": {}, \"ports\": {\"C_link\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}, \"High_side\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"20A\", \"DutyCycle\": \"40\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Low_side\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"40\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"15\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}}}"
+   },
+   "variables": {
+    "h": "1.6mm",
+    "W": "60mm",
+    "L": "40mm",
+    "edge": "1mm",
+    "gap": "0.5mm",
+    "wp": "4mm",
+    "y0": "12mm",
+    "H": "16mm",
+    "x1": "3mm",
+    "x2": "11.5mm",
+    "x3": "27.5mm",
+    "x4": "43.5mm",
+    "x5": "57mm",
+    "rv": "0.4mm"
+   },
+   "objects": [
+    {
+     "name": "Substrate",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "0mm,0mm,0mm",
+        "XSize": "W",
+        "YSize": "L",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "FR4_epoxy",
+     "solve_inside": true,
+     "model": true,
+     "color": "#5fb3a6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Ground",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "edge,edge,0mm",
+        "Axis": "Z",
+        "XSize": "W-2*edge",
+        "YSize": "L-2*edge",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "GND_Capacitor",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x1,y0,h",
+        "Axis": "Z",
+        "XSize": "x2-gap-(x1)",
+        "YSize": "H",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Supply",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x2,y0,h",
+        "Axis": "Z",
+        "XSize": "x3-gap-(x2)",
+        "YSize": "H",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "SwitchNode",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x3,y0,h",
+        "Axis": "Z",
+        "XSize": "x4-gap-(x3)",
+        "YSize": "H",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "GND_LowSide",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x4,y0,h",
+        "Axis": "Z",
+        "XSize": "x5-(x4)",
+        "YSize": "H",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via1",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+2mm,y0+2mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via2",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+2mm,y0+6mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via3",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+2mm,y0+10mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via4",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+2mm,y0+14mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via5",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+5mm,y0+2mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via6",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+5mm,y0+6mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via7",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+5mm,y0+10mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via8",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x1+5mm,y0+14mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via9",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+4mm,y0+2mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via10",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+4mm,y0+6mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via11",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+4mm,y0+10mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via12",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+4mm,y0+14mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via13",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+9mm,y0+2mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via14",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+9mm,y0+6mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via15",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+9mm,y0+10mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Via16",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "x4+9mm,y0+14mm,0mm",
+        "Axis": "Z",
+        "Radius": "rv",
+        "Height": "h",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d98c4a",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Capacitor",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x2-gap,y0+H/2-wp/2,h",
+        "Axis": "Z",
+        "XSize": "gap",
+        "YSize": "wp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "HighSide",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x3-gap,y0+H/2-wp/2,h",
+        "Axis": "Z",
+        "XSize": "gap",
+        "YSize": "wp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "LowSide",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "x4-gap,y0+H/2-wp/2,h",
+        "Axis": "Z",
+        "XSize": "gap",
+        "YSize": "wp",
+        "ZSize": "1"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "Copper_Traces",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "True",
+      "Material": "copper",
+      "Conductivity": "58000000",
+      "Permeability": "1",
+      "RoughnessModel": "Hammerstad-Jensen",
+      "Roughness": "0um",
+      "NoduleRadius": "0.5um",
+      "SurfaceRatio": "2.9",
+      "UseThickness": "True",
+      "Thickness": "35um",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "Ground",
+      "GND_Capacitor",
+      "Supply",
+      "SwitchNode",
+      "GND_LowSide"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "C_link",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "1",
+      "Impedance": "50ohm",
+      "IntegrationLine": "x2,y0+H/2,h;x2-gap,y0+H/2,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "Capacitor"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "High_side",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "2",
+      "Impedance": "50ohm",
+      "IntegrationLine": "x3,y0+H/2,h;x3-gap,y0+H/2,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "HighSide"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Low_side",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "3",
+      "Impedance": "50ohm",
+      "IntegrationLine": "x4,y0+H/2,h;x4-gap,y0+H/2,h",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "LowSide"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "1GHz",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "8",
+      "MaximumDeltaS": "0.02",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Discrete",
+        "Distribution": "Linear Count",
+        "Start": "400MHz",
+        "Stop": "1GHz",
+        "Step": "0.1GHz",
+        "Count": "3",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "True",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [
+    {
+     "name": "Infinite Sphere1",
+     "props": {
+      "CoordinateSystem": "Global",
+      "PhiStart": "0deg",
+      "PhiStop": "360deg",
+      "PhiStep": "5deg",
+      "ThetaStart": "0deg",
+      "ThetaStop": "180deg",
+      "ThetaStep": "5deg"
+     }
+    }
+   ],
+   "emissions": [
+    {
+     "name": "Emission_10m",
+     "props": {
+      "Distance": "10m",
+      "Site": "Ground plane",
+      "TableHeight": "0.8m",
+      "ScanStart": "1m",
+      "ScanStop": "4m",
+      "AngleStep": "",
+      "AngleStart": "0deg",
+      "HeightStep": "",
+      "Up": "+Z",
+      "Limit": "EN 55032 Class B",
+      "LimitPoints": "",
+      "RingingAllowance": "10"
+     }
+    },
+    {
+     "name": "Emission_3m",
+     "props": {
+      "Distance": "3m",
+      "Site": "Ground plane",
+      "TableHeight": "0.8m",
+      "ScanStart": "1m",
+      "ScanStop": "4m",
+      "AngleStep": "",
+      "AngleStart": "0deg",
+      "HeightStep": "",
+      "Up": "+Z",
+      "Limit": "EN 55032 Class B",
+      "LimitPoints": "",
+      "RingingAllowance": "10"
+     }
+    },
+    {
+     "name": "Emission_one_angle",
+     "props": {
+      "Distance": "10m",
+      "Site": "Ground plane",
+      "TableHeight": "0.8m",
+      "ScanStart": "1m",
+      "ScanStop": "4m",
+      "AngleStep": "360deg",
+      "AngleStart": "90deg",
+      "HeightStep": "",
+      "Up": "+Z",
+      "Limit": "EN 55032 Class B",
+      "LimitPoints": "",
+      "RingingAllowance": "10"
+     }
+    }
+   ],
+   "reports": [
+    {
+     "name": "Emission at 10 m",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_10m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "All angles at 10 m",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionAllAngles",
+      "Emission",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_10m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "One angle against all angles",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionAllAngles",
+      "Emission",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_one_angle",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Emission over the turntable angle",
+     "kind": "Emission Angle",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "EmissionAllAngles",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_10m",
+      "freq": "151.4MHz",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Emission at 3 m",
+     "kind": "Emission",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "Limit"
+     ],
+     "props": {
+      "emission": "Emission_3m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Highest peaks at 10 m",
+     "kind": "Emission Table",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "Limit",
+      "Margin",
+      "AntennaHeight",
+      "Azimuth",
+      "EmissionAllAngles",
+      "MarginAllAngles",
+      "ElevationAllAngles",
+      "AzimuthAllAngles"
+     ],
+     "props": {
+      "emission": "Emission_10m"
+     }
+    }
+   ],
+   "field_plots": [
+    {
+     "name": "ComplexMag_Jsurf_Top",
+     "quantity": "ComplexMag_Jsurf",
+     "solution": "Setup1 : LastAdaptive",
+     "faces": [],
+     "objects": [
+      "GND_Capacitor",
+      "Supply",
+      "SwitchNode",
+      "GND_LowSide"
+     ],
+     "plane": "",
+     "props": {
+      "port": "1",
+      "freq": "0",
+      "phase": "0",
+      "Scale": "Use Limits",
+      "Log": "True",
+      "Min": "0.02",
+      "Max": "2"
+     }
+    }
+   ],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  }
+ ],
+ "variables": {},
+ "materials": [],
+ "open_design": "",
+ "format": "hertzon-project",
+ "version": 2
+}

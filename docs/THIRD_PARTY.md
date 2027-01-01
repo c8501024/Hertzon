@@ -69,6 +69,14 @@ of them is linked into Hertzon or shipped with it. See [CIRCUIT.md](CIRCUIT.md#n
 | `hertzon/mesher/src/predicates.c` | Robust geometric predicates by Jonathan Richard Shewchuk | Public domain |
 | `hertzon/gui/formula/mathlive.min.js`, `hertzon/gui/formula/fonts/` | [MathLive](https://github.com/arnog/mathlive) 0.109.2 by Arno Gourdol (with the KaTeX fonts it ships), the formula editor of the Fields Calculator; licence text in `hertzon/gui/formula/LICENSE-mathlive.txt` | MIT (fonts: SIL OFL 1.1) |
 
+## Example board by another author
+
+| File | Origin | Licence |
+|---|---|---|
+| `examples/MotorController.kicad_pcb`, `examples/MotorController_Emission.hzn`, `docs/tutorial/emc_motor_*.png` | the board [BLDC Driver 4.6](https://github.com/vedderb/bldc-hardware) by Benjamin Vedder, saved in the format of KiCad 9, imported into Hertzon and shown in the tutorial | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); changes: [MotorController_LICENSE.txt](../examples/MotorController_LICENSE.txt) |
+
+The author has no part in the example and does not endorse it.
+
 ## Notes
 
 * Hertzon is GPL-2.0-or-later, which matches EMerge, gmsh and hfsynpy. Anyone who passes Hertzon on

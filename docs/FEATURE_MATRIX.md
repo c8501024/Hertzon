@@ -45,7 +45,7 @@ Legend: **✔** implemented and tested · **◐** implemented with limitations �
 | Fillet, Chamfer | Modeler > Fillet / Chamfer | ◐ | Edges of solids; on flat sheets fillet and chamfer work on the selected vertices |
 | Import STEP / IGES / BREP, Export STEP | File / Modeler | ✔ | |
 | PCB stackup: layers, thicknesses, materials, checks with suggestions, Gerber job file (.gbrjob) | Modeler > PCB Stackup | ✔ | Editor with cross-section and top view with rulers; stk_ variables, board coordinate systems and substrate from the stackup |
-| Import PCB: KiCad board (.kicad_pcb), ODB++ job, Gerber (X2 and older RS-274X), Excellon, job file, zip | File > Import PCB ([details](PCB_IMPORT.md)) | ◐ | Copper on the stackup layers (sheet or solid), vias incl. blind/buried, holes, slots, board outline, import area; from a KiCad board or an ODB++ job also nets (names, net filter), the full stackup and lumped ports on pads and between two pads |
+| Import PCB: KiCad board (.kicad_pcb), ODB++ job, Gerber (X2 and older RS-274X), Excellon, job file, zip | File > Import PCB ([details](PCB_IMPORT.md)) | ◐ | Copper on the stackup layers (sheet or solid), vias incl. blind/buried, holes, slots, board outline, import area; from a KiCad board or an ODB++ job also nets (names, net filter), the full stackup, lumped ports on pads and between two pads, and *Find Power Stage*: half bridges with their switches, supply capacitors and shunts as ports |
 | History tree with editable commands, suppress | Model tree + Properties | ✔ | Every command parameter accepts expressions |
 | Object attributes: material, solve inside, model, color, transparency, wireframe | Properties > Attribute | ✔ | |
 | Selection modes Object (O), Face (F), Edge (E), Vertex (V), select by name, Ctrl+A | ✔ | ✔ | |
@@ -176,15 +176,16 @@ Details in [CIRCUIT.md](CIRCUIT.md).
 | Diplexer design: Tools > Design Wizard > Hairpin diplexer / triplexer (two hairpin filters on a T-junction, per-channel masks and isolation, the diplexer as a circuit and a space mapping optimization with it as the fast model) | ✔ |
 | Antenna design toolkit: Tools > Design Wizard > Rectangular patch (frequency and substrate in; transmission line model, inset feed, setup, sweep, far-field sphere and optimization of length and inset on the return loss at the design frequency, on the adaptive solution, with the Derivative Trust Region) | ✔ |
 | Fields calculator: named equations of E, H, J, Js, S and the network data (S, Y, Z, VSWR), typeset formula editor, units | ✔ Results > Calculator (Equations tab); integrals over lines, faces, volumes and cut planes, flux, circulation, max/min/avg, point values, curl, div, grad, cylindrical and spherical components, on the solver's elements; library of loss, energy, Q, voltage, current and power; import/export ([tutorial](TUTORIAL.md#8-your-own-quantities-with-equations)) |
+| Radiated emission of power boards | ◐ experimental: Results > EMC Test (standard, distance and board on the table with a picture; makes the setup and the reports), Results > Edit Sources > Signals (voltages, currents, R-L-C at the ports, waveforms of oscilloscopes and circuit simulators), Results > Create Emission Report (3 m, 10 m or any distance over a metal floor or in an anechoic room, limit lines EN 55032, EN 55011, EN IEC 61000-6-3/-6-4, FCC Part 15 or own; as in the test, in all directions, by source, over the turntable angle and as polar cuts), 3D emission and magnetic field over the board on the model; from a board file with Find Power Stage, also through MCP (`read_board`, `emc_test`, `read_waveform`); the board alone, no cables ([EMISSION.md](EMISSION.md)) |
 | Fields report (values computed from the fields over frequency) | ✔ Results > Create Fields Report (Rectangular Plot, Data Table); frequencies with saved fields |
 | Solve with HPC / distributed | ◐ (threads per solve, parallel sweep points) |
 | Solve on another computer / in the cloud | ◐ experimental: computer in the local network (remote service, pairing code) or a cloud server created per session (Hetzner Cloud; Amazon Web Services, Google Cloud, Microsoft Azure untested); **Solve on** in the status bar ([REMOTE.md](REMOTE.md)) |
 
 ## Extras
 
-* **AI assistants (MCP):** an MCP server with 68 tools for Claude Code, the Claude desktop app, Codex, VS Code and Antigravity
+* **AI assistants (MCP):** an MCP server with 74 tools for Claude Code, the Claude desktop app, Codex, VS Code and Antigravity
   (modelling, solving, results, Fields Calculator values, power budget, optimizers, tuning, circuits, board, cloud
-  targets), plus a **Claude plugin** with four skills, two commands and a results pane ([MCP.md](MCP.md)).
+  targets), plus a **Claude plugin** with five skills, two commands and a results pane ([MCP.md](MCP.md)).
 * **AI Chat in the window (experimental):** Claude Code, Gemini CLI, Antigravity or Codex, or **Local AI**, an open language
   model on your own computer without an account, set up with one button
   ([AI_CHAT.md](AI_CHAT.md#local-ai-a-model-on-your-own-computer)).

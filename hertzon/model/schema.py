@@ -7,7 +7,7 @@ editable everywhere.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -22,6 +22,8 @@ class Prop:
     help: str = ""
     visible_if: tuple[str, str] | None = None   # (prop, value) or (prop, "!value")
     enabled_if: tuple[str, str] | None = None   # greyed out (bool shown unchecked) unless prop == value
+    shown: dict[str, str] | None = field(default=None, compare=False)   # choices that the lists show with another text
+    empty: str = field(default="", compare=False)                       # what an empty value means, where it may be empty
 
     @property
     def title(self) -> str:
@@ -35,8 +37,8 @@ SOLVERS = ("Auto", "PARDISO", "SPARTA (GPU)", "SPARTA (CPU)", "PARDISO + SPARTA 
            "PARDISO + SPARTA sweep (GPU)", "Apple Accelerate", "MUMPS", "UMFPACK", "SuperLU")
 
 
-def P(name, type_, default="", label="", choices=(), tab="General", help="", visible_if=None, enabled_if=None):
-    return Prop(name, type_, str(default), label, tuple(choices), tab, help, visible_if, enabled_if)
+def P(name, type_, default="", label="", choices=(), tab="General", help="", visible_if=None, enabled_if=None, shown=None, empty=""):
+    return Prop(name, type_, str(default), label, tuple(choices), tab, help, visible_if, enabled_if, shown, empty)
 
 
 # Rotate / Sweep Around Axis: the axis and the centre are given in this coordinate system
@@ -622,12 +624,16 @@ _PLANAR_SWEEP_UNUSED = ("SweepType", "SaveFields", "SaveFarFields", "ErrorTolera
 _PLANAR_FAR_FIELDS = P("SaveFarFields", "bool", "False", label="Save far fields (all frequencies)",
                        help="Radiation patterns, gain and efficiency over frequency. Needs Board 'As drawn' in the "
                             "solution setup; an infinite board has far fields at the solution frequency only")
+_PLANAR_RESONANCES = P("Resonances", "bool", "False", label="More frequencies at narrow resonances",
+                       help="Between the frequencies of the sweep the S-parameters and the radiated power are looked at twenty times closer, and "
+                            "frequencies are added where a straight look from one to the next would miss a resonance. Costs next to no time. Needs "
+                            "Board 'As drawn' in the solution setup")
 
 
 def sweep_props(design) -> list[Prop]:
     """The properties of a frequency sweep the solver of the design uses."""
     if is_planar(design):
-        return [p for p in SWEEP if p.name not in _PLANAR_SWEEP_UNUSED] + [_PLANAR_FAR_FIELDS]
+        return [p for p in SWEEP if p.name not in _PLANAR_SWEEP_UNUSED] + [_PLANAR_FAR_FIELDS, _PLANAR_RESONANCES]
     return SWEEP
 
 
@@ -799,6 +805,117 @@ INFINITE_SPHERE: list[Prop] = [
     P("ThetaStart", "angle", "0deg"), P("ThetaStop", "angle", "180deg"), P("ThetaStep", "angle", "10deg"),
 ]
 
+# What a port is connected to in operation (Edit Sources > Signals, model/signals.py)
+SIGNAL: list[Prop] = [
+    P("Drive", "choice", "Open", label="Connected to", choices=("Open", "Voltage", "Current", "Source", "Passive"),
+      help="Voltage or Current: the waveform is the voltage over the part at the port, or the current through it, whatever is around "
+           "it (the measured or simulated waveform of a switch). Both count from plus to minus, such as from drain to source: plus is "
+           "where the integration line of the port ends. Source: a voltage source with R, L and C in series. Passive: only R, L and C in "
+           "series, such as a capacitor. Open: nothing"),
+    P("Waveform", "choice", "Trapezoid", choices=("Trapezoid", "Data")),
+    P("Low", "float", "0V", visible_if=("Waveform", "Trapezoid")), P("High", "float", "48V", visible_if=("Waveform", "Trapezoid")),
+    P("DutyCycle", "float", "50", label="Duty cycle (%)", visible_if=("Waveform", "Trapezoid"),
+      help="Time between the middles of the rising and the falling edge, in percent of the period"),
+    P("RiseTime", "float", "10ns", label="Rise time (0 to 100 %)", visible_if=("Waveform", "Trapezoid")),
+    P("FallTime", "float", "10ns", label="Fall time (0 to 100 %)", visible_if=("Waveform", "Trapezoid")),
+    P("RingAmplitude", "float", "", label="Ringing (% of the step)", visible_if=("Waveform", "Trapezoid"), empty="not known",
+      help="A decaying oscillation after both edges. 0: none, as a measurement shows. Empty: not known, and the emission reports show in light red "
+           "what it can add"),
+    P("RingFrequency", "freq", "150MHz", label="Ringing frequency", visible_if=("Waveform", "Trapezoid")),
+    P("RingDecay", "float", "20ns", label="Ringing decay time", visible_if=("Waveform", "Trapezoid"),
+      help="Time in which the ringing falls to 37 %"),
+    P("Spectrum", "choice", "Envelope", choices=("Envelope", "Exact"), visible_if=("Waveform", "Trapezoid"),
+      help="Envelope: the upper bound of the spectrum. The one of straight edges has gaps at 1, 2, 3 ... / rise time, and no real edge is "
+           "exactly as long and as straight as the one entered here, so the emission must not rely on a gap. The same holds for the harmonics "
+           "that the duty cycle suppresses: the plots show the upper edge. Exact: every harmonic as it is, with all gaps"),
+    P("Column", "text", "", label="Waveform column", visible_if=("Waveform", "Data"),
+      help="Column of a loaded waveform file, 'file : column'"),
+    P("Delay", "float", "0ns", help="Shifts the waveform to later times"),
+    P("Group", "text", "", label="Belongs to",
+      help="Ports with the same name here count as one source, such as the switches of one half bridge. The emission reports show how "
+           "much each source radiates. Empty: the port alone"),
+    P("R", "float", "", help="Resistance in series; empty: none", empty="none"),
+    P("L", "float", "", help="Inductance in series; empty: none", empty="none"),
+    P("C", "float", "", help="Capacitance in series; empty: none (a short circuit at this place)", empty="none"),
+]
+
+
+def has_signals(design) -> bool:
+    """The ports can carry signals: a driven full-wave solution, not one of terminals, modes of a cavity or static fields."""
+    return design.kind == "3d" and design.settings.get("SolutionType", "Modal") in ("Modal", "Planar MoM")
+
+
+LIMITS = ("EN 55032 Class A", "EN 55032 Class B", "EN 55011 Group 1 Class A", "EN 55011 Group 1 Class B", "EN IEC 61000-6-4",
+          "EN IEC 61000-6-3", "FCC Part 15 Class A", "FCC Part 15 Class B", "Custom", "None")
+# where the equipment is used that a limit line is for: every list and report shows it in parentheses
+LIMIT_USE = {"EN 55032 Class A": "commercial, industrial", "EN 55032 Class B": "residential", "EN 55011 Group 1 Class A": "industrial",
+             "EN 55011 Group 1 Class B": "residential", "EN IEC 61000-6-4": "industrial", "EN IEC 61000-6-3": "residential",
+             "FCC Part 15 Class A": "commercial, industrial", "FCC Part 15 Class B": "residential"}
+
+
+def limit_name(limit: str) -> str:
+    """A limit line with its use: 'EN IEC 61000-6-4 (industrial)'."""
+    return f"{limit} ({LIMIT_USE[limit]})" if limit in LIMIT_USE else limit
+
+
+def find_limit(text: str) -> str:
+    """The limit line that a text means: 'EN 61000-6-4', 'CISPR 32 class B', 'fcc a', 'EN 55011 industrial'. ValueError with what
+    there is to choose when it is not one of them."""
+    import re
+    low = str(text).strip().lower()
+    for k in LIMITS:
+        if low == k.lower() or low == limit_name(k).lower():
+            return k
+    if low in ("", "no", "no limit", "no limit line"):
+        return "None"
+    known = "; ".join(limit_name(k) for k in LIMIT_USE)
+    if re.search(r"group\s*2|cispr\s*(25|14|15)\b|\b(55025|55014|55015)\b", low):
+        raise ValueError(f"'{text}' is not included. There is {known}. Any other line: Custom with the points of your copy of the standard")
+    words = set(re.findall(r"[a-z]+|\d+", low))
+    family = [k for k in LIMIT_USE if (
+        words & {"55032", "32"} and "55032" in k or words & {"55011", "11"} and "55011" in k or "fcc" in words and "FCC" in k
+        or "61000" in words and k[-1] in "34" and (not re.search(r"6\W*[34]\b", low) or re.search(rf"6\W*{k[-1]}\b", low)))]
+    found = family or list(LIMIT_USE)
+    a, b = bool(words & {"a", "industrial", "industry", "commercial"}), bool(words & {"b", "residential", "home"})
+    if a != b:
+        found = [k for k in found if ("residential" in LIMIT_USE[k]) == b]
+        if not found:
+            raise ValueError(f"'{text}' contradicts itself: {' and '.join(limit_name(k) for k in family)}")
+    if len(found) == 1 and family:
+        return found[0]
+    raise ValueError(f"Which limit line is '{text}'? " + "; ".join(limit_name(k) for k in found)
+                     + ". The standard follows from the product, the class from where it is used")
+
+
+EMISSION: list[Prop] = [
+    P("Distance", "length", "10m", help="Antenna to the middle of the board, along the floor"),
+    P("Site", "choice", "Ground plane", choices=("Ground plane", "Free space"),
+      help="Ground plane: a test site with a metal floor up to 1 GHz, its reflection included; the antenna is moved up and down "
+           "and takes the largest value. Above 1 GHz the floor has absorbers: no reflection. Free space: a fully anechoic room, with no "
+           "floor; the European standards have lower limits for it, which are used then"),
+    P("TableHeight", "length", "0.8m", label="Height of the board", visible_if=("Site", "Ground plane")),
+    P("ScanStart", "length", "1m", label="Antenna height from", visible_if=("Site", "Ground plane")),
+    P("ScanStop", "length", "4m", label="Antenna height to", visible_if=("Site", "Ground plane")),
+    P("AngleStep", "angle", "", label="Turntable step",
+      help="Empty: the board turns in fine steps, so no angle is missed. 90deg: only four angles count, 360deg: only one, as in "
+           "a measurement at fixed angles; compare with EmissionAllAngles, which has every direction"),
+    P("AngleStart", "angle", "0deg", label="First turntable angle",
+      help="With a turntable step: the first angle. At 0deg the x axis of the board points to the antenna (axis pointing up +Z)"),
+    P("HeightStep", "length", "", label="Antenna height step", visible_if=("Site", "Ground plane"),
+      help="Empty: steps of 0.1 m. A step such as 1m: only these heights count"),
+    P("Up", "choice", "+Z", label="Axis pointing up", choices=("+Z", "-Z", "+X", "-X", "+Y", "-Y"),
+      help="Orientation of the board on the table: the model axis that points up"),
+    P("Limit", "choice", "EN 55032 Class B", label="Limit line", choices=LIMITS, shown={k: limit_name(k) for k in LIMIT_USE},
+      help="In parentheses: where the equipment is used. EN 55032: multimedia equipment. EN 55011: industrial, scientific and medical "
+           "equipment, Class A up to 20 kVA. EN IEC 61000-6-4 and -6-3: equipment without its own standard. FCC Part 15: digital "
+           "devices in the USA. Class A is for commercial and industrial, Class B for residential use. Custom: the points in Limit points"),
+    P("LimitPoints", "text", "", label="Limit points", visible_if=("Limit", "Custom"),
+      help="Frequency in MHz and field in dBuV/m at this distance, for example '30 40; 230 40; 230 47; 1000 47'"),
+    P("RingingAllowance", "float", "10", label="Allowance for ringing (dB)",
+      help="Most switches ring after an edge. While the ringing of a signal is empty, the reports show in light red how much it can add around "
+           "its frequency, which can be any up to about 500 MHz. 10 dB are usual, 20 dB possible when little damps it. 0: show nothing"),
+]
+
 SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Planar MoM", "Electrostatic")
 STATIC_TYPES = ("Electrostatic", "DC Conduction", "Magnetostatic")
 # Planar layered boards solved with the 2.5D method of moments (hertzon-mom, hertzon/solver/planar.py)
@@ -916,9 +1033,15 @@ PLANAR_SETUP: list[Prop] = [
       help="As drawn: the board ends at its outline and the ground is as large as it is drawn, with any shape or none. "
            "One or more dielectric layers with the same outline, Lumped Ports. Infinite: the layers and the ground plane go "
            "on without an edge; for large arrays, Wave Ports and the E and H fields"),
-    P("MeshLevel", "choice", "Fast", label="Mesh", choices=("Fast", "Accurate"),
+    P("MeshLevel", "choice", "Fast", label="Mesh", choices=("Fast", "Accurate", "Coarse"),
       help="Fast: cells of about a third of the narrowest line. Accurate: finer cells along narrow gaps between "
-           "lines (coupled lines, filters), about twice the unknowns"),
+           "lines (coupled lines, filters), about twice the unknowns. Coarse: for the emission of boards with all the copper of "
+           "a real layout, with Board 'As drawn' only. Gaps and notches of the copper narrower than 0.5 mm are closed; not for "
+           "antennas, filters and matching"),
+    P("ViaSpacing", "length", "", label="Thin out vias closer than", visible_if=("Board", "As drawn"),
+      help="Large boards with hundreds of vias need much memory (about 230 unknowns per via on four layers). With a distance, of "
+           "vias closer to each other than this that connect the same two copper areas only one is solved; the log says how many. "
+           "Empty: every via as drawn"),
     P("SaveFields", "bool", "False", label="E and H fields",
       help="Also compute E and H in and above the board at the solution frequency for Plot Fields (Mag_E, "
            "Vector_H ...), with Board 'Infinite' only. Takes extra time and memory for every port; the surface current is "
