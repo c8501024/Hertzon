@@ -41,6 +41,7 @@ ANTENNA_KINDS = ("Antenna Parameters", "Antenna Parameters Table")
 EMISSION_KINDS = ("Emission", "Emission Table", "Emission Angle", "Emission Pattern")     # radiated emission at the harmonics of the signals
 EIGEN_KIND = "Eigenmode Table"        # the eigenfrequencies and Q of an eigenmode solution, one row per mode
 EIGEN_QUANTITIES = ["Freq", "Q"]
+TDR_KINDS = ("TDR", "TDR Table")      # impedance of a port over the time of the round trip, from a sweep
 
 ETA0 = 376.730313668
 FUNCS = ["dB", "mag", "ang_deg", "ang_rad", "re", "im", "dB10"]
@@ -81,7 +82,7 @@ def ff_trace(tr: str) -> tuple[str, str]:
 
 
 # units of the report quantities (linear); dB of them is "dB", of an area "dBsm"
-_QTY_UNITS = {"S": "", "Y": "S", "Z": "Ω", "VSWR": "", "Zo": "Ω", "Zwave": "Ω", "Gamma": "1/m", "Neff": "", "Ng": "", "Freq": "Hz", "F": "Hz",
+_QTY_UNITS = {"S": "", "Y": "S", "Z": "Ω", "VSWR": "", "Zo": "Ω", "Zwave": "Ω", "TDRZ": "Ω", "Time": "s", "Gamma": "1/m", "Neff": "", "Ng": "", "Freq": "Hz", "F": "Hz",
               "RadiatedPower": "W", "AcceptedPower": "W", "IncidentPower": "W", "MaxU": "W/sr",
               "ThetaAtMax": "deg", "PhiAtMax": "deg", **EMISSION_UNITS, "Energy": "J", "Power": "W", "Pass": ""}
 _QTY_UNITS.update({q: "V/m" if q.endswith("_E") or q.startswith("E_") else "A/m" for q in NF_QUANTITIES})
@@ -136,7 +137,7 @@ def trace_unit(doc, trace: str) -> str | None:
             return None
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             fn, args = node.func.id, node.args
-            if fn in ("S", "Y", "Z", "VSWR", "Zo", "Zwave", "Gamma", "Neff", "Ng"):
+            if fn in ("S", "Y", "Z", "VSWR", "Zo", "Zwave", "Gamma", "Neff", "Ng", "TDRZ"):
                 return _QTY_UNITS[fn]
             if fn in SR.STATIC_UNITS and fn not in ("Energy", "Power"):
                 return SR.STATIC_UNITS[fn]          # C(T1,T1) [F], R(T2,T2) [Ω], V(Inner) [V] ...
@@ -374,6 +375,8 @@ def report_solution_list(doc, kind: str) -> list[str]:
         return eigen_solution_list(doc)
     if kind in ANTENNA_KINDS:
         return antenna_solution_list(doc)
+    if kind in TDR_KINDS:
+        return tdr_solution_list(doc)
     if kind in EMISSION_KINDS:
         return emission_solution_list(doc)
     if kind.startswith("Monostatic RCS"):
@@ -381,6 +384,31 @@ def report_solution_list(doc, kind: str) -> list[str]:
     if kind in ("Radiation Pattern", "3D Polar Plot"):
         return ff_solution_list(doc)
     return solution_list(doc)
+
+
+def tdr_solution_list(doc) -> list[str]:
+    """The sweeps: one frequency or the adaptive passes have no time response."""
+    return [s for s in solution_list(doc) if not s.endswith("LastAdaptive") and "AdaptivePasses" not in s]
+
+
+def load_tdr(doc, solution: str, reference: str = "", root=None) -> dict:
+    """Impedance of every port over the time of the round trip (solver.tdr), for a report. reference: the impedance
+    all ports are referred to, such as 50ohm."""
+    from ..solver import tdr
+    from ..solver.bridge import reference_impedance
+    try:
+        z = complex(reference_impedance(doc.evaluator(), reference or "50ohm"))
+    except Exception:  # noqa: BLE001
+        z = 0j
+    if z.imag or not z.real > 0:
+        raise RuntimeError(f"Reference: '{reference}' is not a real, positive impedance such as 50ohm")
+    _, _, data = load_solution(doc, solution, root)
+    if data is None or "S" not in data:
+        raise RuntimeError("TDR needs S-parameters of a sweep, for example from 0.1GHz to 20GHz in steps of 0.1GHz. "
+                           "Add a sweep to the setup and analyze it")
+    r = tdr.tdr(data, z.real)
+    return {"freq": r["time"] * 1e12, "xaxis": "Time", "tdr": r, "points": len(data["freq"]),
+            "stop": float(np.max(data["freq"])), "ports": data.get("ports") or [], "terminals": data.get("terminals")}
 
 
 def _number_unit(text: str) -> tuple[float | None, str]:
@@ -479,7 +507,7 @@ def load_emission(doc, solution: str, name: str, table: bool = False, angle: tup
 
 
 FAMILY_KINDS = ("Rectangular", "Smith Chart", "Data Table", "Antenna Parameters", "Antenna Parameters Table",
-                "Radiation Pattern", "3D Polar Plot", "Monostatic RCS", "Monostatic RCS Table")
+                "Radiation Pattern", "3D Polar Plot", "Monostatic RCS", "Monostatic RCS Table") + TDR_KINDS
 FF_KINDS = ("Radiation Pattern", "3D Polar Plot")
 # complex quantities: a plot needs a function (mag, dB, re, im, ...), a bare one would silently be its magnitude
 COMPLEX_CATEGORIES = ("S Parameter", "Y Parameter", "Z Parameter", "Port Zo", "Gamma", "Effective Index")
@@ -513,6 +541,8 @@ def family_solution_list(doc, name: str, kind: str = "Rectangular") -> list[str]
                 sols = _rcs_solutions(st, s.name)
             elif kind in FF_KINDS:
                 sols = _ff_solutions(st, s.name)
+            elif kind in TDR_KINDS:
+                sols = [f"{s.name} : {x}" for x in st.solutions() if x != "LastAdaptive"]
             else:
                 sols = [f"{s.name} : {x}" for x in st.solutions()]
                 sols += [f"{s.name} : {x}" for x in adaptive_pass_solutions(st)] if sols else []
@@ -561,6 +591,8 @@ def x_axis(data: dict, wavelength: bool = False) -> tuple[np.ndarray, str, str]:
         return data["freq"], "Pass", ""
     if data.get("xaxis") == "Variable":
         return data["freq"], data["xlabel"], data["xunit"]
+    if data.get("xaxis") == "Time":
+        return data["freq"], "Round-trip time [ps]", "ps"
     if "emission" in data:                  # as test reports show it
         return data["freq"] / 1e6, "Freq [MHz]", "MHz"
     if "static" in data:                    # a static solution: one value, no frequency
@@ -873,7 +905,7 @@ class ReportWindow(QWidget):
         self.doc = doc
         self.report = report
         if report.kind not in ("Smith Chart", "Radiation Pattern", "3D Polar Plot", "Near Field Line", EIGEN_KIND) \
-                + ANTENNA_KINDS + EMISSION_KINDS and not report.kind.startswith("Monostatic RCS"):
+                + ANTENNA_KINDS + EMISSION_KINDS + TDR_KINDS and not report.kind.startswith("Monostatic RCS"):
             report.traces[:] = [explicit_magnitude(t) for t in report.traces]
         self._hidden: frozenset = frozenset()     # parts left out while a picture is saved
         self._has_solved = False
@@ -1022,6 +1054,23 @@ class ReportWindow(QWidget):
                     w.editingFinished.connect(lambda w=w, k=k: w.text().strip() == self.report.props.get(k, "")
                                               or self._set_prop(k, w.text().strip()))
                     form.addRow(name, w)
+        elif report.kind in TDR_KINDS:
+            self.sol.blockSignals(True)
+            self.sol.clear()
+            self.sol.addItems(tdr_solution_list(doc) or [report.solution])
+            self.sol.setCurrentText(report.solution)
+            self.sol.blockSignals(False)
+            self.cat.addItems(["TDR Impedance"])
+            self.func.addItems(["<none>"])
+            self.zref = QLineEdit(report.props.get("reference", ""))
+            self.zref.setPlaceholderText("50ohm")
+            self.zref.setToolTip("All ports are referred to this real impedance first, whatever the S-parameters refer to. "
+                                 "The trace starts at it, and the other ports are terminated in it")
+            self.zref.editingFinished.connect(lambda: self.zref.text().strip() == self.report.props.get("reference", "")
+                                              or self._set_prop("reference", self.zref.text().strip()))
+            form.addRow("Reference:", self.zref)
+            if self._family():
+                self._fill_solutions()
         elif report.kind == EIGEN_KIND:
             self.sol.blockSignals(True)
             self.sol.clear()
@@ -1148,7 +1197,8 @@ class ReportWindow(QWidget):
         if report.kind not in ("Radiation Pattern", "3D Polar Plot", EIGEN_KIND):
             er = QHBoxLayout()
             self.expr = QLineEdit()
-            self.expr.setPlaceholderText("Expression, e.g. mag(S(2,1))^2 or an output variable")
+            self.expr.setPlaceholderText("Expression, e.g. TDRZ(1)-50" if report.kind in TDR_KINDS else
+                                         "Expression, e.g. mag(S(2,1))^2 or an output variable")
             self.expr.returnPressed.connect(self._add_expr)
             eb = QPushButton("Add")
             eb.clicked.connect(self._add_expr)
@@ -1211,7 +1261,7 @@ class ReportWindow(QWidget):
         split.addWidget(scroll)
         right = QWidget()
         rl = QVBoxLayout(right)
-        if report.kind in ("Data Table", "Monostatic RCS Table", "Antenna Parameters Table", "Emission Table", EIGEN_KIND):
+        if report.kind in ("Data Table", "Monostatic RCS Table", "Antenna Parameters Table", "Emission Table", "TDR Table", EIGEN_KIND):
             self.table = QTableWidget()
             from .columns import FitColumns
             self._columns = FitColumns(self.table)          # fitted to the values, the user can drag them
@@ -1632,6 +1682,9 @@ class ReportWindow(QWidget):
         n = self._ports()
         if self.cat.findText("S Parameter") >= 0:       # the network categories (not antenna, fields, ...)
             self._fill_func_items(cat)
+        if cat == "TDR Impedance":
+            self.qty.addItems([f"TDRZ({i})" for i in range(1, n + 1)])
+            return
         if cat == "Equations":
             from .calc_bridge import value_names
             self.qty.addItems(value_names(self.doc, fields=is_fields_report(self.doc, self.report)))
@@ -1740,7 +1793,7 @@ class ReportWindow(QWidget):
         if fam:
             sols = family_solution_list(self.doc, fam, kind)
         else:
-            sols = report_solution_list(self.doc, kind) if kind in ANTENNA_KINDS + FF_KINDS \
+            sols = report_solution_list(self.doc, kind) if kind in ANTENNA_KINDS + FF_KINDS + TDR_KINDS \
                 or kind.startswith("Monostatic RCS") else solution_list(self.doc)
         cur = self.report.solution
         self.sol.blockSignals(True)
@@ -2344,7 +2397,7 @@ class ReportWindow(QWidget):
 
     def _xy_plot(self) -> bool:
         """Line plot over frequency, passes or angle: markers, axis and trace properties."""
-        return self.report.kind in ("Rectangular", "Monostatic RCS", "Antenna Parameters", "Emission", "Emission Angle",
+        return self.report.kind in ("Rectangular", "Monostatic RCS", "Antenna Parameters", "Emission", "Emission Angle", "TDR",
                                     "Radiation Pattern", "Near Field Line")
 
     def _polar(self) -> bool:
@@ -2382,8 +2435,8 @@ class ReportWindow(QWidget):
             a.toggled.connect(lambda on: self._set_prop("delta", str(on)))
             if self.report.kind == "Radiation Pattern":
                 mk.addAction("Beamwidth / Side Lobes...", self.bandwidth_marker)
-            elif self.report.kind in ("Near Field Line", "Emission", "Emission Angle"):
-                pass                        # no bandwidth over a distance or of a spectrum
+            elif self.report.kind in ("Near Field Line", "Emission", "Emission Angle", "TDR"):
+                pass                        # no bandwidth over a distance, of a spectrum or over time
             else:
                 mk.addAction("Bandwidth...", self.bandwidth_marker)
             mk.addSeparator()
@@ -2582,7 +2635,7 @@ class ReportWindow(QWidget):
             every = "AllAngles" if any(c[0].endswith("AllAngles") for c in plain) else ""
             under = band[0].startswith("Margin")
             curves.append((f"Margin{every}-Ringing{every} [dB]" if under else f"Emission{every}+Ringing{every} [dBµV/m]", band[1], band[2 if under else 3]))
-        if kind not in ("Data Table", "Antenna Parameters Table", "Emission Table"):
+        if kind not in ("Data Table", "Antenna Parameters Table", "Emission Table", "TDR Table"):
             xlabel = p.get("xlabel") or xlabel
         return xlabel, curves
 
@@ -2715,7 +2768,7 @@ class ReportWindow(QWidget):
             data = self._sol_data(sol, root)
         except Exception:  # noqa: BLE001
             return None
-        if data.get("xaxis") in ("Pass", "Variable") or data.get("solved") is None:
+        if data.get("xaxis") in ("Pass", "Variable", "Time") or data.get("solved") is None:
             return None
         f, sf = np.asarray(data["freq"], float), np.asarray(data["solved"], float)
         if len(sf) == 0 or len(sf) >= len(f):
@@ -2778,6 +2831,9 @@ class ReportWindow(QWidget):
                     at = (ev.freq(t) if t else None, ev.length(h) if h else None)
                 cache[key, root] = load_emission(self.doc, key, name, self.report.kind == "Emission Table", at)
                 return cache[key, root]
+            if self.report.kind in TDR_KINDS:
+                cache[key, root] = load_tdr(self.doc, key, self.report.props.get("reference", ""), root)
+                return cache[key, root]
             _, _, data = load_solution(self.doc, key, root)
             if data is None:
                 raise RuntimeError(f"No solution data for '{key}'")
@@ -2812,6 +2868,8 @@ class ReportWindow(QWidget):
             self._draw()
         except Exception as e:  # noqa: BLE001
             self.info.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
+            if self.report.kind in TDR_KINDS:
+                self._no_tdr(str(e))
             self._show_migrated()
             return
         if self._tuned_err:
@@ -2820,6 +2878,29 @@ class ReportWindow(QWidget):
                               "</span>"))
         self._show_migrated()
         self._mark_outdated()
+
+    def _no_tdr(self, why: str) -> None:
+        """A sweep that gives no TDR: no curve of an earlier solution stays, and the reason stands in its place."""
+        if self.fig is None:
+            self.table.setRowCount(0)
+            self.table.setColumnCount(0)
+            return
+        import textwrap
+        self.fig.clear()
+        self.fig.text(0.5, 0.5, textwrap.fill(why, 70), ha="center", va="center", fontsize=10, color=theme.ink("#c0392b"))
+        self._update_marker_table([], [])
+        self.canvas.draw_idle()
+
+    def _tdr_text(self, data: dict) -> str:
+        """What the trace resolves, in words."""
+        r = data["tdr"]
+        rise = r["rise"] * 1e12
+        ends = [t for t in self.report.traces if np.any(np.isinf(self._trace_xy(t, self._variations()[0][1])[1]))]
+        return (f"{data['points']} frequencies up to {data['stop'] / 1e9:.6g} GHz: rise time {rise:.3g} ps (10 to 90 %). What "
+                f"is shorter than about {rise / 2:.3g} ps one way shows less than its full step; a higher stop frequency resolves "
+                f"more. The time is there and back. All ports refer to {r['zref']:.6g} ohm. Later sections also show the "
+                "reflections of the ones before them."
+                + (f" {', '.join(ends)}: an open end, infinite." if ends else ""))
 
     def _draw(self) -> None:
         """Draw the report into its figure, table or 3D view."""
@@ -2833,7 +2914,7 @@ class ReportWindow(QWidget):
             self._draw_near()
         elif self.report.kind == EIGEN_KIND:
             self._draw_eigen()
-        elif self.report.kind in ("Data Table", "Antenna Parameters Table", "Emission Table"):
+        elif self.report.kind in ("Data Table", "Antenna Parameters Table", "Emission Table", "TDR Table"):
             self._draw_table()
         elif self.report.kind == "Smith Chart":
             self._draw_smith()
@@ -2916,7 +2997,7 @@ class ReportWindow(QWidget):
     def _data(self):
         if not self.doc.project.path:
             raise RuntimeError("Save and analyze the project first")
-        if self.report.kind in ANTENNA_KINDS + EMISSION_KINDS:
+        if self.report.kind in ANTENNA_KINDS + EMISSION_KINDS + TDR_KINDS:
             from ..solver.results import _safe
             setup, _, sol = [x.strip() for x in self.sol.currentText().partition(":")]
             root = self._variations()[0][1] if self._family() else None
@@ -3094,6 +3175,10 @@ class ReportWindow(QWidget):
             top = max(np.nanmax(c[2]) for c in curves if np.any(np.isfinite(c[2]))) if curves else 60.0
             high = top if band is None else max(top, np.nanmax(band[3]))
             ax.set_ylim(max(ax.get_ylim()[0], top - 80), high + 6)
+        if self.report.kind == "TDR":                   # an open end runs to infinity: the line stays readable
+            top = 4 * data["tdr"]["zref"]
+            if any(np.nanmax(c[2]) > 2.5 * top for c in curves if c[3] is ax and len(c[2])):
+                ax.set_ylim(0, top)
         if self.report.kind == "Emission Angle":
             from matplotlib.ticker import MultipleLocator
             top = max(np.nanmax(c[2]) for c in curves if np.any(np.isfinite(c[2]))) if curves else 60.0
@@ -3143,6 +3228,9 @@ class ReportWindow(QWidget):
                 f"{len(solved) if solved is not None else 0} solved. ")
         if "emission" in data:
             self.info.setText(self._emission_text(data))
+            return
+        if "tdr" in data:
+            self.info.setText(self._tdr_text(data) + " Double-click: marker. Right-click: markers, axes, traces, copy, templates.")
             return
         self.info.setText(f"{len(data['freq'])} points, {what}"
                           "Double-click: marker. Right-click: markers, axes, traces, copy, templates.")
@@ -3589,7 +3677,7 @@ class ReportWindow(QWidget):
         return cols
 
     def _draw_table(self) -> None:
-        if self._family_x():
+        if self._family_x() or self.report.kind == "TDR Table" and self._family():     # the times of the variations differ
             header, rows = self._export_rows()
             self.table.setColumnCount(len(header))
             self.table.setHorizontalHeaderLabels(header)
@@ -3597,6 +3685,9 @@ class ReportWindow(QWidget):
             for r, row in enumerate(rows):
                 for c, v in enumerate(row):
                     self.table.setItem(r, c, QTableWidgetItem("" if np.isnan(v) else f"{v:.6g}"))
+            if not self._family_x():
+                self.info.setText(self._tdr_text(self._data()[2]))
+                return
             f = self._family_x_curves()[2]
             self.info.setText(f"{len(self._family_rows())} variations of {self._family()}"
                               + (f" at {self._at(f)}" if np.isfinite(f) else ""))
@@ -3616,6 +3707,8 @@ class ReportWindow(QWidget):
                 self.table.setItem(r, c + 1, QTableWidgetItem(f"{y[r]:.6g}"))
         if "emission" in data:
             self.info.setText(self._emission_text(data))
+        if "tdr" in data:
+            self.info.setText(self._tdr_text(data))
 
     def _ff(self, root=None):
         """Far field quantities of the report solution at the chosen frequency (cached until refresh); root:

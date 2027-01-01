@@ -131,7 +131,8 @@ provide. The same model from the Hertzon modeler is solved by selecting another 
 - [ ] **2.3 Excitations (M).** Lumped port, microstrip port, waveguide port, plane wave; pulse width
   from the sweep band, stop at −40 to −50 dB remaining energy; PML and Mur boundaries. *Needs 2.1.*
 - [ ] **2.4 Results (M).** S-parameters by FFT, a new report type for time signals and TDR, NF2FF
-  far field, field dumps in the format of 0.2. *Needs 0.2.*
+  far field, field dumps in the format of 0.2. *Needs 0.2.* For linear structures there is a TDR report from
+  the S-parameters of a sweep already (Results > Create TDR Report).
 - [ ] **2.5 Packaging (S–M).** The installers fetch openEMS for Windows and Linux, the same way they
   fetch EMerge today.
 - [ ] **2.6 Cross-validation (S).** FEM against FDTD on the microstrip, patch and hairpin filter

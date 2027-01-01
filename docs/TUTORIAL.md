@@ -41,6 +41,8 @@ This guide walks through complete simulations step by step:
   KiCad file: which one radiates, what helps, what an unknown ringing can add)
 * [22. The EMC check with an AI assistant](#22-the-emc-check-with-an-ai-assistant) (a board file and oscilloscope curves in, the
   verdict, the best change and a plan for the laboratory out)
+* [23. TDR of a coax-to-microstrip launch](#23-tdr-of-a-coax-to-microstrip-launch) (impedance over time from the S-parameters:
+  where a launch is off and in which direction, and how to tune it)
 
 and shows how to let an AI assistant do the same work for you through
 [Hertzon's MCP server](#5-let-an-ai-assistant-build-and-run-it-mcp), how to
@@ -2208,9 +2210,72 @@ minutes ([chapter 21](#21-emc-check-of-a-motor-controller)).
 
 ---
 
+## 23. TDR of a coax-to-microstrip launch
+
+**Goal:** see where a launch is mismatched and whether it is too capacitive or too inductive, and tune it. The finished project is
+`examples/TDR_Launch.hzn` (**File > Open Example > TDR_Launch**). A TDR report is computed from the S-parameters of a sweep; there
+is no extra solve.
+
+### 23.1 A line with a known answer
+
+The design `KnownStep` is a line between parallel plates with three sections of 40 mm: air, εr 2.25 and air. Their impedances
+follow from the dimensions: 75.35, 50.23 and 75.35 Ω. **Analyze** it (about 15 s) and open *TDR 1* under Results. A report of your
+own comes from **Results > Create TDR Report > Rectangular Plot** or **Data Table**.
+
+![TDR of the line with three sections](tutorial/tdr_known_step.png)
+*Impedance over the round-trip time, with markers on the three sections.*
+
+| Section | Impedance of the line | TDR report | Ideal step |
+|---|---|---|---|
+| Air | 75.35 Ω | 75.29 Ω | 75.35 Ω |
+| εr 2.25 | 50.23 Ω | 51.04 Ω | 51.05 Ω |
+| Air | 75.35 Ω | 72.90 Ω | 72.92 Ω |
+
+* **The time is there and back.** A section of 40 mm in air takes 133 ps one way and is 267 ps long in the plot.
+* **Later sections also show the reflections of the ones before them**, as in every TDR without a correction for it. The
+  first mismatch is read exactly, the following ones approximately.
+* **The stop frequency sets the rise time:** 100 ps for 10 GHz, 50 ps for 20 GHz, 25 ps for 40 GHz. What is shorter shows less than
+  its full step. The text under the report gives the value.
+* **Reference** is 50 Ω unless you enter another value. All ports are converted to it first, also wave ports that are not
+  renormalized. The trace starts at the reference, and the other ports are terminated in it.
+
+### 23.2 The sweep that TDR needs
+
+* **Start = step**, for example from 0.1 GHz to 20 GHz in steps of 0.1 GHz (*Linear Count*, 200 points). The impedance follows from
+  the low frequencies. With a higher start it would be wrong by many ohm, so the report refuses such a sweep and names the one it needs.
+* **The step limits the length.** With steps of 0.1 GHz the trace repeats after 10 ns, and what returns later folds onto its
+  start. The report checks this too and names a finer step.
+* **Auto Open** sizes its air box for the lowest frequency of the sweep. At 0.1 GHz that is a metre on every side. Use **Auto Open -
+  Filter** or a fixed padding, or draw the air as in this example.
+
+An interpolating sweep solves only some of these frequencies, 25 to 30 here.
+
+### 23.3 Tune the launch
+
+`CoaxLaunch` brings a 50 Ω coaxial line from below through the ground plane onto a 50 Ω microstrip on 0.508 mm RO4350B. The variable
+`r_gap` is the radius of the opening in the ground plane around the pin. Right-click **Opening** under Optimization in the project
+tree and choose **Analyze**. It solves four values (about 45 s each, 2 GB of memory), then open *TDR over the Opening*.
+
+![TDR of the launch for four openings](tutorial/tdr_launch.png)
+*One curve per opening. The coax comes before 40 ps, the microstrip after 100 ps, the lumped port at its end at 200 ps.*
+
+| `r_gap` | TDR at the launch | S11 at 10 GHz |
+|---|---|---|
+| 0.6 mm | 43.0 Ω | −13.0 dB |
+| 0.8 mm | 46.2 Ω | −18.8 dB |
+| 1.0 mm | 48.4 Ω | −27.8 dB |
+| 1.34 mm | 51.7 Ω | −24.1 dB |
+
+The dip below 50 Ω says *too capacitive*: the edge of the ground plane is close to the pin. A wider opening takes the capacitance away.
+At 1.34 mm, the radius of the coax, the curve rises above 50 Ω: now the launch is slightly inductive. The best opening lies
+between 1.0 and 1.34 mm. The dip is shorter than the rise time, so its true impedance is lower than the curve shows; the
+direction is what counts for tuning.
+
+---
+
 ## Where to go next
 
-* `examples/` has twenty-eight finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the emission of four power boards and two KiCad boards to import, the FEM designs all with hzAURA
+* `examples/` has twenty-nine finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the emission of four power boards and two KiCad boards to import, the FEM designs all with hzAURA
   and curved elements; most open with their reports and field plots. See the table in the
   [README](../README.md#examples).
 * [CIRCUIT.md](CIRCUIT.md) is the reference of circuit designs: every part, the analyses, nonlinear devices,

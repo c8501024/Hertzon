@@ -22,6 +22,13 @@ the GitHub release notes.
   - Radiation and PML end a model in its own material, such as the glass around a silicon core. Validate warns when light that a
     bend or a splitter radiates cannot leave the model.
   - The AI assistants know how such a model is built, and read the effective and group index of the modes over the wavelength.
+- **TDR report:** the impedance along a line, connector or launch over the round-trip time, computed from the S-parameters of a sweep
+  without another solve: **Results > Create TDR Report** as a plot or a data table, with markers, CSV export and the variations of a
+  parametric setup. All ports are referred to one real impedance first (50 ohm, or the *Reference* of the report), also wave ports
+  that are not renormalized. The sweep has to start at its step size. One that starts higher, or whose step is too coarse for the length of
+  the structure, is refused with the sweep that is needed. For the single-ended ports of 3D designs; differential pairs, circuits and
+  Planar MoM are not covered yet. Example `TDR_Launch` with a line of known impedances and a coax-to-microstrip launch to tune,
+  [chapter 23](docs/TUTORIAL.md#23-tdr-of-a-coax-to-microstrip-launch) of the tutorial (#937).
 - **Radiated emission of power boards (experimental):** the field of a switching converter at 10 m, 3 m or any other distance against
   the limit line of EN 55032, EN 55011, EN IEC 61000-6-3 and -6-4, FCC Part 15 or your own, each with its use, such as
   *(industrial)*. Right-click **Results > EMC Test...**, choose the standard, the distance, how the board lies on the table and which side
