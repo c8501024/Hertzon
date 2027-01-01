@@ -136,6 +136,30 @@ def test_apply_optimization_and_tuning_state(server, tmp_path):
     assert "1 to 6" in error(server, "compute_tuning", variables=[])
 
 
+def test_results_of_a_waveguide(server, tmp_path):
+    """Light: the modes with their indices over the wavelength. Solve Ports Only has no S-parameters (they were null)."""
+    import numpy as np
+    from hertzon.model.expr import C0
+    from hertzon.solver.results import ResultStore, results_dir
+    path = str(tmp_path / "w.hzn")
+    call(server, "create_project", path=path, units="nm")
+    call(server, "set_setup", name="Modes", props={"Frequency": "1550nm", "PortsOnly": "True"})
+    f = C0 / np.array([1600e-9, 1550e-9, 1500e-9])
+    n = np.array([[2.39, 1.43], [2.44, 1.47], [2.49, 1.51]])
+    ports = [{"name": "In", "number": 1, "kind": "Wave Port", "modes": 2, "mode_names": None}]
+    st = ResultStore(results_dir(path, "Design1", "Modes"))
+    st.save_sparams("Band", f, np.full((3, 2, 2), np.nan), [50, 50], ports, gamma=2j * np.pi * f[:, None] / C0 * n,
+                    ports_only=True)
+    r = call(server, "get_results", setup="Modes", kind="summary")["solutions"]["Band"]
+    assert r["wavelength_nm"] == [1600, 1550, 1500] and r["modes"]["In_M2"]["n_eff"] == [1.43, 1.47, 1.51]
+    assert r["modes"]["In_M1"]["n_g"][1] == pytest.approx(2.44 + 1550 * 0.1 / 100, abs=0.01)     # n - wl dn/dwl
+    assert "S" not in r and "Solve Ports Only" in r["note"]
+    assert "kind='ports'" in error(server, "get_results", setup="Modes", kind="sparameters")
+    st.save_sparams("Band", f, np.tile(0.1 * np.eye(2), (3, 1, 1)), [50, 50], ports)
+    r = call(server, "get_results", setup="Modes", kind="sparameters", params=["S11"], frequencies=["1500nm"])
+    assert r["rows"] == [{"freq_GHz": 199862, "wavelength_nm": 1500, "S11_dB": -20, "S11_deg": 0}]
+
+
 def test_circuit_build_solve_layout_and_back(server, tmp_path):
     call(server, "create_project", path=str(tmp_path / "c.hzn"))
     c = call(server, "create_circuit", name="Line")

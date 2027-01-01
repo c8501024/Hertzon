@@ -246,14 +246,10 @@ def _material_values(mat, ev, freq: float) -> dict:
         except Exception:  # noqa: BLE001
             pass
     try:
-        from ..model.materials import debye, djordjevic_sarkar
-        eps = None
-        if mat.dispersion == "Djordjevic-Sarkar":
-            eps = djordjevic_sarkar(er, tand, ev.freq(mat.measured_frequency))(freq)
-        elif mat.dispersion == "Debye":
-            eps = debye(num(mat.eps_static, "4.6"), num(mat.eps_infinity, "4.2"),
-                        ev.freq(mat.relaxation_frequency))(freq)
-        if eps is not None:
+        from ..model.materials import dispersive_eps
+        fn = dispersive_eps(mat, ev)
+        if fn is not None:
+            eps = complex(fn(freq))
             er, tand = eps.real, -eps.imag / eps.real
     except Exception:  # noqa: BLE001
         pass

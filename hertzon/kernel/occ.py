@@ -11,7 +11,7 @@ from pathlib import Path
 import json
 import math
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable
 
 import gmsh
@@ -478,7 +478,7 @@ def equation_curve_points(p: dict, ev: Evaluator) -> np.ndarray:
     for t in np.linspace(t0, t1, n):
         v = {**ev.variables, "_t": repr(float(t))}
         v.setdefault("t", repr(float(t)))
-        e = Evaluator(v, ev.model_unit)
+        e = Evaluator(v, ev.model_unit, ev._scale)
         try:
             if mode == "Cylindrical":
                 r, z = e.length(funcs[0]), e.length(funcs[2])
@@ -842,7 +842,7 @@ def _create(cmd: Command, ctx: BuildContext) -> list[tuple[int, int]]:
                 if path.lower().endswith(".stl"):
                     out = import_stl(path, ev.unit_scale, simplify=simp)
                 else:
-                    out = import_cad(path, ev.unit_scale)
+                    out = import_cad(path, ev.unit_scale, ev.enlarged)
             except Exception as e:  # noqa: BLE001
                 raise GeometryError(f"Cannot import '{path}': {e}") from e
             ctx.imports[key] = out
@@ -885,9 +885,15 @@ def _only_user(path: str, simplify: int, idx: int, ctx: BuildContext) -> bool:
     return ctx.import_uses[path, simplify, idx] == 1 and ctx.stack[-1] not in ctx.booleans
 
 
-def import_cad(path: str, unit_scale: float) -> list[tuple[int, int]]:
+# the unit of the coordinates of a model for OpenCASCADE, by Evaluator.enlarged: an enlarged model is in millimetres
+CAD_UNITS = {1.0: "M", 1000.0: "MM"}
+
+
+def import_cad(path: str, unit_scale: float, enlarged: float = 1.0) -> list[tuple[int, int]]:
     """STEP/IGES/BREP bodies in metres (the model is built in SI units). STEP and IGES carry their
     length unit, OpenCASCADE converts it; BREP has none and is read in model units (as STL).
+    unit_scale, enlarged: those of the Evaluator. An enlarged model (integrated optics) is read in millimetres at once,
+    in metres a layer of less than 0.1 um lost its thickness.
 
     STEP and IGES are translated once and kept as BREP (~/.hertzon/cad_cache, keyed by path, size and
     modification time): translating a large assembly takes minutes, reading its BREP seconds, and the file is
@@ -896,28 +902,30 @@ def import_cad(path: str, unit_scale: float) -> list[tuple[int, int]]:
     if ext not in (".step", ".stp", ".iges", ".igs"):
         return _import_cad_file(path, ext, unit_scale)
     try:
-        cache = _cad_cache_file(path)
+        cache = _cad_cache_file(path, enlarged)
         if not cache.exists():
-            _write_cad_cache(path, ext, cache)
+            _write_cad_cache(path, ext, cache, enlarged)
         return _read_brep_m(cache)
     except Exception:  # noqa: BLE001
-        return _import_cad_file(path, ext, unit_scale)    # no cache: read the file itself
+        return _import_cad_file(path, ext, unit_scale, enlarged)    # no cache: read the file itself
 
 
-def _cad_cache_file(path: str) -> Path:
+def _cad_cache_file(path: str, enlarged: float = 1.0) -> Path:
     p = Path(path).resolve()
     st = p.stat()
-    key = hashlib.sha1(f"v1|{p}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:20]
+    what = "v1" if enlarged == 1 else f"v1x{enlarged:g}"
+    key = hashlib.sha1(f"{what}|{p}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:20]
     d = Path.home() / ".hertzon" / "cad_cache"
     d.mkdir(parents=True, exist_ok=True)
     return d / f"{p.stem}_{key}.brep"
 
 
-def write_step(path: str) -> None:
+def write_step(path: str, enlarged: float = 1.0) -> None:
     """Write the current gmsh model (coordinates in metres) as a STEP file. A STEP file states its unit
-    (millimetres); without OCCTargetUnit = M the metre values were written as millimetres, 1000x too small."""
+    (millimetres); without OCCTargetUnit = M the metre values were written as millimetres, 1000x too small.
+    enlarged: 1000 for a model built by an evaluator with that Evaluator.enlarged, whose coordinates are millimetres."""
     old = gmsh.option.getString("Geometry.OCCTargetUnit")
-    gmsh.option.setString("Geometry.OCCTargetUnit", "M")
+    gmsh.option.setString("Geometry.OCCTargetUnit", CAD_UNITS[enlarged])
     try:
         gmsh.write(path)
     finally:
@@ -934,13 +942,13 @@ def _read_brep_m(file: Path) -> list[tuple[int, int]]:
         gmsh.option.setString("Geometry.OCCTargetUnit", old)
 
 
-def _write_cad_cache(path: str, ext: str, cache: Path) -> None:
+def _write_cad_cache(path: str, ext: str, cache: Path, enlarged: float = 1.0) -> None:
     """Translate the STEP/IGES file once in a scratch model (bodies in metres, in import order) and write it as
     BREP; the first import and every later one then read the same BREP, so the body order is the same."""
     cur = gmsh.model.getCurrent()
     gmsh.model.add("_hertzon_cad_cache")
     try:
-        out = _import_cad_file(path, ext, 1.0)
+        out = _import_cad_file(path, ext, 1.0, enlarged)
         _occ().synchronize()
         if not out:
             raise GeometryError(f"no bodies in '{path}'")
@@ -952,9 +960,10 @@ def _write_cad_cache(path: str, ext: str, cache: Path) -> None:
         gmsh.model.setCurrent(cur)
 
 
-def _import_cad_file(path: str, ext: str, unit_scale: float) -> list[tuple[int, int]]:
+def _import_cad_file(path: str, ext: str, unit_scale: float, enlarged: float = 1.0) -> list[tuple[int, int]]:
     old = gmsh.option.getString("Geometry.OCCTargetUnit")
-    gmsh.option.setString("Geometry.OCCTargetUnit", "M" if ext in (".step", ".stp", ".iges", ".igs") else "")
+    gmsh.option.setString("Geometry.OCCTargetUnit",
+                          CAD_UNITS[enlarged] if ext in (".step", ".stp", ".iges", ".igs") else "")
     try:
         out = _occ().importShapes(path, highestDimOnly=True)
     finally:
@@ -1880,6 +1889,21 @@ def model_names(design: Design) -> list[str]:
     return [o.name for o in design.live_objects() if o.model]
 
 
+def _too_small(obj, ev) -> str:
+    """Why OpenCASCADE refused a body: it takes points closer than 0.1 um for one."""
+    for cmd in obj.history:
+        for p in schema.GEOMETRY.get(cmd.kind, []):
+            if p.type != "length":
+                continue
+            try:
+                v = abs(ev.length(cmd.props.get(p.name, p.default)))
+            except Exception:  # noqa: BLE001
+                continue
+            if 1e-12 < v <= 1.01e-7:
+                return f" ({p.name} is {v * 1e9:.4g} nm: bodies need more than 100 nm in every direction)"
+    return ""
+
+
 def build_design(design: Design, ev: Evaluator, names: list[str] | None = None,
                  extra_bbox=None, on_progress: Callable[[str], None] | None = None) -> BuildContext:
     """Build live objects into the current gmsh model. Errors are collected per object."""
@@ -1894,7 +1918,7 @@ def build_design(design: Design, ev: Evaluator, names: list[str] | None = None,
         try:
             ctx.built[obj.name] = _build_meshable(obj, ctx)
         except (GeometryError, ExprError, Exception) as e:  # noqa: BLE001
-            ctx.errors[obj.name] = str(e)
+            ctx.errors[obj.name] = str(e) + _too_small(obj, ctx.ev)
     for obj in regions:
         try:
             bb = model_bbox(ctx.built, design) if extra_bbox is None else extra_bbox
@@ -1951,7 +1975,9 @@ def solid_overlaps(design: Design, ev: Evaluator, names: list[str],
     not checked (an overlap of one material changes nothing for the solve). ``boxes``: bounding boxes (xmin, ymin,
     zmin, xmax, ymax, zmax) of the display tessellation; solids whose boxes (with a margin) meet no other solid of
     another material are never built. The overlap of each pair is kept (keyed by both objects' definitions and the
-    files they read), so an unchanged pair is not intersected again (#698)."""
+    files they read), so an unchanged pair is not intersected again (#698). An EV that enlarges the model
+    (Evaluator.enlarged) changes neither the boxes nor the volumes: both are those of the real model."""
+    big = ev.enlarged
     mats = {n: str(design.obj(n).material) for n in names}
     pairs = [(a, b) for i, a in enumerate(names) for b in names[i + 1:] if mats[a] != mats[b]]
     if boxes:
@@ -1980,7 +2006,7 @@ def solid_overlaps(design: Design, ev: Evaluator, names: list[str],
             solids = {n: [d for d in ctx.built.get(n, []) if d[0] == 3] for n in need}
             solids = {n: dt for n, dt in solids.items() if dt}
             for n, dt in solids.items():
-                C[keys[n]] = sum(occ.getMass(3, t) for _, t in dt)
+                C[keys[n]] = sum(occ.getMass(3, t) for _, t in dt) / big ** 3
             box = {n: _bbox(dt) for n, dt in solids.items()}
             for a, b in todo:
                 if a not in solids or b not in solids:
@@ -1992,7 +2018,7 @@ def solid_overlaps(design: Design, ev: Evaluator, names: list[str],
                     r, _ = occ.intersect(solids[a], solids[b], removeObject=False, removeTool=False)
                 except Exception:  # noqa: BLE001
                     continue
-                C[(keys[a], keys[b])] = sum(occ.getMass(3, t) for d, t in r if d == 3)
+                C[(keys[a], keys[b])] = sum(occ.getMass(3, t) for d, t in r if d == 3) / big ** 3
                 # only the new result volumes go: a solid that lies completely inside the other one is its own
                 # intersection, and removing it took it out of the scratch model, so every later pair with it found
                 # nothing (#615)
@@ -2092,7 +2118,7 @@ def sheet_placement(design: Design, ev: Evaluator, conductor=None) -> list[tuple
             near = near_contacts({n: dt for n, dt in {**sheets, **solids}.items()})
         except Exception:  # noqa: BLE001
             near = []
-        out += [(a, b, f"{kind}:{d:.6g}") for a, b, kind, d in near]
+        out += [(a, b, f"{kind}:{d / ev.enlarged:.6g}") for a, b, kind, d in near]
         return out
     finally:
         gmsh.model.remove()
@@ -2375,6 +2401,13 @@ class Tess:
     face_center: list[tuple] = field(default_factory=list)
     volume: float = 0.0
 
+    def times(self, f: float) -> "Tess":
+        """The same body F times as large."""
+        return replace(self, points=(self.points * f).astype(self.points.dtype), edges=[e * f for e in self.edges],
+                       vertices=self.vertices * f, bbox=tuple(v * f for v in self.bbox),
+                       face_area=[a * f * f for a in self.face_area],
+                       face_center=[tuple(v * f for v in c) for c in self.face_center], volume=self.volume * f ** 3)
+
 
 def _section_sheet(sheets: list, disk: tuple, b: np.ndarray, n: np.ndarray) -> list:
     """Cut of sheets with the plane (point b, normal n) given as the disk: the lines where they cross it (the
@@ -2582,6 +2615,21 @@ def tessellate(ctx: BuildContext, quality: str = "normal") -> dict[str, Tess]:
             ctx.errors[name] = f"Display tessellation failed: {e}"
     _ALL_NODES.clear()
     return out
+
+
+def draw(design: Design, ev: Evaluator, names: list[str] | None = None, quality: str = "normal", extra_bbox=None,
+         on_progress: Callable[[str], None] | None = None,
+         on_built: Callable[[], None] | None = None) -> tuple[BuildContext, dict[str, Tess]]:
+    """build_design and tessellate, with the result in real size when EV builds the model enlarged (Evaluator.enlarged).
+    extra_bbox: in real size too. on_progress: called with the name of each object, on_built: once all are built."""
+    f = ev.enlarged
+    if f != 1 and extra_bbox is not None:
+        extra_bbox = tuple(v * f for v in extra_bbox)
+    ctx = build_design(design, ev, names=names, extra_bbox=extra_bbox, on_progress=on_progress)
+    if on_built is not None:
+        on_built()
+    tess = tessellate(ctx, quality) if ctx.built else {}
+    return ctx, ({n: t.times(1 / f) for n, t in tess.items()} if f != 1 else tess)
 
 
 def empty_faces() -> list[int]:

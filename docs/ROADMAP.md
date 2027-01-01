@@ -92,8 +92,8 @@ touch the EMerge core should go upstream to EMerge, so that Hertzon does not dep
   with its own propagation constant, see [EMERGE_CHANGES.md](EMERGE_CHANGES.md)).
 - [ ] **1.2 Periodic boundaries (L).** Primary/secondary boundaries, Floquet ports, impedance
   multiplier for symmetry. Done so far: periodic cells from Primary / Secondary pairs with scan angles or
-  phase delays, Floquet ports with TE00 and TM00. Open: higher Floquet modes, TM00 at oblique incidence,
-  rotated periodicity, impedance multiplier. *Used by arrays, metamaterials and step 6 (grating couplers).*
+  phase delays, Floquet ports with TE00, TM00 and grating modes. Open: rotated periodicity, impedance
+  multiplier. *Used by arrays, metamaterials and step 6 (grating couplers).*
 - [ ] **1.3 Dispersive and anisotropic materials (M).** Debye, Djordjevic-Sarkar, Drude/Lorentz,
   tensors. *Used by steps 2 and 6.*
 - [ ] **1.4 Field post-processing (M–L).** Fields calculator, losses, quality factor Q, field export,
@@ -217,15 +217,19 @@ Integrated optics at 1550 nm needs wavelengths instead of frequencies, dielectri
 metal, and clean termination of open structures. EMerge's port mode solver already solves 2D eigenvalue
 problems for wave ports and is the natural starting point.
 
-- [ ] **6.1 Optical units and materials (S–M).** µm and nm, wavelength instead of frequency,
-  refractive index n and k, Sellmeier models. *Needs 1.3.*
+- [x] **6.1 Optical units and materials (S–M).** µm and nm, wavelength instead of frequency,
+  refractive index n and k, Sellmeier models ([docs](PHOTONICS.md)). *Needs 1.3.*
 - [ ] **6.2 2D mode solver (L).** n<sub>eff</sub>, group index n<sub>g</sub>, mode profiles, bend
   modes, leakage loss; robust PMLs with complex coordinate stretching at high index contrast. Extend
-  EMerge's port mode solver or use femwell. *Needs 6.1.*
+  EMerge's port mode solver or use femwell. *Needs 6.1.* Done with EMerge's port mode solver: n<sub>eff</sub>,
+  n<sub>g</sub> and mode profiles ([docs](PHOTONICS.md)). Open: bend modes, leakage loss and PMLs on the port face.
 - [ ] **6.3 GDS import with layer stack (M).** gdstk for GDS, gdsfactory for PDK components.
   *Needs 0.3.*
 - [ ] **6.4 3D devices (L).** FEM for compact structures such as ring resonators, couplers and grating
-  couplers (with periodicity from 1.2); FDTD for larger ones through openEMS or MEEP. *Needs 1.2, 2.*
+  couplers (with periodicity from 1.2); FDTD for larger ones through openEMS or MEEP. *Needs 1.2, 2.* Started: bends,
+  directional couplers and small rings up to some ten µm and gratings as periodic cells with the 3D FEM, compared with
+  MEEP and RCWA ([docs](PHOTONICS.md#accuracy)). Open: other light than the port modes is reflected at a port, large
+  rings, grating couplers and FDTD.
 - [ ] **6.5 Eigenmode expansion (L).** For long, slowly varying structures such as tapers and MMI
   couplers. *Needs 6.2.*
 - [ ] **6.6 Photonic circuits (M).** Device S-matrices as blocks in the circuit design from step 3.

@@ -1,0 +1,526 @@
+{
+ "name": "Photonics_NitrideWaveguide",
+ "designs": [
+  {
+   "name": "C_Band",
+   "units": "um",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "w": "1um",
+    "h": "400nm",
+    "len": "0.3um",
+    "box_x": "5um",
+    "box_z": "4um"
+   },
+   "objects": [
+    {
+     "name": "Cladding",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-box_x/2,0um,-box_z/2",
+        "XSize": "box_x",
+        "YSize": "len",
+        "ZSize": "box_z"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silica_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#bcd8e8",
+     "transparency": 0.85,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Core",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-w/2,0um,-h/2",
+        "XSize": "w",
+        "YSize": "len",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_nitride_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#6fa58d",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortFace1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-box_x/2,0um,-box_z/2",
+        "Axis": "Y",
+        "XSize": "box_x",
+        "YSize": "1",
+        "ZSize": "box_z"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.8,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [],
+   "excitations": [
+    {
+     "name": "1",
+     "kind": "Wave Port",
+     "props": {
+      "PortNumber": "1",
+      "NumberOfModes": "2",
+      "ModeType": "Auto",
+      "ImpedanceDefinition": "Zpv",
+      "IntegrationLine": "",
+      "Renormalize": "False",
+      "RenormImpedance": "50ohm",
+      "Deembed": "False",
+      "DeembedDistance": "0",
+      "ReferenceConductor": ""
+     },
+     "faces": [],
+     "objects": [
+      "PortFace1"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [
+    {
+     "name": "Core_Mesh",
+     "kind": "Length Based Inside Selection",
+     "props": {
+      "MaxLength": "100nm",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Core"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Cladding_Mesh",
+     "kind": "Length Based Inside Selection",
+     "props": {
+      "MaxLength": "150nm",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Cladding"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "1550nm",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "True",
+      "MaximumPasses": "15",
+      "MaximumDeltaS": "0.02",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Discrete",
+        "Distribution": "Linear Step",
+        "Start": "1530nm",
+        "Stop": "1570nm",
+        "Step": "10nm",
+        "Count": "101",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "emissions": [],
+   "reports": [
+    {
+     "name": "Effective Index",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "re(Neff(1))",
+      "re(Neff(2))"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Group Index",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "Ng(1)",
+      "Ng(2)"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  },
+  {
+   "name": "O_Band",
+   "units": "um",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "w": "1um",
+    "h": "400nm",
+    "len": "0.3um",
+    "box_x": "5um",
+    "box_z": "4um"
+   },
+   "objects": [
+    {
+     "name": "Cladding",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-box_x/2,0um,-box_z/2",
+        "XSize": "box_x",
+        "YSize": "len",
+        "ZSize": "box_z"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silica_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#bcd8e8",
+     "transparency": 0.85,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Core",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-w/2,0um,-h/2",
+        "XSize": "w",
+        "YSize": "len",
+        "ZSize": "h"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_nitride_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#6fa58d",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortFace1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-box_x/2,0um,-box_z/2",
+        "Axis": "Y",
+        "XSize": "box_x",
+        "YSize": "1",
+        "ZSize": "box_z"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.8,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [],
+   "excitations": [
+    {
+     "name": "1",
+     "kind": "Wave Port",
+     "props": {
+      "PortNumber": "1",
+      "NumberOfModes": "2",
+      "ModeType": "Auto",
+      "ImpedanceDefinition": "Zpv",
+      "IntegrationLine": "",
+      "Renormalize": "False",
+      "RenormImpedance": "50ohm",
+      "Deembed": "False",
+      "DeembedDistance": "0",
+      "ReferenceConductor": ""
+     },
+     "faces": [],
+     "objects": [
+      "PortFace1"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [
+    {
+     "name": "Core_Mesh",
+     "kind": "Length Based Inside Selection",
+     "props": {
+      "MaxLength": "100nm",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Core"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Cladding_Mesh",
+     "kind": "Length Based Inside Selection",
+     "props": {
+      "MaxLength": "150nm",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Cladding"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "1310nm",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "True",
+      "MaximumPasses": "15",
+      "MaximumDeltaS": "0.02",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Discrete",
+        "Distribution": "Linear Step",
+        "Start": "1290nm",
+        "Stop": "1330nm",
+        "Step": "10nm",
+        "Count": "101",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "emissions": [],
+   "reports": [
+    {
+     "name": "Effective Index",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "re(Neff(1))",
+      "re(Neff(2))"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Group Index",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "Ng(1)",
+      "Ng(2)"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  }
+ ],
+ "variables": {},
+ "materials": [],
+ "open_design": "",
+ "format": "hertzon-project",
+ "version": 2
+}

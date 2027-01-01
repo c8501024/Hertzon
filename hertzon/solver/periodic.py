@@ -87,6 +87,15 @@ def make_cell(pairs: list[tuple[list[int], list[int], np.ndarray]]):
     return AssignedCell(pairs)
 
 
+def lattice(cell) -> tuple[np.ndarray, np.ndarray] | None:
+    """The two periods of the cell in the xy plane; None for a cell that repeats in one direction only."""
+    v = [np.asarray(d[:2], float) for _, _, d in cell.pairs]
+    for b in v[1:]:
+        if abs(v[0][0] * b[1] - v[0][1] * b[0]) > 1e-6 * np.linalg.norm(v[0]) * np.linalg.norm(b):
+            return v[0], b
+    return None
+
+
 def pardiso_transposes() -> bool:
     """True when EMerge's PARDISO solver returns the solution of A^T x = b. Its interface hands the arrays
     of the CSC matrix to PARDISO as CSR arrays; that only matters for a matrix that is not symmetric,

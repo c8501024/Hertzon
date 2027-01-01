@@ -22,9 +22,9 @@ import numpy as np
 from ..model import schema
 from ..model.design import (Project, Design, Command, Assignment, FaceRef, Setup, Sweep, InfiniteSphere, CoordSys,
                             Report, FieldPlot, FieldExpression, Optimization, ParametricSetup, project_from_dict)
-from ..model.expr import LENGTH_UNITS
+from ..model.expr import C0, LENGTH_UNITS, OPTICAL_HZ
 from ..solver import sweeps as sweeps_mod
-from ..model.materials import parse_color
+from ..model.materials import OPTICAL_MODELS, parse_color
 from . import live
 from .protocol import Tool, ToolError, Image, max_wait, pause
 
@@ -89,6 +89,11 @@ Conventions
   adds the analysis and the reports and says what comes next: set_signals (read_waveform reads the file of an
   oscilloscope), run_simulation, and emc_test() again for the verdict against the limit. An estimate for the board
   alone, no proof of compliance; say so.
+- Light (from 10 THz): units nm or um; a frequency can be a wavelength in vacuum ("1550nm"). Materials silicon_optical,
+  silica_optical, silicon_nitride_optical, or add_material with n and k. A Wave Port over core and cladding with the setup
+  property PortsOnly is a mode solver (traces re(Neff(1)), Ng(1)). In 3D assign Radiation to the outer faces of the cladding
+  and give a port behind a bend several modes. Gratings: one cell with Primary, Secondary and Floquet Port. Start from
+  open_example Photonics_StripWaveguide, Photonics_Bend90 or Photonics_GratingMirror.
 - Solution frequency: the operating frequency (antennas) or the highest frequency of interest (filters).
   Keep MaximumPasses and MaximumRefinement moderate at first; large models take minutes to hours.
 - Objects consumed by a boolean (Subtract tools ...) disappear from the model but stay in the history.
@@ -760,6 +765,10 @@ def t_list_materials(args):
             continue
         d = {"name": m.name, "eps_r": m.permittivity, "mu_r": m.permeability, "sigma": m.conductivity,
              "tan_delta": m.loss_tangent}
+        if m.dispersion in OPTICAL_MODELS:
+            d.update(model=m.dispersion, k=m.extinction)
+            d.update({"n": m.refractive_index} if m.dispersion == "Refractive index" else
+                     {"sellmeier_b": m.sellmeier_b, "sellmeier_c": m.sellmeier_c, "description": m.description})
         if m.pec:
             d["pec"] = True
         if m.library != "System":
@@ -769,7 +778,7 @@ def t_list_materials(args):
 
 
 def t_add_material(args):
-    from ..model.materials import Material
+    from ..model.materials import Material, dispersive_eps
     ctx = load(args)
     name = args["name"]
     fields = {"permittivity": "eps_r", "permeability": "mu_r", "conductivity": "sigma",
@@ -778,6 +787,24 @@ def t_add_material(args):
     for f, a in fields.items():
         if a in args:
             setattr(m, f, _s(args[a]))
+    optical = {"refractive_index": "n", "extinction": "k", "sellmeier_b": "sellmeier_b", "sellmeier_c": "sellmeier_c"}
+    if any(a in args for a in optical.values()):
+        if "n" in args and ("sellmeier_b" in args or "sellmeier_c" in args):
+            raise ToolError("Give either n or the Sellmeier coefficients, not both")
+        for f, a in optical.items():
+            if a in args:
+                setattr(m, f, _s(args[a]))
+        if "n" in args or m.dispersion not in ("Refractive index", "Sellmeier"):
+            m.dispersion = "Refractive index"
+        if "sellmeier_b" in args or "sellmeier_c" in args:
+            m.dispersion = "Sellmeier"
+        try:
+            eps = complex(dispersive_eps(m, ctx.des.evaluator(ctx.proj))(193.4e12))
+        except Exception as e:  # noqa: BLE001
+            raise ToolError(f"Material '{name}': {e}") from e
+        m.permittivity = f"{eps.real:.5g}"          # the value lists and solvers without the model show
+    elif "eps_r" in args and m.dispersion in ("Refractive index", "Sellmeier"):
+        m.dispersion = "None"                       # a permittivity takes the place of n and k
     if "description" in args:
         m.description = args["description"]
     if m not in ctx.proj.materials:
@@ -946,6 +973,7 @@ def t_add_object(args):
 def t_import_geometry(args):
     from . import geomworker as W
     from .protocol import cancelled, progress
+    from ..solver import scaling
     ctx = load(args)
     d = ctx.des
     f = _abspath(args["file"])
@@ -953,8 +981,9 @@ def t_import_geometry(args):
         raise ToolError(f"File not found: {f}")
     # read in the geometry process: a large file never holds the server (time limit, cancel)
     limit = W.default_timeout() if args.get("timeout_s") is None else float(args["timeout_s"])
+    ev = scaling.enlarged(d, d.evaluator(ctx.proj))
     try:
-        bodies = W.probe(f, _unit(d), limit, on_progress=progress, should_stop=cancelled)
+        bodies = W.probe(f, ev.unit_scale, limit, on_progress=progress, should_stop=cancelled, enlarged=ev.enlarged)
     except W.BuildTimeout:
         raise ToolError(f"Reading {Path(f).name} took longer than {limit:g} s and was stopped. The server is "
                         "still available. Give timeout_s for a longer limit (or set HERTZON_MCP_BUILD_TIMEOUT).") \
@@ -2368,25 +2397,62 @@ def _segments(f, y, level):
     return out
 
 
+def _nm(f: float) -> float:
+    return _r(C0 / f * 1e9)
+
+
+def _mode_indices(data: dict, rows: list[dict]) -> dict:
+    """Light: the effective and the group index of the first two modes of every wave port, at up to 21 wavelengths."""
+    from ..solver.results import effective_index, group_index
+    f = np.asarray(data["freq"], float)
+    k = np.unique(np.linspace(0, len(f) - 1, min(21, len(f))).astype(int))
+    n, g, modes = effective_index(data)[k], group_index(data)[k], {}
+    for i, q in enumerate(rows):
+        if q.get("kind") != "Floquet Port" and q["mode"] <= 2 and np.isfinite(n[:, i]).all():
+            modes[q["label"].replace(":Mode", "_M")] = {
+                "n_eff": [_r(x) for x in n[:, i].real],
+                **({"n_g": [_r(x, 5) for x in g[:, i]]} if np.isfinite(g[:, i]).all() else {})}
+    return {"wavelength_nm": [_nm(x) for x in f[k]], "modes": modes} if modes else {}
+
+
 def _sp_summary(data: dict) -> dict:
+    from ..solver.results import port_entries
     f = np.asarray(data["freq"], float)
     Sm = np.asarray(data["S"])
     n = Sm.shape[1]
     res = {"ports": [p.get("name") for p in data.get("ports", [])] or list(range(1, n + 1)),
            "freq_GHz": [_r(f.min() / 1e9), _r(f.max() / 1e9)], "points": len(f)}
+    rows, light = port_entries(data.get("ports", [])), f.min() >= OPTICAL_HZ
+    if light and data.get("gamma") is not None and len(rows) == np.shape(data["gamma"])[-1]:
+        res.update(_mode_indices(data, rows))
+    if data.get("ports_only"):
+        res["note"] = "Solve Ports Only: port modes and no S-parameters; fields and impedances with kind='ports'"
+        return res
+    shown = range(n)
+    if n > 8 and len(rows) == n and len(rows) > len(data["ports"]):
+        shown = [i for i, q in enumerate(rows) if q["mode"] == 1]
+        res["note"] = ("S between the first modes of the ports, " + ", ".join(f"{i + 1} = {rows[i]['label']}" for i in shown)
+                       + "; other modes with kind='sparameters', params=['S(1,2)', ...]")
+
+    def at(k):
+        return {"at_nm": _nm(f[k])} if light else {"at_GHz": _r(f[k] / 1e9)}
+
+    def low(y):
+        bands = _segments(f, y, -10)
+        return {"below_-10dB_nm": [[_nm(b * 1e9), _nm(a * 1e9)] for a, b in bands]} if light else {"below_-10dB_GHz": bands}
     params = {}
-    for i in range(n):
-        for j in range(n):
+    for i in shown:
+        for j in shown:
             y = _db(Sm[:, i, j])
             key = f"S({i + 1},{j + 1})"
             if len(f) == 1:
                 params[key] = {"dB": _r(y[0], 4), "phase_deg": _r(np.degrees(np.angle(Sm[0, i, j])), 4)}
             elif i == j:
                 k = int(np.argmin(y))
-                params[key] = {"min_dB": _r(y[k], 4), "at_GHz": _r(f[k] / 1e9), "below_-10dB_GHz": _segments(f, y, -10)}
+                params[key] = {"min_dB": _r(y[k], 4), **at(k), **low(y)}
             else:
                 k = int(np.argmax(y))
-                params[key] = {"max_dB": _r(y[k], 4), "at_GHz": _r(f[k] / 1e9), "min_dB": _r(y.min(), 4)}
+                params[key] = {"max_dB": _r(y[k], 4), **at(k), "min_dB": _r(y.min(), 4)}
     res["S"] = params
     return res
 
@@ -2464,7 +2530,7 @@ def _study_results(ctx: Ctx, name: str, kind: str, args) -> dict:
 
 
 def sp_table(f, Sm, args: dict, ev) -> list[dict]:
-    """Rows {freq_GHz, Sij_dB, Sij_deg} of S-parameters (args: params, frequencies or max_points)."""
+    """Rows {freq_GHz, Sij_dB, Sij_deg} of S-parameters (args: params, frequencies or max_points); light: wavelength_nm too."""
     f = np.asarray(f, float)
     n = Sm.shape[1]
     params = args.get("params") or [f"S{i + 1}{1}" for i in range(n)]
@@ -2476,7 +2542,7 @@ def sp_table(f, Sm, args: dict, ev) -> list[dict]:
         rows = [(f[k], k) for k in np.unique(np.linspace(0, len(f) - 1, min(m, len(f))).astype(int))]
     table = []
     for _, k in rows:
-        r = {"freq_GHz": _r(f[k] / 1e9)}
+        r = {"freq_GHz": _r(f[k] / 1e9), **({"wavelength_nm": _nm(f[k])} if f[k] >= OPTICAL_HZ else {})}
         for p, (i, j) in zip(params, ij):
             v = Sm[k, i, j]
             r[p + "_dB"] = _r(_db(v), 4)
@@ -2506,7 +2572,7 @@ def _sweep_solution(st, sols):
     """A solution with at least 3 frequencies (a sweep), else None."""
     for sol in [s for s in sols if s != "LastAdaptive"] + ["LastAdaptive"]:
         data = st.sparams(sol)
-        if data is not None and len(np.atleast_1d(data["freq"])) >= 3:
+        if data is not None and len(np.atleast_1d(data["freq"])) >= 3 and not data.get("ports_only"):
             return sol, data
     return None
 
@@ -2647,6 +2713,8 @@ def t_get_results(args):
         data = st.sparams(sol)
         if data is None:
             raise ToolError(f"No S-parameters for '{sol}'; solutions: {sols}" + ("" if sols else _unsolved(ctx, setup)))
+        if data.get("ports_only"):
+            raise ToolError(f"'{sol}' has no S-parameters: the setup solves only the port modes (PortsOnly); use kind='ports'")
         f = np.asarray(data["freq"], float)
         Sm = np.asarray(data["S"])
         out_ = {"solution": sol, "ports": Sm.shape[1], "rows": sp_table(f, Sm, args, ev)}
@@ -3141,6 +3209,10 @@ TOOLS = [
          _schema({"name": {"type": "string"}, "eps_r": {"type": "string"}, "mu_r": {"type": "string"},
                   "sigma": {"type": "string", "description": "S/m"}, "tan_delta": {"type": "string"},
                   "tan_delta_m": {"type": "string", "description": "magnetic loss tangent"},
+                  "n": {"type": "string", "description": "optics: refractive index, instead of eps_r and tan_delta"},
+                  "k": {"type": "string", "description": "optics: extinction k of n - jk"},
+                  "sellmeier_b": {"type": "string", "description": "n^2 = 1 + sum B w^2/(w^2 - C^2): B1,B2,..."},
+                  "sellmeier_c": {"type": "string", "description": "resonance wavelengths C1,C2,... with unit (nm)"},
                   "description": {"type": "string"}}, ["name"]), t_add_material),
     Tool("set_design", "Change units, variables (null deletes), design settings (SolutionType, AutoOpen, "
          "AutoOpenBoundary, AutoOpenPadding, DifferentialPairs ...), rename, or add a new design. "

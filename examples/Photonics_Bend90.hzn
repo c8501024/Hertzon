@@ -1,0 +1,498 @@
+{
+ "name": "Photonics_Bend90",
+ "designs": [
+  {
+   "name": "Bend",
+   "units": "um",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "R": "2um",
+    "w": "500nm",
+    "h": "220nm",
+    "straight": "0.4um",
+    "side": "1.2um",
+    "height": "0.9um",
+    "port_w": "1.6um"
+   },
+   "objects": [
+    {
+     "name": "Cladding",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-side,0um,0um",
+        "XSize": "side+R+straight",
+        "YSize": "straight+R+side",
+        "ZSize": "height"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silica_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#bcd8e8",
+     "transparency": 0.85,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Core",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-w/2,0um,0um",
+        "XSize": "w",
+        "YSize": "straight",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "Arc,Out",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Arc",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-w/2,straight,0um",
+        "Axis": "Y",
+        "XSize": "w",
+        "YSize": "1",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "SweepAroundAxis",
+       "props": {
+        "Axis": "Z",
+        "Angle": "-90deg",
+        "Center": "R,straight,0um",
+        "CoordinateSystem": "Global"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Core",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Out",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "R,straight+R-w/2,0um",
+        "XSize": "straight",
+        "YSize": "w",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Core",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortFace1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-port_w/2,0um,0um",
+        "Axis": "Y",
+        "XSize": "port_w",
+        "YSize": "1",
+        "ZSize": "port_w/2"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.8,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortFace2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "R+straight,straight+R-port_w/2,0um",
+        "Axis": "X",
+        "XSize": "1",
+        "YSize": "port_w",
+        "ZSize": "port_w/2"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.8,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "Open",
+     "kind": "Radiation",
+     "props": {
+      "Order": "First order",
+      "FarFieldReference": "True"
+     },
+     "faces": [
+      {
+       "obj": "Cladding",
+       "face": 0,
+       "sig": []
+      },
+      {
+       "obj": "Cladding",
+       "face": 1,
+       "sig": []
+      },
+      {
+       "obj": "Cladding",
+       "face": 2,
+       "sig": []
+      },
+      {
+       "obj": "Cladding",
+       "face": 3,
+       "sig": []
+      },
+      {
+       "obj": "Cladding",
+       "face": 5,
+       "sig": []
+      }
+     ],
+     "objects": [],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Middle",
+     "kind": "Symmetry",
+     "props": {
+      "Type": "Perfect H",
+      "ImpedanceMultiplier": "1"
+     },
+     "faces": [
+      {
+       "obj": "Cladding",
+       "face": 4,
+       "sig": []
+      }
+     ],
+     "objects": [],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "In",
+     "kind": "Wave Port",
+     "props": {
+      "PortNumber": "1",
+      "NumberOfModes": "8",
+      "ModeType": "Auto",
+      "ImpedanceDefinition": "Zpv",
+      "IntegrationLine": "",
+      "Renormalize": "False",
+      "RenormImpedance": "50ohm",
+      "Deembed": "False",
+      "DeembedDistance": "0",
+      "ReferenceConductor": ""
+     },
+     "faces": [],
+     "objects": [
+      "PortFace1"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Out",
+     "kind": "Wave Port",
+     "props": {
+      "PortNumber": "2",
+      "NumberOfModes": "8",
+      "ModeType": "Auto",
+      "ImpedanceDefinition": "Zpv",
+      "IntegrationLine": "",
+      "Renormalize": "False",
+      "RenormImpedance": "50ohm",
+      "Deembed": "False",
+      "DeembedDistance": "0",
+      "ReferenceConductor": ""
+     },
+     "faces": [],
+     "objects": [
+      "PortFace2"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [
+    {
+     "name": "Core_Mesh",
+     "kind": "Length Based Inside Selection",
+     "props": {
+      "MaxLength": "90nm",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Core"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Cladding_Mesh",
+     "kind": "Length Based Inside Selection",
+     "props": {
+      "MaxLength": "200nm",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Cladding"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "1550nm",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "3",
+      "MaximumDeltaS": "0.02",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Discrete",
+        "Distribution": "Linear Step",
+        "Start": "1500nm",
+        "Stop": "1600nm",
+        "Step": "25nm",
+        "Count": "101",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "emissions": [],
+   "reports": [
+    {
+     "name": "Bend Loss",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "-dB(S(Out_M1,In_M1))"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Reflection",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(In_M1,In_M1))"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Loss over Radius",
+     "kind": "Rectangular",
+     "solution": "Setup1 : LastAdaptive",
+     "traces": [
+      "-dB(S(Out_M1,In_M1))"
+     ],
+     "props": {
+      "families": "Radius",
+      "family_x": "var:R"
+     }
+    }
+   ],
+   "field_plots": [
+    {
+     "name": "Mag_E_Chip",
+     "quantity": "Mag_E",
+     "solution": "Setup1 : LastAdaptive",
+     "faces": [],
+     "objects": [],
+     "plane": "XY@0",
+     "props": {
+      "port": "1",
+      "freq": "0",
+      "phase": "0"
+     }
+    }
+   ],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [
+    {
+     "name": "Radius",
+     "sweeps": [
+      {
+       "start": "1um",
+       "stop": "3um",
+       "step": "0.5um",
+       "variable": "R",
+       "type": "Linear step",
+       "sync": ""
+      }
+     ],
+     "setups": [
+      "Setup1"
+     ],
+     "calcs": [
+      {
+       "calc": "-dB(S(Out_M1,In_M1))",
+       "solution": "Setup1 : LastAdaptive",
+       "func": "Value",
+       "start": "",
+       "stop": ""
+      }
+     ],
+     "props": {
+      "SaveFields": "False",
+      "ParallelVariations": "1"
+     }
+    }
+   ],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  }
+ ],
+ "variables": {},
+ "materials": [],
+ "open_design": "",
+ "format": "hertzon-project",
+ "version": 2
+}

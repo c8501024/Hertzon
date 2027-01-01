@@ -301,8 +301,10 @@ EXCITATIONS: dict[str, list[Prop]] = {
                            "impedance and propagation constant from the port simulation (like the de-embedding "
                            "of a wave port): positive removes that length of line from the S-parameters, "
                            "negative adds it. 0: the plane stays at the port")],
-    "Floquet Port": [P("PortNumber", "int", "1"), P("NumberOfModes", "int", "2", help="1 = TE00, 2 = TE00 and TM00, more = also the grating modes (TE and TM per order)"),
-                     P("Permittivity", "expr", "1", label="Medium permittivity")],
+    "Floquet Port": [P("PortNumber", "int", "1"),
+                     P("NumberOfModes", "int", "2", help="1 = TE00, 2 = TE00 and TM00, more = also the grating modes, TE and TM "
+                       "per order: TE10 and TM10, for the order -1 TEm10 and TMm10"),
+                     P("Permittivity", "expr", "", label="Medium permittivity")],
     "Incident Plane Wave": [P("VectorInput", "choice", "Cartesian", label="Vector input format",
                               choices=("Cartesian", "Spherical")),
                             P("E0Vector", "text", "1,0,0", label="Eo vector (X,Y,Z)",

@@ -252,13 +252,16 @@ class ConjugateGradient:
     """Projected nonlinear CG (Polak-Ribiere+) in the unit box; state is a JSON-able dict.
 
     Phases: 'base' (value at x), 'gradient' (one sample per variable, all independent), 'line' (one
-    trial at a time). propose() gives the points to solve next, observe() takes their costs."""
+    trial at a time). propose() gives the points to solve next, observe() takes their costs. relative: the costs
+    count as fractions of that of the start; a goal on an effective index costs about 0.01, and the steps along
+    such a small slope would be tiny."""
 
-    def __init__(self, x0, props: dict, state: dict | None = None):
+    def __init__(self, x0, props: dict, state: dict | None = None, relative: bool = False):
         self.p = {"step": float(props.get("DifferenceStep", 0.05)), "alpha0": float(props.get("InitialStep", 0.1)),
                   "tol": float(props.get("GradientTolerance", 1e-4)), "trials": int(props.get("MaxLineTrials", 16))}
         self.s = state or {"phase": "base", "x": np.clip(np.asarray(x0, float), 0, 1).tolist(), "done": False,
                            "iteration": 0}
+        self.relative = relative
 
     @property
     def done(self) -> bool:
@@ -301,6 +304,9 @@ class ConjugateGradient:
     def observe(self, point, cost: float) -> None:
         s = self.s
         point = np.asarray(point, float)
+        if s["phase"] == "base" and self.relative and cost > 0:
+            s["unit"] = float(cost)
+        cost = cost / s.get("unit", 1.0)
         if s["phase"] == "base":
             if not np.isfinite(cost):
                 raise ValueError("The starting design could not be evaluated")

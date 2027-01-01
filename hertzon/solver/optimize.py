@@ -39,6 +39,7 @@ from .expressions import output_variables
 from .optimetrics import (ConjugateGradient, SampledNelderMead, Variables, antenna_data, check_antenna_goals,
                           evaluate_goals, uses_antenna)
 from .results import ResultStore, running_status
+from . import scaling
 from . import trust_region as TR
 
 TAG = "@@HZN "
@@ -531,7 +532,8 @@ class Optimizer:
                 f"evaluations from the best ones, over {len(self.vars)} variable(s) ({', '.join(self.vars.names)}), "
                 f"goals on {self.opt.solution}, up to {self.parallel} design(s) at once")
         else:
-            alg = ConjugateGradient(self.vars.x0(), self.props)
+            light = scaling.enlarged(self.des, self.ev).enlarged != 1
+            alg = ConjugateGradient(self.vars.x0(), self.props, relative=light)
             log(f"Optimization '{self.opt.name}': conjugate gradient over {len(self.vars)} variable(s) "
                 f"({', '.join(self.vars.names)}), goals on {self.opt.solution}, up to {self.parallel} design(s) "
                 "at once")
