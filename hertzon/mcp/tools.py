@@ -84,6 +84,10 @@ Conventions
   automatically (far fields need an Infinite Sphere). Closed problems (waveguides, cavities) have PEC
   walls at the outer faces of the solution region by default.
 - Scattering/RCS: an "Incident Plane Wave" excitation and no ports, AutoOpen on, a far-field sphere.
+- Light (from 10 THz): units nm or um; a frequency can be a wavelength in vacuum ("1550nm"). Materials silicon_optical,
+  silica_optical, silicon_nitride_optical, or add_material with n and k. A Wave Port over core and cladding with the setup
+  property PortsOnly is a mode solver (traces re(Neff(1)), Ng(1)). In 3D assign Radiation to the outer faces of the cladding
+  and give a port behind a bend several modes. Start from open_example Photonics_StripWaveguide or Photonics_Bend90.
 - Solution frequency: the operating frequency (antennas) or the highest frequency of interest (filters).
   Keep MaximumPasses and MaximumRefinement moderate at first; large models take minutes to hours.
 - Objects consumed by a boolean (Subtract tools ...) disappear from the model but stay in the history.

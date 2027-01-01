@@ -154,6 +154,8 @@ the Mie series:
 - Leave about 1 µm of cladding around a silicon core, more for silicon nitride.
 - Bends are solved as 3D components. Modes of a bend and the leakage loss into a substrate are not solved yet
   ([roadmap](ROADMAP.md#step-6-photonics)), nor are GDS files and circuits of photonic components.
+- The sources are port modes, Floquet ports and a plane wave. There is no Gaussian beam yet, so the coupling of a fibre to a
+  grating coupler cannot be solved.
 - Derivative tuning is not available; use a parametric sweep or an optimization.
 - With lumped elements or lumped ports the model is solved in its real size.
 - A metal is described by its n and k at the wavelength, not by its conductivity. There is no Drude model and no table of
