@@ -100,10 +100,9 @@ def _detD(g: np.ndarray, d: np.ndarray, lam: np.ndarray) -> np.ndarray:
     return out
 
 
-def prepare_conductor_tets(sim) -> None:
-    """The conductor tets of the volume assembly (Assembler._find_conductor_tets) before the volume assembly: the
-    port solve and the saved mesh of 'Generate Mesh' need the curved edges of the solve (apply_curved_conductors).
-    Without them the thin metal walls were straightened again in the mesh plot of the initial mesh."""
+def conductor_tets(sim) -> tuple[np.ndarray, np.ndarray]:
+    """The tets that the volume assembly leaves out as conductors (Assembler._find_conductor_tets): all of them (perfect
+    conductors, voids, metals above the surface impedance limit), and those of the metals alone."""
     from emerge._emerge.physics.microwave.bcs.boundary_conditions import Void
     mesh = sim.mesh
     sim._generate_material_assignment()
@@ -111,14 +110,22 @@ def prepare_conductor_tets(sim) -> None:
     cond = np.zeros((3, 3, mesh.n_tets), dtype=np.complex128)
     for mat, centers, ids in sim.mat_assy.iter_materials():
         cond = mat.cond(freq, cond, centers, ids)
-    st = sim._settings
-    limit = min(st.mw_3d_peclim, st.mw_3d_surfimplim)
-    mask = np.real(cond[0, 0, :]) > limit
+    st, sigma = sim._settings, np.real(cond[0, 0, :])
+    mask = sigma > min(st.mw_3d_peclim, st.mw_3d_surfimplim)
+    metal = mask & (sigma <= st.mw_3d_peclim)
     for bc in sim.bc.boundary_conditions:
         if isinstance(bc, Void):
             mask[mesh.get_tetrahedra(bc.tags)] = True
+    return np.flatnonzero(mask), np.flatnonzero(metal)
+
+
+def prepare_conductor_tets(sim) -> None:
+    """The conductor tets of the volume assembly before the volume assembly: the port solve and the saved mesh of
+    'Generate Mesh' need the curved edges of the solve (apply_curved_conductors). Without them the thin metal walls
+    were straightened again in the mesh plot of the initial mesh."""
+    tets = conductor_tets(sim)[0]
     _CONDUCTOR_TETS.clear()
-    _CONDUCTOR_TETS[id(mesh)] = np.flatnonzero(mask).astype(np.int64)
+    _CONDUCTOR_TETS[id(sim.mesh)] = tets
 
 
 def apply_curved_conductors() -> None:

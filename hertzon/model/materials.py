@@ -363,9 +363,10 @@ def library_materials() -> list[Material]:
     return list(SYSTEM_BY_NAME.values()) + list(emerge_library().values())
 
 
-# EMerge solves a solid with a conductivity above this as a surface impedance (above 1e8 S/m as PEC) and removes
+# EMerge solves a solid with a conductivity above this as a surface impedance (above PERFECT_LIMIT as PEC) and removes
 # its inside from the problem (settings.mw_3d_surfimplim); below it the volume is solved like a lossy dielectric.
 SURFACE_CONDUCTOR_LIMIT = 1e4
+PERFECT_LIMIT = 1e8                     # settings.mw_3d_peclim
 
 
 def is_conductor(mat: Material, threshold: float = SURFACE_CONDUCTOR_LIMIT) -> bool:
@@ -377,6 +378,16 @@ def is_conductor(mat: Material, threshold: float = SURFACE_CONDUCTOR_LIMIT) -> b
         return float(mat.conductivity) > threshold
     except ValueError:
         return False
+
+
+def solid_conductors(project, design, names, threshold: float = SURFACE_CONDUCTOR_LIMIT) -> set[str]:
+    """Those of the named objects that are solids of a conductor (is_conductor)."""
+    def metal(name: str) -> bool:
+        try:
+            return is_conductor(project.material(name), threshold)
+        except KeyError:
+            return False
+    return {o.name for o in design.objects if o.name in names and o.dim == 3 and metal(o.material)}
 
 
 def default_color(name: str) -> str:

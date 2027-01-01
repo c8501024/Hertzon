@@ -23,6 +23,20 @@ the GitHub release notes.
 - **Planar MoM, surface roughness:** Validate and the notes of the solution now say that the planar solver takes the metal as
   smooth when a boundary has a surface roughness (RMS or Huray). It was left out without a message.
 
+### Fixed
+- **3D FEM, conductor loss of metal drawn as a body:** a *Finite Conductivity* boundary on a body of copper or of a perfect
+  conductor (a trace with its real thickness, the pin of a coaxial line) was solved like a sheet with two sides. A part of the
+  current flowed inside the metal, and the loss came out up to 40 % too small. The faces of a body now have one side, and the
+  loss is that of the same body made of real copper. An *Impedance* boundary on a perfect conductor did nothing at all and now
+  takes its place. Such solutions are marked as outdated; sheets, and bodies of copper without a boundary, are not affected by
+  this.
+- **3D FEM, adaptive passes of models with bodies of copper or other metals:** the passes refined the inside of the metal along
+  its edges, where there is no field to solve, instead of the field around it. The S-parameters converged late or stopped short
+  of their solution, and the loss of a solid trace was about 17 % too high. Now only the field is refined, and the *Maximum
+  refinement per pass* counts the tetrahedra outside the metal. A patch antenna of solid copper on 0.25 mm converges after 4
+  passes with 1.5 GB instead of 8 passes with 3.0 GB. An analysis that had stopped too early takes more passes now. Models whose
+  metal is made of sheets or of perfect conductors have the same meshes and results as before.
+
 ## 0.5.7 (2026-12-30)
 
 Planar MoM no longer stops now and then on a Mac with Apple Silicon. Circuits take the surface roughness of the metal into

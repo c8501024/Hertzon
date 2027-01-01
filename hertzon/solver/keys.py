@@ -48,6 +48,7 @@ def model_key(project, design, setup) -> str:
     from dataclasses import asdict
 
     from ..model.circuit import ROUGH_TYPES
+    from ..model.materials import PERFECT_LIMIT, SURFACE_CONDUCTOR_LIMIT, solid_conductors
     from ..model.schema import is_planar
     d = asdict(design)
     for k in ("reports", "field_plots", "spheres", "notes", "name", "setups", "optimetrics", "parametrics"):
@@ -86,6 +87,11 @@ def model_key(project, design, setup) -> str:
         if b.get("kind") == "Finite Conductivity" and not is_planar(design):
             # up to 0.4.30 the 3D FEM found too much loss along the free edges of sheets (edge_loss)
             b["props"] = {**b.get("props", {}), "_EdgeLoss": "v1"}
+        # up to 0.5.7 a part of the current of solid copper flowed inside, and a perfect conductor stayed perfect
+        limit = {"Finite Conductivity": SURFACE_CONDUCTOR_LIMIT, "Impedance": PERFECT_LIMIT}.get(b.get("kind"))
+        on = set(b.get("objects", [])) | {f.get("obj") for f in b.get("faces", [])}
+        if limit and not is_planar(design) and solid_conductors(project, design, on, limit):
+            b["props"] = {**b.get("props", {}), "_SolidMetal": "v1"}
     used = {o.get("orientation", "Global") for o in objs}
     if used <= {"Global"}:
         d.pop("coord_systems", None)

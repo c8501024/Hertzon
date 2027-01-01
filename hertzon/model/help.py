@@ -102,7 +102,7 @@ HELP: dict[str, str] = {
     "TwoSided": "On (default): a sheet inside the model carries current on both sides, each "
                 "with the surface impedance, and both sides dissipate. Off: one surface impedance for the "
                 "total current of both sides, which overestimates the conductor loss up to 2x (a strip or "
-                "dipole in air). Faces on the outer boundary of the model are always one-sided.",
+                "dipole in air). Faces of solid metal and on the outer boundary of the model are always one-sided.",
     "Resistance": "Resistance (Ohm, or Ohm/square for an impedance boundary).",
     "Reactance": "Reactance (Ohm/square).",
     "UseResistance": "Include a resistor in the lumped RLC.",
@@ -182,7 +182,8 @@ HELP: dict[str, str] = {
     "LambdaTarget": "Initial element size as a fraction of the wavelength (default: 0.1 / 0.3333 / 0.6667 "
                     "for Zero / First / Second Order).",
     "UseFreeSpaceLambda": "Use the free-space wavelength instead of the wavelength in the material.",
-    "PercentRefinement": "Target growth of the number of tetrahedra per adaptive pass (%).",
+    "PercentRefinement": "Target growth of the number of tetrahedra per adaptive pass (%). Those inside solid copper "
+                         "and other metals are not solved and do not count.",
     "MaximumRefinement": "Upper limit of the number of tetrahedra.",
     "MinimumPasses": "Minimum number of adaptive passes before convergence is accepted (at least 2).",
     "MinimumConvergedPasses": "Number of consecutive converged passes required.",

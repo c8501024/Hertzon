@@ -230,7 +230,7 @@ class Bridge:
     ev: Evaluator = None  # type: ignore[assignment]
     tess: dict = field(default_factory=dict)
     geos: dict = field(default_factory=dict)        # object name -> EMerge GeoObject
-    voided: set = field(default_factory=set)        # PEC solids that back a wave port (made voids)
+    voided: set = field(default_factory=set)        # PEC solids made voids: behind a wave port, or with an impedance
     region_geo: object = None
     open_faces: object = None                       # FaceSelection of open boundary (far field)
     samples: dict = field(default_factory=dict)
@@ -1004,29 +1004,55 @@ class Bridge:
                 self._exterior_tags = set()
         return self._exterior_tags
 
-    def solid_metal_faces(self) -> set[int]:
-        """Faces of the solids without a field inside: perfect conductors and metals with a surface impedance."""
-        if not hasattr(self, "_solid_metal_tags"):
+    def metal_solids(self) -> dict:
+        """The solids without a field inside, name -> (EMerge object, its faces): perfect conductors and metals with a
+        surface impedance. Found once, before open_perfect_solids takes the material from some of them."""
+        if not hasattr(self, "_metal_solids"):
             limit = self.m.mw.assembler.settings.mw_3d_surfimplim
-            self._solid_metal_tags = {int(t) for g in self.geos.values()
-                                      if g.dim == 3 and g.material.cond.value > limit for t in g.boundary().tags}
-        return self._solid_metal_tags
+            self._metal_solids = {n: (g, {int(t) for t in g.boundary().tags}) for n, g in self.geos.items()
+                                  if g.dim == 3 and g.material.cond.value > limit}
+        return self._metal_solids
 
-    def selection_for(self, a: Assignment):
-        """FaceSelection for an assignment (faces of objects or whole sheet objects)."""
-        em = self.em
-        tags: list[int] = []
+    def solid_metal_faces(self) -> set[int]:
+        """Faces of the solids without a field inside."""
+        return set().union(*(faces for _, faces in self.metal_solids().values()))
+
+    def perfect(self, g) -> bool:
+        """EMerge keeps every unknown on the surface of such a solid at zero, whatever boundary lies on it."""
+        return g.material.cond.value > self.m.mw.assembler.settings.mw_3d_peclim
+
+    def one_sided_faces(self) -> set[int]:
+        """Faces with a field on one side only, where a boundary carries the current of that side: the outer boundary of
+        the model and the faces of solid metal with a surface impedance. A sheet that touches a perfect conductor is not
+        among them, the conductor itself ends the field on its side."""
+        return self.exterior_face_tags().union(*(faces for g, faces in self.metal_solids().values()
+                                                 if not self.perfect(g)))
+
+    def open_perfect_solids(self, b: Assignment, by_object: dict) -> None:
+        """An impedance that was given to a perfect conductor, or to a face on one, would do nothing (see perfect): the
+        solid becomes a void, its faces stay perfect where no other boundary lies on them."""
+        tags = {t for n, q in by_object.items() if self.geos[n].dim == 3 for t in q}
+        for n, (g, faces) in self.metal_solids().items():
+            if self.perfect(g) and faces & tags:
+                self.make_void(g)
+                self.voided.add(n)
+                info(f"Boundary '{b.name}' takes the place of the perfect conductor on the faces of '{n}'")
+
+    def tags_by_object(self, a: Assignment) -> dict[str, list[int]]:
+        """The faces of an assignment in the solver model, by the object they were selected on."""
+        tags: dict[str, list[int]] = {}
         for f in a.faces:
             g = self.geos.get(f.obj)
             t = self.tess.get(f.obj)
             if g is None or t is None:
                 warn(f"{a.name}: object '{f.obj}' is not part of the solve")
                 continue
+            own = tags.setdefault(f.obj, [])
             if f.face < 0:
-                tags += list(g.selection.tags) if t.dim == 2 else list(g.boundary().tags)
+                own += list(g.selection.tags) if t.dim == 2 else list(g.boundary().tags)
                 continue
             if t.dim == 2 and len(t.face_area) == 1:
-                tags += list(g.selection.tags)
+                own += list(g.selection.tags)
                 continue
             mask = t.tri_face == f.face
             tris = t.points[t.tris[mask]]
@@ -1036,16 +1062,21 @@ class Bridge:
             found = facematch.match_faces(facematch.FaceSignature(tris, t.face_normal[f.face]), self.samples)
             if not found:
                 warn(f"{a.name}: face {f.face} of '{f.obj}' could not be located in the solver model")
-            tags += found
+            own += found
         for oname in a.objects:
             g = self.geos.get(oname)
             if g is None:
                 warn(f"{a.name}: object '{oname}' is not part of the solve")
                 continue
             t = self.tess.get(oname)
-            tags += list(g.selection.tags) if (t and t.dim == 2) else list(g.boundary().tags)
-        tags = sorted(set(int(x) for x in tags))
-        return em.FaceSelection(tags), tags
+            tags.setdefault(oname, []).extend(g.selection.tags if (t and t.dim == 2) else g.boundary().tags)
+        return {n: [int(x) for x in q] for n, q in tags.items()}
+
+    def selection_for(self, a: Assignment, by_object: dict | None = None):
+        """FaceSelection for an assignment (faces of objects or whole sheet objects)."""
+        by_object = self.tags_by_object(a) if by_object is None else by_object
+        tags = sorted({t for q in by_object.values() for t in q})
+        return self.em.FaceSelection(tags), tags
 
     def assign_boundaries(self) -> None:
         from .edge_loss import SheetConductor, SheetImpedance
@@ -1069,11 +1100,14 @@ class Bridge:
                 continue
             if b.kind == "PML":
                 continue  # handled while building the region
-            sel, tags = self.selection_for(b)
+            by_object = self.tags_by_object(b)
+            sel, tags = self.selection_for(b, by_object)
             if not tags:
                 warn(f"{b.name}: empty selection, skipped")
                 continue
             p, ev = b.props, self.ev
+            if b.kind in ("Finite Conductivity", "Impedance"):
+                self.open_perfect_solids(b, by_object)
             if b.kind == "Symmetry":
                 self.sym_faces.append(("E" if p.get("Type", "Perfect E") == "Perfect E" else "H", b.name, tags))
             if b.kind == "Perfect E" or (b.kind == "Symmetry" and p.get("Type") == "Perfect E"):
@@ -1090,15 +1124,12 @@ class Bridge:
                 rough = ev.length(p.get("Roughness", "0") or "0") if huray is None else 0.0
                 thick = ev.length(p["Thickness"]) if p.get("UseThickness") == "True" else None
                 # two-sided (the default for a sheet inside the model): current and loss on both sides
-                # of the sheet, each with the surface impedance. A face on the outer boundary of the model has one
-                # side only and gets the one-sided impedance.
-                inner, outer = list(tags), []
-                if p.get("TwoSided", "True") == "True":
-                    ext = self.exterior_face_tags()
-                    inner = [t for t in tags if t not in ext]
-                    outer = [t for t in tags if t in ext]
-                else:
-                    inner, outer = [], list(tags)
+                # of the sheet, each with the surface impedance. A face on the outer boundary of the model or of solid
+                # metal has a field on one side only and gets the one-sided impedance: with the two-sided one a part
+                # of the current flowed inside the metal (a solid trace lost 35 % too little).
+                one_side = self.one_sided_faces()
+                inner = [t for t in tags if t not in one_side] if p.get("TwoSided", "True") == "True" else []
+                outer = sorted(set(tags) - set(inner))
                 # EMerge's boundaries with the loss of the free edges of thin sheets corrected (edge_loss)
                 kw = {"material": mat, "thickness": thick, "surface_roughness": rough}
                 sheets = []
@@ -1106,7 +1137,7 @@ class Bridge:
                     sheets.append(SheetConductor(em.FaceSelection(inner) if outer else sel, **kw))
                 if outer:
                     sheets.append(SheetImpedance(em.FaceSelection(outer) if inner else sel, **kw))
-                    if p.get("TwoSided", "True") != "True" and not set(outer) <= self.exterior_face_tags():
+                    if not set(outer) <= one_side:
                         sheets[-1].sides = 2          # one impedance for the current of both sides
                 for bc in sheets:
                     bc.huray = huray
@@ -1729,21 +1760,24 @@ class Bridge:
         0"). Such a solid is made a void instead (EMerge's VoidAttribute: no field inside, PEC on its
         boundary), which is the same metal for the solve and backs the port as in the reference tool."""
         import gmsh
-        em = self.em
         for name, g in self.geos.items():
             if g.dim != 3 or name in self.voided or not self.design.has_obj(name) \
                     or not self.project.material(self.design.obj(name).material).pec:
                 continue
             vt = set(g.tags)
             if any(vt & {int(v) for v in gmsh.model.getAdjacencies(2, t)[0]} for t in tags):
-                g.set_material(em.lib.AIR)
-                g.properties += em.VoidAttribute()
-                # EMerge turns the attribute into these conditions when the geometry is committed; that
-                # has happened already, the port faces are only known in the committed model
-                self.m.mw.bc.no_overwrite().Void(g)
-                self.m.mw.bc.no_overwrite().PEC(g.boundary())
+                self.make_void(g)
                 self.voided.add(name)
                 info(f"Port '{port}' lies on the metal of '{name}': '{name}' is a void backing the port")
+
+    def make_void(self, g) -> None:
+        """A perfect conductor as a void: the same metal for the solve, but a port or a boundary may lie on it."""
+        g.set_material(self.em.lib.AIR)
+        g.properties += self.em.VoidAttribute()
+        # EMerge turns the attribute into these conditions when the geometry is committed; that has happened already,
+        # the faces of ports and boundaries are only known in the committed model
+        self.m.mw.bc.no_overwrite().Void(g)
+        self.m.mw.bc.no_overwrite().PEC(g.boundary())
 
     def assign_mesh_ops(self) -> None:
         mesher = self.m.mesher
@@ -2156,7 +2190,7 @@ class Bridge:
         min_passes = max(2, int(p.get("MinimumPasses", "2")))
         min_conv = max(1, int(p.get("MinimumConvergedPasses", "1")))
         max_tets = int(float(p.get("MaximumRefinement", "1000000")))
-        pct = float(p.get("PercentRefinement", "30"))
+        goal = float(p.get("PercentRefinement", "30"))
         incl = float(p.get("ErrorInclusion", "50")) / 100.0
         ratio = float(p.get("RefinementRatio", "0.6"))
         growth = float(p.get("GrowthRate", "1.6"))
@@ -2221,6 +2255,7 @@ class Bridge:
                 break
             # like the port driven passes: stop on the last mesh that fits rather than run out of memory
             points, fast, keep = self.sweep_load()
+            metal, pct = inside_metal(m, goal)
             if next_pass_too_large(m.mesh.n_tets, pct, sweep=self._plane_wave_sweeps(), n_exc=len(fields),
                                    points=points, fast=fast, fields=keep):
                 stop = "memory_guard"
@@ -2232,8 +2267,9 @@ class Bridge:
                 fl.set_field_vector()
                 err, lengths = fl._solution_quality(pec)
                 errors.append(err)
-            error = finite_error(combine_frequency_errors(np.asarray(errors, float).T), fields[0] if fields else None,
-                                 step)
+            errors = np.asarray(errors, float).T
+            errors[metal] = 0.0
+            error = finite_error(combine_frequency_errors(errors), fields[0] if fields else None, step)
             if error is None:
                 stop = "error_estimate"
                 break
@@ -3374,7 +3410,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
     min_passes = max(2, int(p.get("MinimumPasses", "2")))
     min_conv = max(1, int(p.get("MinimumConvergedPasses", "1")))
     max_tets = int(float(p.get("MaximumRefinement", "1000000")))
-    pct = float(p.get("PercentRefinement", "30"))
+    goal = float(p.get("PercentRefinement", "30"))
     incl = float(p.get("ErrorInclusion", "50")) / 100.0
     ratio0 = float(p.get("RefinementRatio", "0.6"))
     growth = float(p.get("GrowthRate", "1.6"))
@@ -3519,6 +3555,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
             warn(f"Maximum number of tetrahedra reached ({m.mesh.n_tets} >= {max_tets})")
             stop = "tetrahedra_limit"
             break
+        metal, pct = inside_metal(m, goal)
         if next_pass_too_large(m.mesh.n_tets, pct, sweep=sweep, n_exc=_excitations(fields[-1], Ss[-1]),
                                points=sweep_load[0], fast=sweep_load[1],
                                fields=sweep_load[2] if len(sweep_load) > 2 else True):
@@ -3545,6 +3582,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         for i in range(len(fa)):
             err, lengths = fields[i]._solution_quality(solve_ids)
             errors[:, i] = err
+        errors[metal] = 0.0
         error = finite_error(combine_frequency_errors(errors), fields[0] if fields else None, step)
         info(f"Pass {step}: error estimate {time.time() - t_err:.2f} s ({m.mesh.n_tets} tetrahedra)")
         if error is None:
@@ -3707,6 +3745,21 @@ def combine_frequency_errors(errors: np.ndarray) -> np.ndarray:
             scaled[:, i] = col / mx
             top = max(top, mx)
     return scaled.max(axis=1) * (top if top > 0 else 1.0)
+
+
+def inside_metal(m, percent: float) -> tuple[np.ndarray, float]:
+    """(tets, percent): the tetrahedra inside conductors, where the error of the refinement has to be 0, and the growth
+    of the mesh when those in copper and other metals with a surface impedance do not count.
+
+    The solve leaves the inside of a conductor out, but EMerge estimates an error there as well: the field on the
+    surface of copper goes on into the tetrahedra behind it, where the conductivity makes it the largest error of the
+    model. The passes refined the metal along its edges, the field outside converged late or stopped short of its
+    solution, and the loss of a solid trace came out 17 % too high. Without those tetrahedra a pass would put its whole
+    percentage outside and need more memory than before, so it counts only the tetrahedra there. A perfect conductor
+    has no field on its surface and no such error: its tetrahedra count."""
+    from .emerge_patches import conductor_tets
+    tets, metal = conductor_tets(m.mw)
+    return tets, round(percent * (1 - len(metal) / m.mesh.n_tets), 1) if len(metal) else percent
 
 
 def finite_error(error: np.ndarray, field=None, step: int = 0) -> np.ndarray | None:

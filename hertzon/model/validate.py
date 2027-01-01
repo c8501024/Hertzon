@@ -240,6 +240,7 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
         add("3D Model", "ok", f"{len(live)} objects")
 
     # boundaries and excitations
+    from .materials import solid_conductors
     names = {o.name for o in design.live_objects()}
     for a in design.boundaries + design.excitations:
         refs = {f.obj for f in a.faces} | set(a.objects)
@@ -250,7 +251,8 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             add("Boundaries and Excitations", "error", f"'{a.name}' has no assignment")
         if a.kind in schema.UNSUPPORTED_BOUNDARIES:
             add("Boundaries and Excitations", "warning", f"'{a.name}': {schema.UNSUPPORTED_BOUNDARIES[a.kind]}")
-        if a.kind == "Finite Conductivity" and a.enabled and a.props.get("TwoSided", "True") != "True":
+        if a.kind == "Finite Conductivity" and a.enabled and a.props.get("TwoSided", "True") != "True" \
+                and refs - solid_conductors(project, design, refs):
             add("Boundaries and Excitations", "warning",
                 f"'{a.name}' is one-sided: one surface impedance carries the current of both sides of the sheet, "
                 "which overestimates the conductor loss up to 2x for a strip or a sheet in air (a sheet in air "
