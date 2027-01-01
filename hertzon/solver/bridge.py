@@ -2177,7 +2177,7 @@ class Bridge:
     def set_matrix_cache(self) -> None:
         """EMerge keeps the volume matrices of a mesh for the next frequency on it: 32 bytes per entry, and a wave port is a
         full block. Where a material changes with the frequency (dispersion, or a conductivity below that of a metal)
-        they are of no use there, and a silicon waveguide needed 17 % more memory for them."""
+        they are of no use there, and a silicon waveguide needed 13 % more memory for them."""
         metal = self.m.mw.assembler.settings.mw_3d_surfimplim
         mats = [g.material for g in self.geos.values() if g.dim == 3 and g.material is not None]
         self.m.mw.cache_matrices = not any(x.frequency_dependent or 0 < abs(x.cond.value) <= metal for x in mats)
