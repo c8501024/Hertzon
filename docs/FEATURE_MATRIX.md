@@ -104,7 +104,7 @@ Legend: **✔** implemented and tested · **◐** implemented with limitations �
 | Minimum Number of Passes, Minimum Converged Passes | ✔ |
 | Percent Refinement per pass | ✔ (enforced, adaptive error-driven refinement) |
 | Mesh refinement method | ✔ hzAURA (EMerge, default), Local (Delaunay, hzmesh), Remesh (slow), Remesh (stable, experimental); see [MESHER.md](MESHER.md) |
-| Curved elements on curved surfaces | ✔ (EMerge, default on; also next to radiation boundaries and lumped ports, surfaces connected to a wave port stay flat) |
+| Curved elements on curved surfaces | ✔ (EMerge, default on; also next to radiation boundaries and lumped ports, and wave ports themselves) |
 | Maximum Refinement (tets) | ✔ |
 | Basis function order | ✔ Zero Order (6), First Order (20, default), Second Order (complete quadratic, 30); no Mixed Order |
 | Solver: Auto / Direct (PARDISO, MUMPS, UMFPACK, SuperLU) | ✔ (Auto: PARDISO for large problems) |

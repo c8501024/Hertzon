@@ -331,11 +331,13 @@ def test_fast_assembly_sparse_helpers():
 
 
 def test_curved_map_for_plots():
-    """The solve uses EMerge's curved elements (FennisRobert/EMerge#77); the plots map the same geometry:
+    """The solve uses EMerge's curved elements (Settings.higher_order_elements); the plots map the same geometry:
     without displacement the map is the straight tetrahedron, with one it moves that edge midpoint."""
     from hertzon.solver import curvilinear as CV
+    from emerge._emerge.curvature import _TET_EDGES
     from emerge._emerge.settings import Settings
-    assert Settings().mw_curved_elements is False
+    assert Settings().higher_order_elements is True
+    assert np.array_equal(np.sort(_TET_EDGES.T, axis=1), CV.PAIRS)      # the same order of the edges
     X = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]], float)
     lam = np.vstack([np.eye(4), [[0.5, 0.5, 0, 0]]])
     pos, D = CV.curved_map(X, np.zeros((1, 6, 3)), lam)

@@ -97,9 +97,8 @@ solver is Hertzon's own.
 
 > **Solver core: EMerge.** The finite-element solver core of Hertzon is [EMerge](https://github.com/FennisRobert/EMerge),
 > the open-source FEM solver by **Robert Fennis**: the Nédélec formulation, element matrices, ports, boundary
-> conditions, the solver interface, the error estimate and the AURA mesh refinement are his work, and so is
-> the SPARTA direct solver that Hertzon offers as an option. Thanks to Robert for making EMerge available
-> under the GPL.
+> conditions, the solver interface and the AURA mesh refinement are his work, and so is the SPARTA direct
+> solver that Hertzon offers as an option. Thanks to Robert for making EMerge available under the GPL.
 >
 > Around this core, Hertzon brings its own parts: the graphical workflow, the planar MoM solver, a circuit simulator with
 > schematics that turn into 3D layouts and back, PCB import from KiCad boards, ODB++ jobs or Gerber and Excellon files with the stackup,
@@ -110,9 +109,10 @@ solver is Hertzon's own.
 >
 > Some solver features were developed in Hertzon and contributed to EMerge: the curved (isoparametric)
 > elements on curved surfaces, hzAURA (AURA with cavity re-meshing, so refined curved surfaces stay exact),
-> multi-mode wave ports, the far field of all ports in one pass and the parallel removal of PEC unknowns
-> (all in EMerge's `hertzon` branch), as well as the concave-wedge flip for AURA and fixes to port modes,
-> far fields with symmetry planes and the PARDISO interface (in EMerge `main`).
+> the error estimate of the adaptive passes, multi-mode wave ports, the far field of all ports in one pass
+> and the parallel removal of PEC unknowns (in EMerge's `hertzon` branch; EMerge 3.1.0 has curved elements
+> and an error estimate of its own in `main`), as well as the concave-wedge flip for AURA and fixes to port
+> modes, far fields with symmetry planes and the PARDISO interface (in EMerge `main`).
 >
 > **Harmonic balance: circuitRF.** In circuit designs with transistors and diodes, the harmonic balance
 > (gain compression over the drive power, two-tone mixer analysis) is computed by

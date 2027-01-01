@@ -2124,7 +2124,7 @@ class Bridge:
         try:      # EMerge's curved elements at curved surfaces (setting "CurvedElements", default on)
             from . import curvilinear
             curvilinear.CTX["enabled"] = self.setup.props.get("CurvedElements", "True") == "True"
-            self.m.settings.mw_curved_elements = curvilinear.enabled()
+            self.m.settings.higher_order_elements = curvilinear.enabled()
         except Exception:  # noqa: BLE001
             pass
 
@@ -2310,7 +2310,6 @@ class Bridge:
         """Adaptive passes for the incident plane wave (Maximum Delta Energy). The refinement
         uses the same element error estimate as the port driven passes."""
         from .emerge_compat import select_refinement_indices, tet_to_node
-        from emerge._emerge.physics.microwave.bcs.boundary_conditions import PEC
         m, p = self.m, self.setup.props
         maxp = max(1, int(p.get("MaximumPasses", "15")))
         PASS_PEAKS.clear()
@@ -2389,11 +2388,10 @@ class Bridge:
                 stop = "memory_guard"
                 break
             self._pw_fields = None
-            pec = [int(t) for bc in m.mw.bc.oftype(PEC) for t in m.mesh.get_triangles(bc.tags)]
             errors, lengths = [], None
             for fl in fields:
                 fl.set_field_vector()
-                err, lengths = fl._solution_quality(pec)
+                err, lengths = fl._solution_quality(scattering_faces(m, fl))
                 errors.append(err)
             errors = np.asarray(errors, float).T
             errors[metal] = 0.0
@@ -2771,34 +2769,20 @@ class Bridge:
 
     def _conductor_tets(self) -> dict:
         """The tetrahedra the solve leaves out as conductors (PEC, metals above the surface impedance limit), saved
-        with the mesh so that cut planes leave them blank (#695). Only when they are known already (the solve or the
-        curved mesh found them): saving the mesh computes nothing more."""
+        with the mesh so that cut planes leave them blank (#695)."""
         try:
-            from . import emerge_patches as EP
-            c = EP._CONDUCTOR_TETS.get(id(self.m.mesh))
-            return {} if c is None else {"cond_tets": np.asarray(c, np.int32)}
+            from .emerge_patches import conductor_tets
+            return {"cond_tets": np.asarray(conductor_tets(self.m.mw)[0], np.int32)}
         except Exception:  # noqa: BLE001
             return {}
 
     def curved_mesh(self) -> dict:
-        """Curved tetrahedra (ids, edge midpoint displacements (nc, 6, 3) in curvilinear._PAIRS order), saved
+        """Curved tetrahedra (ids, edge midpoint displacements (nc, 6, 3) in curvilinear.PAIRS order), saved
         with the mesh so that the plots draw them curved; empty when nothing is curved."""
         try:
             from . import curvilinear as CV
-            if not CV.enabled():
-                return {}
-            from . import emerge_patches as EP
-            if id(self.m.mesh) not in EP._CONDUCTOR_TETS:
-                # 'Generate Mesh' saves the mesh before any assembly: find the conductor tets as the solve does,
-                # or the thin metal walls are drawn straightened (the edges the solve keeps curved)
-                try:
-                    EP.prepare_conductor_tets(self.m.mw)
-                except Exception as ex:  # noqa: BLE001
-                    warn(f"Conductor tetrahedra not found for the curved mesh plot: {ex}")
-            cd = CV.curved_data_bcs(self.m.mesh, self.m.mw.bc.boundary_conditions)
-            if cd is None:
-                return {}
-            return {"curv_tets": np.asarray(cd[0], np.int32), "curv_disp": np.asarray(cd[1], np.float64)}
+            cd = CV.curved_elements(self.m.mw) if CV.enabled() else None
+            return {} if cd is None else {"curv_tets": cd[0].astype(np.int32), "curv_disp": cd[1]}
         except Exception as ex:  # noqa: BLE001
             warn(f"Curved elements not saved for the plots: {ex}")
             return {}
@@ -2862,44 +2846,19 @@ class Bridge:
             info("Solution saved (field data is computed at the end of the analysis)")
             return
         P = C.transpose(0, 2, 1).reshape(3, -1)                  # tet-major
-        x, y, z = P[0], P[1], P[2]
         mapping = np.repeat(np.arange(nt, dtype=np.int64), npt)
         from .lazy_fields import field_layout
         out = {"tet4" if npt == 4 else "tet10": np.array([1]), "layout": field_layout(npt)}
-        # curved tetrahedra: the plots put the midpoints on the curved edges; the solution lives on the
-        # straight reference tet, so map E and H to the curved element (covariant Piola transform)
-        if cm:
+        if cm:      # the points of the curved tetrahedra lie on the true geometry, as in the plots
             from . import curvilinear as CV
             ct = cm["curv_tets"].astype(np.int64)
             lam = np.eye(4)
             if npt == 10:
                 lam = np.vstack([lam] + [(lam[i] + lam[j]) / 2 for i, j in TET10_EDGES])
-            Xc, D = CV.curved_map(np.transpose(C[:, :4, ct], (2, 1, 0)), cm["curv_disp"], lam)
-            DiT = np.linalg.inv(D).transpose(0, 1, 3, 2)
-            DdD = D / np.linalg.det(D)[..., None, None]
-            rows = (ct[:, None] * npt + np.arange(npt)).ravel()
-            Xs = P[:, rows].T                                   # straight positions of the same points
-            Xc = Xc.reshape(-1, 3)
-
-        def curve(fld, Ev, Hv):
-            if not cm:
-                return Ev, Hv
-            # the FEM solution is the total field; a relative (scattered) field is that minus the incident
-            # wave, which is taken at the curved point
-            rel = getattr(fld, "_rel", False) and bool(getattr(fld, "background_fields", None))
-            Ec, Hc = Ev[rows], Hv[rows]
-            if rel:
-                ok = np.ones(len(rows), bool)
-                Eb = [fld.backE(*X.T, ok).T for X in (Xs, Xc)]
-                Hb = [fld.backH(*X.T, ok).T for X in (Xs, Xc)]
-                Ec, Hc = Ec + Eb[0], Hc + Hb[0]
-            Ec = np.einsum("tpij,tpj->tpi", DiT, Ec.reshape(len(ct), npt, 3)).reshape(-1, 3)
-            Hc = np.einsum("tpij,tpj->tpi", DdD, Hc.reshape(len(ct), npt, 3)).reshape(-1, 3)
-            if rel:
-                Ec, Hc = Ec - Eb[1], Hc - Hb[1]
-            Ev, Hv = Ev.copy(), Hv.copy()
-            Ev[rows], Hv[rows] = Ec, Hc
-            return Ev, Hv
+            Xc, _ = CV.curved_map(np.transpose(C[:, :4, ct], (2, 1, 0)), cm["curv_disp"], lam)
+            P = P.copy()
+            P[:, (ct[:, None] * npt + np.arange(npt)).ravel()] = Xc.reshape(-1, 3).T
+        x, y, z = P[0], P[1], P[2]
 
         for k, fld in enumerate(fields):
             freq = float(getattr(fld, "freq", 0.0))
@@ -2907,7 +2866,7 @@ class Bridge:
                 try:
                     excite(fld, port)
                     _interp_known_tets(fld, x, y, z, mapping)
-                    Ev, Hv = curve(fld, np.vstack([fld.Ex, fld.Ey, fld.Ez]).T, np.vstack([fld.Hx, fld.Hy, fld.Hz]).T)
+                    Ev, Hv = np.vstack([fld.Ex, fld.Ey, fld.Ez]).T, np.vstack([fld.Hx, fld.Hy, fld.Hz]).T
                     out[f"E_{k}_{port['number']}"] = Ev.astype(np.complex64)
                     out[f"H_{k}_{port['number']}"] = Hv.astype(np.complex64)
                 except Exception as ex:  # noqa: BLE001
@@ -3636,11 +3595,12 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         m.data.sim.new(iter_step=step)
         fields, Ss = [], []
         samples = None
-        solve_ids = None
+        faces = []                    # per frequency: what the solve imposes on the mesh faces (error estimate)
         z0 = np.array([50.0])
         for sf in fa:
             fresh_port_modes(m)
-            data, solve_ids = m.mw._run_adaptive_mesh(step, sf)
+            data, conditions = m.mw._run_adaptive_mesh(step, sf)
+            faces.append(conditions)
             fields.append(data.field[-1])
             Ss.append(np.array(data.scalar[-1].Sp))
             try:
@@ -3747,7 +3707,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         errors = np.empty((m.mesh.n_tets, len(fa)))
         lengths = None
         for i in range(len(fa)):
-            err, lengths = fields[i]._solution_quality(solve_ids)
+            err, lengths = fields[i]._solution_quality(faces[i])
             errors[:, i] = err
         errors[metal] = 0.0
         error = finite_error(combine_frequency_errors(errors), fields[0] if fields else None, step)
@@ -3927,6 +3887,16 @@ def inside_metal(m, percent: float) -> tuple[np.ndarray, float]:
     from .emerge_patches import conductor_tets
     tets, metal = conductor_tets(m.mw)
     return tets, round(percent * (1 - len(metal) / m.mesh.n_tets), 1) if len(metal) else percent
+
+
+def scattering_faces(m, fld):
+    """What a plane wave solve imposes on the mesh faces, for EMerge's error estimate (a driven solve returns it)."""
+    from emerge._emerge.physics.microwave.adaptive_mesh import FaceResidualData
+    mw, asm, bcs = m.mw, m.mw.assembler, m.mw.bc.boundary_conditions
+    er, ur, cond = asm._assemble_materials(mw.mat_assy, fld.basis, fld.freq)
+    tets = asm._find_conductor_tets(fld.basis, bcs, cond)
+    pec = np.flatnonzero(asm._collect_pec_dofs(asm._system, m.mesh, bcs, tets, cond))
+    return FaceResidualData(fld, bcs, pec, tets, er, ur)
 
 
 def finite_error(error: np.ndarray, field=None, step: int = 0) -> np.ndarray | None:
