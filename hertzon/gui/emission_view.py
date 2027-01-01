@@ -52,8 +52,7 @@ def axis_name(R, theta: float, phi: float) -> str:
     """The model axis in a direction of the test site ('+X'); '' between the axes."""
     t, p = np.radians([theta, phi])
     u = np.asarray(R, float) @ [np.sin(t) * np.cos(p), np.sin(t) * np.sin(p), np.cos(t)]
-    k = int(np.argmax(abs(u)))
-    return ("+" if u[k] > 0 else "-") + "XYZ"[k] if abs(u[k]) > 0.999 else ""
+    return EM.axis_name(u) if abs(u).max() > 0.999 else ""
 
 
 def draw(tab) -> None:

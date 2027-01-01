@@ -152,6 +152,7 @@ Details in [CIRCUIT.md](CIRCUIT.md).
 |---|---|---|
 | Solution Data: Profile, Convergence (table + plot), Matrix Data S/Y/Z (mag/phase, dB, re/im), Mesh Statistics | ✔ also of every solved parametric variation and optimization evaluation (*Design Variation* list) |
 | Rectangular plot, Smith chart, Data table, markers | ✔ (rename a report from the project tree) |
+| TDR: impedance along a line, connector or launch over the round-trip time, from the S-parameters of a sweep | ✔ Results > Create TDR Report (Rectangular Plot, Data Table), quantity `TDRZ(1)`; single-ended ports of 3D designs, all ports referred to one real impedance (50 ohm), *Families* of a parametric setup. A sweep that starts above its step size, or whose step is too coarse for the length, is refused with the sweep that is needed. No differential pairs, circuits, Planar MoM or TDT yet ([tutorial](TUTORIAL.md#23-tdr-of-a-coax-to-microstrip-launch)) |
 | Expressions `dB(S(1,1))`, `VSWR`, `GroupDelay`, `Z`, `Y`, `Zo`, `Zwave`, `Gamma`, mixed-mode `S(Diff1,Comm1)`, `ang_deg`, `re`, `im` | ✔ (also as named equations, e.g. `RL = -dB(S(1,1))`, category Equations) |
 | Units on report axes, data tables, CSV export and colour bars | ✔ |
 | Radiation: Infinite Sphere, 2D pattern cuts, 3D polar plot, Gain / Directivity / Realized gain, Eθ/Eφ, markers, beamwidth and side lobes | ✔ (half and quarter models with Symmetry boundaries are mirrored); *Families* of a parametric setup in pattern, antenna parameter and 3D polar reports |

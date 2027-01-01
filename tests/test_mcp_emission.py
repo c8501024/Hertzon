@@ -116,11 +116,11 @@ def test_emc_test_from_nothing_to_the_next_step(server, board, tmp_path):  # noq
     assert "3 m away, 1 to 4 m high, board" in fcc["test"] and "one full turn" in fcc["test"]
     assert "limit_note" not in fcc and "metal floor only" in _call(server, "emc_test", project=board, name=fcc["emission_setup"], metal_floor=False)["limit_note"]
     assert _call(server, "delete", project=board, names=[fcc["emission_setup"]])["deleted"]
-    changed = _call(server, "emc_test", project=board, name=lab["emission_setup"], up="-x", angles="full", metal_floor=False)
-    assert "-X axis" in changed["test"] and "free space" in changed["test"]
+    changed = _call(server, "emc_test", project=board, name=lab["emission_setup"], up="-x", front="z", angles="full", metal_floor=False)
+    assert "-X axis of the model up, +Z side to the antenna" in changed["test"] and "free space" in changed["test"]
     assert changed["limit_line"].startswith("52 falling to 45 dBµV/m at 230 MHz, 52 dBµV/m to 1 GHz") and "limit_note" not in changed
     assert len(Project.load(board).designs[0].emissions) == 2
-    for wrong in ({"angles": "many"}, {"antenna_heights": [1, 2, 4]}, {"distance": "0m"}, {"up": "W"}, {"limit_points": "x"}):
+    for wrong in ({"angles": "many"}, {"antenna_heights": [1, 2, 4]}, {"distance": "0m"}, {"up": "W"}, {"front": "W"}, {"front": "-X"}, {"limit_points": "x"}):
         assert _call(server, "emc_test", True, project=board, **wrong)
     assert len(Project.load(board).designs[0].emissions) == 2
     own = _call(server, "emc_test", project=board, limit_points="30 40; 230 40; 230 47; 1000 47", distance=3)
@@ -132,16 +132,22 @@ def test_waveform_file_to_signals(server, board, tmp_path):  # noqa: F811
     assert "No such file" in _call(server, "read_waveform", True, project=board, file="missing.csv")
     out = _call(server, "read_waveform", project=board, file="scope.csv")
     v, i = out["columns"]["CH1 (V)"], out["columns"]["CH2 (A)"]
-    assert v["frequency_kHz"] == pytest.approx(100, abs=0.1) and "noise" in v["above_that"] and 30 < v["good_up_to_MHz"] < 200
-    assert v["signal"]["Drive"] == "Voltage" and i["signal"]["Drive"] == "Current" and "duty cycle 40 %" in v["looks_like"]
-    out = _call(server, "set_signals", project=board, frequency="100kHz", ports={"Low_side": v["signal"], "High_side": i["signal"]})
+    assert v["frequency_kHz"] == pytest.approx(100, abs=0.1) and "upper bound" in v["above_that"] and 30 < v["good_up_to_MHz"] < 200
+    assert v["trapezoid"]["Drive"] == "Voltage" and i["trapezoid"]["Drive"] == "Current" and "duty cycle 40 %" in v["looks_like"]
+    assert out["next"].startswith("Ask for the bandwidth of the oscilloscope") and "Bandwidth" not in v["waveform"]
+    out = _call(server, "set_signals", project=board, frequency="100kHz", ports={"Low_side": v["trapezoid"], "High_side": i["trapezoid"]})
     low = out["ports"]["Low_side"]
     assert low["High"].endswith("V") and float(low["High"][:-1]) == pytest.approx(48, abs=0.1)
     assert not any("noise" in x for x in out["notes"]) and any(x.startswith("No port holds a capacitor") for x in out["notes"])
     assert float(low["RiseTime"][:-2]) == pytest.approx(20, abs=1.5) and float(low["FallTime"][:-2]) == pytest.approx(30, abs=1.5)
-    # the waveform itself: set_signals says from which frequency on it is noise
-    out = _call(server, "set_signals", project=board, files=["scope.csv"], ports={"Low_side": {"Waveform": "Data", "Column": v["column"]}})
-    assert any("noise" in x for x in out["notes"])
+    # the waveform itself: set_signals says from which frequency on its edges count, and that the bandwidth of the oscilloscope is not known
+    out = _call(server, "set_signals", project=board, files=["scope.csv"], ports={"Low_side": v["waveform"]})
+    assert any("noise" in x and "Enter the bandwidth" in x for x in out["notes"]) and "Spectrum" not in out["ports"]["Low_side"]
+    assert "0.5 MHz is too low" in _call(server, "read_waveform", True, project=board, file="scope.csv", bandwidth="500kHz")
+    told = _call(server, "read_waveform", project=board, file="scope.csv", bandwidth="500MHz")
+    assert told["next"].startswith("set_signals") and told["columns"]["CH1 (V)"]["waveform"] == {**v["waveform"], "Bandwidth": "500MHz"}
+    out = _call(server, "set_signals", project=board, ports={"Low_side": told["columns"]["CH1 (V)"]["waveform"]})
+    assert out["ports"]["Low_side"]["Bandwidth"] == "500MHz" and not any("Enter the bandwidth" in x for x in out["notes"])
     # without a project the file is read as well
     tools.S.default_path = None
     assert _call(server, "read_waveform", file=str(tmp_path / "scope.csv"), unit="A")["columns"]["CH1 (V)"]["unit"] == "A"

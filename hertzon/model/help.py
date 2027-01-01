@@ -237,7 +237,9 @@ HELP: dict[str, str] = {
     # ---- design settings ----------------------------------------------------------------------
     "SolutionType": "Modal (S-parameters by port modes), Terminal (S-parameters by terminals: one per lumped "
                     "port and one per signal conductor of a wave port, with differential pairs) or Eigenmode.",
-    "AutoOpen": "Automatically add an air region with a radiation boundary around the model.",
+    "AutoOpen": "Automatically add an air region with a radiation boundary around the model. Its size follows the lowest "
+                "frequency of the sweeps: a sweep from 0.1 GHz, as TDR needs it, makes it a metre on every side. Use 'Auto "
+                "Open - Filter' (a fixed air margin) or set the padding for such a sweep.",
     "AutoOpenBoundary": "Boundary type of the automatic open region. With an incident plane wave the radiation boundary is "
                         "always used (the incident wave enters through it).",
     "AutoOpenPadding": "Distance of the open region from the model. Empty: a third of the wavelength (a quarter with PML) at the lowest frequency of the setup, its switched-on sweeps included. Switching on or changing a sweep that lowers this frequency enlarges the region automatically; the setup is then outdated and analyzed again.",

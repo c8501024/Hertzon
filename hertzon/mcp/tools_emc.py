@@ -42,7 +42,7 @@ def _signals_table(d, ev) -> dict:
     else:
         out["period_s"] = _r(SG.period(s, ev))
         T = SG.period(s, ev)
-        notes = SG.hints(s, list(rows), ev, T) + SG.known(s, T, 1e9)
+        notes = SG.hints(s, list(rows), ev, T) + SG.known(s, ev, T, 1e9)
         if notes:
             out["notes"] = notes
     return out
@@ -112,33 +112,43 @@ def t_set_signals(args):
 def t_read_waveform(args):
     """A waveform file in numbers, and as the properties that set_signals takes."""
     from ..model import signals as SG
+    from ..model.expr import Evaluator
     try:
         folder = Path(load(args).proj.path).parent
     except (ToolError, TypeError):                      # no project yet: the file alone
         folder = None
     name, x = _waveforms(args["file"], folder)
     t = SG._apart(np.asarray(x["t"], float))
+    try:
+        width = SG.bandwidth("waveform", {"Bandwidth": str(args.get("bandwidth") or "")}, Evaluator())
+    except SG.SignalError as e:
+        raise ToolError(str(e)) from None
     out = {"file": name, "points": len(t), "duration_us": _r(1e6 * (t[-1] - t[0])), "columns": {}}
-    found = False
+    found = measured = False
     for c, v in x["columns"].items():
         unit = args.get("unit") or SG.unit_of(c)
-        d = SG.describe(t, v)
+        d = SG.describe(t, v, width)
         row = out["columns"][c] = {"unit": unit, "looks_like": SG.describe_text(d, unit)}
         if "period" not in d:
             continue
         found = True
-        f, why = d["content"], d["content_limit"]
-        row.update(frequency_kHz=_r(1e-3 * d["frequency"], 6), good_up_to_MHz=_r(1e-6 * f, 3), above_that=(
-            "only noise of the oscilloscope" if why == "noise" else "nothing: the points are too far apart, faster edges do not show"),
-            column=f"{name}{SG.SEP}{c}")
+        noise, edges = d["content_limit"] == "noise", SG.hidden(t, v, width)
+        row.update(frequency_kHz=_r(1e-3 * d["frequency"], 6), good_up_to_MHz=_r(1e-6 * (edges["end"] if edges else d["content"]), 3), above_that=(
+            "the upper bound of the spectrum of its edges" + (f". {SG.BEYOND}" if edges["beyond"] else "") if edges else
+            "only noise of the oscilloscope" if noise else "nothing: the points are too far apart, faster edges do not show"))
+        row["waveform"] = {"Drive": "Current" if unit == "A" else "Voltage", "Waveform": "Data", "Column": f"{name}{SG.SEP}{c}",
+                           **({"Bandwidth": str(args["bandwidth"])} if width else {})}
         if "duty" in d:
-            row["signal"] = {"Drive": "Current" if unit == "A" else "Voltage", **SG.trapezoid(d, unit)}
+            row["trapezoid"] = {"Drive": row["waveform"]["Drive"], **SG.trapezoid(d, unit)}
+        measured = measured or noise and not width
     if x["notes"]:
         out["notes"] = x["notes"]
     out["next"] = (
-        "set_signals(frequency=..., ports={port: signal}) uses the measured levels, edges and ringing as a trapezoid without the noise: right for "
-        "comparing with a limit line. The waveform itself is right below good_up_to_MHz: files=[file], ports={port: {\"Drive\": ..., \"Waveform\": "
-        "\"Data\", \"Column\": column}}. Ask the user which port each column belongs to, unless their names say so" if found else
+        ("Ask for the bandwidth of the oscilloscope with its probe and give it as bandwidth: at it they show 3 dB too little and above it next to "
+         "nothing. " if measured else "") +
+        "set_signals(frequency=..., files=[file], ports={port: waveform}) uses the measured waveform: right for comparing with a limit line. "
+        "trapezoid has the same levels, edges, corners and ringing in numbers: ports={port: trapezoid} is for trying what slower edges or less "
+        "ringing would change. Ask the user which port each column belongs to, unless their names say so" if found else
         "No column switches between two levels. Does the file show at least one whole period, and the right channel?")
     return out
 
@@ -255,7 +265,8 @@ def emission_result(ctx, st, ev, name, label, count: int) -> dict:
                        "sphere, any polarization and the floor reflection at its best; shows what the test site misses. sources_percent: what each source "
                        "(ports with the same Group in set_signals, else each driven port) adds to the peak, together 100; a negative one weakens it. "
                        + ("margin_with_ringing_dB: no ringing is entered, and this is what would be left with the RingingAllowance of the emission "
-                          "setup. With RingAmplitude in set_signals (0: none) the real one is computed instead. " if r["ringing"] else "") + ALONE}
+                          "setup on top of edges with sharp corners. With RingAmplitude in set_signals (0: none) the real one is computed instead. "
+                          if r["ringing"] else "") + ALONE}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -283,8 +294,10 @@ def _emc_props(args) -> dict:
         out["Limit"] = str(args["standard"])
     if args.get("limit_points"):
         out.update(Limit="Custom", LimitPoints=str(args["limit_points"]))
-    if args.get("up") is not None:
-        out["Up"] = str(args["up"]).strip().upper() if str(args["up"]).strip()[:1] in "+-" else "+" + str(args["up"]).strip().upper()
+    for key, name in (("up", "Up"), ("front", "Front")):
+        if args.get(key) is not None:
+            axis = str(args[key]).strip().upper()
+            out[name] = axis if axis[:1] in ("+", "-") else "+" + axis
     if args.get("metal_floor") is not None:
         out["Site"] = "Ground plane" if args["metal_floor"] else "Free space"
     n = args.get("angles")
@@ -373,6 +386,8 @@ def t_emc_test(args):
     if es is None and "Limit" in new:                   # measured as the standards say, not with the few angles of the last test
         new = {**{p.name: p.default for p in schema.EMISSION if p.name in ("ScanStart", "ScanStop", "HeightStep", "AngleStep", "AngleStart")}, **new}
     props = _emission_props(ctx, new, base.props if base else None)
+    if "Front" in new and new["Front"][1] == props["Up"][1]:
+        raise ToolError(f"front: {new['Front']} points up or down, as {props['Up']} points up. Choose one of the four sides around it")
     if es is None and not name:                         # the same test again, else a new one next to it
         es = base if base and base.props == props else next((x for x in d.emissions if x.props == props), None)
     created = es is None
@@ -423,7 +438,10 @@ TOOLS = [
                   "first_angle": {"type": ["string", "number"], "description": "deg, with a number of angles"},
                   "antenna_heights": {"type": ["string", "number", "array"], "description": "\"scan\": 1 to 4 m, as in the standards (default); "
                                       "or the heights in m, e.g. [1]"},
-                  "up": {"type": "string", "description": "axis of the model that points up on the table: +Z (default), -Z, +X, -X, +Y, -Y"},
+                  "up": {"type": "string", "description": "how the board lies on the table, as the axis of the model that points up: +Z (default), "
+                         "-Z (turned over), +X, -X, +Y, -Y (standing)"},
+                  "front": {"type": "string", "description": "side of the board that faces the antenna at 0 deg, one of the four around the axis that "
+                            "points up: +X (default), -X, +Y, -Y, +Z, -Z. It matters with a number of angles and for a comparison with a measurement"},
                   "table_height": {"type": ["string", "number"], "description": "m, default 0.8"},
                   "metal_floor": {"type": "boolean", "description": "default true; false: a fully anechoic room, which has limits of its own in the EN standards"},
                   "ringing_allowance": {"type": "number", "description": "dB that a ringing may add while RingAmplitude in set_signals is empty (default 10; "
@@ -435,9 +453,10 @@ TOOLS = [
                   "add_setup": {"type": "boolean", "description": "add the analysis when it is missing (default true)"},
                   "count": {"type": "integer", "description": "how many peaks (default 6)"}}), t_emc_test),
     Tool("read_waveform", "Read a waveform file of an oscilloscope (CSV or text of all common makers) or a circuit simulator: levels, "
-         "frequency, duty cycle, rise and fall time and ringing of every column, up to which frequency it says something (above that the "
-         "noise of an oscilloscope looks like emission), and the matching properties for set_signals. Changes nothing.",
+         "frequency, duty cycle, rise and fall time, corners and ringing of every column, up to which frequency it says something, and the "
+         "matching properties for set_signals, as the waveform itself and as a trapezoid. Changes nothing.",
          _schema({"file": {"type": "string", "description": "absolute, or relative to the folder of the project"},
+                  "bandwidth": {"type": "string", "description": "of the oscilloscope together with its probe, e.g. \"500MHz\"; not for a circuit simulation"},
                   "unit": {"type": "string", "enum": ["V", "A"], "description": "default from the name of the column, else V"}}, ["file"]),
          t_read_waveform, True),
     Tool("set_signals", "Edit Sources > Signals (experimental): what the ports of a power board are connected to in operation, for "
@@ -446,8 +465,9 @@ TOOLS = [
          "\"Voltage\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"40\", \"RiseTime\": \"5ns\", \"FallTime\": \"8ns\"}, "
          "\"C_link\": {\"Drive\": \"Passive\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"1uF\"}}; get_schema section=signal lists the "
          "properties. The edges count with the envelope of their spectrum, as no real edge has the gaps of a straight one (Spectrum: Exact "
-         "keeps them). files: waveforms (time first) from a circuit simulator or oscilloscope, used with Waveform "
-         "\"Data\" and Column \"file.csv : V(sw)\"; read_waveform shows what is in them. Without arguments the current table is returned.",
+         "keeps them), and with sharp corners while CornerTime is empty, which is an upper bound. files: waveforms (time first) from a circuit simulator "
+         "or oscilloscope, used with Waveform \"Data\", Column \"file.csv : V(sw)\" and Bandwidth; read_waveform shows what is in them. Without "
+         "arguments the current table is returned.",
          _schema({"ports": {"type": "object", "description": "port name or number -> properties to change"},
                   "frequency": {"type": "string", "description": "switching frequency, e.g. 100kHz"},
                   "files": {"type": "array", "items": {"type": "string"}, "description": "waveform files to load"},

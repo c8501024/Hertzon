@@ -41,6 +41,8 @@ This guide walks through complete simulations step by step:
   KiCad file: which one radiates, what helps, what an unknown ringing can add)
 * [22. The EMC check with an AI assistant](#22-the-emc-check-with-an-ai-assistant) (a board file and oscilloscope curves in, the
   verdict, the best change and a plan for the laboratory out)
+* [23. TDR of a coax-to-microstrip launch](#23-tdr-of-a-coax-to-microstrip-launch) (impedance over time from the S-parameters:
+  where a launch is off and in which direction, and how to tune it)
 
 and shows how to let an AI assistant do the same work for you through
 [Hertzon's MCP server](#5-let-an-ai-assistant-build-and-run-it-mcp), how to
@@ -1832,6 +1834,9 @@ frequencies)** and **More frequencies at narrow resonances** (this board has non
 **Spectrum** is *Envelope* at both switches: the straight 10 ns edge of the current has gaps at 100, 200, 300 MHz and so on, which no real
 edge has. The envelope is the upper bound without them.
 
+**Corner time** is empty, which means that the edges have sharp corners. That is an upper bound as well: the edges of a real switch start and end
+softly, and they radiate less at high frequencies ([more](EMISSION.md#signals)).
+
 **Load Waveforms...** takes the voltages and currents from a circuit simulator or an oscilloscope instead. The signals are
 applied to the finished solution, so changing them needs no new analysis.
 
@@ -1860,10 +1865,11 @@ Find the cause by changing the signals; the report follows without a new solve:
 | current edges of 20 ns | 149.1 MHz, margin 19.2 dB |
 | the current rings as the voltage does, 15 % at 150 MHz | 150.6 MHz, 1.7 dB above the limit |
 | capacitor with 5 nH instead of 0.8 nH | 709 MHz, 4.8 dB above the limit |
+| **Corner time** 2.5 ns at `High_side` and 1.25 ns at `Low_side`, a quarter of their edges | 149 MHz, margin 15.7 dB |
 
 The current in the loop radiates here, not the voltage of the switch node. So its ringing counts: these 15 % add 16 dB at 150 MHz. The
 10 dB of the light red area are a typical value and not the worst case. A capacitor with more inductance makes a resonance with
-the board near 709 MHz, and the board fails.
+the board near 709 MHz, and the board fails. Round corners change little at 150 MHz but a lot at high frequencies: near 1 GHz the level is 17 dB lower.
 
 This case also shows why the envelope is used. Set **Spectrum** of `High_side` to *Exact*, and the board with 5 nH seems to pass with 4.1 dB:
 its resonance lies next to the gap at 700 MHz. With edges of 9 ns it fails by 5.3 dB, with 12 ns by 3.3 dB.
@@ -1876,7 +1882,8 @@ its resonance lies next to the gap at 700 MHz. With edges of 9 ns it fails by 5.
 *Blue above orange: what the antenna of the test site does not see.*
 
 Up to about 200 MHz both are nearly the same, so the test finds the peaks there. Near 1 GHz the board radiates straight up, 3.7 dB
-above the level of the test. With 11.2 dB this is the smallest margin of all directions.
+above the level of the test. With 11.2 dB this is the smallest margin of all directions. It is an upper bound, because the corners of the edges are
+sharp. With the corner times of the table above it is 15.1 dB, at 149 MHz.
 
 A laboratory that measures at one angle sees less. In the setup *Emission_one_angle* the **Turntable step** is 360deg and the **First
 turntable angle** 90deg; *One angle against all angles* shows the result over the frequency.
@@ -1928,14 +1935,17 @@ bridges ring there, so this is a board where the ringing has to be measured.
 *Highest peaks* gives the shares. At the peak closest to the limit, 30.1 dBµV/m at 996.7 MHz, A and B add 42 to 46 % each and C 12 %. So a
 change at C would not help here.
 
+An orange line under the plot says that this peak is an upper bound, because the edges are entered with sharp corners. With a **Corner time** of a quarter
+of each edge the closest peak is the one at 86.7 MHz, 8.8 dB below the line.
+
 *Polar cuts* shows the same by direction, and *Magnetic_field_5mm_above* under Field Overlays the magnetic field over the
 board. **Results > Plot on the Model > Emission in All Directions (3D)...** draws the emission around the board:
 
 ![Emission in 3D around the board](tutorial/emc_pattern_3d.png)
 *µV/m at 10 m, the radius and the colour show the level.*
 
-For your own test, right-click **Results > EMC Test...** and choose the standard, the distance and how the board lies on the table
-([EMISSION.md](EMISSION.md#the-emc-test)).
+For your own test, right-click **Results > EMC Test...** and choose the standard, the distance, how the board lies on the table and which
+side faces the antenna ([EMISSION.md](EMISSION.md#the-emc-test)).
 
 ### 20.7 From a board file
 
@@ -1969,7 +1979,9 @@ Change the signals to see what matters on this board; no new analysis is needed:
 | `C2` and `C3` *Open*: one capacitor instead of three | 1 GHz, margin 2.4 dB | 1.8 dB above the limit |
 | capacitors with 5 nH instead of 0.8 nH | 922 MHz, 1.3 dB above the limit | 5.0 dB above |
 
-The ringing decides at 150 MHz, the capacitors near 1 GHz. A margin below about 10 dB is not safe
+The ringing decides at 150 MHz, the capacitors near 1 GHz. There the result is an upper bound, since the corners of the edges are sharp. Enter a **Corner
+time** of 2ns for both switches, a quarter of the edge, and the last two rows have margins of 17.8 and 13.4 dB, in all directions 13.5 and 9.6 dB. So look
+at the edges with an oscilloscope before you decide about the capacitors. A margin below about 10 dB is not safe
 ([what the result does not cover](EMISSION.md#what-the-result-does-not-cover)).
 
 ### 20.8 Check with 3D FEM
@@ -2031,6 +2043,9 @@ the plot says what this means here: over the limit if it rings at 280 to 295 MHz
 this board, ring at about 50 to 120 MHz, and there the area stays more than 20 dB below the line. So the ringing is probably not the problem of
 this board. Measure it all the same: once it is entered or a measured waveform is loaded, the area is gone ([more](EMISSION.md#ringing)).
 
+**The corners of the edges are sharp**, because no **Corner time** is entered. So the level at 287 MHz is an upper bound, and another line under the plot
+says so. How much lower it really is depends on how softly these switches begin and end their edges. [21.5](#215-what-helps) shows how much that can be.
+
 ### 21.4 Which part radiates?
 
 ![Emission by half bridge](tutorial/emc_motor_sources.png)
@@ -2059,9 +2074,13 @@ These changes need no new analysis:
 | edges of all three half bridges with 50 ns | 287 MHz, margin 8.9 dB | 7.8 dB |
 | capacitors with 0.4 nH instead of 0.8 nH | 288 MHz, margin 2.9 dB | 1.9 dB |
 | industrial use instead, EN IEC 61000-6-4 | 287 MHz, margin 12.9 dB | 11.8 dB |
+| **Corner time** of 6 ns at all six switches, a quarter of the edge | 287 MHz, margin 17.5 dB | 16.5 dB |
 
-Larger gate resistors at H1 alone gain 5 dB. Better capacitors gain nothing, because they are not part of this resonance. Slower edges cost
-switching losses. The other way is a change of the copper around H1, which needs a new import and a new analysis
+The last row changes nothing on the board. It shows how much depends on the form of the edges, which nobody has measured. So the first step is to measure
+one half bridge and to load its waveforms: they can stand for all three, each with its own delay ([more](EMISSION.md#waveforms-from-an-oscilloscope)).
+
+If the margin is still small then, larger gate resistors at H1 alone gain 5 dB. Better capacitors gain nothing, because they are not part of this
+resonance. Slower edges cost switching losses. The other way is a change of the copper around H1, which needs a new import and a new analysis
 ([comparing two layouts](EMISSION.md#comparing-two-layouts)).
 
 The cables to the battery and to the motor are not in the model. Below about 200 MHz they often radiate more than the board
@@ -2091,7 +2110,7 @@ For a board of your own give the path of the `.kicad_pcb` file or of the ODB++ j
 ### 22.2 The conversation
 
 This conversation was held with Claude. It is shortened, but the tool calls and all numbers are real. The answers of the engineer belong to
-the example, and the waveforms were simulated for this board, with the noise of an 8-bit oscilloscope.
+the example, and the waveforms were simulated for this board, as an 8-bit oscilloscope with 500 MHz shows them.
 
 **Engineer**
 
@@ -2104,48 +2123,54 @@ the example, and the waveforms were simulated for this board, with the noise of 
 >
 > The file has one channel for each switch, at 200 kHz:
 >
-> - Switch node: 48 V, 26 % duty cycle, 2.6 ns up and 19 ns down. It rings with 41 % at 129 MHz.
-> - Current of Q1: 5.1 A, 3.2 ns up and 13 ns down. It rings with 73 % at 134 MHz.
+> - Switch node: 48 V, 26 % duty cycle, 2.7 ns up and 19 ns down. It rings with 39 % at 129 MHz.
+> - Current of Q1: 5.1 A, 3.2 ns up and 13 ns down. It rings with 71 % at 135 MHz.
 >
-> I need two things from you. For which product is it, and where is it used? This decides the limit. And how does your laboratory measure:
-> at 3 m or 10 m, with a full turn or at fixed angles?
+> I need three things from you. For which product is it, and where is it used? This decides the limit. How does your laboratory measure:
+> at 3 m or 10 m, with a full turn or at fixed angles? And which bandwidth does your oscilloscope have with its probe? It shows too little of
+> everything near this frequency, and nothing above.
 
 **Engineer**
 
-> Yes, that one. It is for a router for homes. They measure at 3 m with a full turn.
+> Yes, that one. It is for a router for homes. They measure at 3 m with a full turn. The oscilloscope has 500 MHz with the probe.
 
-**Assistant** calls `import_pcb`, `emc_test`, `set_signals`, `run_simulation`, `get_status` and `emc_test` again
+**Assistant** calls `create_project`, `import_pcb`, `emc_test`, `read_waveform`, `set_signals`, `run_simulation`, `get_status` and `emc_test` again
 
-> A router is multimedia equipment for homes, so the limit is EN 55032 Class B. I use your edges and your ringing, but not the samples: above
-> 160 MHz the file has only the noise of the oscilloscope.
+> A router is multimedia equipment for homes, so the limit is EN 55032 Class B. I use your waveforms as you measured them. Above 160 MHz the
+> noise of the oscilloscope hides the harmonics. There the spectrum of the edges alone counts, and higher up an upper bound of it.
 >
-> **The board is below the limit, with a margin of 18.2 dB.** The closest peak is at 135 MHz, where the edges ring: 21.8 dBµV/m, and 40 are
+> **The board is below the limit, with a margin of 18.1 dB.** The closest peak is at 135 MHz, where the edges ring: 21.9 dBµV/m, and 40 are
 > allowed. In a direction that the test does not measure the margin is 12.9 dB.
 >
 > This is the board alone. The cables and the enclosure are not in the model, and at 135 MHz a cable can radiate more than the board.
 
 ![Emission with the measured signals](tutorial/emc_ai_report.png)
-*The picture that the assistant shows with its answer. There is no light red area, because the file says how the edges ring.*
+*The picture that the assistant shows with its answer. There is no light red area, because the file says how the edges ring. Up to 160 MHz the curves
+follow the harmonics of the file.*
 
 **Engineer**
 
 > What helps more, a snubber or slower edges? And can I leave out C2 and C3?
 
-**Assistant** calls `set_signals` and `emc_test` for every row
+**Assistant** calls `read_waveform`, then `set_signals` and `emc_test` for every row
 
+> To change your edges I need them in numbers. These rows use trapezoids with the levels, edges, corners and ringing of your file. Without a
+> change they give the same margin as your waveforms.
+>
 > | Change | Closest to the limit | All directions |
 > |---|---|---|
-> | none | 135 MHz, margin 18.2 dB | 12.9 dB |
-> | snubber, half the ringing | 1 GHz, margin 22.3 dB | 17.4 dB |
-> | edges twice as slow, same ringing | 138 MHz, margin 19.1 dB | 13.8 dB |
-> | both | 138 MHz, margin 24.2 dB | 19.0 dB |
-> | without C2 | 1 GHz, margin 17.1 dB | 12.9 dB |
-> | without C3 | 1 GHz, margin 16.2 dB | 12.6 dB |
-> | without C2 and C3 | 1 GHz, 5.1 dB above the limit | 9.5 dB above |
+> | none | 135 MHz, margin 18.1 dB | 12.7 dB |
+> | snubber, half the ringing | 135 MHz, margin 22.5 dB | 17.3 dB |
+> | edges twice as slow, same ringing | 138 MHz, margin 19.0 dB | 13.6 dB |
+> | both | 138 MHz, margin 24.1 dB | 18.8 dB |
+> | without C2 | 135 MHz, margin 18.1 dB | 12.7 dB |
+> | without C3 | 135 MHz, margin 17.9 dB | 12.4 dB |
+> | without C2 and C3 | 1 GHz, margin 1.1 dB | 3.2 dB above the limit |
 >
 > The snubber. At 135 MHz the ringing radiates, so slower edges gain only 1 dB as long as the ringing stays.
 >
-> You can leave out C2. Without C2 and C3 a resonance of C1 with the copper appears near 1 GHz, and the board is over the limit.
+> You can leave out C2 or C3, but keep one of them. Without both a resonance of C1 with the copper appears near 1 GHz. The level there is an upper
+> bound, since your oscilloscope shows nothing at 1 GHz, so the board may still pass. I would not rely on that.
 >
 > These rows assume that nothing else changes. A snubber or a missing capacitor also changes the edges, so measure them again.
 
@@ -2155,14 +2180,14 @@ the example, and the waveforms were simulated for this board, with the noise of 
 
 **Assistant** calls `set_signals`, `emc_test` and `show_result`
 
-> Together the margin is 20.2 dB at 1 GHz and 22.6 dB at 135 MHz, and 17.4 dB in all directions.
+> Together the margin is 22.6 dB at 135 MHz, and 17.2 dB in all directions.
 >
 > Look at 135 MHz first: vertical polarization, antenna at 1 m, turntable at 320°. I expect 17 dBµV/m there. At 60° and at 230° the vertical
-> field nearly disappears, which is a good check of the model. 0° means that the x axis of the board points to the antenna.
+> field nearly disappears, which is a good check of the model. 0° means that the +X side of the board faces the antenna.
 >
 > If you read much more, the cables radiate. Measure once with short cables or with ferrites on them.
 >
-> Before that, please measure the switch node with the snubber and give me the file. Then I replace my assumption of half the ringing.
+> Before that, please measure the switch node and the current with the snubber and give me the file. Then I replace my assumption of half the ringing.
 
 ![Level at 135 MHz over the turntable angle](tutorial/emc_ai_angle.png)
 *For the comparison in the laboratory: the level at 135.2 MHz while the board turns.*
@@ -2177,16 +2202,80 @@ the example, and the waveforms were simulated for this board, with the noise of 
   ([what it does not cover](EMISSION.md#what-the-result-does-not-cover)).
 
 Without a waveform file the assistant asks for the voltage, the current, the switching frequency and the edges. If you do not know the ringing,
-say so. The verdict then has both numbers, without the ringing and with the 10 dB that it can add.
+say so. The verdict then has both numbers, without the ringing and with the 10 dB that it can add. It also says where a peak is only an upper bound,
+because the edges have sharp corners.
 
 The motor controller works the same way: *"Check the emission of the example board MotorController."* It needs 12 GB of free memory and about 5
 minutes ([chapter 21](#21-emc-check-of-a-motor-controller)).
 
 ---
 
+## 23. TDR of a coax-to-microstrip launch
+
+**Goal:** see where a launch is mismatched and whether it is too capacitive or too inductive, and tune it. The finished project is
+`examples/TDR_Launch.hzn` (**File > Open Example > TDR_Launch**). A TDR report is computed from the S-parameters of a sweep; there
+is no extra solve.
+
+### 23.1 A line with a known answer
+
+The design `KnownStep` is a line between parallel plates with three sections of 40 mm: air, εr 2.25 and air. Their impedances
+follow from the dimensions: 75.35, 50.23 and 75.35 Ω. **Analyze** it (about 15 s) and open *TDR 1* under Results. A report of your
+own comes from **Results > Create TDR Report > Rectangular Plot** or **Data Table**.
+
+![TDR of the line with three sections](tutorial/tdr_known_step.png)
+*Impedance over the round-trip time, with markers on the three sections.*
+
+| Section | Impedance of the line | TDR report | Ideal step |
+|---|---|---|---|
+| Air | 75.35 Ω | 75.29 Ω | 75.35 Ω |
+| εr 2.25 | 50.23 Ω | 51.04 Ω | 51.05 Ω |
+| Air | 75.35 Ω | 72.90 Ω | 72.92 Ω |
+
+* **The time is there and back.** A section of 40 mm in air takes 133 ps one way and is 267 ps long in the plot.
+* **Later sections also show the reflections of the ones before them**, as in every TDR without a correction for it. The
+  first mismatch is read exactly, the following ones approximately.
+* **The stop frequency sets the rise time:** 100 ps for 10 GHz, 50 ps for 20 GHz, 25 ps for 40 GHz. What is shorter shows less than
+  its full step. The text under the report gives the value.
+* **Reference** is 50 Ω unless you enter another value. All ports are converted to it first, also wave ports that are not
+  renormalized. The trace starts at the reference, and the other ports are terminated in it.
+
+### 23.2 The sweep that TDR needs
+
+* **Start = step**, for example from 0.1 GHz to 20 GHz in steps of 0.1 GHz (*Linear Count*, 200 points). The impedance follows from
+  the low frequencies. With a higher start it would be wrong by many ohm, so the report refuses such a sweep and names the one it needs.
+* **The step limits the length.** With steps of 0.1 GHz the trace repeats after 10 ns, and what returns later folds onto its
+  start. The report checks this too and names a finer step.
+* **Auto Open** sizes its air box for the lowest frequency of the sweep. At 0.1 GHz that is a metre on every side. Use **Auto Open -
+  Filter** or a fixed padding, or draw the air as in this example.
+
+An interpolating sweep solves only some of these frequencies, 25 to 30 here.
+
+### 23.3 Tune the launch
+
+`CoaxLaunch` brings a 50 Ω coaxial line from below through the ground plane onto a 50 Ω microstrip on 0.508 mm RO4350B. The variable
+`r_gap` is the radius of the opening in the ground plane around the pin. Right-click **Opening** under Optimization in the project
+tree and choose **Analyze**. It solves four values (about 45 s each, 2 GB of memory), then open *TDR over the Opening*.
+
+![TDR of the launch for four openings](tutorial/tdr_launch.png)
+*One curve per opening. The coax comes before 40 ps, the microstrip after 100 ps, the lumped port at its end at 200 ps.*
+
+| `r_gap` | TDR at the launch | S11 at 10 GHz |
+|---|---|---|
+| 0.6 mm | 43.0 Ω | −13.0 dB |
+| 0.8 mm | 46.2 Ω | −18.8 dB |
+| 1.0 mm | 48.4 Ω | −27.8 dB |
+| 1.34 mm | 51.7 Ω | −24.1 dB |
+
+The dip below 50 Ω says *too capacitive*: the edge of the ground plane is close to the pin. A wider opening takes the capacitance away.
+At 1.34 mm, the radius of the coax, the curve rises above 50 Ω: now the launch is slightly inductive. The best opening lies
+between 1.0 and 1.34 mm. The dip is shorter than the rise time, so its true impedance is lower than the curve shows; the
+direction is what counts for tuning.
+
+---
+
 ## Where to go next
 
-* `examples/` has twenty-eight finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the emission of four power boards and two KiCad boards to import, the FEM designs all with hzAURA
+* `examples/` has twenty-nine finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the emission of four power boards and two KiCad boards to import, the FEM designs all with hzAURA
   and curved elements; most open with their reports and field plots. See the table in the
   [README](../README.md#examples).
 * [CIRCUIT.md](CIRCUIT.md) is the reference of circuit designs: every part, the analyses, nonlinear devices,
