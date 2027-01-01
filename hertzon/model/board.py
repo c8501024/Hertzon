@@ -1047,7 +1047,7 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
     from shapely.ops import unary_union
 
     from . import schema
-    from .circuit_layout import DIMS, LINK, PORT_MAP, VARS, LayoutError, own_value
+    from .circuit_layout import DIMS, LINK, PORT_MAP, VARS, LayoutError, _roughness, own_value
     from .design import Assignment, Command, Design, Setup, Sweep
     from .materials import Material
 
@@ -1061,7 +1061,7 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
     sub = subs[0].props
     sname = subs[0].name
     er, tand, cond = ev.value(sub["Er"]), ev.value(sub["TanD"]), ev.value(sub["Cond"])
-    rough = ev.length(sub.get("Roughness") or "0")
+    rough = _roughness(sname, sub, ev)
     d = Design(name=name or f"{circuit.name}_Layout", units=circuit.units)
     d.variables.update(dict(circuit.variables))
     H, T = CK.var_name(f"{sname}_H"), CK.var_name(f"{sname}_T")
@@ -1237,7 +1237,7 @@ def layout_3d(project, circuit, board: Board, name: str | None = None):
                    Component=f"{pname} of {circuit.name}", **_rlc(comps[pname]))
             rlc.append(o.name)
     cu = {"UseMaterial": "False", "Conductivity": f"{cond:g}", "UseThickness": "True", "Thickness": T,
-          "TwoSided": "True", "Roughness": f"{rough * 1e6:g}um"}
+          "TwoSided": "True", **rough}
     assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper_Traces", conductors + shorts, **cu)
     assign(d.boundaries, schema.BOUNDARIES, "Finite Conductivity", "Copper_Ground", [ground.name], **cu)
 

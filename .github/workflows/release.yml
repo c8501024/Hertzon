@@ -92,7 +92,7 @@ jobs:
             dist/Hertzon-*-linux.tar.gz
             dist/Hertzon-*-macos-arm64.tar.gz
       - name: Publish release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || steps.ver.outputs.tag }}
           name: Hertzon ${{ github.ref_type == 'tag' && github.ref_name || steps.ver.outputs.tag }}

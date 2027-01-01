@@ -94,7 +94,7 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | | Series RLC, Parallel RLC | R, L, C | R, L and C in series or in parallel |
 | | Attenuator | Loss, Z0 | matched resistive pi network |
 | | DC Block, DC Feed | | ideal: open at DC and short above / short at DC and open above |
-| Microstrip | Substrate | Er, H, T, TanD, Cond, Roughness | used by every line that names it in *Subst*; several substrates per schematic are fine. *Roughness* is the RMS surface roughness of the metal and raises the conductor loss ([factor](LINE_FORMULAS.md#conductor-loss)); a 3D layout takes it over, and *Create Circuit* reads that of the traces |
+| Microstrip | Substrate | Er, H, T, TanD, Cond, RoughnessModel, Roughness, NoduleRadius, SurfaceRatio | used by every line that names it in *Subst*; several substrates per schematic are fine. The surface roughness of the metal raises the conductor loss ([models](LINE_FORMULAS.md#surface-roughness)): *Hammerstad-Jensen* takes the RMS value *Roughness*, *Huray* the radius of the nodules on the foil and their surface ratio, and also adds a little phase. A 3D layout takes the model and its values over, and *Create Circuit* reads those of the traces |
 | | Microstrip Line | W, L | Hammerstad-Jensen, dispersion after Kirschning-Jansen, conductor and dielectric loss ([formulas, accuracy and range of all lines](LINE_FORMULAS.md)) |
 | | Microstrip Open Stub, Short Stub | W, L | as the line, open end with its length extension; the short includes the inductance of the via of line width that shorts it |
 | | Coupled Microstrip | W, S, L | symmetric pair, even and odd mode (Kirschning-Jansen), four pins; a pin connected to nothing is an open end with its fringing capacitance |
@@ -103,7 +103,7 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | Other lines | Coplanar Line | W, S, L, Backed | coplanar waveguide, conformal mapping with the side walls of the gaps and the dispersion after Frankel; *Backed* adds a ground plane under the substrate |
 | | Via to Ground | D, N, P | N round vias of diameter D in a row at pitch P through the substrate: partial inductances with their images in the ground plane and the mutual coupling, skin-effect resistance of the barrels |
 | | Stripline | W, L | centred strip between two ground planes spaced H |
-| | Coaxial Line | Di, Do, Er, TanD, Cond, Roughness, L | TEM with dielectric and conductor loss |
+| | Coaxial Line | Di, Do, Er, TanD, Cond, RoughnessModel, Roughness, NoduleRadius, SurfaceRatio, L | TEM with dielectric and conductor loss |
 | Ideal (TEM) | Ideal Line, Ideal Open Stub, Ideal Short Stub | Z0, E, F | lossless, impedance and electrical length E at frequency F, no substrate |
 | Data | Touchstone | File, Model | N-port from a `.sNp` file, ports against ground (or its circuit model, as a 3D design block) |
 | | 3D Design | Design, Solution, Model | the solved S-parameters of a 3D design of the project, or its circuit model, see [below](#3d-designs-as-blocks) |

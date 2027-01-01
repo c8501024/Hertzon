@@ -60,7 +60,7 @@ Legend: **✔** implemented and tested · **◐** implemented with limitations �
 |---|---|---|---|
 | Perfect E | Perfect E | `PEC` | ✔ |
 | Perfect H | Perfect H | `PMC` | ✔ |
-| Finite Conductivity (material / σ, roughness after Hammerstad-Jensen or causal Huray, thickness, loss at the free edges of thin sheets) | Finite Conductivity | `SurfaceImpedance` / `ThinConductor`, edges and Huray roughness in `hertzon/solver/edge_loss.py` | ✔ (Huray in the 3D FEM only, not in Planar MoM, circuits and the line calculator) |
+| Finite Conductivity (material / σ, roughness after Hammerstad-Jensen or causal Huray, thickness, loss at the free edges of thin sheets) | Finite Conductivity | `SurfaceImpedance` / `ThinConductor`, edges and Huray roughness in `hertzon/solver/edge_loss.py` | ✔ (Huray also in circuits and the line calculator, not in Planar MoM) |
 | Impedance (R + jX) | Impedance | `SurfaceImpedance` | ✔ |
 | Lumped RLC (parallel or series RLC, Touchstone component) | Lumped RLC | `LumpedElement` with Z(f) | ✔ |
 | SMD components between two traces (0201 to 1206, vendor series, pads, optional 3D terminations, Touchstone parts) | Lumped Elements tab | `LumpedElement` | ✔ |
