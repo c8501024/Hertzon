@@ -58,9 +58,10 @@ What it does well is to compare variants of one board: which layout, edge or cap
 ## The EMC test
 
 Right-click **Results** in the project tree and choose **EMC Test...**. Choose the standard, 3 m or 10 m, how the board lies on the
-wooden table (flat, turned over or standing on one of its sides), and whether the table turns once around or the laboratory measures
-at fixed angles. The picture shows the test site with these choices: from the side the distance, the table, the height of the
-antenna and the reflection on the floor, from above the measured angles in red. **OK** makes the emission setup and the checked reports.
+wooden table (flat, turned over or standing on one of its sides), and whether the table turns once around, as in the standard, or the
+laboratory measures at fixed angles only: four of them are 0, 90, 180 and 270° unless you enter another first one. The picture shows the
+test site with these choices: from the side the distance, the table, the height of the antenna and the reflection on the floor, from above
+the measured angles in red. **OK** makes the emission setup and the checked reports.
 To change them later, right-click the setup under Radiation > **EMC Test (Picture)...**.
 
 ![The EMC test](tutorial/emc_test.png)
@@ -323,7 +324,8 @@ the half bridge makes a new resonance near 0.95 GHz, and the margin falls from 2
 - At 0° the x axis of the board points to the antenna (with *Axis pointing up* +Z). The angle grows from the x to the y axis. If
   your turntable counts the other way, compare with 360° minus the angle.
 - Some laboratories measure at one or four fixed angles only and take the highest value. Enter **Turntable step** 360deg for one
-  angle or 90deg for four, with the **First turntable angle**, and the **Antenna height step** if the heights are fixed as well.
+  angle or 90deg for four, 0, 90, 180 and 270°. If they begin elsewhere, enter the **First turntable angle**, and if the heights are
+  fixed as well the **Antenna height step**.
   *Emission* over the frequency then is the highest value of these angles only. *EmissionAllAngles* still has every direction,
   so **All Angles (Plot)** shows over the frequency what the measurement can miss. *EmissionFullTurn* is the level of a full turn.
   The plots over the angle and by direction keep the whole curve and mark the measured angles.
