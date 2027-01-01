@@ -79,6 +79,16 @@ the GitHub release notes.
   default; existing circuits and their results do not change.
 
 ### Changed
+- **3D FEM, adaptive passes:** the error estimate that chooses the tetrahedra to refine only saw the charge on the metal and not
+  the current, since Hertzon moved to EMerge 3. Every solution was right for its mesh, but narrow lines got too few tetrahedra,
+  and filters ended too high in frequency. The new estimate counts both and refines the larger part first
+  ([how it works](docs/MESHER.md#error-estimate)). Against the planar method of moments with the same sheets a hairpin filter ends
+  4 MHz too high instead of 35 MHz, after 4 passes instead of 8 and with a third of the memory, and a stepped low-pass 31 MHz
+  instead of 44 MHz in less than a third of the time. Over 17 models an analysis takes 25 % less time and 16 % less memory on
+  average. Some need one pass more than before, such as a half-wave dipole. Meshes and S-parameters differ a little from
+  those of 0.5.7.
+- **EMerge 3.1.0:** the curved elements are now those of EMerge itself and also cover thin conductors, impedance boundaries and the
+  faces of wave ports, and the matrices are set up faster.
 - **Planar MoM, surface roughness:** Validate and the notes of the solution now say that the planar solver takes the metal as
   smooth when a boundary has a surface roughness (RMS or Huray). It was left out without a message.
 - **Validate and the check before Analyze** are faster for planar boards with many vias, and no longer warn about every via.
@@ -88,6 +98,20 @@ the GitHub release notes.
   instead of ignored.
 
 ### Fixed
+- **3D FEM, conductor loss of metal drawn as a body:** a *Finite Conductivity* boundary on a body of copper or of a perfect
+  conductor (a trace with its real thickness, the pin of a coaxial line) was solved like a sheet with two sides. A part of the
+  current flowed inside the metal, and the loss came out up to 40 % too small. The faces of a body now have one side, and the
+  loss is that of the same body made of real copper. An *Impedance* boundary on a perfect conductor did nothing at all and now
+  takes its place. Such solutions are marked as outdated; sheets, and bodies of copper without a boundary, are not affected by
+  this.
+- **3D FEM, adaptive passes of models with bodies of copper or other metals:** the passes refined the inside of the metal along
+  its edges, where there is no field to solve, instead of the field around it. The S-parameters converged late or stopped short
+  of their solution, and the loss of a solid trace was about 17 % too high. Now only the field is refined, and the *Maximum
+  refinement per pass* counts the tetrahedra outside the metal. A patch antenna of solid copper on 0.25 mm converges after 4
+  passes with 1.6 GB instead of 8 passes with 3.0 GB. An analysis that had stopped too early takes more passes now.
+- **Wave ports in wide sweeps:** in a sweep over more than about a decade a wave port on a microstrip line could keep the mode of a
+  higher frequency at the lowest ones. S21 of a 50 ohm line came out as 0.89 at 0.1 GHz instead of 0.99. Each port now follows
+  its modes down to the lowest frequency ([#949](https://github.com/c8501024/Hertzon/issues/949)).
 - **Planar MoM, far fields of wide sweeps:** up to 0.3 dB wrong at the lowest frequencies of a sweep such as 30 MHz to 1 GHz, up to 1.6 dB
   with frequencies that are not evenly spaced. S-parameters were right.
 - The first result of a planar, electrostatic, magnetostatic or eigenmode setup is no longer marked as outdated.

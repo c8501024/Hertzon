@@ -88,6 +88,7 @@ def test_surface_loss_of_an_impedance_boundary():
     """1/2 Re(1/Zs) |E_t|^2 over the face; the normal E does not count."""
     m = _unit_tet()
     m.mesh.tris = np.array([[0], [1], [2]])                      # the face z = 0, area 0.5e-4 m^2
+    m.mesh.tri_to_tet = np.array([[0], [-1]])                    # an outer face: one tetrahedron behind it
     m.mesh.get_triangles = lambda tags: [0] if tags == [7] else []
     zs = 0.02 + 0.02j
     m.mw.bc.boundary_conditions = [SurfaceImpedance(zs), SimpleNamespace(tags=[7])]

@@ -458,16 +458,13 @@ def fast_sweep(m, freqs, tol: float = 1e-4, log=None, on_solved=None):
                         keep_fields=bool(getattr(getattr(m, "settings", None), "mw_sweep_fields", True)),
                         release=lambda: [s.reset() for s in getattr(routine, "solvers", {}).values()])
     routine.solve = red.solve
-    cache = getattr(m.mw, "cache_matrices", False)
     try:
-        m.mw.cache_matrices = True          # E and B of the mesh are the same for every frequency
         out = solve_at(m, order, on_solved=on_solved, frequency_groups=1)
     finally:
         try:
             del routine.solve               # back to the class method
         except AttributeError:
             pass
-        m.mw.cache_matrices = cache
         if log is not None:
             log(red.summary())
         red.reset()

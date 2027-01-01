@@ -1,6 +1,5 @@
-"""Curved wave ports: EMerge solved the port mode on the flat triangles of the port face and kept every curved face
-connected to a wave port straight. The port face is curved now like the walls behind it (hertzon/solver/curved_ports.py):
-the 2D mode is solved with the pulled-back materials, every port integral carries the metric of the curved face.
+"""Curved wave ports: the port mode is solved on the curved triangles of the port face (EMerge 3.1.0), and every port
+integral follows them. Before, the port face was flat, and every curved face connected to it stayed straight.
 
 Coax50 after one pass: port Z0 49.96 Ohm (line 50.05 Ohm; flat port 50.56 Ohm), S11 -50.7 dB (flat port -47.9 dB).
 Semicircular waveguide r = 12 mm at 10 GHz: beta 142.744 1/m (analytic 142.774; flat port 141.847)."""

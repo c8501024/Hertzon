@@ -44,6 +44,7 @@ def test_port_at_the_bottom_of_a_bore_finds_the_coax_mode(tmp_path):
     b = B.Bridge(p, d, st, tmp_path)
     with em.Simulation("port_on_metal", save_file=False) as m:
         b.prepare(m)
+        m.mw._initialize_field()
         m.mw._initialize_bc_data()
         m.mw._compute_modes(10e9)
         from emerge._emerge.physics.microwave.bcs.port_bcs import ModalPort

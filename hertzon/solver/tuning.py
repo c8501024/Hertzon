@@ -333,13 +333,13 @@ def s_functionals(mw, freq: float, W: np.ndarray, NF: int, ids: np.ndarray, mats
     for i, (port, si, mi) in enumerate(pm):
         tets = mesh.get_face_tets(port.tags)
         tris = mesh.get_triangles(port.tags)
-        tv = mesh.tris[:, tris]
+        nodes, tv = basis.face_geometry(tris)
         er_i, ur_i = ertri[:, :, tris], urtri[:, :, tris]
         pw = abs(powers[si])
 
         def value(x, active):
             ff = basis.interpolate_Ef(x, tetids=tets)
-            a, e = mw._compute_s_data(port, mi, active, ff, tv, k0, er_i, ur_i)
+            a, e = mw._compute_s_data(port, mi, active, ff, nodes, tv, k0, er_i, ur_i)
             return a / e * pw
 
         full[:] = 0
@@ -680,14 +680,13 @@ class BandModel:
         self._move(key)
         mw, asy = self.asm.mw, self.asm.mw.assembler
         field, mesh, bcs = mw.basis, self.asm.mesh, mw.bc.boundary_conditions
-        er, ur, cond, fdep = asy._assemble_materials(mw.mat_assy, field, f_ref)
-        if fdep:
+        er, ur, cond = asy._assemble_materials(mw.mat_assy, field, f_ref)
+        if mw.mat_assy.frequency_dependent() or np.any((cond > 0) & (cond < asy.settings.mw_3d_peclim)):
             raise NotAffine("frequency dependent materials")
         ct = asy._find_conductor_tets(field, bcs, cond)
         # no cache on the pattern: the matrices are taken over below, the pattern is rebuilt for every state
-        system, E, Bm = asy._prepare_system(field, er, ur, ct, self.robin, False, bcs=bcs)
-        pec_ids, _ = asy._collect_pec_dofs(field, mesh, bcs, ct, cond)
-        ids = np.asarray(asy._solve_ids(field.n_field, pec_ids))
+        system, E, Bm = asy._prepare_system(field, er, ur, ct, self.robin, False)
+        ids = np.asarray(asy._solve_ids(asy._collect_pec_dofs(system, mesh, bcs, ct, cond)))
         if key and not np.array_equal(ids, self.parts[()]["ids"]):
             raise MO.MorphError("the morphed mesh changes the unknowns of the solve")
         Es = csc_submatrix(system.as_csc_matrix(E), ids).tocsr()
@@ -703,12 +702,9 @@ class BandModel:
             rows = g[np.asarray(system.indices)]
             cols = g[np.repeat(np.arange(system.N), np.diff(system.indptr))]
             pattern = (system.indptr, system.indices)
-        # the boundary terms of a state need its pattern with the boundary data only: a copy without the
-        # mapping of the volume assembly (the largest part of the pattern)
+        # the boundary terms of a state need its pattern and the boundary data: a copy on the shared index arrays
         import copy
         slim = copy.copy(system)
-        slim.volume_coo_to_csc = None
-        slim.cached_E = slim.cached_B = None
         slim.indptr, slim.indices = pattern
         return {"system": slim, "er": er, "ids": ids, "mats": (er, ur, cond), "E": Es, "B": Bs,
                 "rows": rows, "cols": cols, "pattern": pattern, "mask": None}
@@ -1009,7 +1005,7 @@ def farfield_basis(bridge, W: np.ndarray, ids: np.ndarray, f_ref: float) -> dict
     mapping = np.asarray(basis.interpolate_index(*vis), np.int64)
     if (mapping < 0).any():
         return {}
-    _, ur, _, _ = mw.assembler._assemble_materials(mw.mat_assy, basis, f_ref)
+    _, ur, _ = mw.assembler._assemble_materials(mw.mat_assy, basis, f_ref)
     c = 1.0 / (MU0 * np.squeeze(np.asarray(ur)[0, 0, :]))
     k = W.shape[1]
     E = np.empty((k, 3, vis.shape[1]), np.complex64)

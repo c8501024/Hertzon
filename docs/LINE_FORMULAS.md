@@ -178,14 +178,16 @@ different meshes:
 | the same after 6 passes | +6 to +13 % | +5 to +12 % |
 | Microstrip on 0.254 and 0.508 mm, trace as a sheet, after 2 passes | +7 to +11 % | +13 to +21 % |
 | the same after 6 passes | −2 to +6 % | −4 to +12 % |
-| Microstrip on 0.1 mm, trace as a solid, after 6 passes | −29 to −24 % | −24 to −9 % |
-| the same with elements of 20 µm on the trace | −5 to −2 % | within 1 % |
+| Microstrip on 0.1 mm, trace as a solid, after 2 passes | −12 to −11 % | +18 to +19 % |
+| the same after 6 passes | −6 to −3 % | +2 to +7 % |
+| Microstrip on 0.254 and 0.508 mm, trace as a solid, after 2 passes | −2 to +6 % | +17 to +54 % |
+| the same after 6 passes | −3 to +2 % | 0 to +5 % |
 
 The waveguide has no free edges. At those of a sheet the 3D FEM has a correction that is fitted to the loss, so a part of the
 error of the inductance stays. It gets smaller with a finer mesh, and is smaller than the usual mesh error of the phase
-([#933](https://github.com/c8501024/Hertzon/issues/933)). A solid trace has no such correction: the usual mesh is too coarse for
-the crowded current at its corners and gives too little loss, for smooth metal as well. A mesh operation *Length Based On
-Selection* on the trace, with about half the metal thickness, gives the loss of the line model.
+([#933](https://github.com/c8501024/Hertzon/issues/933)). A solid trace has no free edges and needs no such correction: nine lines
+of smooth copper, with traces of 0.1 to 2 mm width and 18 µm to 1 mm thickness, have 0.89 to 1.11 times the loss of the exact
+current from the second pass on.
 
 ## Accuracy
 
