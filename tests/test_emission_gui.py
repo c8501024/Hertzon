@@ -296,6 +296,11 @@ def test_emc_test_makes_the_setup_and_its_reports(window, monkeypatch):
         before = dlg.picture.grab().toImage()
         dlg.up.setCurrentIndex(dlg.up.findData("+X"))
         dlg.turn.setCurrentIndex(dlg.turn.findData("90deg"))
+        drawn = []
+        with monkeypatch.context() as c:
+            c.setattr(T.SitePicture, "_text", lambda self, p, x, y, s, *a, **k: drawn.append(s))
+            dlg.picture.grab()
+        assert [x for x in drawn if x.endswith("°")] == ["0°", "90°", "180°", "270°"]         # unless another first angle is entered
         dlg.first.setText("45deg")
         assert dlg.picture.grab().toImage() != before
         assert np.degrees(dlg.picture.site.measured) == pytest.approx([45, 135, 225, 315])

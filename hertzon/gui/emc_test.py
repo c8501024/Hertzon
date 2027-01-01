@@ -177,9 +177,9 @@ class SitePicture(QWidget):
         p.setBrush(QColor("#2e8b57"))
         p.drawRect(QRectF(c.x() - bw / 2, c.y() - bh / 2, bw, bh))
         name = lambda v: ("+" if v[np.argmax(abs(v))] > 0 else "-") + "XYZ"[int(np.argmax(abs(v)))]  # noqa: E731
-        self._text(p, c.x() + (t + R) / 2, c.y() + lh / 3, name(s.R[:, 0]), align=Qt.AlignHCenter)
-        # the directions in which the antenna sees the board
+        # the directions in which the antenna sees the board; the name of its side lies above the line to 0 deg
         at = s.measured
+        self._text(p, c.x() + (t + R) / 2, c.y() + (lh / 3 if at is None else -5), name(s.R[:, 0]), align=Qt.AlignHCenter)
         p.setPen(QPen(self.red, 3))
         if at is None:
             p.setBrush(Qt.NoBrush)
@@ -191,8 +191,8 @@ class SitePicture(QWidget):
             p.setPen(Qt.NoPen)
             p.setBrush(self.red)
             p.drawEllipse(QPointF(x, y), 5, 5)
-            if len(at) <= 8 and a > 1:
-                self._text(p, x + (10 if math.cos(math.radians(a)) > -0.1 else -10), y + (-6 if math.sin(math.radians(a)) > 0.1 else lh * 0.9),
+            if len(at) <= 8:                    # above the line to the antenna, or below it
+                self._text(p, x + (10 if math.cos(math.radians(a)) > -0.1 else -10), y + (-6 if math.sin(math.radians(a)) > -0.01 else lh * 0.9),
                            f"{a:.4g}°", self.red, Qt.AlignLeft if math.cos(math.radians(a)) > -0.1 else Qt.AlignRight)
         # antenna to the right
         ax = r.right() - r.width() * 0.2
