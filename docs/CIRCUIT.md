@@ -28,6 +28,7 @@ and [a circuit from a 3D design, calibrated and kept in step](TUTORIAL.md#16-a-c
 * [Analyze and results](#analyze-and-results)
 * [Nonlinear devices](#nonlinear-devices)
 * [Parametric sweep](#parametric-sweep)
+* [Tolerance](#tolerance)
 * [Tuning](#tuning)
 * [Optimization](#optimization)
 * [3D layout](#3d-layout)
@@ -328,6 +329,33 @@ keeps its stored solution: a variable of the 3D design is not solved again in th
 
 In a report (rectangular plot, Smith chart or data table), **Families** draws one curve per variation, and **X axis** plots a
 trace at one frequency over the swept variable. Double-click a variation in the Project Manager to set the circuit to its values.
+
+## Tolerance
+
+**Simulation › Optimization › Add Tolerance...** shows what a design does at the limits of its tolerances. It works for circuits and
+[Planar MoM](PLANAR_MOM.md) designs, not yet for 3D designs. Give every variable its **Lower** and **Upper** limit as a change from
+the nominal value, such as `-0.5mil` and `0.5mil` or `-10%` and `10%`. Hertzon assumes no tolerance: take the limits your manufacturer
+guarantees. **Kind** and **Source** are notes for you.
+
+- **Group:** variables with the same group name change together and count as one tolerance. **Moves with
+  group: Opposite way** reverses a variable in its group: when the etching makes the traces wider, the gaps get narrower.
+- **Analyses:** the nominal design, every tolerance alone at both limits, and all combinations of the limits. Four tolerances take 25
+  analyses. At most six tolerances are combined; with more, every one is analyzed alone and a message says that the worst case can be
+  missed. Untick **Combine** to choose which ones are combined.
+- **Also the middle values** (Options): the nominal values are combined with the limits too, and every tolerance alone is also analyzed
+  halfway to its limits. Four tolerances then take 89 analyses.
+- **Results:** the values to compare, such as Max of `dB(S(1,1))` from 4.88 to 5.12 GHz. A new setup starts with the goals of the first
+  optimization. For a resonance take **Frequency of Min** or **Frequency of Max**, which is one of the frequencies of the sweep.
+
+The results window lists the lowest and the highest value of every result with the limits that give them, and how much every tolerance
+alone changes it. A tolerance that does little alone can do much together with others, so the table is no ranking for the worst case.
+
+In a report (rectangular plot or data table), **Families** draws the nominal curve with the range of all analyses; **Show** changes to one
+curve per analysis. **Goals** draws the goals of an optimization as limit lines. The export has the curves that are shown. The range of a
+phase that jumps from 180 to -180 degrees has no meaning; plot the curves instead.
+
+The result is no yield and no promise about real boards. Only the variables of the setup change, and everything else is ideal. The range
+covers the analyzed points: when a narrow resonance moves across a frequency, the value there can be lower or higher between the limits.
 
 ## Tuning
 
@@ -636,7 +664,7 @@ the receivers R, A and B matched in phase. Move a block and press Connect and Ma
 The MCP server covers circuit designs: `create_circuit`, `get_circuit`, `edit_circuit` (parts, wires, 3D
 design and Touchstone blocks), `run_simulation`, `get_results` and `render_image` on a schematic,
 `circuit_layout` (create or update the 3D layout, or copy it back to the schematic) and `import_3d_designs`;
-`set_parametric`, `set_optimization`, `run_simulation(parametric=... or optimization=...)` and `apply_optimization` work on circuits as on 3D designs.
+`set_parametric`, `set_tolerance`, `set_optimization`, `run_simulation(parametric=... or optimization=...)` and `apply_optimization` work on circuits as on 3D designs.
 See the [tutorial](TUTORIAL.md#5-let-an-ai-assistant-build-and-run-it-mcp).
 
 ## Not yet

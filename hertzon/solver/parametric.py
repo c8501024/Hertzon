@@ -142,6 +142,18 @@ def variation_table(ps, ev=None) -> list[dict[str, str]]:
     return rows
 
 
+def plan_variations(project, design, ps) -> tuple[list[dict], dict | None]:
+    """The variations of a parametric or tolerance setup, [{"variables": texts}], and for a tolerance setup also the
+    "levels" of every variation and the description of its tolerances (tolerance.plan)."""
+    from . import tolerance
+    ev = design.evaluator(project)
+    if tolerance.is_tolerance(ps):
+        if not tolerance.supported(design):
+            raise ValueError("Tolerance works for circuits and Planar MoM designs, not yet for 3D designs")
+        return tolerance.plan(ps, sweepable(project, design), ev)
+    return [{"variables": r} for r in variation_table(ps, ev)], None
+
+
 def _variation_hash(texts: dict[str, str]) -> str:
     return hashlib.sha1(json.dumps(texts, sort_keys=True).encode()).hexdigest()[:8]
 
@@ -206,6 +218,8 @@ def calc_value(c: dict, data: dict, ev, outvars=None) -> float:
     lo, hi = min(lo, hi), max(lo, hi)
     grid = np.r_[lo, f[(f > lo) & (f < hi)], hi] if hi > lo else np.array([lo])
     v = np.interp(grid, f, y) if len(f) > 1 else y
+    if func.startswith("Frequency of"):          # in Hz, one of the analyzed frequencies (or an end of the range)
+        return float(grid[np.argmax(v) if func.endswith("Max") else np.argmin(v)])
     if func == "Max":
         return float(v.max())
     if func == "Min":
@@ -500,7 +514,10 @@ class ParametricRun:
         self.circuit = getattr(self.des, "kind", "3d") == "circuit"
         self.out = out
         self.ev = self.des.evaluator(self.proj)
-        self.rows = variation_table(self.ps, self.ev)
+        plan, tolerance = plan_variations(self.proj, self.des, self.ps)
+        self.kind = "Parametric" if tolerance is None else "Tolerance"
+        self.rows = [r["variables"] for r in plan]
+        self.levels = [r.get("levels") for r in plan]
         if not self.rows:
             raise ValueError("The parametric setup has no sweep definition")
         setups = [s for s in self.ps.setups if any(x.name == s for x in self.des.setups)]
@@ -516,6 +533,8 @@ class ParametricRun:
         self._warned: set[str] = set()
         self.table = {"name": name, "variables": list(self.rows[0].keys()), "setups": setups,
                       "calcs": [calc_name(c) for c in self.ps.calcs], "variations": []}
+        if tolerance is not None:
+            self.table["tolerance"] = tolerance
 
     def aborted(self) -> bool:
         return (self.out / "ABORT").exists()
@@ -532,7 +551,7 @@ class ParametricRun:
             total = len(self.table["variations"]) * len(self.setups)
 
             def progress(done, n, text=""):             # full-wave line model: its cross-sections take seconds
-                emit("progress", value=100 * (k - 1 + done / max(1, n)) / total, text=f"Parametric {self.ps.name}: {text}")
+                emit("progress", value=100 * (k - 1 + done / max(1, n)) / total, text=f"{self.kind} {self.ps.name}: {text}")
             p = Project.load(path)
             p.path = self.proj.path                     # its 3D design blocks and files are next to the project
             e = CircuitVariation(p, self.des.name, setup, folder, progress)
@@ -604,10 +623,12 @@ class ParametricRun:
     def run(self) -> bool:
         (self.out / "ABORT").unlink(missing_ok=True)
         n = len(self.rows)
-        log(f"Parametric '{self.ps.name}': {n} variation(s) of {', '.join(self.table['variables'])}, "
+        log(f"{self.kind} '{self.ps.name}': {n} variation(s) of {', '.join(self.table['variables'])}, "
             f"setup(s) {', '.join(self.setups)}")
+        if self.table.get("tolerance", {}).get("note"):
+            log(self.table["tolerance"]["note"], "warning")
         tasks = []                                        # (row, setup, folder, design path)
-        for texts in self.rows:
+        for texts, levels in zip(self.rows, self.levels):
             vid = variation_folder(self.out, texts)
             vfold = self.out / "variations" / vid
             vfold.mkdir(parents=True, exist_ok=True)
@@ -615,6 +636,8 @@ class ParametricRun:
             path = vfold / "design.hzn"
             p.save(path)
             row = {"id": vid, "variables": texts, "state": {}, "error": {}, "calcs": {}}
+            if levels is not None:
+                row["levels"] = levels
             self.table["variations"].append(row)
             for s in self.setups:
                 folder = vfold / _safe(s)
@@ -676,7 +699,7 @@ class ParametricRun:
             if now - last > 0.5:
                 last = now
                 frac = (done + sum(e.progress / 100 for _, e in running)) / total
-                emit("progress", value=100 * frac, text=f"Parametric {self.ps.name}: {done} of {len(tasks)} solved")
+                emit("progress", value=100 * frac, text=f"{self.kind} {self.ps.name}: {done} of {len(tasks)} solved")
             if not self.circuit:
                 time.sleep(0.2)
         self._write()
@@ -691,9 +714,9 @@ class ParametricRun:
         state = "aborted" if stopped else "done"
         ResultStore(self.out).write_json("status.json", {"state": state, "finished": time.time(), "failed": failed})
         if stopped:
-            log(f"Parametric '{self.ps.name}' aborted", "warning")
+            log(f"{self.kind} '{self.ps.name}' aborted", "warning")
             return False
-        log(f"Parametric '{self.ps.name}' finished: {n} variation(s)" + (f", {failed} failed" if failed else ""))
+        log(f"{self.kind} '{self.ps.name}' finished: {n} variation(s)" + (f", {failed} failed" if failed else ""))
         emit("progress", value=100, text="Done")
         emit("done", elapsed=time.time() - self.t0)
         return True

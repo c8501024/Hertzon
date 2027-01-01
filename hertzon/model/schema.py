@@ -646,13 +646,21 @@ GOAL_CONDITIONS = ("<=", ">=", "=", "Ripple <=")
 # Optimization > Parametric ('Add/Edit Sweep' types and the Options tab)
 PARAMETRIC_SWEEP_TYPES = ("Single value", "Linear step", "Linear count", "Decade count", "Octave count",
                           "Exponential count")
-CALC_FUNCTIONS = ("Value", "Max", "Min", "Mean", "Peak to Peak")
+CALC_FUNCTIONS = ("Value", "Max", "Min", "Mean", "Peak to Peak", "Frequency of Max", "Frequency of Min")
 PARAMETRIC: list[Prop] = [
     P("SaveFields", "bool", "False", label="Save fields and mesh",
       help="Keep fields and mesh of every variation (field overlays, far fields). Off: only S-parameters, "
            "convergence and the calculations are kept"),
     P("ParallelVariations", "int", "1", label="Parallel variations",
       help="Variations solved at the same time; the cores are shared between them"),
+]
+
+# Optimization > Tolerance: what a tolerance is (for a library of manufacturing processes later), and its options
+TOLERANCE_KINDS = ("", "Trace width", "Gap", "Height", "Er", "Component value", "Other")
+TOLERANCE: list[Prop] = [
+    P("MiddleValues", "bool", "False", label="Also the middle values",
+      help="Combine the nominal values with the limits too, and analyze every tolerance alone also halfway to its "
+           "limits: finds more of what happens between the limits, with many more analyses"),
 ]
 
 # Optimization > Optimization. Conjugate gradient defaults: the settings of the hairpin filter runs

@@ -6,6 +6,12 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
+- **Tolerance** (#950): **Optimization > Add Tolerance...** solves a circuit or a Planar MoM design at the limits of its tolerances, every
+  one alone and all combinations. Reports show the nominal curve with the range of all analyses, and a table shows how much every
+  tolerance changes the chosen results. Variables such as traces and gaps can change together
+  ([docs](docs/CIRCUIT.md#tolerance)). The AI assistants have the tool `set_tolerance`.
+- **Goals in reports:** a rectangular plot can draw the goals of an optimization as limit lines (**Goals**).
+- **Calculations of a parametric setup:** the functions Frequency of Max and Frequency of Min.
 - **Integrated optics, first step:** dielectric waveguides and small components at optical wavelengths, solved with the 3D FEM
   and compared with a 2D mode solver, FDTD, coupled wave analysis and the Mie series ([docs](docs/PHOTONICS.md)). Seven examples
   under File > Open Example: `Photonics_StripWaveguide`, `Photonics_RibWaveguide`, `Photonics_NitrideWaveguide`,
