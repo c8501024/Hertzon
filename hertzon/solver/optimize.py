@@ -113,6 +113,9 @@ class Evaluation:
     def finished(self) -> bool:
         return self.proc.poll() is not None and not self.reader.is_alive()
 
+    def succeeded(self) -> bool:
+        return self.proc.returncode == 0 and self.done_seen and not self.error
+
     def kill(self) -> None:
         try:
             self.proc.kill()

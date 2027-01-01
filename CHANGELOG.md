@@ -97,6 +97,11 @@ the GitHub release notes.
   **Solve Ports Only** every frequency has its own mode fields; those of the last frequency were shown for all.
 - **Solutions from the command line or the MCP server:** a solution of a design with ports or boundaries on faces no longer counts
   as outdated as soon as the window has drawn the design.
+- **Parametric sweep of a circuit design** (#951): every variation went to the 3D mesher and failed. The variations are now
+  analyzed as circuits, appear in the Project Manager and can be drawn as **Families** in the reports of the circuit
+  ([docs](docs/CIRCUIT.md#parametric-sweep)).
+- **Parametric sweep in which every variation fails**, also of a 3D design: the run ends as failed and shows the first error. It
+  ended as done.
 
 ## 0.5.7 (2026-12-30)
 

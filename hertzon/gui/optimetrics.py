@@ -746,7 +746,10 @@ class ParametricDialog(QDialog):
         self.values = {**schema.defaults(schema.PARAMETRIC), **ps.props}
         self.grid = TabbedPropertyGrid(self)
         self.grid.set(schema.PARAMETRIC, self.values, doc.evaluator())
-        self.tabs.addTab(self.grid, "Options")
+        if getattr(doc.design, "kind", "3d") == "circuit":
+            self.grid.hide()            # fields and parallel solver processes: a circuit has neither
+        else:
+            self.tabs.addTab(self.grid, "Options")
 
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Apply | QDialogButtonBox.Cancel)
         bb.accepted.connect(self._ok)

@@ -27,6 +27,7 @@ and [a circuit from a 3D design, calibrated and kept in step](TUTORIAL.md#16-a-c
 * [3D designs as blocks](#3d-designs-as-blocks)
 * [Analyze and results](#analyze-and-results)
 * [Nonlinear devices](#nonlinear-devices)
+* [Parametric sweep](#parametric-sweep)
 * [Tuning](#tuning)
 * [Optimization](#optimization)
 * [3D layout](#3d-layout)
@@ -316,6 +317,17 @@ against onsemi's measured S-parameters).
 The gain is highest near 1 GHz (17 dB), as usual for a single bipolar stage; put a band-pass filter in front
 where strong signals below the band are expected. The noise figure is not computed (Hertzon has no noise
 analysis yet); onsemi gives 1.1 dB at 2 GHz for the transistor.
+
+## Parametric sweep
+
+**Simulation › Optimization › Add Parametric...** (or right-click *Optimization* in the Project Manager) sweeps design
+variables as in a 3D design; right-click the parametric setup › **Analyze** solves all variations. Each one is a circuit
+analysis in the same process, so most sweeps take seconds; with the full-wave line model, new cross-sections are solved
+first. All variations are analyzed anew in every run, because a 3D block or a Touchstone file may have changed. A 3D block
+keeps its stored solution: a variable of the 3D design is not solved again in the sweep.
+
+In a report (rectangular plot, Smith chart or data table), **Families** draws one curve per variation, and **X axis** plots a
+trace at one frequency over the swept variable. Double-click a variation in the Project Manager to set the circuit to its values.
 
 ## Tuning
 
@@ -624,7 +636,7 @@ the receivers R, A and B matched in phase. Move a block and press Connect and Ma
 The MCP server covers circuit designs: `create_circuit`, `get_circuit`, `edit_circuit` (parts, wires, 3D
 design and Touchstone blocks), `run_simulation`, `get_results` and `render_image` on a schematic,
 `circuit_layout` (create or update the 3D layout, or copy it back to the schematic) and `import_3d_designs`;
-`set_optimization`, `run_simulation(optimization=...)` and `apply_optimization` work on circuits as on 3D designs.
+`set_parametric`, `set_optimization`, `run_simulation(parametric=... or optimization=...)` and `apply_optimization` work on circuits as on 3D designs.
 See the [tutorial](TUTORIAL.md#5-let-an-ai-assistant-build-and-run-it-mcp).
 
 ## Not yet

@@ -2216,7 +2216,8 @@ class MainWindow(QMainWindow):
             nominal.setdefault(k, cur.get(k))
         self.apply_variables(texts, f"variation {variation_label(texts)} of {ps}")
         folders = [result_dir(self.doc, s.name) for s in self.des.setups]
-        if not any(list(f.glob("solution_*.npz")) or list(f.glob("fields_*.npz")) for f in folders if f.exists()):
+        if not self._is_circuit() and not any(          # a circuit has no fields
+                list(f.glob("solution_*.npz")) or list(f.glob("fields_*.npz")) for f in folders if f.exists()):
             self.msgs.add("info", f"{ps}: the fields of this variation were not saved; reports work, field "
                                   "overlays need 'Save fields and mesh' (Options tab of the parametric setup)")
         self._fill_variation_combos()
@@ -5857,7 +5858,7 @@ class MainWindow(QMainWindow):
         except Exception as e:  # noqa: BLE001
             QMessageBox.warning(self, "Parametric", f"{name}: {e}")
             return False
-        if not self.preflight():
+        if not self._is_circuit() and not self.preflight():          # the check is for 3D models
             return False
         if not self.doc.project.path or self.doc.dirty:
             if not self.file_save():
@@ -7435,8 +7436,6 @@ class MainWindow(QMainWindow):
             elif g == "Radiation":
                 m.addAction("Insert Far Field Setup > Infinite Sphere...", self.add_sphere)
                 m.addAction("Insert Emission Setup...", self.add_emission)
-            elif g == "Optimization" and self._is_circuit():
-                m.addAction("Add Optimization...", self.add_optimization)
             elif g == "Optimization":
                 m.addAction("Add Parametric...", self.add_parametric)
                 m.addAction("Add Optimization...", self.add_optimization)
