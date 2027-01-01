@@ -51,7 +51,7 @@ Prints one JSON object on stdout:
  "cli_schema": 1,
  "hertzon": "0.4.0",
  "project": "/path/Microstrip.hzn",
- "file_format": {"format": "hertzon-project", "version": 2},
+ "file_format": {"format": "hertzon-project", "version": 3},
  "designs": [
   {
    "name": "Microstrip50", "kind": "3d", "units": "mm",

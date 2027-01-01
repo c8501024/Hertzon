@@ -34,7 +34,7 @@ def test_describe_3d_and_circuit(capsys):
     assert cli.main(["describe", str(EX / "Microstrip.hzn"), "--design", "Microstrip50"]) == 0
     d = json.loads(capsys.readouterr().out)
     des = d["designs"][0]
-    assert d["file_format"] == {"format": "hertzon-project", "version": 2}
+    assert d["file_format"] == {"format": "hertzon-project", "version": 3}
     assert des["kind"] == "3d"
     assert [(p["number"], p["kind"], p["z0_ohm"]) for p in des["ports"]] == [(1, "Lumped Port", 50.0),
                                                                           (2, "Lumped Port", 50.0)]
