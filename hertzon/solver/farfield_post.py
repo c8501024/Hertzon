@@ -107,6 +107,13 @@ def compute_sphere(huy: dict, props: dict, ev, design=None, plane_wave=None, pro
             res["cs_origin"], res["cs_R"] = O, R
         except (KeyError, ValueError):
             R = None
+    return far_field_grid(huy, th, ph, R, res, progress)
+
+
+def far_field_grid(huy: dict, th: np.ndarray, ph: np.ndarray, R=None, res: dict | None = None, progress=None) -> dict:
+    """The far fields of all ports and frequencies of huygens_<solution>.npz in the directions th x ph (rad), measured in the
+    axes R (columns: x, y, z in the model): E_<k>_<port> (3, th, ph) in these axes, added to res."""
+    res = {} if res is None else res
     T, P = np.meshgrid(th, ph, indexing="ij")
     Tg, Pg = T.ravel(), P.ravel()
     if R is not None:

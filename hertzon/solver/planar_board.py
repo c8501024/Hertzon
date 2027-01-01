@@ -24,6 +24,8 @@ from .planar import SNAP, Extractor, PlanarError, PlanarModel, _bbox, _plan_segm
 
 THICKNESS = 35e-6             # m: metal without a thickness (as in edge_loss)
 F_MIN = 1e3                   # Hz: checked down to here
+CLOSER = 20                   # frequencies looked at for every one of a sweep that adds some at narrow resonances
+MISSED = 0.002                # error of the S-parameters between its frequencies that such a sweep allows
 MOST = 12000                  # unknowns up to which a new setup starts as drawn: 4 GB of memory, half a minute on four cores
 
 
@@ -263,6 +265,37 @@ class BoardExtractor(Extractor):
                 "interface": i}
 
 
+def thin_vias(model: PlanarModel, spacing: float) -> None:
+    """Of vias closer to each other than `spacing` that connect the same two copper areas only one stays: the one nearest to
+    the middle of the group. Vias that carry the same current side by side cost unknowns and change little."""
+    from shapely.geometry import Point
+    from shapely.strtree import STRtree
+    trees = {i: (STRtree(ps), ps) for i, ps in ((i, _polys(m)) for i, m in model.metal.items())}
+
+    def area(i, v):
+        tree, _ = trees.get(i, (None, None))
+        hit = tree.query(Point(v["x"], v["y"]), predicate="intersects") if tree is not None else []
+        return int(hit[0]) if len(hit) else None
+    groups: dict = {}
+    for k, v in enumerate(model.vias):
+        ends = tuple(sorted((i, area(i, v)) for i in (v["from"], v["to"])))
+        # a via without copper at an end stays as it is
+        groups.setdefault(ends if all(a is not None for _, a in ends) else k, []).append(k)
+    keep = []
+    for ks in groups.values():
+        xy = np.array([[model.vias[k]["x"], model.vias[k]["y"]] for k in ks])
+        left = list(np.lexsort((xy[:, 1], xy[:, 0])))
+        while left:
+            near = [j for j in left if np.hypot(*(xy[j] - xy[left[0]])) < spacing * (1 - 1e-9)]
+            keep.append(ks[near[int(np.argmin(np.hypot(*(xy[near] - xy[near].mean(0)).T)))]])
+            left = [j for j in left if j not in near]
+    n = len(model.vias)
+    if len(keep) < n:
+        model.vias = [model.vias[k] for k in sorted(keep)]
+        model.notes.append(f"{n} vias thinned out to {len(keep)}: of vias closer than {spacing * 1e3:g} mm that connect the same "
+                           "copper areas one is solved (setup option)")
+
+
 def board_geometry(model: PlanarModel) -> dict:
     """The geometry dictionary of hertzon_mom.BoardModel."""
     from shapely.geometry import mapping
@@ -287,15 +320,42 @@ def too_large(model: PlanarModel, f: float) -> bool:
     return False
 
 
+def _closer(grid: np.ndarray) -> np.ndarray:
+    """A sweep with CLOSER times as many frequencies."""
+    return np.unique(np.concatenate([grid, (grid[:-1, None] + np.diff(grid)[:, None] * np.arange(1, CLOSER) / CLOSER).ravel()]))
+
+
+def _resonances(f: np.ndarray, grid: np.ndarray, S: np.ndarray, radiated: np.ndarray | None) -> np.ndarray:
+    """Which of the frequencies f a sweep over the grid keeps: those of the grid, and others where a spline through what it has misses the
+    S-parameters by more than MISSED or the radiated field strength by more than ten times this part of its highest value near there."""
+    from scipy.interpolate import CubicSpline
+    from scipy.ndimage import maximum_filter1d
+    take = set(np.searchsorted(f, grid))
+    if len(take) < 4:
+        return np.array(sorted(take))
+    y = [S.reshape(len(f), -1) / MISSED]
+    if radiated is not None:
+        E = np.sqrt(np.maximum(radiated, 0.0))
+        y.append(E / (10 * MISSED * np.maximum(maximum_filter1d(E, 2 * CLOSER + 1, axis=0), 1e-300)))
+    y, most = np.concatenate(y, 1), 4 * len(take)
+    while True:
+        k = np.array(sorted(take))
+        off = np.abs(CubicSpline(f[k], y[k])(f) - y).max(1)
+        more = {(a + b) // 2 for a, b in zip(k, k[1:]) if b - a > 1 and off[a:b].max() > 1}
+        if not more or len(k) > most:
+            return k
+        take |= more
+
+
 def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "Fast", log=None, with_fields: bool = False,
-                far_fields: tuple = (), warn=None) -> dict:
+                far_fields: tuple = (), closer: tuple = (), warn=None) -> dict:
     """solve_model of a board as drawn. All frequencies are solved together, so the sweeps share their matrices. 'fields'
     has (BoardSweep, its frequency numbers) of the solutions with currents and far fields."""
     from hertzon_mom import BoardModel
     log = log or (lambda s: None)
     names = ["LastAdaptive"] + [name for name, _ in sweeps]
     grids = [np.array([f0])] + [np.asarray(fr, float) for _, fr in sweeps]
-    f, at = np.unique(np.concatenate(grids), return_inverse=True)
+    f = np.unique(np.concatenate(grids + [_closer(g) for name, g in zip(names, grids) if name in closer]))
     if f[0] < F_MIN:
         raise PlanarError(f"A board as drawn needs frequencies from {F_MIN / 1e3:g} kHz on")
     z0 = np.array([p["zref"] for p in model.ports], float)
@@ -306,18 +366,31 @@ def solve_board(model: PlanarModel, f0: float, sweeps: list, mesh_level: str = "
                        mesh_level=mesh_level.lower(), thickness=model.thickness or THICKNESS)
         out["times"]["mesh"] = time.time() - t
         log(f"Planar mesh: {sum(len(p.t) for p in m.layout.sheets.values())} triangles on the metal ({mesh_level.lower()} mesh)")
-        if (n := m.layout.unknowns()) > MOST:
-            log(f"{n} unknowns on the metal alone: a board of this size with a ground under all of it is solved faster with "
-                "the setup option Board 'Infinite'")
+        for note in getattr(m.layout, "notes", ()):
+            log("Coarse mesh: " + note)
+        if (n := m.layout.unknowns()) > MOST and mesh_level != "Coarse":
+            log(f"{n} unknowns on the metal alone: the Mesh Level Coarse is faster and good for emission, currents and inductances. "
+                "For S-parameters of a board with a ground under all of it, the setup option Board 'Infinite' is")
         t = time.time()
         r = m.sweep(f, z0=z0, power=with_fields, log=log, warn=warn)
     except MemoryError as e:
-        raise PlanarError(f"Out of memory: {e}. Use the mesh Fast, a lower highest frequency, or 'Board' = 'Infinite'") from e
+        better = {"Accurate": "the Mesh Level Fast or Coarse", "Fast": "the Mesh Level Coarse"}.get(
+            mesh_level, "fewer nets or a part of the board (Import PCB: Only these nets, Only this area)")
+        from .sysmem import free_memory
+        free = free_memory()
+        raise PlanarError(f"Out of memory: {e}{f', {free / 1e9:.1f} GB are free' if free else ''}. Use {better}, a lower highest "
+                          "frequency, 'Thin out vias' in the setup for a board with many vias, or 'Board' = 'Infinite'") from e
     except ValueError as e:
         raise PlanarError(str(e)) from e
     out["unknowns"], seconds = int(r.unknowns), time.time() - t
-    for name, grid, k in zip(names, grids, np.split(at, np.cumsum([len(g) for g in grids])[:-1])):
-        out[name] = (grid, r.s[k], np.tile(z0.astype(complex), (len(grid), 1)))
+    for name, grid in zip(names, grids):
+        k = np.searchsorted(f, grid)
+        if name in closer:
+            all_ = np.searchsorted(f, _closer(grid))
+            k = all_[_resonances(f[all_], grid, r.s[all_], r.balance["radiated"][all_] if with_fields else None)]
+            if len(k) > len(grid):
+                log(f"Sweep '{name}': {len(k) - len(grid)} more frequencies at narrow resonances")
+        out[name] = (f[k], r.s[k], np.tile(z0.astype(complex), (len(k), 1)))
         out["times"]["single" if name == "LastAdaptive" else name] = seconds
         if with_fields and (name == "LastAdaptive" or name in far_fields):
             out["fields"][name] = (r, k)
@@ -332,7 +405,7 @@ def port_fields(model: PlanarModel, r, k: int) -> dict:
             for j, p in enumerate(model.ports)}
 
 
-def save_board_fields(store, model: PlanarModel, f0: float, results: dict, sweeps: list, info) -> None:
+def save_board_fields(store, model: PlanarModel, f0: float, results: dict, sweeps: list, info, closer: tuple = ()) -> None:
     """Currents at the solution frequency and the far fields of every result; far fields of sweeps that have none any
     more are removed. Logs where the power goes."""
     from .planar import save_port_fields
@@ -343,7 +416,7 @@ def save_board_fields(store, model: PlanarModel, f0: float, results: dict, sweep
             for old in [store.folder / f"huygens_{name}.npz", *store.folder.glob(f"farfield_*_{name}.npz")]:
                 old.unlink(missing_ok=True)
     for name, (res, ks) in results.items():
-        save_sources(store, name, model, res, ks)
+        save_sources(store, name, model, res, ks, name in closer)
     for j, p in enumerate(model.ports):
         b = {n: 100 * float(v[k0, j]) for n, v in r.balance.items()}
         info(f"Power at {f0 / 1e9:.6g} GHz into port {p['number']}: {b['radiated']:.1f} % radiated, {b['copper']:.1f} % lost in "
@@ -351,12 +424,12 @@ def save_board_fields(store, model: PlanarModel, f0: float, results: dict, sweep
              + (f", {b['ports']:.1f} % to other ports" if len(model.ports) > 1 else ""))
 
 
-def save_sources(store, label: str, model: PlanarModel, r, ks) -> None:
+def save_sources(store, label: str, model: PlanarModel, r, ks, closer: bool = False) -> None:
     """huygens_<label>.npz: what radiates at the frequencies number ks of a result for 1 W into each port, for
-    sphere_fields: the arrays of BoardSweep.sources and the powers."""
+    sphere_fields: the arrays of BoardSweep.sources and the powers. closer: the frequencies are close enough at every resonance."""
     ks = np.unique(ks)
-    ho = {"planar": np.array([1]), "board": np.array([model.z[0]]), "stamp": np.array([int(time.time() * 1000) % 2 ** 31]),
-          "numbers": np.array([int(p["number"]) for p in model.ports])}
+    ho = {"planar": np.array([1]), "board": np.array([model.z[0]]), "outline": np.array(model.outline), "stamp": np.array([int(time.time() * 1000) % 2 ** 31]),
+          "numbers": np.array([int(p["number"]) for p in model.ports]), **({"closer": np.array([1])} if closer else {})}
     blocks = []
     for i, src in enumerate(r.sources(ks)):
         names = {}
@@ -376,9 +449,8 @@ def save_sources(store, label: str, model: PlanarModel, r, ks) -> None:
     store.save_npz(f"huygens_{label}.npz", **ho)
 
 
-def sphere_fields(huy: dict, res: dict, shape: tuple, Tg: np.ndarray, Pg: np.ndarray, R=None) -> dict:
-    """planar.sphere_fields of a board as drawn: the field in all directions, all frequencies at once."""
-    from hertzon_mom.board import C0, far_fields
+def _blocks(huy: dict) -> list[dict]:
+    """The sources in huygens_<label>.npz as BoardSweep.sources gives them."""
     blocks = []
     for names in json.loads(str(huy["blocks"][0])):
         block = {}
@@ -390,6 +462,24 @@ def sphere_fields(huy: dict, res: dict, shape: tuple, Tg: np.ndarray, Pg: np.nda
             else:
                 block[n] = huy[x[0]]
         blocks.append(block)
+    return blocks
+
+
+def board_thickness(huy: dict) -> float:
+    return float(sum(np.sum(np.atleast_1d(huy[a])) for a in json.loads(str(huy["blocks"][0]))[0]["h"]))
+
+
+def near_magnetic_field(huy: dict, f: float, points: np.ndarray) -> np.ndarray:
+    """H (A/m, peak values; point, component, port) for 1 W into each port, at points in m with z from the lower face of
+    the board, at a stored frequency."""
+    from hertzon_mom.boardnear import magnetic_field
+    return magnetic_field(_blocks(huy), f, points)
+
+
+def sphere_fields(huy: dict, res: dict, shape: tuple, Tg: np.ndarray, Pg: np.ndarray, R=None) -> dict:
+    """planar.sphere_fields of a board as drawn: the field in all directions, all frequencies at once."""
+    from hertzon_mom.board import C0, far_fields
+    blocks = _blocks(huy)
     Et, Ep = far_fields(blocks, Tg, Pg)
     ct, st, cp, sp = np.cos(Tg), np.sin(Tg), np.cos(Pg), np.sin(Pg)
     for k in range(len(Et)):

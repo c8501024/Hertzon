@@ -442,6 +442,41 @@ def test_patch_array_example_is_read_completely(inset):
     assert m.planes == [0] and len(m.ports) == 1 and m.metal[1].geom_type == "Polygon"
 
 
+def test_outline_of_a_face_with_holes(monkeypatch):
+    """The copper of a whole board: a plane with round and square holes, two that touch, and an island in a hole. The kernel is asked
+    whether a point is inside only if the area does not agree, since that takes most of the time on a board."""
+    import gmsh
+
+    from hertzon.kernel import occ as K
+    from hertzon.model.design import Command
+    from hertzon.solver import planar as S
+    p = Project()
+    d = p.designs[0]
+    d.add_object("CreateRectangle", "Plane", Position="0,0,0", Axis="Z", XSize="20mm", YSize="12mm")
+    for i, (x, y, w) in enumerate(((2, 2, 3), (5, 5, 2), (12, 3, 5))):
+        d.add_object("CreateRectangle", f"Hole{i}", Position=f"{x}mm,{y}mm,0", Axis="Z", XSize=f"{w}mm", YSize=f"{w}mm")
+    d.add_object("CreateCircle", "Round", CenterPosition="4mm,9mm,0", Axis="Z", Radius="1.2mm")
+    d.obj("Plane").history.append(Command.new("Rotate", Axis="Z", Angle="17deg"))
+    for n in ("Hole0", "Hole1", "Hole2", "Round"):
+        d.obj(n).history.append(Command.new("Rotate", Axis="Z", Angle="17deg"))
+        d.obj(n).consumed_by = "Plane"
+    d.obj("Plane").history.append(Command.new("Subtract", Tools="Hole0,Hole1,Hole2,Round", KeepOriginals="False"))
+    d.add_object("CreateRectangle", "Island", Position="13mm,4mm,0", Axis="Z", XSize="2mm", YSize="2mm").history.append(
+        Command.new("Rotate", Axis="Z", Angle="17deg"))
+    K.ensure_gmsh("test_planar_outline")
+    ctx = K.build_design(d, d.evaluator(p))
+    asked = []
+    inside = gmsh.model.isInside
+    monkeypatch.setattr(gmsh.model, "isInside", lambda *a: asked.append(a) or inside(*a))
+    fast = {n: [S.face_polygon(t, 1e-9) for _, t in ctx.built[n]] for n in ("Plane", "Island")}
+    assert not asked
+    assert sum(f.area for f in fast["Plane"]) == pytest.approx((20 * 12 - 9 - 4 - 25 - np.pi * 1.2 ** 2) * 1e-6, rel=1e-4)
+    assert fast["Island"][0].area == pytest.approx(4e-6, rel=1e-5)
+    monkeypatch.setattr(S, "_odd", lambda parts, lines: [True] * len(parts))          # an outline that is not read this way
+    slow = {n: [S.face_polygon(t, 1e-9) for _, t in ctx.built[n]] for n in fast}
+    assert asked and all(a.equals(b) for n in fast for a, b in zip(fast[n], slow[n]))
+
+
 def test_kinds_a_planar_design_cannot_use():
     p, d = _microstrip()
     assert schema.planar_reason(d, "boundary", "Perfect E") == ""

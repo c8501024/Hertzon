@@ -357,6 +357,10 @@ def _sources_table(ctx, names) -> dict:
                    "a new solve. Port fields are for 1 W incident, scaled by sqrt(P). One set for all frequencies."
                    if cur is not None else
                    "Edit Sources was never set: every plot and far field shows the first port alone with 1 W.")
+    from ..model.signals import active
+    if active(d):
+        out["signals"] = ("The signals of the ports are used for field plots and far fields instead of these powers "
+                          "(set_signals use_for_field_plots=false switches back)")
     return out
 
 

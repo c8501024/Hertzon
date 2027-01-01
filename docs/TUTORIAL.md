@@ -35,6 +35,12 @@ This guide walks through complete simulations step by step:
   and gain in seconds, tuning with sliders, the same model in 3D FEM)
 * [19. An antenna at the board edge with Planar MoM](#19-an-antenna-at-the-board-edge-with-planar-mom) (a small board as it is
   drawn: match, gain and efficiency over the frequency in one second, checked with 3D FEM)
+* [20. Radiated emission of a half bridge](#20-radiated-emission-of-a-half-bridge) (switching signals at the ports of a power
+  board, the field at 10 m against the limit line, the current at a peak; from a KiCad board to the result)
+* [21. EMC check of a motor controller](#21-emc-check-of-a-motor-controller) (a real board with three half bridges from its
+  KiCad file: which one radiates, what helps, what an unknown ringing can add)
+* [22. The EMC check with an AI assistant](#22-the-emc-check-with-an-ai-assistant) (a board file and oscilloscope curves in, the
+  verdict, the best change and a plan for the laboratory out)
 
 and shows how to let an AI assistant do the same work for you through
 [Hertzon's MCP server](#5-let-an-ai-assistant-build-and-run-it-mcp), how to
@@ -636,8 +642,8 @@ The assistant works step by step with the same building blocks you used above, a
 | Settings and materials | `set_design` (units, variables, solution type, Auto Open), `list_materials`, `add_material`, `get_schema` |
 | Geometry | `add_object`, `import_geometry`, `modify_object`, `add_operation` (subtract, unite, ...), `duplicate` (along a line, around an axis, mirror), `apply_history` (many edits in one call, all or nothing), `delete`, `get_geometry` (faces with index, centre, normal; edges and vertices for Fillet/Chamfer), `set_coordinate_system` |
 | Boundaries and ports | `assign`, `modify_assignment` (boundaries, wave/lumped ports, plane waves, mesh operations) |
-| Analysis | `set_setup` (also `ConvergePortZo` and `PortZoTolerance`, see 2.3), `set_sweep`, `set_far_field_sphere`, `validate`, `run_simulation`, `get_status`, `abort_simulation` |
-| Results | `get_results` (S-parameters, impedances, gain, RCS, convergence, the modes of every wave port with label, beta and Zo), `evaluate_fields` (Fields Calculator values on the saved fields: Poynting flux through a sheet, face, cut plane or closed surface, integrals, maxima, point values), `get_power_budget` (per port accepted, reflected, transmitted, radiated and lost power, and the losses per object and material), `set_sources` (Edit Sources: power and phase per port for the field plots, far fields and reports, no new solve), `show_result` (a report, a field plot, the 3D view or the convergence table as a picture drawn by Hertzon, as shown in the window), `animate_field_plot` (a field plot animated in the window over phase, frequency or excitation, also saved as a GIF as shown), `render_image` (a picture of the model), `set_report` (`open=true` shows it in the window), `set_field_plot`, `set_equation` (Fields Calculator) |
+| Analysis | `set_setup` (also `ConvergePortZo` and `PortZoTolerance`, see 2.3), `set_sweep`, `set_far_field_sphere`, `set_emission_setup`, `validate`, `run_simulation`, `get_status`, `abort_simulation` |
+| Results | `get_results` (S-parameters, impedances, gain, RCS, convergence, the modes of every wave port with label, beta and Zo, radiated emission), `evaluate_fields` (Fields Calculator values on the saved fields: Poynting flux through a sheet, face, cut plane or closed surface, integrals, maxima, point values), `get_power_budget` (per port accepted, reflected, transmitted, radiated and lost power, and the losses per object and material), `set_sources` (Edit Sources: power and phase per port for the field plots, far fields and reports, no new solve), `set_signals` (what the ports of a power board are connected to in operation), `show_result` (a report, a field plot, the 3D view or the convergence table as a picture drawn by Hertzon, as shown in the window), `animate_field_plot` (a field plot animated in the window over phase, frequency or excitation, also saved as a GIF as shown), `render_image` (a picture of the model), `set_report` (`open=true` shows it in the window), `set_field_plot`, `set_equation` (Fields Calculator) |
 | Parametric and optimization | `set_parametric`, `set_optimization` (Conjugate Gradient, Latin Hypercube + Nelder-Mead, Derivative Trust Region or Space Mapping), run and read with `run_simulation`, `get_status`, `get_results`; `apply_optimization` takes the best result over into the design |
 | Derivative tuning | `compute_tuning` (tuning model of up to 6 variables on the solved mesh), `get_tuning` (S-parameters at other variable values without solving) |
 | Design Wizard | `list_structures` (every structure with the fields of its specification, what it builds and how it is optimized) and `create_structure` (Tools > Design Wizard, also the rectangular patch, the hairpin filter and the hairpin diplexer): complete designs with setup, sweep and optimization |
@@ -663,7 +669,7 @@ can run commands anyway. Details: [MCP.md](MCP.md#security-no-tool-runs-code).
 > better results is ongoing, and the skills change with it.
 
 The tools above let an assistant do every step; the Hertzon plugin for Claude Code tells it what Hertzon
-offers and what to check; the approach stays the assistant's own. It brings four skills, which Claude loads
+offers and what to check; the approach stays the assistant's own. It brings five skills, which Claude loads
 when they fit the request:
 
 | Skill | What it adds |
@@ -671,6 +677,7 @@ when they fit the request:
 | `hf-design-loop` | what Hertzon offers for a design: the Design Wizard (`list_structures`, `create_structure`) and tuning for simple structures, broad batched search for demanding ones, systems of many parts assembled on the board (`board`) with a serial and parallel cloud estimate (`cloud`), coarse setups, convergence reported to the user |
 | `circuit-first` | multi-fidelity for planar circuits: design and optimize in the circuit first (Design Wizard or an own schematic, also for structures Hertzon does not know yet), then check and correct in full wave with a few 3D solves; systems of several parts; active circuits |
 | `antenna-design` | open region, feeds, adaptive frequencies for several bands, far-field efficiency instead of S11 alone, typical tuning knobs |
+| `emc-board` | radiated emission of a power board against an EMC limit: what to ask, board file, switches and signals, the verdict and its limits |
 | `results-check` | mesh convergence, ports, power balance, efficiency split, counter tests, confirmed cause versus hypothesis |
 
 and two commands: `/hertzon:design 2.45 GHz patch on 1.6 mm FR4, S11 below -15 dB` designs from a specification,
@@ -1791,9 +1798,395 @@ in the same way.
 
 ---
 
+## 20. Radiated emission of a half bridge
+
+**Goal:** the field of a switching power board at 10 m against the limit line of EN 55032 Class B, and the current that causes the
+highest peak. The finished project is `examples/HalfBridge_Emission.hzn` (**File > Open Example > HalfBridge_Emission**).
+[EMISSION.md](EMISSION.md) describes the method and its limits. The feature is experimental, and the result is an estimate for the
+board alone: cables and enclosure are not in the model.
+
+### 20.1 The board
+
+`HalfBridge_MoM` is a *Planar MoM* design: FR4 of 60 × 40 mm, 1.6 mm thick, with a ground on the bottom. On top are four copper
+areas in one row: ground, supply, switch node, ground. Sixteen vias connect the two outer ones with the ground below. Three gaps
+of 0.5 mm separate the areas, and each has a **Lumped Port** where a part sits: `C_link` for the DC link capacitor, `High_side`
+and `Low_side` for the two switches.
+
+**Setup1** has **Board: As drawn** and a sweep from 30 MHz to 1 GHz in steps of 10 MHz with **Save far fields (all
+frequencies)** and **More frequencies at narrow resonances** (this board has none). In a design of your own **Results > EMC Test...** (right-click) adds a setup with this sweep.
+
+**Analyze** `HalfBridge_MoM`. With 9328 unknowns it takes about 10 s on 4 cores.
+
+### 20.2 The signals
+
+**Results > Edit Sources > Signals** says what the ports are connected to:
+
+* `Low_side`: *Voltage*, 0 to 48 V at 100 kHz with 40 % duty cycle, 5 ns rise and 8 ns fall time and a ringing of 15 % at 150 MHz.
+* `High_side`: *Current*, 0 to 20 A with edges of 10 ns, through the switch from the supply to the switch node. **Ringing** is empty,
+  which means that it is not known.
+* `C_link`: *Passive*, 1 µF with 5 mΩ and 0.8 nH in series.
+
+![The signals of the half bridge](tutorial/emission_signals.png)
+*Below the table: one period of the selected port and its spectrum. The ringing is the bump near 150 MHz.*
+
+**Spectrum** is *Envelope* at both switches: the straight 10 ns edge of the current has gaps at 100, 200, 300 MHz and so on, which no real
+edge has. The envelope is the upper bound without them.
+
+**Load Waveforms...** takes the voltages and currents from a circuit simulator or an oscilloscope instead. The signals are
+applied to the finished solution, so changing them needs no new analysis.
+
+### 20.3 The emission report
+
+Open *Emission at 10 m* under Results. The report evaluates 9701 harmonics in some seconds.
+
+![Emission of the half bridge at 10 m](tutorial/emission_report.png)
+*Horizontal and vertical polarization with the limit of EN 55032 Class B. Light red: what a ringing of the current can add.*
+
+**The light red area** is there because nobody has entered how the current rings. A ringing typically adds 10 dB around its own frequency.
+The area shows this for every frequency where it could be, and it stays 5.7 dB below the line. Enter the ringing, or 0 if a measurement
+shows none, and the area is gone ([more](EMISSION.md#ringing)).
+
+*Highest peaks at 10 m* lists the peaks. The one closest to the limit is 15.5 dBµV/m at 151.4 MHz, vertical, 14.5 dB below the
+line. The next are 22.1 dBµV/m at the end of the band, near 1 GHz, and 14.2 dBµV/m near 55 MHz. With a 40 % duty cycle every fifth
+harmonic is zero. The traces are the upper edge of the harmonics, since no converter keeps its duty cycle that exactly. *Emission at 3 m*
+shows the same board at 3 m with the limit converted to this distance.
+
+Find the cause by changing the signals; the report follows without a new solve:
+
+| Change | Closest to the limit |
+|---|---|
+| none | 151.4 MHz, margin 14.5 dB |
+| no current (`High_side` 0 A) | 150.6 MHz, margin 28.2 dB |
+| current edges of 20 ns | 149.1 MHz, margin 19.2 dB |
+| the current rings as the voltage does, 15 % at 150 MHz | 150.6 MHz, 1.7 dB above the limit |
+| capacitor with 5 nH instead of 0.8 nH | 709 MHz, 4.8 dB above the limit |
+
+The current in the loop radiates here, not the voltage of the switch node. So its ringing counts: these 15 % add 16 dB at 150 MHz. The
+10 dB of the light red area are a typical value and not the worst case. A capacitor with more inductance makes a resonance with
+the board near 709 MHz, and the board fails.
+
+This case also shows why the envelope is used. Set **Spectrum** of `High_side` to *Exact*, and the board with 5 nH seems to pass with 4.1 dB:
+its resonance lies next to the gap at 700 MHz. With edges of 9 ns it fails by 5.3 dB, with 12 ns by 3.3 dB.
+
+### 20.4 All angles
+
+*All angles at 10 m* compares the level of the test with the highest field in any direction.
+
+![Emission of the half bridge in all directions](tutorial/emission_all_angles.png)
+*Blue above orange: what the antenna of the test site does not see.*
+
+Up to about 200 MHz both are nearly the same, so the test finds the peaks there. Near 1 GHz the board radiates straight up, 3.7 dB
+above the level of the test. With 11.2 dB this is the smallest margin of all directions.
+
+A laboratory that measures at one angle sees less. In the setup *Emission_one_angle* the **Turntable step** is 360deg and the **First
+turntable angle** 90deg; *One angle against all angles* shows the result over the frequency.
+
+![One angle against all angles](tutorial/emission_one_angle.png)
+*Orange: measured at 90° only. Blue: the highest field of all directions.*
+
+| Measured at 10 m | Smallest margin |
+|---|---|
+| all angles of the turntable | 14.5 dB at 151.4 MHz |
+| four angles from 0° | 14.5 dB at 151.4 MHz |
+| four angles from 45° | 17.0 dB at 151.4 MHz |
+| only 90° | 15.5 dB near 1 GHz |
+| any direction, up and down included | 11.2 dB near 1 GHz |
+
+At 151.4 MHz the reading at 90° is 14 dB lower than the highest one.
+
+*Emission over the turntable angle* shows 151.4 MHz while the board turns, for a comparison with a measurement. Right-click another
+peak in the frequency plot to see it over the angle.
+
+![Level at 151.4 MHz over the angle](tutorial/emission_angle.png)
+*The vertical field is highest when the short sides of the board face the antenna, at 0° and 180°. The loop current and the voltage of
+the switch node add at 0° and weaken each other at 180°.*
+
+### 20.5 The current at a peak
+
+*ComplexMag_Jsurf_Top* under Field Overlays shows the current of the harmonic at the solution frequency, 151.4 MHz, because **Use
+the signals for field plots and far fields** is checked. It flows from the capacitor through both switches to the vias at the
+ends, and back in the ground below. For another frequency right-click its peak in the report.
+
+![Surface current of the half bridge at 151.4 MHz](tutorial/emission_current.png)
+*Effective value in A/m, logarithmic scale.*
+
+With 40 % duty cycle every fifth harmonic is zero, also that at 150 MHz. A plot at such a frequency uses the strong harmonic beside it, and
+its title says which.
+
+### 20.6 Three half bridges: which one radiates?
+
+`examples/ThreeHalfBridges_Emission.hzn` has three half bridges A, B and C on one board. They switch a third of the period apart, and C has
+slower edges, as with a larger gate resistor. In **Edit Sources > Signals** every port has the name of its half bridge under
+**Belongs to**. **Analyze** takes about 25 s and 4.3 GB of memory.
+
+![Emission by half bridge](tutorial/emc_by_source.png)
+*By half bridge: A and B lead, C with its slow edges stays far below.*
+
+The light red area crosses the line here: with a ringing at 62 to 129 MHz or at 152 to 214 MHz the board can be over the limit. Many half
+bridges ring there, so this is a board where the ringing has to be measured.
+
+*Highest peaks* gives the shares. At the peak closest to the limit, 30.1 dBµV/m at 996.7 MHz, A and B add 42 to 46 % each and C 12 %. So a
+change at C would not help here.
+
+*Polar cuts* shows the same by direction, and *Magnetic_field_5mm_above* under Field Overlays the magnetic field over the
+board. **Results > Plot on the Model > Emission in All Directions (3D)...** draws the emission around the board:
+
+![Emission in 3D around the board](tutorial/emc_pattern_3d.png)
+*µV/m at 10 m, the radius and the colour show the level.*
+
+For your own test, right-click **Results > EMC Test...** and choose the standard, the distance and how the board lies on the table
+([EMISSION.md](EMISSION.md#the-emc-test)).
+
+### 20.7 From a board file
+
+The way for a board of your own, with `examples/BuckConverter.kicad_pcb`, a small converter from 48 V to 12 V on two layers. The result
+of these steps is `examples/BuckConverter_Emission.hzn`.
+
+1. **File > Open Example > BuckConverter (KiCad board, to import)...** opens the import with this file. For your own board choose
+   **File > Import PCB...**.
+2. **Find Power Stage** fills in the nets and the ports. The list on the right says what it found: the half bridge at `SW`, three capacitors
+   of the supply and the shunt. **Import**.
+3. Right-click **Results > EMC Test...** and choose EN 55032 Class B (residential) and 3 m. **OK** adds the setup *EMC* and opens the
+   **Signals**.
+4. Enter the **Switching frequency** 200kHz. Select `Q1_pad5_2` and `Q2_pad5_2` together and enter for both a duty cycle of 25 %, 8 ns for the
+   rise and the fall time and a ringing of 20 % at 150 MHz that decays in 15 ns. Then **High** for each one: 5 A for the current of Q1, 48 V for the
+   voltage at Q2. **OK**, and **Yes** to analyze.
+
+![Find Power Stage in the import](tutorial/emc_import.png)
+*The copper of the board, the ports in orange. The list on the right says what is made and what is left out.*
+
+After about 6 s on 4 cores the reports show the emission:
+
+![Emission of the buck converter at 3 m](tutorial/emission_buck.png)
+*20.6 dB below the limit at 150 MHz, where the ringing is. In a direction that the test does not measure it is 14.8 dB.*
+
+Change the signals to see what matters on this board; no new analysis is needed:
+
+| Change | Closest to the limit | All directions |
+|---|---|---|
+| none | 150 MHz, margin 20.6 dB | 14.8 dB |
+| no ringing, as with a snubber | 1 GHz, margin 31.1 dB | 29.6 dB |
+| `C2` and `C3` *Open*: one capacitor instead of three | 1 GHz, margin 2.4 dB | 1.8 dB above the limit |
+| capacitors with 5 nH instead of 0.8 nH | 922 MHz, 1.3 dB above the limit | 5.0 dB above |
+
+The ringing decides at 150 MHz, the capacitors near 1 GHz. A margin below about 10 dB is not safe
+([what the result does not cover](EMISSION.md#what-the-result-does-not-cover)).
+
+### 20.8 Check with 3D FEM
+
+`HalfBridge_FEM` is the same board as a *Modal* design with **Auto Open** and three frequencies. It needs 51,851 tetrahedra and
+86 s. At 400, 700 and 1000 MHz the highest field differs from the planar solution by at most 0.4 dB.
+
+---
+
+## 21. EMC check of a motor controller
+
+**Goal:** check a real board with three half bridges from its KiCad file. Is it below the limit, which part radiates, and what helps? The
+finished project is `examples/MotorController_Emission.hzn`. Its analysis needs 12 GB of free memory and about 5 minutes on 4 cores. With
+less memory take the converter of [chapter 22](#22-the-emc-check-with-an-ai-assistant), which is solved in 6 s.
+
+The board is *BLDC Driver 4.6* by Benjamin Vedder, an open driver for brushless motors: 38.5 × 65 mm with four copper layers. It is licensed under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and so are the pictures of it in this chapter
+([licence and changes](../examples/MotorController_LICENSE.txt)). The voltages, currents and edges below are assumed, so the result says
+nothing about a product with this board.
+
+### 21.1 Import the power stage
+
+1. **File > Open Example > MotorController (KiCad board, to import)...** opens the import with the board.
+2. **Find Power Stage**. The list on the right says what it found: three half bridges, ten capacitors and two shunts. Only their nets are
+   imported. `U3` and `D4` belong to a small converter beside them. They get ports but no signals, because they switch at another frequency.
+3. The file has no stackup, so a usual one of 1.6 mm is assumed. For a board of your own enter it under **Edit stackup...**: the distance
+   from the switches to the next ground layer matters.
+4. **Import**.
+
+![The motor controller in the import](tutorial/emc_motor_import.png)
+*The copper of the top layer. The orange marks are the ports of the switches, capacitors and shunts.*
+
+### 21.2 The test and the signals
+
+1. Right-click **Results > EMC Test...** and choose **EN IEC 61000-6-3 (residential)** and **3 m**. Motor drives have a standard of their
+   own, EN IEC 61800-3, which is not in the list. Check which one applies to your product.
+2. **OK** adds the setup *EMC* and opens the **Signals**. The capacitors and shunts have their values already. Every half bridge has a current at
+   its high side and a voltage at its low side, and **Belongs to** says which half bridge it is.
+3. Enter the **Switching frequency** 20kHz.
+4. Select the six switches together and enter a **Duty cycle** of 45 and 25ns for the **Rise time** and the **Fall time**.
+5. Enter **High**: 15A for the three currents, 36V for the three voltages.
+6. The half bridges do not switch at the same time. Enter a **Delay** of 10us for both switches of `H2_VS` and 20us for those of `H3_VS`.
+7. Leave **Ringing** empty, because nobody has measured it yet. **OK**, and **Yes** to analyze.
+
+![The signals of the motor controller](tutorial/emc_motor_signals.png)
+*The six switches are selected, so a change applies to all of them. The orange lines say what is still missing.*
+
+### 21.3 Is it below the limit?
+
+![Emission of the motor controller at 3 m](tutorial/emc_motor_report.png)
+*The highest level at 3 m while the board turns once around. Light red: what a ringing can add.*
+
+The highest peak is 44.6 dBµV/m at 287 MHz, 2.9 dB below the line. *Emission All Angles 1* adds the directions that the test does not
+measure, and there it is 1.8 dB. This is no safe margin: the measurement alone has an uncertainty of 6.3 dB, and below about 10 dB a board can
+fail.
+
+**The light red area** is there because no ringing is entered. It shows 10 dB more at every frequency where the edges could ring. The line under
+the plot says what this means here: over the limit if it rings at 280 to 295 MHz or at 547 to 553 MHz. Half bridges with silicon MOSFETs, as on
+this board, ring at about 50 to 120 MHz, and there the area stays more than 20 dB below the line. So the ringing is probably not the problem of
+this board. Measure it all the same: once it is entered or a measured waveform is loaded, the area is gone ([more](EMISSION.md#ringing)).
+
+### 21.4 Which part radiates?
+
+![Emission by half bridge](tutorial/emc_motor_sources.png)
+*H1 makes the peaks at 287 and 652 MHz, H3 most of the one at 551 MHz.*
+
+*Emission Table 1* has the shares. At 287 MHz 93 % come from H1 and 7 % from H3. Change the signals to see whether it is the voltage or
+the current; the reports follow in some seconds:
+
+- **High** 0V for the three voltages: still 3.0 dB.
+- **High** 0A for the three currents: 18.7 dB.
+
+So the current through H1 excites a resonance of the copper at 287 MHz. To see where it flows, check **Use the signals for field plots and far
+fields** and open **Results > Plot on the Model > Magnetic Field over the Board...** with the frequency 287.28MHz.
+
+![Magnetic field over the motor controller at 287 MHz](tutorial/emc_motor_near.png)
+*5 mm above the board. The field is strongest at the gaps between the copper areas of the three phases and beside the shunt of H1.*
+
+### 21.5 What helps?
+
+These changes need no new analysis:
+
+| Change | Closest to the limit | All directions |
+|---|---|---|
+| none | 287 MHz, margin 2.9 dB | 1.8 dB |
+| edges of H1 with 50 ns instead of 25 ns | 287 MHz, margin 7.9 dB | 5.1 dB |
+| edges of all three half bridges with 50 ns | 287 MHz, margin 8.9 dB | 7.8 dB |
+| capacitors with 0.4 nH instead of 0.8 nH | 288 MHz, margin 2.9 dB | 1.9 dB |
+| industrial use instead, EN IEC 61000-6-4 | 287 MHz, margin 12.9 dB | 11.8 dB |
+
+Larger gate resistors at H1 alone gain 5 dB. Better capacitors gain nothing, because they are not part of this resonance. Slower edges cost
+switching losses. The other way is a change of the copper around H1, which needs a new import and a new analysis
+([comparing two layouts](EMISSION.md#comparing-two-layouts)).
+
+The cables to the battery and to the motor are not in the model. Below about 200 MHz they often radiate more than the board
+([what the result does not cover](EMISSION.md#what-the-result-does-not-cover)).
+
+---
+
+## 22. The EMC check with an AI assistant
+
+**Goal:** let an assistant do the check. It reads the board and the curves of the oscilloscope, asks what only you know, runs the analysis,
+gives the verdict and tries changes. The example is the converter of [20.7](#207-from-a-board-file) with
+`examples/BuckConverter_Waveforms.csv`. Each analysis takes some seconds.
+
+Use the **AI Chat** in the window ([5.5](#55-the-ai-chat-in-the-window-also-without-an-account-experimental)) or your own assistant
+([5.1](#51-set-it-up-once)). The chat and the plugin for Claude Code bring the skill *emc-board*, which tells the assistant what to ask and what the
+result does not cover.
+
+### 22.1 Start
+
+For the example write:
+
+> Is the converter on the example board BuckConverter below the EMC limit? Its waveform file is BuckConverter_Waveforms.csv.
+
+For a board of your own give the path of the `.kicad_pcb` file or of the ODB++ job, and that of the CSV file of your oscilloscope
+([what to measure](EMISSION.md#waveforms-from-an-oscilloscope)).
+
+### 22.2 The conversation
+
+This conversation was held with Claude. It is shortened, but the tool calls and all numbers are real. The answers of the engineer belong to
+the example, and the waveforms were simulated for this board, with the noise of an 8-bit oscilloscope.
+
+**Engineer**
+
+> Is the converter on the example board BuckConverter below the EMC limit? Its waveform file is BuckConverter_Waveforms.csv.
+
+**Assistant** calls `list_examples`, `read_board` and `read_waveform`
+
+> The board has one half bridge, Q1 and Q2 at the node SW. Three capacitors stand from VIN to GND, C1 and C2 with 10 µF and C3 with 100 nF, and
+> R1 is the shunt. Is this the converter you mean?
+>
+> The file has one channel for each switch, at 200 kHz:
+>
+> - Switch node: 48 V, 26 % duty cycle, 2.6 ns up and 19 ns down. It rings with 41 % at 129 MHz.
+> - Current of Q1: 5.1 A, 3.2 ns up and 13 ns down. It rings with 73 % at 134 MHz.
+>
+> I need two things from you. For which product is it, and where is it used? This decides the limit. And how does your laboratory measure:
+> at 3 m or 10 m, with a full turn or at fixed angles?
+
+**Engineer**
+
+> Yes, that one. It is for a router for homes. They measure at 3 m with a full turn.
+
+**Assistant** calls `import_pcb`, `emc_test`, `set_signals`, `run_simulation`, `get_status` and `emc_test` again
+
+> A router is multimedia equipment for homes, so the limit is EN 55032 Class B. I use your edges and your ringing, but not the samples: above
+> 160 MHz the file has only the noise of the oscilloscope.
+>
+> **The board is below the limit, with a margin of 18.2 dB.** The closest peak is at 135 MHz, where the edges ring: 21.8 dBµV/m, and 40 are
+> allowed. In a direction that the test does not measure the margin is 12.9 dB.
+>
+> This is the board alone. The cables and the enclosure are not in the model, and at 135 MHz a cable can radiate more than the board.
+
+![Emission with the measured signals](tutorial/emc_ai_report.png)
+*The picture that the assistant shows with its answer. There is no light red area, because the file says how the edges ring.*
+
+**Engineer**
+
+> What helps more, a snubber or slower edges? And can I leave out C2 and C3?
+
+**Assistant** calls `set_signals` and `emc_test` for every row
+
+> | Change | Closest to the limit | All directions |
+> |---|---|---|
+> | none | 135 MHz, margin 18.2 dB | 12.9 dB |
+> | snubber, half the ringing | 1 GHz, margin 22.3 dB | 17.4 dB |
+> | edges twice as slow, same ringing | 138 MHz, margin 19.1 dB | 13.8 dB |
+> | both | 138 MHz, margin 24.2 dB | 19.0 dB |
+> | without C2 | 1 GHz, margin 17.1 dB | 12.9 dB |
+> | without C3 | 1 GHz, margin 16.2 dB | 12.6 dB |
+> | without C2 and C3 | 1 GHz, 5.1 dB above the limit | 9.5 dB above |
+>
+> The snubber. At 135 MHz the ringing radiates, so slower edges gain only 1 dB as long as the ringing stays.
+>
+> You can leave out C2. Without C2 and C3 a resonance of C1 with the copper appears near 1 GHz, and the board is over the limit.
+>
+> These rows assume that nothing else changes. A snubber or a missing capacitor also changes the edges, so measure them again.
+
+**Engineer**
+
+> Then I add the snubber and leave out C2. What should I look at in the laboratory?
+
+**Assistant** calls `set_signals`, `emc_test` and `show_result`
+
+> Together the margin is 20.2 dB at 1 GHz and 22.6 dB at 135 MHz, and 17.4 dB in all directions.
+>
+> Look at 135 MHz first: vertical polarization, antenna at 1 m, turntable at 320°. I expect 17 dBµV/m there. At 60° and at 230° the vertical
+> field nearly disappears, which is a good check of the model. 0° means that the x axis of the board points to the antenna.
+>
+> If you read much more, the cables radiate. Measure once with short cables or with ferrites on them.
+>
+> Before that, please measure the switch node with the snubber and give me the file. Then I replace my assumption of half the ringing.
+
+![Level at 135 MHz over the turntable angle](tutorial/emc_ai_angle.png)
+*For the comparison in the laboratory: the level at 135.2 MHz while the board turns.*
+
+### 22.3 What stays with you
+
+- **The facts.** The product and its use, how the laboratory measures, voltage, current and edges. The assistant should ask for them and not
+  invent them. If it assumes a value, it has to say so.
+- **The check.** Everything the assistant does is in the open project: the ports, **Edit Sources > Signals** and the reports of
+  [chapter 20](#20-radiated-emission-of-a-half-bridge). Ctrl+Z undoes it.
+- **The limits of the result.** It is an estimate for the board alone and no proof of compliance
+  ([what it does not cover](EMISSION.md#what-the-result-does-not-cover)).
+
+Without a waveform file the assistant asks for the voltage, the current, the switching frequency and the edges. If you do not know the ringing,
+say so. The verdict then has both numbers, without the ringing and with the 10 dB that it can add.
+
+The motor controller works the same way: *"Check the emission of the example board MotorController."* It needs 12 GB of free memory and about 5
+minutes ([chapter 21](#21-emc-check-of-a-motor-controller)).
+
+---
+
 ## Where to go next
 
-* `examples/` has twenty-three finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the FEM designs all with hzAURA
+* `examples/` has twenty-eight finished projects, from a microstrip line to a Rotman lens, a circuit with its 3D layout, an LNA, a diode mixer, a VNA test set, a patch array fed by a circuit and one solved with Planar MoM, the emission of four power boards and two KiCad boards to import, the FEM designs all with hzAURA
   and curved elements; most open with their reports and field plots. See the table in the
   [README](../README.md#examples).
 * [CIRCUIT.md](CIRCUIT.md) is the reference of circuit designs: every part, the analyses, nonlinear devices,

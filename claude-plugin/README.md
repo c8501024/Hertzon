@@ -19,6 +19,7 @@ shell; see [Security: no tool runs code](../docs/MCP.md#security-no-tool-runs-co
 | Skill | `hf-design-loop` | What Hertzon offers for a design: the Design Wizard (`list_structures`, `create_structure`) and tuning for simple structures, broad batched search for demanding ones, systems of many parts assembled on the board (`board`) with a serial and parallel cloud estimate (`cloud`), coarse setups, convergence reported to the user |
 | Skill | `circuit-first` | Multi-fidelity for planar circuits: design and optimize in the circuit (Design Wizard or a schematic of your own), then check and correct in full wave with a few 3D solves; systems of several parts; active circuits |
 | Skill | `antenna-design` | Open region, feeds, adaptive frequencies for several bands, far-field efficiency, typical tuning knobs |
+| Skill | `emc-board` | Radiated emission of a power board against an EMC limit: what to ask the user, board file, switches and signals, reading the verdict, what helps, what the result does not cover |
 | Skill | `results-check` | Mesh convergence, ports, power balance, efficiency split, counter tests, confirmed cause versus hypothesis |
 | Command | `/hertzon:design <spec>` | Designs a structure from a specification, verified and with a report |
 | Command | `/hertzon:verify` | Checks the open design without changing it |

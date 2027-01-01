@@ -51,14 +51,17 @@ class _Client:
         self.send({"jsonrpc": "2.0", "id": mid, "method": "tools/call", "params": params})
 
     def wait(self, mid, timeout=120):
+        """The answer to the call mid, or the first progress of the call with the token mid."""
+        def found(m):
+            return mid in (m.get("id"), (m.get("params") or {}).get("progressToken"))
         t0 = time.monotonic()
         while time.monotonic() - t0 < timeout:
             try:
-                m = self.q.get(timeout=1)
+                m = next(filter(found, self.seen), None) or self.q.get(timeout=1)
             except Empty:
                 continue
             self.seen.append(m)
-            if m.get("id") == mid:
+            if found(m):
                 return m
         raise AssertionError(f"no answer to {mid} in {timeout} s")
 
@@ -97,10 +100,11 @@ def test_render_of_an_imported_board_is_bounded_and_the_server_stays_usable(tmp_
         c.call(4, "render_image", view="top", timeout_s=0.3)
         r, text = c.result(4, 60)
         assert r["isError"] and "longer than 0.3 s and was stopped" in text and "still available" in text
-        # a long build answers pings meanwhile and stops when the client cancels it
-        c.call(5, "render_image", view="iso")
+        # a long build answers pings meanwhile and stops when the client cancels it (a call that still waits for its turn would get no answer)
+        c.call(5, "render_image", meta={"progressToken": "p5"}, view="iso")
         c.send({"jsonrpc": "2.0", "id": 6, "method": "ping"})
         c.wait(6, 10)
+        c.wait("p5", 60)
         c.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 5}})
         r, text = c.result(5, 60)
         assert r["isError"] and "cancelled" in text

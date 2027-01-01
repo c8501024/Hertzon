@@ -45,7 +45,7 @@ networks) come from the Design Wizard: list_structures shows them, create_struct
 design with ports, setup, sweep and optimization, e.g. create_structure(key="patch", spec={"f0": 2.45}). Look there
 before you model by hand; model by hand what it lacks, or start from its design and change it.
 Before you design, tune or judge a design, read the guide that fits with design_guide(topic=...): hf-design-loop,
-antenna-design, circuit-first, results-check. In Claude Code with the Hertzon plugin they are also skills
+antenna-design, circuit-first, emc-board, results-check. In Claude Code with the Hertzon plugin they are also skills
 (hertzon:antenna-design ...).
 
 Workflow (steps 2 to 6 are for models built by hand; create_structure does them)
@@ -84,6 +84,11 @@ Conventions
   automatically (far fields need an Infinite Sphere). Closed problems (waveguides, cavities) have PEC
   walls at the outer faces of the solution region by default.
 - Scattering/RCS: an "Incident Plane Wave" excitation and no ports, AutoOpen on, a far-field sphere.
+- EMC, radiated emission of a power board (guide emc-board): read_board shows the half bridges on a board file, and
+  import_pcb(power_stage=true) makes a port at each switch and capacitor. Then emc_test(standard=..., distance=...)
+  adds the analysis and the reports and says what comes next: set_signals (read_waveform reads the file of an
+  oscilloscope), run_simulation, and emc_test() again for the verdict against the limit. An estimate for the board
+  alone, no proof of compliance; say so.
 - Solution frequency: the operating frequency (antennas) or the highest frequency of interest (filters).
   Keep MaximumPasses and MaximumRefinement moderate at first; large models take minutes to hours.
 - Objects consumed by a boolean (Subtract tools ...) disappear from the model but stay in the history.
@@ -157,6 +162,7 @@ class _Session:
     procs: dict[str, subprocess.Popen] = {}
     tess: dict[str, tuple] = {}            # object key -> Tess (built in this process)
     designs: dict[str, str] = {}           # project path -> design worked on last (file mode)
+    emc_tests: dict[tuple, str] = {}       # (project path, design) -> emission setup of the last emc_test
 
 
 S = _Session()
@@ -343,7 +349,7 @@ def _props_in(kind: str, plist: list, values: dict | None, base: dict | None = N
     for k, v in values.items():
         if k not in names:
             raise ToolError(f"{kind} has no property '{k}'. Properties: {sorted(names)}")
-        out[k] = _choice(kind, by_name[k], _s(v))
+        out[k] = "" if v is None and by_name[k].type != "choice" else _choice(kind, by_name[k], _s(v))        # null: empty; a choice may be "None"
     return out
 
 
@@ -425,6 +431,14 @@ def _solution_state(ctx: Ctx, setup: str) -> str:
     return run_status(results_dir(ctx.proj.path, ctx.des.name, setup)).get("state", "not solved")
 
 
+def _settings(d: Design) -> dict:
+    """The design settings; loaded waveforms can have 100,000 points and stay out (set_signals lists the signals)."""
+    s = dict(d.settings)
+    if s.get("Signals"):
+        s["Signals"] = "set (set_signals shows them)"
+    return s
+
+
 def summary(ctx: Ctx) -> dict:
     p, d = ctx.proj, ctx.des
     return {
@@ -432,7 +446,7 @@ def summary(ctx: Ctx) -> dict:
         "designs": [x.name for x in p.designs], "design": d.name,
         **({"kind": "circuit", "note": "a circuit design: get_circuit shows its schematic"}
            if getattr(d, "kind", "3d") == "circuit" else {}), "units": d.units,
-        "settings": d.settings, "project_variables": p.variables, "variables": d.variables,
+        "settings": _settings(d), "project_variables": p.variables, "variables": d.variables,
         "objects": [_obj_summary(o) for o in d.objects],
         "boundaries": [_assign_summary(a) for a in d.boundaries],
         "excitations": [_assign_summary(a) for a in d.excitations],
@@ -440,6 +454,7 @@ def summary(ctx: Ctx) -> dict:
         "setups": [{"name": s.name, "eigen": s.eigen, "props": s.props, "state": _solution_state(ctx, s.name),
                     "sweeps": [{"name": w.name, "props": w.props} for w in s.sweeps]} for s in d.setups],
         "far_field_spheres": [{"name": s.name, "props": s.props} for s in d.spheres],
+        **({"emission_setups": [{"name": s.name, "props": s.props} for s in d.emissions]} if d.emissions else {}),
         "project_materials": [m.name for m in p.materials],
         **({"stackup": {"source": d.stackup.source, "layers": [f"{L.name} ({L.kind}, {L.thickness})"
                                                              for L in d.stackup.layers]}} if d.stackup else {}),
@@ -690,6 +705,7 @@ def t_get_schema(args):
         "setup": {"Setup": schema.SETUP}, "eigen_setup": {"Eigen Setup": schema.EIGEN_SETUP},
         "sweep": {"Sweep": schema.SWEEP}, "design_settings": {"Design": schema.DESIGN_SETTINGS},
         "far_field_sphere": {"Infinite Sphere": schema.INFINITE_SPHERE},
+        "emission_setup": {"Emission Setup": schema.EMISSION}, "signal": {"Signal": schema.SIGNAL},
         "coordinate_system": {"Relative CS": schema.COORDINATE_SYSTEM},
         "parametric": {"Parametric": schema.PARAMETRIC}, "optimization": {"Optimization": schema.OPTIMIZATION},
     }
@@ -709,6 +725,8 @@ def t_get_schema(args):
             d = {"name": p.name, "type": p.type, "default": p.default}
             if p.choices:
                 d["choices"] = list(p.choices)
+                if p.shown:
+                    d["choices_in_words"] = [p.shown[c] for c in p.choices if c in p.shown]
             h = help_for(p, k)
             if h:
                 d["help"] = h
@@ -797,7 +815,7 @@ def t_set_design(args):
         d.notes = args["notes"]
     boards = _add_boards(ctx) if args.get("settings") else {}
     commit(ctx, "design settings")
-    return {"design": d.name, "units": d.units, "settings": d.settings, "variables": d.variables,
+    return {"design": d.name, "units": d.units, "settings": _settings(d), "variables": d.variables,
             "project_variables": p.variables, **({"board": boards} if boards else {}),
             **({"variable_errors": bad} if bad else {})}
 
@@ -1062,8 +1080,8 @@ def t_delete(args):
                 raise ToolError(f"Coordinate system '{n}' is used by {', '.join(users)}")
             if d.working_cs == n:
                 d.working_cs = "Global"
-        for attr in ("boundaries", "excitations", "mesh_ops", "setups", "spheres", "reports", "field_plots",
-                     "coord_systems", "field_exprs", "parametrics", "optimetrics"):
+        for attr in ("boundaries", "excitations", "mesh_ops", "setups", "spheres", "emissions", "reports",
+                     "field_plots", "coord_systems", "field_exprs", "parametrics", "optimetrics"):
             lst = getattr(d, attr)
             if any(x.name == n for x in lst):
                 setattr(d, attr, [x for x in lst if x.name != n])
@@ -1561,7 +1579,10 @@ REPORT_KINDS = {"Rectangular": "XY Plot", "Smith Chart": "Smith Chart", "Data Ta
                 "Radiation Pattern": "Radiation Pattern", "3D Polar Plot": "3D Polar Plot",
                 "Near Field Line": "Near Field", "Monostatic RCS": "Monostatic RCS",
                 "Monostatic RCS Table": "Monostatic RCS Table", "Antenna Parameters": "Antenna Parameters Plot",
-                "Antenna Parameters Table": "Antenna Parameters Table", "Eigenmode Table": "Eigenmode Table"}
+                "Antenna Parameters Table": "Antenna Parameters Table", "Eigenmode Table": "Eigenmode Table",
+                "Emission": "Emission", "Emission All Angles": "Emission All Angles", "Emission by Source": "Emission by Source",
+                "Emission Pattern": "Emission Pattern",
+                "Emission Angle": "Emission over Angle", "Emission Table": "Emission Table"}
 
 
 def _solution(d: Design, sol: str | None, fallback_sweep: bool = True) -> str:
@@ -1599,10 +1620,18 @@ def t_set_report(args):
             raise ToolError("A Fields report is a Rectangular plot or a Data Table")
         prefix = ("Fields Plot" if kind == "Rectangular" else "Fields Table") if fields else REPORT_KINDS[kind]
         name = name or _next_name({x.name for x in d.reports}, prefix)
-        sol = _solution(d, args.get("solution"), fallback_sweep=kind != "Eigenmode Table")
-        r = Report(name, kind, sol, [])
+        from ..model import emission_sweep
+        sol = args.get("solution") or (emission_sweep.solution(d, d.evaluator(ctx.proj)) if kind.startswith("Emission") else "")
+        sol = _solution(d, sol, fallback_sweep=kind != "Eigenmode Table")
+        r = Report(name, "Emission" if kind in ("Emission All Angles", "Emission by Source") else kind, sol, [])
         if fields:
             r.props.update(fields="1", port="1")
+        if kind.startswith("Emission"):
+            if not d.emissions:
+                raise ToolError("An emission report needs an emission setup (set_emission_setup)")
+            from ..model.emc import emission_report
+            r.traces, extra = emission_report(r.kind, {"Emission All Angles": "all", "Emission by Source": "sources"}.get(kind, ""), d)
+            r.props.update(emission=d.emissions[0].name, **extra)
         d.reports.append(r)
     elif args.get("kind") and args["kind"] != r.kind:
         raise ToolError(f"'{r.name}' is a {r.kind} report; delete it and create a new one to change the kind")
@@ -1616,6 +1645,7 @@ def t_set_report(args):
             ["dB(GainTotal)"] if r.kind in ("Radiation Pattern", "3D Polar Plot") else \
             ["dBsm(MonostaticRCSTotal)"] if r.kind.startswith("Monostatic") else \
             ["dB(PeakGain)", "dB(PeakRealizedGain)", "dB(PeakDirectivity)"] if r.kind.startswith("Antenna") else \
+            r.traces if r.kind.startswith("Emission") else \
             ["mag(ComplexMag_E)"] if r.kind == "Near Field Line" else [f"dB(S({i},1))" for i in range(1, n + 1)][:4]
     if created and fields and not r.traces:
         r.traces = [e.name for e in d.field_exprs][:1]
@@ -1646,6 +1676,45 @@ def t_set_report(args):
     return out
 
 
+def _site_field(args, ctx, fp, kind) -> dict:
+    """set_field_plot for the plots of a board in operation: EmissionPattern and NearMagneticField (gui/site_fields.py)."""
+    from types import SimpleNamespace
+    from ..gui import site_fields as SF
+    d, ev = ctx.des, ctx.des.evaluator(ctx.proj)
+    created = fp is None
+    if not created and kind not in (None, fp.quantity):
+        raise ToolError(f"'{fp.name}' is a {fp.quantity} plot; delete it and create a new one")
+    if created:
+        if kind == SF.EMISSION and not d.emissions:
+            raise ToolError("An EmissionPattern needs an emission setup (set_emission_setup)")
+        if kind == SF.MAGNETIC and not schema.is_planar(d):
+            raise ToolError("NearMagneticField needs a Planar MoM design with the board as drawn; otherwise plot Mag_H on a plane")
+        fp = FieldPlot(args.get("name") or _next_name({x.name for x in d.field_plots}, kind, ""), kind, _solution(d, args.get("solution")),
+                       props={p.name: p.default for p in SF.PROPS[kind]})
+        if kind == SF.EMISSION:
+            fp.props["emission"] = d.emissions[0].name
+        d.field_plots.append(fp)
+    elif args.get("solution"):
+        fp.solution = _solution(d, args["solution"])
+    known = {p.name: p for p in SF.PROPS[fp.quantity]}
+    for k, v in (args.get("attributes") or {}).items():
+        if k not in known:
+            raise ToolError(f"Unknown attribute '{k}' of {fp.quantity}: { {n: p.help or p.title for n, p in known.items()} }")
+        if known[k].choices and k == "side" and v not in known[k].choices:
+            raise ToolError(f"side must be one of {known[k].choices}")
+        if k == "emission" and v not in [e.name for e in d.emissions]:
+            raise ToolError(f"No emission setup '{v}'")
+        try:
+            fp.props[k] = SF.check(SimpleNamespace(evaluator=lambda: ev), k, _s(v))
+        except ValueError as e:
+            raise ToolError(f"{k}: {e}") from None
+    if args.get("new_name"):
+        fp.name = args["new_name"]
+    commit(ctx, f"field plot {fp.name}")
+    return {"name": fp.name, "created": created, "quantity": fp.quantity, "solution": fp.solution, "props": fp.props,
+            "note": "The plot is drawn in the Hertzon window (project tree > Field Overlays)."}
+
+
 def t_set_field_plot(args):
     from ..gui.fields import ATTR_DEFAULTS, quantities
     ctx = load(args)
@@ -1656,6 +1725,9 @@ def t_set_field_plot(args):
     created = fp is None
     eqs = [e.name for e in d.field_exprs]
     q = args.get("quantity")
+    from ..gui import site_fields as SF
+    if q in SF.KINDS or (fp is not None and fp.quantity in SF.KINDS):
+        return _site_field(args, ctx, fp, q)
     if q is not None and q not in QUANTITIES and q not in eqs:
         raise ToolError(f"quantity must be one of {QUANTITIES} or an equation of the design {eqs}")
     if created:
@@ -1848,7 +1920,7 @@ def t_validate(args):
     ctx = load(args)
     tess, errors = tessellate(ctx.proj, ctx.des, timeout=args.get("timeout_s"))
     sheets = None
-    if not errors:
+    if not errors and not schema.is_planar(ctx.des):     # what a tetrahedral mesh cannot follow, minutes for the copper of a whole board
         from . import geomworker as W
         from .protocol import cancelled
         limit = W.default_timeout() if args.get("timeout_s") is None else float(args["timeout_s"])
@@ -2521,6 +2593,9 @@ def t_get_results(args):
     setup = args.get("setup") or (d.setups[0].name if d.setups else None)
     if setup is None:
         raise ToolError("No setup")
+    if args.get("kind") == "emission" and not args.get("setup"):     # the setup whose sweep has the far fields
+        from .tools_emc import solved
+        setup = (solved(ctx) or (setup,))[0]
     out = _out_dir(ctx, setup)
     st = ResultStore(out)
     sols = st.solutions()
@@ -2662,6 +2737,9 @@ def t_get_results(args):
         return _status(ctx, setup)
     if kind == "ports":
         return _port_modes(st, sols, args)
+    if kind == "emission":
+        from .tools_emc import emission_result
+        return emission_result(ctx, st, ev, args.get("emission_setup"), args.get("solution"), int(args.get("max_points", 10)))
     if kind in ("farfield", "rcs"):
         sph = args.get("sphere") or (d.spheres[0].name if d.spheres else None)
         if sph is None:
@@ -2695,7 +2773,7 @@ def t_get_results(args):
                 "efficiency": _efficiency_with_q(q, fq, _sweep_solution(st, sols)),
                 "cuts": [_cut(q, qty, ph, to_db, n) for ph in args.get("phi_cuts", [0, 90])],
                 "unit": "dBi" if qty.startswith(("Gain", "Dir", "Realized")) else "dB"}
-    raise ToolError("kind must be summary, sparameters, impedance, efficiency, convergence, ports, farfield or rcs")
+    raise ToolError("kind must be summary, sparameters, impedance, efficiency, convergence, ports, farfield, rcs or emission")
 
 
 # ------------------------------------------------------------------------------------------------
@@ -3054,7 +3132,7 @@ TOOLS = [
                                                          "static_boundaries", "static_excitations", "dc_excitations",
                                                          "static_setup", "magnetostatic_boundaries", "magnetostatic_excitations",
                                                          "magnetostatic_setup",
-                                                         "design_settings", "far_field_sphere", "coordinate_system",
+                                                         "design_settings", "far_field_sphere", "emission_setup", "signal", "coordinate_system",
                                                          "parametric", "optimization"]},
                   "kind": {"type": "string"}}, ["section"], False), t_get_schema, True),
     Tool("list_materials", "Materials of the project and the system library.",
@@ -3100,7 +3178,7 @@ TOOLS = [
                   "kind": {"type": "string"}, "props": OBJ, "check": {"type": "boolean"}}, ["kind"]),
          t_add_operation),
     Tool("delete", "Delete objects (with their consumed tools), boundaries, excitations, mesh operations, "
-         "setups, sweeps, far-field spheres, coordinate systems, equations, functions, reports, field plots, "
+         "setups, sweeps, far-field spheres, emission setups, coordinate systems, equations, functions, reports, field plots, "
          "parametric setups or optimizations by name.",
          _schema({"names": {"type": "array", "items": {"type": "string"}}, "setup": {"type": "string"}},
                  ["names"]), t_delete),
@@ -3183,7 +3261,9 @@ TOOLS = [
                   "open": {"type": "boolean", "description": "open the report as a tab in the Hertzon window"}}),
          t_set_report),
     Tool("set_field_plot", "Create or change a field plot (Mag_E, Vector_E, Mag_H, Mag_Jsurf, Vector_J ... or a "
-         "field equation) on objects, faces or a cut plane; drawn in the window.",
+         "field equation) on objects, faces or a cut plane; drawn in the window. A board with signals: EmissionPattern (µV/m in all "
+         "directions around the model) and NearMagneticField (dBµA/m some mm over a Planar MoM board), set through attributes "
+         "(freq, source, height, side, relief, emission ...).",
          _schema({"name": {"type": "string"}, "quantity": {"type": "string"},
                   "solution": {"type": "string", "description": "'Setup1 : LastAdaptive' or a sweep with fields"},
                   "objects": {"type": "array", "items": {"type": "string"}}, "faces": FACES,
@@ -3255,10 +3335,13 @@ TOOLS = [
          "mismatch x radiation efficiency, the limiting factor and Q_Z), convergence, ports (wave port modes: label "
          "such as 'P1 M2 (TE10-like, beta 72.3 rad/m)', beta, alpha, Zo, symmetry, image=true for mode pictures; and "
          "the stored field excitations), farfield (antenna parameters and pattern cuts; quantity GainTotal, DirTotal, "
-         "RealizedGainTotal ...), rcs (monostatic over frequency and bistatic cuts). With parametric=...: the "
+         "RealizedGainTotal ...), rcs (monostatic over frequency and bistatic cuts), emission (radiated emission of a board with "
+         "its signals at the test site of an emission setup: the peaks closest to the limit, max_points of them, there and in any direction; "
+         "set_signals and set_emission_setup come first). With parametric=...: the "
          "variations and their calculations; with optimization=...: best values, cost and the last evaluations.",
          _schema({"setup": {"type": "string"}, "kind": {"type": "string", "enum": ["summary", "sparameters", "impedance", "efficiency",
-                                                                                 "convergence", "ports", "farfield", "rcs"]},
+                                                                                 "convergence", "ports", "farfield", "rcs", "emission"]},
+                  "emission_setup": {"type": "string", "description": "kind=emission: default the first one"},
                   "image": {"type": "boolean", "description": "kind=ports: also a picture of every port mode"},
                   "solution": {"type": "string"}, "params": {"type": "array", "items": {"type": "string"}},
                   "frequencies": {"type": "array", "items": {"type": ["string", "number"]}},
@@ -3328,8 +3411,9 @@ TOOLS = [
 
 
 from .guides import TOOLS as _GUIDE_TOOLS  # noqa: E402
+from .tools_emc import TOOLS as _EMC_TOOLS  # noqa: E402
 from .tools_io import TOOLS as _IO_TOOLS  # noqa: E402
 from .tools_more import TOOLS as _MORE_TOOLS  # noqa: E402
 from .tools_post import TOOLS as _POST_TOOLS  # noqa: E402
 
-TOOLS += _GUIDE_TOOLS + _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS
+TOOLS += _GUIDE_TOOLS + _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS + _EMC_TOOLS

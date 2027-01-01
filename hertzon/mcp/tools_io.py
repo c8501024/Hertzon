@@ -3,13 +3,15 @@ copying and deleting designs, and the example projects."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
 from .protocol import Tool, ToolError
-from .tools import ROOT, S, Ctx, _abspath, _schema, commit, load
+from .tools import ROOT, S, Ctx, _abspath, _r, _schema, commit, load
 
 
 # ------------------------------------------------------------------------------------------------
@@ -95,13 +97,75 @@ def _stackup_summary(d) -> dict | None:
                        for L in st.layers]}
 
 
-def t_import_pcb(args):
-    from ..pcbimport import board as B
-    ctx = load(args)
+def _board_files(args) -> list[str]:
     paths = [_abspath(p) for p in args["files"]]
     missing = [p for p in paths if not Path(p).exists()]
     if missing:
         raise ToolError(f"Not found: {missing}")
+    return paths
+
+
+def _power_stage(st, imported: bool = False) -> dict:
+    """What the search for half bridges found, for an assistant. After the import, its ports are listed with the other ports."""
+    out = {"found": st.text(), "switching_nodes": {n: f"supply {a}, return {b}" for n, (a, b) in st.nodes.items()}}
+    if not imported:
+        out["nets"] = st.nets
+    lines = [f"{e.role} {e.part}{f' ({e.value})' if e.value else ''}: {e.nets[0]} to {e.nets[1]}, "
+             + (f"port {e.pads[0]} to {e.pads[1]}" if e.pads else f"NO port: {e.reason}") for e in st.elements if not (imported and e.pads)]
+    return {**out, **({"without_port" if imported else "elements": lines} if lines or not imported else {}), "notes": st.notes}
+
+
+def t_read_board(args):
+    """Parts, nets and the power stage of a board file, before anything is imported."""
+    from ..pcbimport import board as B
+    from ..pcbimport import power as PW
+    paths = _board_files(args)
+    try:
+        files, job, jn = B.load(paths)
+        pl = B.plan(files, job, jn)
+        wrong = [f"{f.name}: {f.error}" for f in files if f.error]
+        if wrong and not pl.copper_files():
+            raise ToolError("; ".join(wrong))
+        pads, names = pl.pads(), pl.net_names()
+        st = PW.find(pl)
+    except ToolError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise ToolError(f"The board cannot be read: {e}") from None
+    shape = pl.board_shape()
+    box = B.shapely.union_all(shape).bounds if shape else (0, 0, 0, 0)
+    out = {"board_mm": [_r(1e3 * (box[2] - box[0])), _r(1e3 * (box[3] - box[1]))], "copper_layers": len(pl.stackup.copper()), "notes": pl.notes + wrong}
+    if not pads:
+        return {**out, "note": "Gerber files have no parts and no nets. Ask for the KiCad board (.kicad_pcb) or an ODB++ job of the same board"}
+    some, only = [str(x).lower() for x in args.get("parts") or []], replace(pl, nets=[str(n) for n in args.get("nets") or []])
+    parts: dict = {}
+    for p in pads:
+        parts.setdefault((p.part, p.footprint), []).append(p)
+    if some or only.nets:
+        out["parts"] = {}
+        for (name, _), ps in parts.items():
+            if name.lower() in some or any(p.net and only.net_wanted(p.net) for p in ps):
+                at = [_r(1e3 * (sum(p.centre[i] for p in ps) / len(ps) - box[i])) for i in (0, 1)]
+                out["parts"].setdefault(name, []).append({**({"value": ps[0].value} if ps[0].value else {}), "layer": ps[0].layer,
+                                                          "at_mm": f"{at[0]:g}, {at[1]:g}", "pads": ", ".join(f"{p.id}: {p.net or 'no net'}" for p in ps[:80])})
+        if not out["parts"]:
+            raise ToolError(f"No such part or net. Nets: {', '.join(names[:60])}")
+        return out
+    out["nets"] = {"count": len(names), "ground": st.ground, "copper_mm2": {n: _r(1e6 * a, 3) for n, a in PW.copper_area(pl).most_common(12)}}
+    out["parts"] = " ".join(sorted({k for k, _ in parts}, key=lambda t: [int(q) if q.isdigit() else q for q in re.split(r"(\d+)", t)]))
+    out["power_stage"] = _power_stage(st)
+    out["next"] = ("import_pcb(files, power_stage=true) imports these nets with a port for each element, and gives the ports their signals. Ask the "
+                   "user if these are the switches and capacitors they mean. read_board(files, parts=[...] or nets=[...]) lists pads" if st.elements else
+                   "read_board(files, parts=[...] or nets=[...]) lists the pads of some parts, import_pcb(files, nets=[...], ports=[[\"Q1.1\", "
+                   "\"Q1.2\"], ...]) imports them with ports at the switches and capacitors")
+    return out
+
+
+def t_import_pcb(args):
+    from ..pcbimport import board as B
+    from ..pcbimport import power as PW
+    ctx = load(args)
+    paths = _board_files(args)
     seg = int(args.get("arc_segments") or B.G.DEFAULT_SEGMENTS)
     if not 8 <= seg <= 720:
         raise ToolError("arc_segments is 8 to 720 (straight segments per full circle)")
@@ -122,6 +186,15 @@ def t_import_pcb(args):
         if args.get("crop_mm"):
             x0, y0, x1, y1 = (float(v) * 1e-3 for v in args["crop_mm"])
             pl.crop = (pl.origin[0] + x0, pl.origin[1] + y0, pl.origin[0] + x1, pl.origin[1] + y1)
+        if args.get("power_stage"):
+            if not pl.pads():
+                raise ToolError("power_stage needs a KiCad board (.kicad_pcb) or an ODB++ job: Gerber files have no parts and nets")
+            pl.stage = PW.find(pl)
+            if not pl.stage.elements:
+                raise ToolError("; ".join(pl.stage.notes) + ". Choose nets and ports yourself, read_board shows the parts")
+            if pl.nets is None:
+                pl.nets = pl.stage.nets
+            pl.ports += [q for q in pl.stage.ports if q not in pl.ports]
         rep = B.build(ctx.proj, ctx.des, pl)
     except ToolError:
         raise
@@ -138,6 +211,9 @@ def t_import_pcb(args):
     rep.check_built(errors)
     return {"report": rep.lines, "warnings": rep.warnings, "not_loaded": rep.not_loaded, "notes": pl.notes,
             **({"ports": rep.ports, "ports_not_made": rep.ports_not_made} if pl.ports else {}),
+            **({"power_stage": _power_stage(pl.stage, imported=True), "next": "emc_test(standard=..., distance=...), then set_signals with the levels, edges and "
+                "frequency of the switches" if pl.stage.driven else "no switch has a port, see without_port. import_pcb again with ports=[[\"Q1.2\", \"Q1.3\"], ...] between two "
+                "pads of each switch, read_board(files, parts=[...]) lists them"} if pl.stage else {}),
             "files": [{"name": f.name, "kind": f.kind, **({"layer": f.layer} if f.layer else {}),
                        **({"error": f.error} if f.error else {})} for f in files],
             "stackup": _stackup_summary(ctx.des), **({"geometry_errors": errors} if errors else {})}
@@ -233,7 +309,9 @@ def t_list_examples(args):
         except (OSError, ValueError):
             des, notes = [], ""
         out.append({"name": f.stem, "designs": des, **({"notes": notes[:300]} if notes else {})})
-    return {"examples": out, "next": "open_example(name, path) copies one and opens it"}
+    boards = [{"name": f.stem, "file": str(f), **({"waveforms": str(w)} if (w := f.with_name(f"{f.stem}_Waveforms.csv")).exists() else {}),
+               "next": "read_board(files=[file]), then import_pcb"} for f in sorted(_examples_dir().glob("*.kicad_pcb"))]
+    return {"examples": out, **({"boards": boards} if boards else {}), "next": "open_example(name, path) copies one and opens it"}
 
 
 def t_open_example(args):
@@ -262,6 +340,14 @@ TOOLS = [
                   "plane": {"type": "string", "enum": ["XY", "YZ", "ZX"]},
                   "base": {"type": "string", "description": "file name base of the Gerber files"}},
                  ["kind", "path"]), t_export, True),
+    Tool("read_board", "Look into a KiCad board (.kicad_pcb) or an ODB++ job before importing it; changes nothing: size, layers, nets by copper "
+         "area, parts with values, pads and places (parts or nets choose some), and the power stage found in it: half bridges, their supply "
+         "capacitors and shunts with the pads for ports. For the emission of a power board: read_board, then import_pcb with "
+         "power_stage=true.",
+         _schema({"files": {"type": "array", "items": {"type": "string"}},
+                  "parts": {"type": "array", "items": {"type": "string"}, "description": "e.g. [\"Q1\", \"U3\"]: their pads and nets"},
+                  "nets": {"type": "array", "items": {"type": "string"}, "description": "the parts on these nets (* and ? as wildcards)"}},
+                 ["files"], False), t_read_board, True),
     Tool("import_pcb", "Import a PCB from a KiCad board (.kicad_pcb) or an ODB++ job (.tgz, .zip or its folder), both "
          "with nets, pads and their stackup, or from Gerber, Excellon and job files (files, folders or zip archives), "
          "which have no nets and pads. Prefer the .kicad_pcb of a KiCad board, then an ODB++ job, then Gerber. Made are the "
@@ -276,7 +362,9 @@ TOOLS = [
          "50 ohm lumped port down to the nearest copper of reference_net (default GND) below it. "
          "Two pads of a part as a pair, e.g. [\"C1.1\", \"C1.2\"], get a "
          "port across the gap between them instead. The result lists the ports with the pad edge they sit on, and the "
-         "pads without a port with the reason.",
+         "pads without a port with the reason. power_stage=true, for the emission of a power board: finds the half bridges, their "
+         "capacitors and shunts (read_board shows them), imports only their nets unless nets says otherwise, and makes the ports with "
+         "their signals; the levels and edges of the switches are still missing then (set_signals).",
          _schema({"files": {"type": "array", "items": {"type": "string"}},
                   "crop_mm": {"type": "array", "items": {"type": "number"}},
                   "arc_segments": {"type": "integer"},
@@ -286,6 +374,7 @@ TOOLS = [
                       {"type": "string"},
                       {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}]}},
                   "reference_net": {"type": "string"},
+                  "power_stage": {"type": "boolean"},
                   "timeout_s": {"type": "number", "description": "time limit of the copper check build (s)"}},
                  ["files"]), t_import_pcb),
     Tool("set_stackup", "PCB stackup of the design: a usual stack (copper_layers, thickness, material of the "

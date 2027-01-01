@@ -22,7 +22,7 @@ from .. import __version__
 from ..model import groups as G
 from ..model.duplicate import duplicate as duplicate_objects
 from ..model import schema
-from ..model.design import (Project, Design, Command, Assignment, FaceRef, Setup, Sweep, InfiniteSphere, Report,
+from ..model.design import (Project, Design, Command, Assignment, FaceRef, Setup, Sweep, EmissionSetup, InfiniteSphere, Report,
                             FieldPlot, circuit_setup, design_from_dict)
 from ..model.expr import LENGTH_UNITS, clean_length, clean_point
 from ..model.materials import is_conductor, normalize_color
@@ -528,6 +528,7 @@ class MainWindow(QMainWindow):
         hf.append(an.addAction("Add Frequency Sweep...", self.add_sweep))
         rad = m.addMenu("Radiation")
         rad.addAction("Insert Far Field Setup > Infinite Sphere...", self.add_sphere)
+        rad.addAction("Insert Emission Setup...", self.add_emission)
         hf.append(rad.menuAction())
         m.addSeparator()
         m.addAction(self.a_validate)
@@ -886,6 +887,12 @@ class MainWindow(QMainWindow):
         g = pg.group("Radiation")
         hf_rb.append(g)
         g.large("Far Field", "farfield", self.add_sphere, tip="Insert Far Field Setup > Infinite Sphere")
+        g.small("Emission", "farfield", self.add_emission,
+                tip="Insert Emission Setup (experimental): radiated emission of a board in operation at 3 m or 10 m against a limit "
+                    "line. The signals of the ports are in Edit Sources")
+        g.small("EMC Test", "farfield", self.emc_test,
+                tip="EMC Test (experimental): the standard, 3 m or 10 m and how the board lies on the table, with a picture of the "
+                    "test site; makes the emission setup and its reports")
         g = pg.group("Circuit")
         hf_rb.append(g)
         g.large("Create Circuit", "design", self.circuit_from_3d,
@@ -1308,6 +1315,7 @@ class MainWindow(QMainWindow):
         self.doc.geometryChanged.connect(self._sync_cs_combo)
         self.props.plotEdited.connect(self._plot_edited)
         self.props.sphereEdited.connect(self._redraw_patterns)
+        self.props.emissionEdited.connect(self._emission_edited)
         self.props.patternRequested.connect(self._pattern_requested)
         self.project_tree.itemSelectedData.connect(self._project_selected)
         self.project_tree.itemActivatedData.connect(self._project_activated)
@@ -1932,6 +1940,8 @@ class MainWindow(QMainWindow):
                 gone = not any(p.name == tgt[1] for p in des.field_plots)
             elif tgt[0] == "sphere":
                 gone = not any(s.name == tgt[1] for s in des.spheres)
+            elif tgt[0] == "emission":
+                gone = not any(e.name == tgt[1] for e in des.emissions)
             else:
                 gone = False
         except Exception:  # noqa: BLE001
@@ -2894,8 +2904,19 @@ class MainWindow(QMainWindow):
         self.example_menu.clear()
         for p in example_projects():
             self.example_menu.addAction(p.stem, lambda _=False, p=p: self.file_open(str(p), as_copy=True))
+        self.example_menu.addSeparator()
+        for p in sorted(EXAMPLES_DIR.glob("*.kicad_pcb")):
+            self.example_menu.addAction(f"{p.stem} (KiCad board, to import)...", lambda _=False, p=p: self.import_example(p))
         if self.example_menu.isEmpty():
             self.example_menu.addAction("(no examples installed)").setEnabled(False)
+
+    def import_example(self, path: Path) -> None:
+        """A shipped board file: the import with this file, in a new project of its name."""
+        if self.file_close():
+            self.doc.project.name = path.stem
+            self._update_title()
+            self.project_tree.rebuild()
+            self.import_pcb([str(path)])
 
     def _fill_recent(self) -> None:
         self.recent_menu.clear()
@@ -3704,7 +3725,7 @@ class MainWindow(QMainWindow):
                     lst.remove(a)
                     self.msgs.add("warning", f"'{a.name}' removed (its geometry was deleted)")
         for p in list(self.des.field_plots):
-            if p.plane or p.quantity == "RadiationField" or not (p.objects or p.faces):
+            if p.plane or p.quantity in ("RadiationField", "EmissionPattern", "NearMagneticField") or not (p.objects or p.faces):
                 continue
             p.objects = [o for o in p.objects if o not in objs]
             p.faces = [f for f in p.faces if f.obj not in objs]
@@ -4833,16 +4854,32 @@ class MainWindow(QMainWindow):
             return new_board(self.doc.project, self.des, frequency)
 
     def _check_board(self, s: Setup) -> None:
-        """Asks for the infinite board where a new setup cannot be solved as drawn, e.g. a large array at the
-        frequency just entered."""
+        """Asks for the infinite board, or the coarse mesh, where a new setup cannot be solved as drawn, e.g. a large array
+        at the frequency just entered."""
+        from ..solver.planar import TOO_LARGE
+        if s.props.get("MeshLevel") == "Coarse":
+            return
         try:
             board, why = self._new_board(self.doc.evaluator().freq(s.props["Frequency"]))
         except Exception:  # noqa: BLE001 - the frequency is checked with the setup
             return
-        if board == "Infinite" and QMessageBox.question(
-                self, "Planar Solution Setup", f"'As drawn' does not suit this board: {why}.\n\nSet Board to 'Infinite'?") \
-                == QMessageBox.Yes:
+        answer = self._ask_board(why, why.startswith(TOO_LARGE)) if board == "Infinite" else ""
+        if answer == "Infinite Board":
             s.props["Board"] = board
+        elif answer == "Coarse Mesh":
+            s.props["MeshLevel"] = "Coarse"
+
+    def _ask_board(self, why: str, coarse: bool) -> str:
+        """The button chosen for a board that does not suit 'As drawn': 'Infinite Board', 'Coarse Mesh' or 'Keep'."""
+        box = QMessageBox(QMessageBox.Question, "Planar Solution Setup", f"'As drawn' does not suit this board: {why}.", parent=self)
+        box.addButton("Infinite Board", QMessageBox.AcceptRole)
+        if coarse:
+            box.addButton("Coarse Mesh", QMessageBox.AcceptRole)
+            box.setInformativeText("Infinite Board: for the S-parameters of a board with a ground under all of it.\n"
+                                   "Coarse Mesh: for the emission, the currents and the inductances of the board as drawn.")
+        box.addButton("Keep", QMessageBox.RejectRole)
+        box.exec()
+        return box.clickedButton().text() if box.clickedButton() is not None else "Keep"
 
     def add_sweep(self, setup_name: str | None = None) -> None:
         if not self.des.setups:
@@ -4868,7 +4905,7 @@ class MainWindow(QMainWindow):
         from ..solver.ffquant import excited_quantities
         from .radiation import load
         st, ff, label, sph, setup = load(self.doc, "LastAdaptive", sphere)
-        return excited_quantities(st, self.des, ff, label, 0), sph, setup
+        return excited_quantities(st, self.des, ff, label, 0, ev=self.doc.evaluator()), sph, setup
 
     def antenna_parameters(self, sphere: str | None = None) -> None:
         """Radiation > Compute Antenna Parameters."""
@@ -4910,20 +4947,60 @@ class MainWindow(QMainWindow):
         """Plot Radiation Field: a 3D pattern on the model, listed under Field Overlays. ask False: with the
         default settings (Properties of the far field setup)."""
         from . import radiation
-        sphere = sphere or (self.des.spheres[0].name if self.des.spheres else "")
-        names = {p.name for p in self.des.field_plots}
-        i = 1
-        while f"RadiationField{i}" in names:
-            i += 1
-        fp = FieldPlot(f"RadiationField{i}", "RadiationField", radiation.resolve(self.doc, "LastAdaptive", sphere),
-                       props={"sphere": sphere, "trace": quantity or radiation.default_trace(self.des),
-                              **radiation.DEFAULTS})
+        fp = self._new_pattern(sphere, quantity)
         if ask and not radiation.edit_dialog(self, self.doc, fp, "Plot Radiation Field"):
             return
         self.doc.checkpoint()
         self.des.field_plots.append(fp)
         self.doc.commit("fields", geometry=False)
         self.show_field_plot(fp.name)
+
+    def _new_pattern(self, sphere: str | None, quantity: str | None):
+        from . import radiation
+        sphere = sphere or (self.des.spheres[0].name if self.des.spheres else "")
+        names = {p.name for p in self.des.field_plots}
+        i = 1
+        while f"RadiationField{i}" in names:
+            i += 1
+        return FieldPlot(f"RadiationField{i}", "RadiationField", radiation.resolve(self.doc, "LastAdaptive", sphere),
+                         props={"sphere": sphere, "trace": quantity or radiation.default_trace(self.des),
+                                **radiation.DEFAULTS})
+
+    def plot_site_field(self, kind: str, solution: str = "", ask: bool = True, **props) -> None:
+        """A plot of a board in operation on the model: the emission in all directions, or the magnetic field over the board."""
+        from . import site_fields as SF
+        why = SF.reason(self.doc, kind)
+        if why:
+            QMessageBox.information(self, "Plot", why)
+            return
+        names = {p.name for p in self.des.field_plots}
+        sols = SF.solutions(self.doc, kind)
+        fp = FieldPlot(next(f"{kind}{i}" for i in range(1, 999) if f"{kind}{i}" not in names), kind,
+                       solution or next((s for s in sols if not s.endswith("LastAdaptive")), sols[0] if sols else ""),
+                       props={**SF.default(self.doc, kind), **props})
+        if ask and not SF.edit_dialog(self, self.doc, fp, "Plot the Emission in 3D" if kind == SF.EMISSION else "Plot the Magnetic Field over the Board"):
+            return
+        self.doc.checkpoint()
+        self.des.field_plots.append(fp)
+        self.doc.commit("fields", geometry=False)
+        self.show_field_plot(fp.name)
+
+    def _modify_site_field(self, name: str) -> bool:
+        """The settings of such a plot; False: the plot is another one."""
+        from . import site_fields as SF
+        fp = next((p for p in self.des.field_plots if p.name == name and p.quantity in SF.KINDS), None)
+        if fp is None:
+            return False
+        new = copy.deepcopy(fp)
+        if SF.edit_dialog(self, self.doc, new, f"Modify {fp.name}"):
+            self.doc.checkpoint()
+            self.view.remove_overlay(fp.name)
+            if new.name in {p.name for p in self.des.field_plots if p is not fp}:
+                new.name = fp.name
+            fp.name, fp.solution, fp.props = new.name, new.solution, new.props
+            self.doc.commit("fields", geometry=False)
+            self.show_field_plot(fp.name)
+        return True
 
     def _pattern_requested(self, sphere: str) -> None:
         """Properties of a far field setup > Show on the model."""
@@ -4986,12 +5063,112 @@ class MainWindow(QMainWindow):
             self.des.spheres.append(sp)
             self.doc.commit("radiation", geometry=False)
 
+    def add_emission(self) -> None:
+        """Insert Emission Setup: the test site of an emission report."""
+        from .dialogs import edit_emission
+        if not schema.has_signals(self.des):
+            QMessageBox.information(self, "Emission Setup", "The emission needs a Modal or Planar MoM design with ports.")
+            return
+        names = {e.name for e in self.des.emissions}
+        es = EmissionSetup(next(f"Emission{i}" for i in range(1, 999) if f"Emission{i}" not in names))
+        snapshot = self.doc.project.to_dict()
+        if edit_emission(self, self.doc, es, new=True):
+            self.des.emissions.append(es)
+            self.doc.undo_stack.append(snapshot)
+            self.doc.commit("all", geometry=False)
+
+    def emc_test(self, name: str | None = None) -> None:
+        """Results > EMC Test: the standard, the distance and the board on the table; makes the emission setup and its reports, or
+        changes the setup of that name."""
+        from ..model.emission_sweep import prepare
+        from .dialogs import default_solver
+        from .emc_test import EmcTestDialog, setup_name
+        if not schema.has_signals(self.des) or not self.des.ports():
+            QMessageBox.information(self, "EMC Test", "The emission needs a Modal or Planar MoM design with ports.")
+            return
+        es = next((e for e in self.des.emissions if e.name == name), None)
+        dlg = EmcTestDialog(self, self.doc, es.props if es is not None else None, new=es is None)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        self.doc.checkpoint()
+        if es is None:
+            es = EmissionSetup(setup_name(dlg.props, {e.name for e in self.des.emissions}))
+            self.des.emissions.append(es)
+        es.props = dict(dlg.props)
+        added = prepare(self.doc.project, self.des, default_solver())[0] if dlg.sweep is not None and dlg.sweep.isChecked() else None
+        self.doc.commit("all", geometry=False)
+        made = []
+        for kind, angles in dlg.reports():
+            self.create_report(kind, quiet=True, props={"emission": es.name, **({"angles": angles} if angles else {})})
+            made.append(self.des.reports[-1].name)
+        self._emission_edited()
+        if made:
+            self.open_report(made[0])
+        self._emc_steps(added)
+        self._emission_edited()
+
+    def _emc_steps(self, added: Setup | None) -> None:
+        """What is still to do for an EMC test, one after the other: the signals of the ports, then the analysis."""
+        from ..model import emission_sweep, signals as SG
+        from .reports import emission_solution_list
+        if SG.check(self.des, self.doc.evaluator()):         # no signals yet, or the levels and edges of the switches of an imported board
+            self.edit_sources(signals=True)
+        for wrong in (SG.check(self.des, self.doc.evaluator()), emission_sweep.closed(self.des)):
+            if wrong:
+                self.msgs.add("warning", f"EMC Test: {wrong}")
+        st = added or emission_sweep.setup(self.des, self.doc.evaluator())
+        if st is None or (added is None and emission_solution_list(self.doc)):
+            return
+        if QMessageBox.question(self, "EMC Test", f"The reports show the emission once '{st.name}' is solved. Analyze it now?\n\n"
+                                "The signals can still be changed afterwards, without another solution.") == QMessageBox.Yes:
+            self.analyze([st.name])
+        else:
+            self.msgs.add("info", f"EMC Test: analyze '{st.name}', then the reports show the emission")
+
+    def _emission_edited(self) -> None:
+        for r in self.des.reports:
+            if r.kind.startswith("Emission") and r.name in self.report_tabs:
+                self.report_tabs[r.name].refresh()
+
+    def _plot_at(self, what: str, solution: str, f: float) -> None:
+        """At a frequency of an emission report: its 3D pattern on the model, or make it the solution frequency."""
+        from . import radiation
+        if what == "near":
+            self.plot_site_field("NearMagneticField", solution, ask=False, freq=f"{f / 1e6:.7g}MHz")
+            return
+        if what in ("angle", "cuts", "emission3d"):
+            tab = self.sender()
+            name = tab.report.props.get("emission", "") if getattr(tab, "report", None) is not None else ""
+            if what == "emission3d":
+                self.plot_site_field("EmissionPattern", solution, ask=False, freq=f"{f / 1e6:.7g}MHz", **({"emission": name} if name else {}))
+                return
+            self.create_report("Emission Angle" if what == "angle" else "Emission Pattern", props={"freq": f"{f / 1e6:.7g}MHz", **({"emission": name} if name else {})})
+            return
+        if what == "pattern":
+            fp = self._new_pattern(None, None)
+            fp.solution = solution
+            k = radiation.frequencies(self.doc, solution, fp.props["sphere"])
+            fp.props["freq"] = repr(min((x for _, x in k), key=lambda x: abs(x - f)))
+            fp.props["trace"] = "dB(rETotal)"
+            self.doc.checkpoint()
+            self.des.field_plots.append(fp)
+            self.doc.commit("fields", geometry=False)
+            self.show_field_plot(fp.name)
+            return
+        st = self.des.setup(solution.partition(":")[0].strip())
+        text = f"{round(f / 1e6, 3):g}MHz"
+        if QMessageBox.question(self, "Solution Frequency", f"Set the solution frequency of '{st.name}' to {text}? Currents and "
+                                "fields are stored at this frequency. The setup has to be analyzed again.") != QMessageBox.Yes:
+            return
+        self.doc.checkpoint()
+        st.props["Frequency"] = text
+        self.doc.commit("analysis", geometry=False)
+
     def solid_overlaps(self):
         """Exact check of overlapping model solids (model.validate.Overlap), None if it failed."""
         from ..kernel import occ as K
-        from ..model.validate import classify_overlaps
-        names = [o.name for o in self.des.live_objects() if o.model and o.history[0].kind != "CreateRegion"
-                 and o.name in self.doc.tess and self.doc.tess[o.name].dim == 3]
+        from ..model.validate import classify_overlaps, overlap_candidates
+        names = overlap_candidates(self.doc.project, self.des, self.doc.tess)
         from . import busy
         try:
             boxes = {n: self.doc.tess[n].bbox for n in names}
@@ -5039,7 +5216,10 @@ class MainWindow(QMainWindow):
         return False
 
     def sheet_placement(self):
-        """Sheets through conductors or ending inside solids (kernel.occ.sheet_placement), None if it failed."""
+        """Sheets through conductors or ending inside solids (kernel.occ.sheet_placement), None if it failed or if there is no
+        tetrahedral mesh that they would matter for."""
+        if schema.is_planar(self.des):
+            return None
         from ..kernel import occ as K
         from ..model.materials import is_conductor
         from . import busy
@@ -5976,7 +6156,7 @@ class MainWindow(QMainWindow):
         ff = bool(d.spheres) and (ports or pw)
         planar = schema.is_planar(d)
         return {"mom": planar, "modal": ports and stype == "Modal", "terminal": ports and stype == "Terminal",
-                "farfield": ff, "antenna": bool(d.spheres) and ports, "rcs": bool(d.spheres) and pw,
+                "emission": bool(d.emissions) and ports and schema.has_signals(d), "farfield": ff, "antenna": bool(d.spheres) and ports, "rcs": bool(d.spheres) and pw,
                 "near": bool(d.setups) and stype != "Eigenmode", "fields": bool(d.setups),
                 "eigen": bool(d.setups) and (stype == "Eigenmode" or any(s.eigen for s in d.setups))}
 
@@ -6044,6 +6224,20 @@ class MainWindow(QMainWindow):
             sub("Create Antenna Parameters Report", [
                 ("Rectangular Plot", lambda: self.create_report("Antenna Parameters")),
                 ("Data Table", lambda: self.create_report("Antenna Parameters Table"))], no_far)
+        if av and self.des.ports() and schema.has_signals(self.des):
+            a = QAction("EMC Test...", m)
+            a.setToolTip("Choose the standard, the measuring distance and how the board lies on the table; the reports follow")
+            a.triggered.connect(lambda *_: self.emc_test())
+            items.insert(0, a)
+        if av.get("emission"):
+            sub("Create Emission Report", [("As in the Test (Plot)", lambda: self.create_report("Emission")),
+                                           ("All Angles (Plot)", lambda: self.create_report("Emission", props={"angles": "all"})),
+                                           ("By Source (Plot)", lambda: self.create_report("Emission", props={"angles": "sources"})),
+                                           ("Over the Turntable Angle (Plot)", lambda: self.create_report("Emission Angle")),
+                                           ("By Direction (Polar Plot)", lambda: self.create_report("Emission Pattern")),
+                                           ("Highest Peaks (Table)", lambda: self.create_report("Emission Table"))], no_port)
+            sub("Plot on the Model", [("Emission in All Directions (3D)...", lambda: self.plot_site_field("EmissionPattern")),
+                                      ("Magnetic Field over the Board...", lambda: self.plot_site_field("NearMagneticField"))], no_port)
         if av.get("rcs"):
             sub("Create Monostatic RCS Report", [("Rectangular Plot", lambda: self.create_report("Monostatic RCS")),
                                                  ("Data Table", lambda: self.create_report("Monostatic RCS Table"))])
@@ -6097,6 +6291,14 @@ class MainWindow(QMainWindow):
             traces = ["dB(PeakGain)", "dB(PeakRealizedGain)", "dB(PeakDirectivity)"] if kind == "Antenna Parameters" \
                 else ["dB(PeakDirectivity)", "dB(PeakGain)", "dB(PeakRealizedGain)", "RadiationEfficiency",
                       "RadiatedPower", "AcceptedPower", "dB(FrontToBackRatio)", "dB(AxialRatioAtMax)"]
+        elif kind in ("Emission", "Emission Table", "Emission Angle", "Emission Pattern"):
+            from .reports import emission_report, emission_solution_list
+            from ..model import emission_sweep
+            esols = emission_solution_list(self.doc)
+            sol = esols[0] if esols else emission_sweep.solution(self.des, self.doc.evaluator()) or sol
+            props = dict(props or {})
+            traces, extra = emission_report(kind, props.pop("angles", ""), self.des)
+            props = {"emission": self.des.emissions[0].name if self.des.emissions else "", **extra, **(props or {})}
         elif kind == "Eigenmode Table":
             from .reports import eigen_solution_list
             esols = eigen_solution_list(self.doc)
@@ -6128,10 +6330,15 @@ class MainWindow(QMainWindow):
         prefix = {"Rectangular": "XY Plot", "Smith Chart": "Smith Chart", "Data Table": "Data Table",
                   "Radiation Pattern": "Radiation Pattern", "3D Polar Plot": "3D Polar Plot",
                   "Near Field Line": "Near Field", "Monostatic RCS": "Monostatic RCS",
-                  "Monostatic RCS Table": "Monostatic RCS Table", "Antenna Parameters": "Antenna Parameters Plot",
+                  "Monostatic RCS Table": "Monostatic RCS Table", "Antenna Parameters": "Antenna Parameters Plot", "Emission": "Emission",
+                  "Emission Table": "Emission Table", "Emission Angle": "Emission over Angle", "Emission Pattern": "Emission Pattern",
                   "Antenna Parameters Table": "Antenna Parameters Table", "Eigenmode Table": "Eigenmode Table"}[kind]
         if kind == "Radiation Pattern" and (props or {}).get("plot") == "Rectangular":
             prefix = "Far Field Plot"
+        if "EmissionAllAngles" in traces and kind == "Emission":
+            prefix = "Emission All Angles"
+        elif "Emission" in traces and kind == "Emission":
+            prefix = "Emission by Source"
         names = {r.name for r in self.des.reports}
         i = 1
         while f"{prefix} {i}" in names:
@@ -6167,6 +6374,7 @@ class MainWindow(QMainWindow):
         r = next(x for x in self.des.reports if x.name == name)
         w = ReportWindow(self.doc, r)
         w.changed.connect(lambda: setattr(self.doc, "dirty", True))
+        w.plotAt.connect(self._plot_at)
         self.report_tabs[name] = w
         self.tabs.addTab(w, name)
         self.tabs.setCurrentWidget(w)
@@ -6501,6 +6709,8 @@ class MainWindow(QMainWindow):
         if rf is not None:
             self._modify_radiation(rf)
             return
+        if self._modify_site_field(name):
+            return
         from .fieldplot_dialogs import FieldPlotDialog
         fp = next((p for p in self.des.field_plots if p.name == name), None)
         if fp is None:
@@ -6546,6 +6756,8 @@ class MainWindow(QMainWindow):
         rf = next((p for p in self.des.field_plots if p.name == name and p.quantity == "RadiationField"), None)
         if rf is not None:
             self._modify_radiation(rf)
+            return
+        if self._modify_site_field(name):
             return
         from .fieldplot_dialogs import PlotAttributesDialog
         if not any(p.name == name for p in self.des.field_plots):
@@ -6601,7 +6813,7 @@ class MainWindow(QMainWindow):
         self.hint.setText(info)
         # Animate acts on the selected plot; with none selected on a field plot rather than a radiation pattern
         kind = {p.name: p.quantity for p in self.des.field_plots}
-        plots = [n for n in reversed(shown or names) if n in self.view.overlay_actors and kind[n] != "Mesh"]
+        plots = [n for n in reversed(shown or names) if n in self.view.overlay_actors and kind[n] not in ("Mesh", "EmissionPattern", "NearMagneticField")]
         if not shown:
             plots.sort(key=lambda n: kind[n] == "RadiationField")
         if plots:
@@ -6669,6 +6881,17 @@ class MainWindow(QMainWindow):
             self.view.set_overlay(name, meshes)
             self._overlay_info[name] = info
             return True
+        if fp.quantity in ("EmissionPattern", "NearMagneticField"):
+            from . import site_fields
+            try:
+                meshes, info = self.run_post(f"Field plot '{name}'", lambda _p: site_fields.overlay(self.doc, fp))
+            except Exception as e:  # noqa: BLE001
+                if loud:
+                    self.msgs.add("error", f"{name}: {e}")
+                return False
+            self.view.set_overlay(name, meshes)
+            self._overlay_info[name] = info
+            return True
         try:
             meshes, info = self.run_post(f"Field plot '{name}'", lambda _p: F.make_overlay(
                 self.doc, snap, fp.quantity, fp.solution, int(fp.props.get("freq", 0)), int(fp.props.get("port", 1)),
@@ -6714,8 +6937,8 @@ class MainWindow(QMainWindow):
                 self.anim_bar.close_player()        # its frames show the old shape
             self._draw_field_plot(fp.name, loud=True)
 
-    def edit_sources(self) -> None:
-        """Edit Sources: post-processing magnitudes/phases and the incident wave field type."""
+    def edit_sources(self, _checked: bool = False, signals: bool = False) -> None:
+        """Edit Sources: post-processing magnitudes/phases and the incident wave field type. signals: opens with that tab."""
         from .dialogs import EditSourcesDialog
         from .terminal_dialogs import field_terminal_names
         from ..model import sources as SRC
@@ -6727,17 +6950,26 @@ class MainWindow(QMainWindow):
             return
         state = {"applied": None}
 
+        before = SRC.get(self.des, names) or SRC.defaults(self.des, names)
+
         def apply(sources, ftype):
-            if state["applied"] == (sources, ftype):
+            from ..model import signals as SG
+            signals = dlg.signals()
+            if state["applied"] == (sources, ftype, signals):
                 return
             if state["applied"] is None:
                 self.doc.checkpoint()      # one undo step for the whole dialog
-            state["applied"] = (sources, ftype)
-            self._apply_sources(sources, ftype)
+            state["applied"] = (sources, ftype, signals)
+            SG.set_(self.des, signals)
+            # only the signals were edited: the powers stay as if the dialog had never been opened
+            untouched = not self.des.settings.get("Sources") and signals is not None and sources == before
+            self._apply_sources(None if untouched else sources, ftype)
 
         from .terminal_dialogs import field_source_labels
         dlg = EditSourcesDialog(self, self.des, on_apply=apply, names=names, labels=field_source_labels(self.doc),
                                 project=self.doc.project)
+        if signals and dlg.signals_tab is not None:
+            dlg.tabs.setCurrentWidget(dlg.signals_tab)
         if dlg.exec() == QDialog.Accepted:
             apply(*dlg.values())
 
@@ -6798,7 +7030,7 @@ class MainWindow(QMainWindow):
         on = [p for p in self.des.field_plots if p.name in self.view.overlay_actors or p is fp]
         patterns = [p for p in on if p.quantity == "RadiationField"
                     and len(radiation.frequencies(self.doc, p.solution, p.props.get("sphere", ""))) > 1]
-        plots = [p for p in on if p.quantity not in ("Mesh", "RadiationField")]
+        plots = [p for p in on if p.quantity not in ("Mesh", "RadiationField", "EmissionPattern", "NearMagneticField")]
         if fp.quantity == "RadiationField":
             freqs = [f for _, f in radiation.frequencies(self.doc, fp.solution, fp.props.get("sphere", ""))]
             plots = [p for p in plots if len(F.solution_frequencies(self.doc, p.solution)) > 1]
@@ -6927,7 +7159,7 @@ class MainWindow(QMainWindow):
         # report, a field overlay, nothing) leave it empty; deselecting the item shown empties it too
         kind0 = data[0] if isinstance(data, tuple) and data else None
         if isinstance(data, list) or kind0 not in ("boundary", "excitation", "meshop", "setup", "sweep", "design",
-                                                   "fieldplot", "sphere"):
+                                                   "fieldplot", "sphere", "emission"):
             if data is not None or not self._props_shows_model():
                 self.props.clear()
         if isinstance(data, list):
@@ -6977,6 +7209,8 @@ class MainWindow(QMainWindow):
             self.props.show_field_plot(data[1])
         elif kind == "sphere":
             self.props.show_sphere(data[1])
+        elif kind == "emission":
+            self.props.show_emission(data[1])
         elif data == ("group", "Field Overlays"):
             self.show_overlays(None)
 
@@ -7016,6 +7250,17 @@ class MainWindow(QMainWindow):
                 self.doc.commit("radiation", geometry=False)
                 self._redraw_patterns(sp.name)
                 self.props.follow_plots()
+        elif kind == "emission":
+            from .dialogs import edit_emission
+            es = next(x for x in self.des.emissions if x.name == data[1])
+            snapshot, old = self.doc.project.to_dict(), es.name
+            if edit_emission(self, self.doc, es):
+                self.doc.undo_stack.append(snapshot)
+                for r in self.des.reports:
+                    if r.props.get("emission") == old:
+                        r.props["emission"] = es.name
+                self.doc.commit("radiation", geometry=False)
+                self._emission_edited()
         elif kind == "report":
             self.open_report(data[1])
         elif kind == "fieldplot":
@@ -7157,6 +7402,7 @@ class MainWindow(QMainWindow):
                 m.addAction("Clear Overlays", self.clear_overlays)
             elif g == "Radiation":
                 m.addAction("Insert Far Field Setup > Infinite Sphere...", self.add_sphere)
+                m.addAction("Insert Emission Setup...", self.add_emission)
             elif g == "Optimization" and self._is_circuit():
                 m.addAction("Add Optimization...", self.add_optimization)
             elif g == "Optimization":
@@ -7276,7 +7522,7 @@ class MainWindow(QMainWindow):
             m.addAction("Modify...", lambda: self.modify_field_plot(data[1]))
             m.addAction("Modify Attributes...", lambda: self.field_plot_attributes(data[1]))
             m.addSeparator()
-            if not any(p.name == data[1] and p.quantity == "Mesh" for p in self.des.field_plots):
+            if not any(p.name == data[1] and p.quantity in ("Mesh", "EmissionPattern", "NearMagneticField") for p in self.des.field_plots):
                 m.addAction("Animate", lambda: (setattr(self, "anim_plot", data[1]), self.toggle_animation()))
             m.addAction("Hide", lambda: self.hide_overlay(data[1]))
             m.addAction("Delete", self._delete_project_items)
@@ -7285,6 +7531,24 @@ class MainWindow(QMainWindow):
             m.addAction("Compute Antenna Parameters...", lambda: self.antenna_parameters(data[1]))
             m.addAction("Overlay 3D Pattern on Model", lambda: self.overlay_pattern(data[1]))
             m.addAction("Create Far Fields Report > 3D Polar Plot", lambda: self.create_report("3D Polar Plot"))
+            m.addSeparator()
+            m.addAction("Delete", self._delete_project_items)
+        elif kind == "emission":
+            m.addAction("Properties...", lambda: self._project_activated(data))
+            m.addAction("EMC Test (Picture)...", lambda: self.emc_test(data[1]))
+            m.addAction("Create Emission Report > As in the Test (Plot)",
+                        lambda: self.create_report("Emission", props={"emission": data[1]}))
+            m.addAction("Create Emission Report > All Angles (Plot)",
+                        lambda: self.create_report("Emission", props={"emission": data[1], "angles": "all"}))
+            m.addAction("Create Emission Report > By Source (Plot)",
+                        lambda: self.create_report("Emission", props={"emission": data[1], "angles": "sources"}))
+            m.addAction("Create Emission Report > By Direction (Polar Plot)",
+                        lambda: self.create_report("Emission Pattern", props={"emission": data[1]}))
+            m.addAction("Create Emission Report > Over the Turntable Angle (Plot)",
+                        lambda: self.create_report("Emission Angle", props={"emission": data[1]}))
+            m.addAction("Create Emission Report > Highest Peaks (Table)",
+                        lambda: self.create_report("Emission Table", props={"emission": data[1]}))
+            m.addAction("Edit Sources (Signals)...", self.edit_sources)
             m.addSeparator()
             m.addAction("Delete", self._delete_project_items)
         if not m.isEmpty():
@@ -7708,6 +7972,8 @@ class MainWindow(QMainWindow):
                 self.des.field_funcs = [f for f in self.des.field_funcs if f.split("(", 1)[0].strip() != d[1]]
             elif k == "sphere":
                 self.des.spheres = [s for s in self.des.spheres if s.name != d[1]]
+            elif k == "emission":
+                self.des.emissions = [e for e in self.des.emissions if e.name != d[1]]
             elif k == "optim":
                 self.des.optimetrics = [o for o in self.des.optimetrics if o.name != d[1]]
             elif k == "param":

@@ -38,6 +38,7 @@ from . import gerber as G
 from . import kicad as K
 from . import odbpp as O
 from . import ports as P
+from . import power as PW
 
 COPPER, PROFILE, DRILL, MASK, LEGEND, PASTE, OTHER, JOB = (
     "Copper", "Outline", "Drill", "Solder mask", "Legend", "Paste", "Other", "Job file")
@@ -302,6 +303,7 @@ class Plan:
     # pads that get a lumped port to the reference net (J1.1), and pairs with a port between them (C1.1, C1.2)
     ports: list[str | tuple[str, str]] = field(default_factory=list)
     reference: str = ""                                       # reference net of the ports; empty: GND when there is one
+    stage: PW.Stage | None = None                             # the power stage whose ports are chosen: they get signals as well
 
     def net_names(self) -> list[str]:
         """The nets of the copper, when the files tell them."""
@@ -642,6 +644,7 @@ def build(project, des, pl: Plan) -> Report:
     ox, oy = (round(v, 9) + 0.0 for v in pl.origin)      # nm grid: no -6e-18 in the report
     placed = P.place(pl)                                 # raises for an unknown pad: before anything is changed
     old_ports = _remove_previous(des)
+    alone = not des.objects and not des.setups
 
     # stackup, variables, coordinate systems, substrate in the board shape
     shape = _prepare(pl.board_shape(), ox, oy)
@@ -694,6 +697,14 @@ def build(project, des, pl: Plan) -> Report:
         polys = pl.copper(f)
         if clip is not None:
             polys = [q for p in polys for q in G.polygons_of(p.intersection(clip))]
+        ends = [Polygon(r.sheet) for r in placed if r.trim and not r.reason and r.pad.layer == k]
+        if ends:                                         # the copper ends where these ports begin
+            ends = shapely.union_all(ends)
+            polys = [q for p in polys for q in (G.polygons_of(p.difference(ends)) if p.intersects(ends) else [p])]
+        for r in placed:                                 # other copper under a part that bridges it
+            if r.clear and not r.reason and r.pad.layer == k:
+                gone, own = Polygon(r.clear), shapely.union(r.pad.shape, r.to.shape)
+                polys = [q for p in polys for q in (G.polygons_of(p.difference(gone)) if p.intersects(gone) and not p.intersects(own) else [p])]
         fixed: list[tuple[Polygon, str]] = []
         polys = _prepare(polys, ox, oy, fixed)
         group = f"{GROUP_PREFIX}{L.name}"
@@ -816,6 +827,8 @@ def build(project, des, pl: Plan) -> Report:
         rep.lines.append(f"Arcs and circles are made of {pl.segments} straight segments per full circle.")
 
     P.make(des, pl, placed, rep, [names[i] for i in cu_idx], lambda v: _fmt(v / u), copper_shapes)
+    if pl.stage is not None:
+        PW.finish(des, pl.stage, rep, alone)
     lost = [n for n in old_ports if n not in {e.name for e in des.excitations}]
     if lost:
         rep.warnings.append(f"Ports of the earlier import that this one does not make are removed: {', '.join(lost)}.")

@@ -1,0 +1,20 @@
+MotorController.kicad_pcb and MotorController_Emission.hzn
+
+The board is "BLDC Driver 4.6" (30 August 2014, revision A) by Benjamin Vedder:
+http://vedder.se/2015/01/vesc-open-source-esc/
+https://github.com/vedderb/bldc-hardware
+
+It is licensed under the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0), without warranties:
+https://creativecommons.org/licenses/by-sa/4.0/
+https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+What was changed for Hertzon:
+- MotorController.kicad_pcb: the board file under another name, saved in the format of KiCad 9. The board is as it was.
+- MotorController_Emission.hzn: made from it with Hertzon's PCB import. It has the copper of the power nets, a substrate with an
+  assumed stackup, ports at the switches, capacitors and shunts, and signals that were assumed for the example.
+- The pictures docs/tutorial/emc_motor_*.png of the documentation show this project.
+
+These files and pictures are adapted from the board. They are under the same licence, CC BY-SA 4.0, and not under the GPL of Hertzon.
+
+The author of the board has no part in this example and does not endorse it. Voltage, current, edges and frequency are assumed, so the
+computed emission says nothing about any product that is made with this board.

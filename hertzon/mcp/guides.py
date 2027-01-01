@@ -25,6 +25,7 @@ Before you design, tune or judge a design, read the guide that fits with design_
 - hf-design-loop: any RF design; what Hertzon offers, many variants at once, systems of parts, convergence
 - antenna-design: antennas and arrays; FEM or Planar MoM, feeds, bands, efficiency, typical knobs
 - circuit-first: filters, couplers, dividers, matching, amplifiers; circuit first, then a few 3D solves
+- emc-board: radiated emission of a power board against an EMC limit
 - results-check: before you trust or report numbers
 The most important points:
 - Standard structure: list_structures and create_structure build it complete; model by hand only what they lack.
@@ -88,7 +89,8 @@ def t_design_guide(args):
 TOOLS = [
     Tool("design_guide", "Hertzon's design know-how: read the guide that fits BEFORE you design, tune or judge a "
          "design. hf-design-loop (any RF design), antenna-design, circuit-first (filters, couplers, dividers, "
-         "matching, amplifiers), results-check (before you trust results). Without topic: the short version.",
+         "matching, amplifiers), emc-board (radiated emission of a power board), results-check (before you trust "
+         "results). Without topic: the short version.",
          {"type": "object", "properties": {"topic": {"type": "string", "enum": topics()}}, "required": []},
          t_design_guide, True, available=available),
 ]

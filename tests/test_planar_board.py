@@ -128,7 +128,7 @@ def test_window_gives_new_setups_a_board(monkeypatch):
             setattr(w, name, getattr(mw.MainWindow, name).__get__(w))
         return w
 
-    said, notes, answer = [], [], [mw.QMessageBox.Yes]
+    said, notes, answer = [], [], ["Infinite Board"]
     frequency = ["3GHz"]
 
     def edit(parent, doc, s, note=""):
@@ -137,17 +137,21 @@ def test_window_gives_new_setups_a_board(monkeypatch):
         return True
 
     monkeypatch.setattr(mw, "edit_setup", edit)
-    monkeypatch.setattr(mw.QMessageBox, "question", lambda parent, title, text: said.append(text) or answer[0])
     p, d = _microstrip()
     w = window(p, d)
+    w._ask_board = lambda why, coarse: said.append(why) or (answer[0] if coarse else "Keep")
     w.add_setup()
     assert d.setups[0].props["Board"] == "As drawn" and notes == [""] and said == []
     frequency[0] = "60GHz"                       # too large at the frequency entered: asks
     w.add_setup()
     assert d.setups[1].props["Board"] == "Infinite" and "unknowns at 60 GHz" in said.pop()
-    answer[0] = mw.QMessageBox.No
+    answer[0] = "Keep"
     w.add_setup()
-    assert d.setups[2].props["Board"] == "As drawn" and said.pop()
+    assert d.setups[2].props["Board"] == "As drawn" and d.setups[2].props["MeshLevel"] == "Fast" and said.pop()
+    answer[0] = "Coarse Mesh"
+    w.add_setup()
+    assert d.setups[3].props["Board"] == "As drawn" and d.setups[3].props["MeshLevel"] == "Coarse" and said.pop()
+    d.setups.pop()
     d.add_object("CreateBox", "Upper", material="sub", Position="-W/2,0,h", XSize="W", YSize="L/2", ZSize="h")
     w.add_setup()
     assert d.setups[3].props["Board"] == "Infinite" and "different outlines" in notes[-1] and said == []
@@ -344,6 +348,7 @@ def test_antenna_at_the_board_edge(tmp_path, monkeypatch):
     from hertzon.solver import farfield_post
     from hertzon.solver.planar import PlanarRun
     from hertzon.solver.results import ResultStore, results_dir
+    monkeypatch.setenv("HERTZON_MCP_MODE", "file")                          # no window that stays open after the test
     p, d = _inverted_f()
     d.setups[0].sweeps[0].props["SaveFarFields"] = "True"
     d.spheres.append(InfiniteSphere("Sphere", schema.defaults(schema.INFINITE_SPHERE)))
@@ -392,6 +397,48 @@ def test_antenna_at_the_board_edge(tmp_path, monkeypatch):
     assert not (tmp_path / "huygens_Sweep.npz").exists() and (tmp_path / "huygens_LastAdaptive.npz").exists()
 
 
+def test_more_frequencies_at_a_resonance(tmp_path):
+    """The resonance lies between the frequencies of the sweep. With the option the solver adds some there, enough for what lies between
+    them, and keeps those of the sweep. Far from the resonance nothing is added."""
+    from scipy.interpolate import CubicSpline
+    from hertzon.solver.keys import setup_key
+    from hertzon.solver.planar import PlanarRun, solve_model
+    p, d = _inverted_f()
+    st, grid = d.setups[0], np.linspace(1e9, 4e9, 7)
+    sw = st.sweeps[0].props
+    sw.update(Start="1GHz", Stop="4GHz", Count="7", SaveFarFields="True")
+    before = setup_key(st, d)
+    assert "Resonances" in {q.name for q in schema.sweep_props(d)} and "Resonances" not in {q.name for q in schema.SWEEP}
+    sw["Resonances"] = "False"
+    assert setup_key(st, d) == before                                       # sweeps of older files have the option off
+    sw["Resonances"] = "True"
+    assert setup_key(st, d) != before
+    PlanarRun(p, d, st, tmp_path).run()
+    r, h = np.load(tmp_path / "sparams_Sweep.npz"), np.load(tmp_path / "huygens_Sweep.npz")
+    f, S = r["freq"], r["S"][:, 0, 0]
+    assert set(grid) <= set(f) and (np.diff(f) > 0).all() and 12 < len(f) < 28
+    more = np.setdiff1d(f, grid)
+    assert (abs(more - 2.45e9) > 1e9).sum() <= 2
+    assert h["closer"][0] == 1 and [h[f"freq_{k}"][0] for k in range(len(f))] == list(f) and f"freq_{len(f)}" not in h
+    at = np.array([1.21e9, 1.9e9, 2.31e9, 2.37e9, 2.44e9, 2.58e9, 2.83e9, 3.3e9, 3.77e9])
+    want = solve_model(_read(p, d), 2.4e9, [("Sweep", at)])["Sweep"][1][:, 0, 0]
+    assert abs(CubicSpline(f, S)(at) - want).max() < 0.004
+    assert abs(CubicSpline(grid, S[np.searchsorted(f, grid)])(at) - want).max() > 0.2
+
+
+@pytest.mark.parametrize("level, advice", [("Fast", "Use the Mesh Level Coarse, a lower"), ("Coarse", "Use fewer nets or a part of the board (Import PCB")])
+def test_too_large_for_the_memory(monkeypatch, level, advice):
+    from hertzon_mom import boardmodel
+
+    from hertzon.solver import planar_board, sysmem
+    p, d = _inverted_f()
+    monkeypatch.setattr(boardmodel, "_free_memory", lambda: 3e8)
+    monkeypatch.setattr(sysmem, "free_memory", lambda: 3e8)
+    with pytest.raises(planar_board.PlanarError) as e:
+        planar_board.solve_board(_read(p, d), 2.4e9, [], level)
+    assert " unknowns need 0." in str(e.value) and "GB of memory, 0.3 GB are free. " + advice in str(e.value)
+
+
 def test_low_frequencies(monkeypatch):
     """Far below its resonance the inverted-F antenna is a loop of copper through the port. The higher the frequency, the closer the
     current flows along the loop and in the skin of the metal: the inductance falls a little, and the resistance grows."""
@@ -430,3 +477,27 @@ def test_install_check(capsys):
     from hertzon.solver.planar_tune import check
     assert check(str(EXAMPLES / "Microstrip.hzn")) == 0
     assert "board as drawn" in capsys.readouterr().out
+
+
+def test_vias_side_by_side_are_thinned_out_on_request():
+    from shapely.geometry import box
+    from hertzon.solver.keys import setup_key
+    from hertzon.solver.planar import PlanarModel, via_spacing
+    from hertzon.solver.planar_board import thin_vias
+    left, right = box(0, 0, 10e-3, 10e-3), box(10.1e-3, 0, 20e-3, 10e-3)          # two nets on top over one ground
+    m = PlanarModel(z=[0, 1e-3], layers=[], planes=[], metal={0: box(0, 0, 20e-3, 10e-3), 1: left.union(right)})
+    m.vias = [{"x": x * 1e-3, "y": y * 1e-3, "r": 2e-4, "n": 8, "from": 1, "to": 0, "name": f"v{x}{y}"}
+              for x in (1, 2, 3, 9.8, 10.4, 19) for y in (4, 5, 6)]
+    thin_vias(m, 2.5e-3)
+    xy = [(round(v["x"] * 1e3, 1), round(v["y"] * 1e3, 1)) for v in m.vias]
+    assert len(xy) < 9 and (19, 5) in xy
+    assert any(9 < x < 10 for x, _ in xy) and any(10 < x < 11 for x, _ in xy)     # near each other, not the same net
+    assert "18 vias thinned out" in m.notes[-1]
+    p, d = _inverted_f()
+    st = d.setups[0]
+    key = setup_key(st, d)
+    assert via_spacing(st, d.evaluator(p)) == 0
+    st.props["ViaSpacing"] = "3mm"
+    assert via_spacing(st, d.evaluator(p)) == pytest.approx(3e-3) and setup_key(st, d) != key
+    st.props.pop("ViaSpacing")
+    assert setup_key(st, d) == key
