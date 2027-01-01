@@ -32,23 +32,24 @@ def _run_dialog(app, w, monkeypatch, keys):
     from hertzon.gui.shortcut_edit import ShortcutEdit
     seen = {}
 
-    def drive():
-        dlg = next(d for d in app.topLevelWidgets() if isinstance(d, QDialog) and d.isVisible())
-        ed = dlg.findChildren(ShortcutEdit)[0]
-        ed.setFocus()
-        app.processEvents()
-        for k, mod in keys:
-            QTest.keyClick(ed, k, mod)
+    def drive(dlg):
+        try:
+            ed = dlg.findChildren(ShortcutEdit)[0]
+            ed.setFocus()
             app.processEvents()
-        seen["seq"] = ed.keySequence().toString()
-        if dlg.isVisible():          # the keys did not close it: close it so exec() returns
-            seen["open"] = True
-            dlg.reject()
+            for k, mod in keys:
+                QTest.keyClick(ed, k, mod)
+                app.processEvents()
+            seen["seq"] = ed.keySequence().toString()
+        finally:                         # also after an error: otherwise exec() never returns and the run hangs
+            if dlg.isVisible():          # the keys did not close it
+                seen["open"] = True
+                dlg.reject()
 
     orig = QDialog.exec
 
-    def exec_(self):
-        QTimer.singleShot(0, drive)
+    def exec_(self):                     # this dialog, not one that an earlier test left open
+        QTimer.singleShot(0, lambda: drive(self))
         seen["result"] = orig(self)
         return seen["result"]
 

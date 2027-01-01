@@ -745,7 +745,7 @@ class LineCalculatorDialog(QDialog):
                 e.setProperty("dim", p.key)
                 self.fields[p.key] = e
                 if p.model:                  # in the row of the roughness model: the window does not grow
-                    rough.addWidget(e, 1)
+                    rough.addWidget(e, 2 if p.key == "SurfaceRatio" else 3)
                     self._rough_fields.append((p.model, e))
                     continue
                 name = _label(p.label, "Key")
@@ -827,12 +827,21 @@ class LineCalculatorDialog(QDialog):
         self._analyze()
 
     def _show_rough(self, *_) -> None:
-        """Only the values of the chosen roughness model."""
-        chosen = self.fields["RoughnessModel"].text()
-        self._rough_name.setText("Roughness: radius, ratio" if chosen == LC.HURAY else "Surface roughness (RMS)")
-        self.fields["RoughnessModel"].setMinimumWidth(88 if chosen == LC.HURAY else 0)     # room for two values
-        for model, e in self._rough_fields:
-            e.setVisible(model == chosen)
+        """Only the values of the chosen roughness model. The window keeps its width: a field that is shown sets the
+        smallest width at once, so those of the other model and the old results must not count any more by then."""
+        model = self.fields["RoughnessModel"]
+        chosen = model.text()
+        two = chosen == LC.HURAY                                 # two values share the row with the model
+        self._rough_name.setText("Roughness: radius, ratio" if two else "Surface roughness (RMS)")
+        for of, e in self._rough_fields:
+            if of != chosen:
+                e.hide()
+        model.setMinimumWidth(72 if two else 0)                  # the width of its text
+        model.setMaximumWidth(72 if two else 16777215)           # Qt's "no limit"
+        self.table.parentWidget().layout().activate()
+        for of, e in self._rough_fields:
+            if of == chosen:
+                e.show()
 
     def eventFilter(self, obj, event):
         if isinstance(obj, QLineEdit) and event.type() in (QEvent.FocusIn, QEvent.FocusOut):

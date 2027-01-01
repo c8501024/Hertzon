@@ -167,19 +167,25 @@ For a 48 Ω microstrip line (W 0.21 mm) on 0.1 mm at 10 GHz this is 1.05 % more 
 impedance ωµ/β falls with it. Not included: the junctions
 of circuits (T, step, gap, cross) take the higher loss but not the inductance, and a *Via to Ground* is always smooth.
 
-**Compared with the 3D FEM**, for what the default Huray values add to smooth copper:
+**Compared with the 3D FEM**, for what the default Huray values add to smooth copper at 10 GHz. The values are those of the 3D
+FEM against the line model. The microstrip lines have about 50 Ω and copper of 35 µm; their ranges cover four to nine slightly
+different meshes:
 
 | Model | Added loss | Added phase |
 |---|---|---|
-| Rectangular waveguide WR90, 10 GHz | within 3 % | within 5 % |
-| Microstrip on 0.1 mm, 10 GHz, trace as a sheet | 3D 4 to 16 % higher | 3D 24 to 34 % higher: about 1.3 instead of 1.05 % of the phase of the line |
-| Microstrip on 0.254 and 0.508 mm, 10 GHz, trace as a sheet | 3D 13 and 14 % higher | 3D 25 % higher |
-| Microstrip on 0.1 mm, 10 GHz, trace as a solid 35 µm thick | 3D 20 to 24 % lower | 3D 16 to 21 % lower |
+| Rectangular waveguide WR90 | within 3 % | within 5 % |
+| Microstrip on 0.1 mm, trace as a sheet, after 2 passes | −6 to +14 % | +19 to +32 % |
+| the same after 6 passes | +6 to +13 % | +5 to +12 % |
+| Microstrip on 0.254 and 0.508 mm, trace as a sheet, after 2 passes | +7 to +11 % | +13 to +21 % |
+| the same after 6 passes | −2 to +6 % | −4 to +12 % |
+| Microstrip on 0.1 mm, trace as a solid, after 6 passes | −29 to −24 % | −24 to −9 % |
+| the same with elements of 20 µm on the trace | −5 to −2 % | within 1 % |
 
 The waveguide has no free edges. At those of a sheet the 3D FEM has a correction that is fitted to the loss, so a part of the
 error of the inductance stays. It gets smaller with a finer mesh, and is smaller than the usual mesh error of the phase
-([#933](https://github.com/c8501024/Hertzon/issues/933)). For a solid trace the likely reason is the mesh, which is coarse for
-the crowded current at the corners.
+([#933](https://github.com/c8501024/Hertzon/issues/933)). A solid trace has no such correction: the usual mesh is too coarse for
+the crowded current at its corners and gives too little loss, for smooth metal as well. A mesh operation *Length Based On
+Selection* on the trace, with about half the metal thickness, gives the loss of the line model.
 
 ## Accuracy
 
