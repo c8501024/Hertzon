@@ -23,7 +23,7 @@ the GitHub release notes.
   noise that covers the spectrum of the waveform. Edges and duty cycle count with the upper bound of their spectrum, since a gap in it can hide a
   resonance. Another signal needs no new solve. Field plots and patterns can show the board with these signals.
 - **PCB import, Find Power Stage:** finds the half bridges of a KiCad board or an ODB++ job with their supply capacitors and
-  shunts, chooses the nets that carry the power and makes the ports with their signals. Example board
+  shunts, chooses the nets that carry the power and makes the ports with their signals. Example boards
   `examples/BuckConverter.kicad_pcb` and `examples/MotorController.kicad_pcb` (**File > Open Example**).
 - **PCB import, ports between two pads:** more parts get one: with ground between their pads, right beside them, and with
   pins through the board. The report names what is simplified.

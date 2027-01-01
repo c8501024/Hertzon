@@ -191,8 +191,9 @@ def test_ringing_that_is_missing_is_a_light_red_area(window, monkeypatch, tmp_pa
     (red,), tab = area(shown("Emission Angle", freq="600MHz")), shown("Emission Angle", freq="1000MHz")          # a part of it, nothing any more
     assert 0 < float(red.get_label().split()[3]) < 20 and not area(tab) and "inging" not in tab.info.text()
     assert not any("inging" in h for h in tab._export_rows()[0])
-    head, rows = shown("Emission Table")._export_rows()
-    assert rows[0][head.index("Ringing [dB]")] == 30
+    tab = shown("Emission Table")
+    head, rows = tab._export_rows()
+    assert rows[0][head.index("Ringing [dB]")] == 30 and "around its frequency: over the limit if" in tab.info.text()        # no light red in a table
     result[0] = _solved()[0]                                 # the signals have their ringing now
     R._emissions.clear()
     tab = shown("Emission")

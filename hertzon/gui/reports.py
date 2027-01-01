@@ -847,6 +847,7 @@ class ReportWindow(QWidget):
             report.traces[:] = [explicit_magnitude(t) for t in report.traces]
         self._hidden: frozenset = frozenset()     # parts left out while a picture is saved
         self._has_solved = False
+        self._red = False                         # the light red area of a ringing is drawn
         self.markers: list[float] = [float(x) for x in report.props.get("markers", "").split(",") if x.strip()]
         self._migrated: list[str] = []          # removed functions of an old report changed on loading
         lay = QHBoxLayout(self)
@@ -2736,7 +2737,7 @@ class ReportWindow(QWidget):
     def _draw(self) -> None:
         """Draw the report into its figure, table or 3D view."""
         theme.style_plots()          # a library imported since the last drawing may have set other colours
-        self._has_solved = False
+        self._has_solved = self._red = False
         if self.report.kind in ("Radiation Pattern", "3D Polar Plot"):
             self._draw_ff()
         elif self.report.kind.startswith("Monostatic RCS"):
@@ -2988,7 +2989,8 @@ class ReportWindow(QWidget):
             colors.setdefault(tr, line.get_color())
             curves.append((tr + suffix, xs, y, target, line.get_color()))
         band = self._ringing_band([c[:3] for c in curves], data)
-        if band is not None:                    # under the curves, in the light red of a warning
+        self._red = band is not None
+        if self._red:                           # under the curves, in the light red of a warning
             name, xs, lo, hi = band
             most = (hi - lo).max() if "angle" in data else data["emission"]["ringing"]         # at the frequency of the report, or at any
             next(c[3] for c in curves if c[0] == name).fill_between(xs, lo, hi, color=theme.ink("#c0392b"), alpha=0.14, lw=0, zorder=1,
@@ -3089,7 +3091,7 @@ class ReportWindow(QWidget):
             if at is not None:
                 text += f" At the {len(at)} measured angle{'s' * (len(at) > 1)} (dots): {np.interp(at, a['Azimuth'], a['Emission']).max():.1f} dBµV/m."
             if a["Ringing"].max() > 0:
-                text += f" Light red: no ringing is entered, which can add about {a['Ringing'].max():.3g} dB at this frequency."
+                text += f" {'Light red: no' if self._red else 'No'} ringing is entered, which can add about {a['Ringing'].max():.3g} dB at this frequency."
             return theme.css(text)
         w = EM.worst(r, 1)
         out = f"{p['Distance']}, {p['Site'].lower()}, {r.get('harmonics', len(r['freq']))} harmonics of {1e-3 / r['period']:.5g} kHz. "
@@ -3107,7 +3109,7 @@ class ReportWindow(QWidget):
             m = w["MarginAllAngles"]
             out += f"All angles: {red.format('over', -m) if m < 0 else f'{m:.1f} dB'} at {w['freq'] / 1e6:.5g} MHz, elevation " \
                    f"{w['ElevationAllAngles']:.0f} deg, azimuth {w['AzimuthAllAngles']:.0f} deg. "
-        ring = ringing_text(r, " (light red)")
+        ring = ringing_text(r, " (light red)" if self._red else "")
         warn = "".join(f"<br><span style='color:#b36b00'>{n}</span>" for n in ([ring] if ring else []) + r["notes"])
         return theme.css(out + "Estimate for the board alone, no proof of compliance: cables and enclosure are not included." + warn)
 

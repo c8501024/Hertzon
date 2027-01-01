@@ -36,6 +36,9 @@ def test_signals_setup_and_report(server, board, tmp_path):  # noqa: F811
         "Low_side": {"Drive": "voltage", "DutyCycle": 40}})
     assert "problem" not in out and out["period_s"] == pytest.approx(1e-5)
     assert out["ports"]["C_link"] == {"Drive": "Passive", "C": "1uF"} and out["ports"]["Low_side"]["DutyCycle"] == "40"
+    for ring, stored in ((0, "0"), (None, "")):                 # there is none; nobody knows it (a light red area in the reports)
+        out = _call(server, "set_signals", project=board, ports={"Low_side": {"RingAmplitude": ring}})
+        assert out["ports"]["Low_side"]["RingAmplitude"] == stored
     assert "No port 'Gate'" in _call(server, "set_signals", True, project=board, ports={"Gate": {}})
     # a measured waveform; only the columns in use are stored
     (tmp_path / "sw.csv").write_text("Time (us),V(sw),V(g)\n" + "".join(

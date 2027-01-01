@@ -349,7 +349,7 @@ def _props_in(kind: str, plist: list, values: dict | None, base: dict | None = N
     for k, v in values.items():
         if k not in names:
             raise ToolError(f"{kind} has no property '{k}'. Properties: {sorted(names)}")
-        out[k] = _choice(kind, by_name[k], _s(v))
+        out[k] = "" if v is None and by_name[k].type != "choice" else _choice(kind, by_name[k], _s(v))        # null: empty; a choice may be "None"
     return out
 
 
