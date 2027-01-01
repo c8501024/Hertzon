@@ -8,9 +8,12 @@ frequency of a peak.
 not drawn are missing, and below about 200 MHz cables often radiate more than the board. Use it to compare layouts and to find
 the loop that radiates, before the measurement.
 
-Examples: `examples/HalfBridge_Emission.hzn`, with a [tutorial](TUTORIAL.md#20-radiated-emission-of-a-half-bridge),
-`examples/ThreeHalfBridges_Emission.hzn`, which shows how much each of three half bridges radiates, and
-`examples/BuckConverter.kicad_pcb`, a board to import.
+| Example | Shows | Memory, time |
+|---|---|---|
+| `HalfBridge_Emission.hzn` ([tutorial 20](TUTORIAL.md#20-radiated-emission-of-a-half-bridge)) | a drawn half bridge: signals, reports, all angles | 3 GB, 10 s |
+| `ThreeHalfBridges_Emission.hzn` ([20.6](TUTORIAL.md#206-three-half-bridges-which-one-radiates)) | how much each of three half bridges radiates | 4.3 GB, 25 s |
+| `BuckConverter_Emission.hzn`, `BuckConverter.kicad_pcb`, `BuckConverter_Waveforms.csv` ([20.7](TUTORIAL.md#207-from-a-board-file), [22 with an AI assistant](TUTORIAL.md#22-the-emc-check-with-an-ai-assistant)) | a small converter from its KiCad file, with curves of an oscilloscope to load (simulated) | 1.2 GB, 6 s |
+| `MotorController_Emission.hzn`, `MotorController.kicad_pcb` ([21](TUTORIAL.md#21-emc-check-of-a-motor-controller)) | a real board with three half bridges and four layers | 12 GB, 5 min |
 
 ## From the board file to the result
 
@@ -106,8 +109,8 @@ capacitor without a value, a duty cycle of 0.4 instead of 40 percent, or edges w
 **Spectrum: Envelope**, the default, is the upper bound of the spectrum of every edge. The spectrum of a straight edge has gaps at 1, 2, 3 ... /
 rise time: 40, 80, 120 MHz ... for 25 ns. If a resonance of the board falls into such a gap, it looks harmless, and the next transistor with an
 edge of 22.5 ns shows it. No real edge is exactly as straight and as long as the one entered, so the result must not rely on a gap. On a motor
-controller with 25 ns the envelope has 2.4 dB to the limit at a resonance at 287 MHz; the exact spectrum of the edge has 5.9 dB, and with 22.5 ns
-only 1.6 dB.
+controller ([tutorial 21](TUTORIAL.md#21-emc-check-of-a-motor-controller)) with 25 ns the envelope has 2.9 dB to the limit at a resonance at 287 MHz. The
+exact spectrum of the edge has 7.4 dB there, and with 22.5 ns only 2.0 dB.
 
 The duty cycle leaves gaps as well: at 50 % every second harmonic is zero, at 25 % every fourth, at 10 % every tenth. No converter keeps its duty
 cycle that exactly, so the plots show the upper edge of the harmonics: a line over dips that are narrower than about 1 MHz or a few harmonics.
@@ -116,20 +119,53 @@ Peaks stay as they are.
 *Exact* keeps all gaps, for a comparison with a calculation or a simulated waveform. The edges in the waveforms of a file are always taken as
 they are.
 
-**Ringing**: most half bridges ring after an edge, somewhere between 30 and 300 MHz, from the inductance of the loop and the capacitance of the
-switch that is off. The signals are fixed voltages and currents, so this ringing does not come out of the solution. Enter its size,
-frequency and decay for both switches, from an oscilloscope, a circuit simulation or a similar board. On the
-[example board](TUTORIAL.md#207-from-a-board-file) 20 percent at 150 MHz take 10 dB of the margin. Without any ringing the Signals and the
-reports say so. Above its own frequency the ringing of the trapezoid falls more slowly than a real one, so there it is on the safe side, often by
-10 dB and more. If only that takes the board over the limit, load the waveform and keep it instead of the trapezoid.
-
 **Switching frequency**: from 1 kHz up. Below about 20 kHz the reading depends on the edges and hardly on how often they come. For converters from
 1 MHz up the harmonics lie far apart, and only one or none may meet a narrow resonance: try duty cycles and frequencies a few percent beside yours
 as well, which needs no new solution. On the board of the motor controller they raise the level by up to 2 dB at 1 MHz and 4 dB at 2 MHz, on the
 example board by less than 1 dB. At 100 kHz the duty cycle changes the level by about 1 dB. A clock that varies on purpose (spread spectrum) counts
 with its mean frequency; a receiver usually shows less of it.
 
+### Ringing
+
+Most half bridges ring after an edge, because the inductance of the loop and the capacitance of the open switch are a resonant circuit. The signals
+are fixed voltages and currents, so this ringing does not come out of the solution. Take its size, frequency and decay from an oscilloscope, a
+circuit simulation or a similar board, and enter them for both switches:
+
+| Ringing | Meaning |
+|---|---|
+| empty, as in a new signal | not known: the reports show in light red what it can add |
+| 0 | there is none, as a measurement shows |
+| a value in percent of the step | it is part of the result |
+
+A loaded waveform contains its ringing, and **Trapezoid from Waveform** enters its values, or 0. Then there is no light red area. If only some of the
+switches are open, the area has only their part and is smaller.
+
+**The light red area** in the plots is 10 dB high. A ringing adds this around its own frequency and not everywhere at once, so the area shows
+every place where it could be. The line under the plot and the verdict of the EMC test name the ringing frequencies that would take the board over
+the limit. Hardly any half bridge rings above 500 MHz, so the area ends there. The picture shows a simulated half bridge with the same area:
+
+![Spectrum of a switch current with ringing](tutorial/emission_ringing.png)
+*24 V and 10 A, a loop of 8 nH. Black: the simulated current. Blue: a trapezoid with the same edges and no ringing.*
+
+10 dB are a typical value and not the worst case. 18 half bridges simulated in the time domain gave:
+
+| Half bridge | Rings at | Adds there |
+|---|---|---|
+| 14 with silicon MOSFETs, loops of 3 to 20 nH | 47 to 122 MHz | 6 to 17 dB in most of them. Up to 22 dB for a current of only 2 A, up to 26 dB with hardly any damping, nothing with very slow edges |
+| 4 with small fast transistors as of GaN, loops of 0.5 to 2 nH | 270 to 540 MHz | 8 to 23 dB |
+
+With silicon the ringing adds more than 10 dB only in a narrow part of the range, 1 to 6 percent of it, and from about three times its frequency on
+the real spectrum lies below the trapezoid without ringing. For another height change **Allowance for ringing** in the emission setup; 0 hides the area.
+
+On the [example board](TUTORIAL.md#207-from-a-board-file) a ringing of 20 percent at 150 MHz takes 10 dB of the margin. Above its own frequency the
+ringing of the trapezoid falls more slowly than a real one, so there it is on the safe side, often by 10 dB and more. An entered ringing therefore
+also raises a resonance of the board far above its frequency, which the light red area does not count. If only that takes the board over the limit,
+load the waveform and keep it instead of the trapezoid.
+
 ### Waveforms from an oscilloscope
+
+To try it, load `examples/BuckConverter_Waveforms.csv` into `BuckConverter_Emission.hzn`: a simulated measurement of the switch node and of the current
+of Q1.
 
 **Load Waveforms...** reads the CSV and text files of oscilloscopes and circuit simulators: with or without the time of every point,
 with decimal points or commas, with the header lines of the instrument. The last whole period of the file is used, and an empty
@@ -176,6 +212,7 @@ which. Right-click a peak in the report for the surface current or the pattern a
 
 - **Level**: the electric field in dBµV/m for horizontal and vertical polarization, the highest value over all azimuth angles and
   antenna heights.
+- **Light red area**: what a ringing can add that is not entered ([Ringing](#ringing)).
 - **Ground plane**: a metal floor with its reflection up to 1 GHz, the antenna between 1 and 4 m. Above 1 GHz the floor has
   absorbers and does not reflect. *Free space* has no floor at all, as a fully anechoic room.
 - **Receiver**: a bandwidth of 120 kHz, from 1 GHz on 1 MHz, read at every harmonic, at slow switching every 10 kHz. Harmonics that fall
@@ -283,7 +320,7 @@ cores of a server:
 | Buck converter of the example, 52 × 36 mm, 2 layers, nets of the power stage | 6 | 3,922 | 1.2 GB | 6 s |
 | Half bridge of the example, 60 × 40 mm, 2 layers | 3 | 2,399 | below 1 GB | 2 s |
 | Board with leaded parts, 160 × 99 mm, 2 layers, nets of the power stage | 3 | 7,523 | 2 GB | 20 s |
-| Motor controller, 38.5 × 65 mm, 4 full layers, nets of the power stage | 20 | 18,555 | 12 GB | 5 min |
+| Motor controller of the example, 38.5 × 65 mm, 4 full layers, nets of the power stage | 20 | 18,555 | 12 GB | 5 min |
 
 The first report of a solution takes some seconds more, 16 s for the motor controller. Another signal, distance or standard then takes 10 s.
 
@@ -310,7 +347,8 @@ vias.
 
 ## With an AI assistant
 
-Through [MCP](MCP.md) an assistant does the same: `read_board` shows the parts, the nets and the power stage of a board file, `import_pcb` with
+[Chapter 22 of the tutorial](TUTORIAL.md#22-the-emc-check-with-an-ai-assistant) shows a whole conversation. Through [MCP](MCP.md) an assistant does the
+same: `read_board` shows the parts, the nets and the power stage of a board file, `import_pcb` with
 `power_stage=true` imports it, `emc_test` makes the test of a standard and gives the verdict, `read_waveform` measures the file of an
 oscilloscope, and `set_signals` sets the levels and edges. The skill *emc-board* of the [plugin](../claude-plugin/README.md) tells the
 assistant what to ask you, since only you know the product, its use and the switching, and what to say about the limits of the result.

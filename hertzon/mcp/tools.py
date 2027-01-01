@@ -162,6 +162,7 @@ class _Session:
     procs: dict[str, subprocess.Popen] = {}
     tess: dict[str, tuple] = {}            # object key -> Tess (built in this process)
     designs: dict[str, str] = {}           # project path -> design worked on last (file mode)
+    emc_tests: dict[tuple, str] = {}       # (project path, design) -> emission setup of the last emc_test
 
 
 S = _Session()

@@ -23,6 +23,7 @@ class Prop:
     visible_if: tuple[str, str] | None = None   # (prop, value) or (prop, "!value")
     enabled_if: tuple[str, str] | None = None   # greyed out (bool shown unchecked) unless prop == value
     shown: dict[str, str] | None = field(default=None, compare=False)   # choices that the lists show with another text
+    empty: str = field(default="", compare=False)                       # what an empty value means, where it may be empty
 
     @property
     def title(self) -> str:
@@ -36,8 +37,8 @@ SOLVERS = ("Auto", "PARDISO", "SPARTA (GPU)", "SPARTA (CPU)", "PARDISO + SPARTA 
            "PARDISO + SPARTA sweep (GPU)", "Apple Accelerate", "MUMPS", "UMFPACK", "SuperLU")
 
 
-def P(name, type_, default="", label="", choices=(), tab="General", help="", visible_if=None, enabled_if=None, shown=None):
-    return Prop(name, type_, str(default), label, tuple(choices), tab, help, visible_if, enabled_if, shown)
+def P(name, type_, default="", label="", choices=(), tab="General", help="", visible_if=None, enabled_if=None, shown=None, empty=""):
+    return Prop(name, type_, str(default), label, tuple(choices), tab, help, visible_if, enabled_if, shown, empty)
 
 
 # Rotate / Sweep Around Axis: the axis and the centre are given in this coordinate system
@@ -817,7 +818,7 @@ SIGNAL: list[Prop] = [
       help="Time between the middles of the rising and the falling edge, in percent of the period"),
     P("RiseTime", "float", "10ns", label="Rise time (0 to 100 %)", visible_if=("Waveform", "Trapezoid")),
     P("FallTime", "float", "10ns", label="Fall time (0 to 100 %)", visible_if=("Waveform", "Trapezoid")),
-    P("RingAmplitude", "float", "", label="Ringing (% of the step)", visible_if=("Waveform", "Trapezoid"),
+    P("RingAmplitude", "float", "", label="Ringing (% of the step)", visible_if=("Waveform", "Trapezoid"), empty="not known",
       help="A decaying oscillation after both edges. 0: none, as a measurement shows. Empty: not known, and the emission reports show in light red "
            "what it can add"),
     P("RingFrequency", "freq", "150MHz", label="Ringing frequency", visible_if=("Waveform", "Trapezoid")),
@@ -833,9 +834,9 @@ SIGNAL: list[Prop] = [
     P("Group", "text", "", label="Belongs to",
       help="Ports with the same name here count as one source, such as the switches of one half bridge. The emission reports show how "
            "much each source radiates. Empty: the port alone"),
-    P("R", "float", "", help="Resistance in series; empty: none"),
-    P("L", "float", "", help="Inductance in series; empty: none"),
-    P("C", "float", "", help="Capacitance in series; empty: none (a short circuit at this place)"),
+    P("R", "float", "", help="Resistance in series; empty: none", empty="none"),
+    P("L", "float", "", help="Inductance in series; empty: none", empty="none"),
+    P("C", "float", "", help="Capacitance in series; empty: none (a short circuit at this place)", empty="none"),
 ]
 
 

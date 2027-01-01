@@ -20,6 +20,8 @@ def evaluate_display(prop: Prop, text: str, ev: Evaluator | None) -> tuple[str, 
     """Evaluated value as shown in the third column and whether it is valid."""
     if ev is None or prop.type in ("bool", "choice", "material", "text", "objects", "color"):
         return "", True
+    if prop.empty and not str(text).strip():
+        return prop.empty, True
     try:
         if prop.type == "length":
             if not str(text).strip():

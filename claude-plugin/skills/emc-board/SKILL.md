@@ -30,7 +30,7 @@ Ask in one message, and do not make values up. Where the user has none, propose 
 - A small converter beside it (the supply of the driver) gets ports without a signal. It switches at another frequency, and
   all signals of a run share one: copy the design or change the signals for a run of its own.
 - Emission needs *Board: As drawn*, which `emc_test()` sets, with `MeshLevel` Coarse for the copper of a real board.
-- Memory grows with the square of the copper: 38 x 65 mm with four full layers takes about 10 GB and 5 minutes on four
+- Memory grows with the square of the copper: 38 x 65 mm with four full layers takes about 12 GB and 5 minutes on four
   cores, twice the area four times as much. Import only the nets of the power stage (the default of `power_stage`) or a part
   of the board (`crop_mm`), but keep the capacitors of the supply and the ground around the switches.
 - Without a stackup in the file a usual one is assumed. The distance from the switches to the ground layer matters: ask.
@@ -49,9 +49,14 @@ Ask in one message, and do not make values up. Where the user has none, propose 
 - `read_waveform()` measures levels, edges and ringing in a file of an oscilloscope. Use the trapezoid it proposes, not the
   samples: noise of 8 bits looks like emission above 50 to 100 MHz, by up to 25 dB. Only if `looks_like` says that a trapezoid
   would miss some dB, use the samples. Take several points on an edge and a probe with a short ground lead.
-- Ringing raises the emission at its frequency by 10 dB and more, and it does not come out of the solution, since the signals
-  are fixed voltages and currents. Ask for its size, frequency and decay: a measured edge or a circuit simulation. Without it
-  the result looks too good, and the notes say so.
+- Ringing raises the emission around its frequency, typically by 10 dB and up to 25 dB when little damps it, and it does not come
+  out of the solution, since the signals are fixed voltages and currents. Ask for its size, frequency and decay: a measured edge
+  or a circuit simulation. `RingAmplitude` empty means not known, 0 that a measurement shows none; never enter 0 for a better
+  verdict. While it is empty, the reports have a light red area of 10 dB (`ringing_allowance`), each peak has
+  `margin_with_ringing_dB`, and the verdict names the ringing frequencies that would go over the limit. Half bridges with silicon
+  MOSFETs ring at about 50 to 120 MHz, those with GaN at 270 to 540 MHz: say if the named frequencies are in reach.
+- The trapezoid is an upper bound, also of the ringing: from about twice the ringing frequency on it is often 10 dB and more too
+  high. If only such a peak is over the limit, say so and compare with the samples up to `good_up_to_MHz`.
 - From a switching frequency of 1 MHz up, try three to five duty cycles and frequencies within 5 percent of the given ones and report the
   worst: the harmonics lie far apart and can miss a narrow resonance by some dB.
 

@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from .protocol import Tool, ToolError, progress
-from .tools import _out_dir, _r, _schema, load
+from .tools import S, _out_dir, _r, _schema, load
 
 
 def _signal_design(ctx):
@@ -364,7 +364,8 @@ def t_emc_test(args):
     ev = d.evaluator(ctx.proj)
     name, new = args.get("name"), _emc_props(args)
     es = next((x for x in d.emissions if x.name == name), None) if name else None
-    base = es or (d.emissions[-1] if d.emissions else None)
+    last = S.emc_tests.get((ctx.path, d.name))
+    base = es or next((x for x in d.emissions if x.name == last), d.emissions[-1] if d.emissions else None)
     if base is None and "Limit" not in new:
         raise ToolError("Which standard? It follows from the product, the class from where it is used: "
                         + "; ".join(emc.STANDARDS[k] for k in schema.LIMIT_USE) + "; None (no limit line). Ask the user when it is not clear, then "
@@ -373,13 +374,13 @@ def t_emc_test(args):
         new = {**{p.name: p.default for p in schema.EMISSION if p.name in ("ScanStart", "ScanStop", "HeightStep", "AngleStep", "AngleStart")}, **new}
     props = _emission_props(ctx, new, base.props if base else None)
     if es is None and not name:                         # the same test again, else a new one next to it
-        es = next((x for x in d.emissions if x.props == props), None)
+        es = base if base and base.props == props else next((x for x in d.emissions if x.props == props), None)
     created = es is None
     if created:
         es = EmissionSetup(name or emc.setup_name(props, {e.name for e in d.emissions}))
         d.emissions.append(es)
     changed = created or es.props != props
-    es.props = props
+    es.props, S.emc_tests[ctx.path, d.name] = props, es.name
     added = _add_analysis(ctx) if args.get("add_setup", True) else {}
     if changed or added:
         T.commit(ctx, f"EMC test {es.name}")

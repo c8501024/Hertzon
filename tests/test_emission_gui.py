@@ -38,6 +38,16 @@ def test_signals_tab(window):
     assert [tab.table.item(i, 1).text() for i in range(3)] == ["Passive", "Current", "Voltage"]
     before = SG.get(window.des)
     assert d.signals() == before                            # opened and accepted without a change: the same signals
+    # what may be empty says what that means, and nothing is red
+    means = {}
+    for row in range(3):
+        tab.table.selectRow(row)
+        grid = tab.grid.table
+        means |= {grid.item(r, 0).text(): grid.item(r, 2).text() for r in range(grid.rowCount()) if not (grid.item(r, 1) and grid.item(r, 1).text())
+                  and grid.item(r, 2)}
+        if row == 1:
+            assert means["Ringing (% of the step)"] == "not known"
+    assert not any("mpty expression" in x for x in means.values())
     d.close()
 
 

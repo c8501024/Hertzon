@@ -12,8 +12,11 @@ the GitHub release notes.
   picture of the test site), and Hertzon makes the setup and the reports: every harmonic as at the test site and in all directions,
   the level over the angle of the turntable, polar cuts, how much each source such as a half bridge radiates, and the highest peaks. The
   emission can be drawn in 3D around the model, and with Planar MoM the magnetic field some millimetres over the board. It is
-  an estimate for the board alone, without cables and enclosure, and no proof of compliance. Examples *HalfBridge_Emission* and
-  *ThreeHalfBridges_Emission*, tutorial section 20, [docs/EMISSION.md](docs/EMISSION.md).
+  an estimate for the board alone, without cables and enclosure, and no proof of compliance. Four example projects from a drawn half
+  bridge to a real motor controller, tutorial chapters 20 to 22, [docs/EMISSION.md](docs/EMISSION.md).
+- **Ringing that is not known:** most half bridges ring after an edge, which typically adds 10 dB around the frequency of the ringing. As long as
+  nobody has entered it, the reports show this as a light red area above the emission, and the verdict names the ringing frequencies that would
+  take the board over the limit. With a measured waveform the area is gone.
 - **Signals of the ports:** **Edit Sources > Signals** says what the ports are connected to in operation: voltages and currents
   of the switches as trapezoids with ringing, or capacitors with R, L and C. **Load Waveforms...** reads the files of the common
   oscilloscopes and circuit simulators and measures levels, edges, ringing and noise; **Trapezoid from Waveform** makes a signal without the
@@ -21,12 +24,13 @@ the GitHub release notes.
   resonance. Another signal needs no new solve. Field plots and patterns can show the board with these signals.
 - **PCB import, Find Power Stage:** finds the half bridges of a KiCad board or an ODB++ job with their supply capacitors and
   shunts, chooses the nets that carry the power and makes the ports with their signals. Example board
-  `examples/BuckConverter.kicad_pcb` (**File > Open Example**).
+  `examples/BuckConverter.kicad_pcb` and `examples/MotorController.kicad_pcb` (**File > Open Example**).
 - **PCB import, ports between two pads:** more parts get one: with ground between their pads, right beside them, and with
   pins through the board. The report names what is simplified.
 - **MCP, emission:** `read_board` looks into a board file, `import_pcb` takes `power_stage`, `emc_test` makes the test of a
   standard and gives the verdict, `read_waveform` measures an oscilloscope file, `set_signals` and `set_emission_setup` for the
-  details. The skill *emc-board* of the plugin tells the assistant what to ask and how to read the result.
+  details. The skill *emc-board* of the plugin tells the assistant what to ask and how to read the result, and
+  [chapter 22](docs/TUTORIAL.md#22-the-emc-check-with-an-ai-assistant) of the tutorial shows a whole conversation.
 - **Planar MoM, whole boards:** the mesh level *Coarse* for boards with all their copper; the setup option **Thin out vias closer than** solves only
   one of the vias that connect the same copper areas within a distance; the sweep option **More frequencies at narrow resonances** adds
   frequencies where the sweep would miss a resonance. All are off by default; *EMC Test...* sets them. hertzon-mom 0.3.8.

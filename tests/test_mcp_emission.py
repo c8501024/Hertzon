@@ -105,6 +105,9 @@ def test_emc_test_from_nothing_to_the_next_step(server, board, tmp_path):  # noq
     lab = _call(server, "emc_test", project=board, angles=4, antenna_heights=[1, 2, 3], first_angle=45, reports=False)
     assert lab["emission_setup"] == "EN_IEC_61000_6_4_3m_2" and lab["reports"] == []
     assert "4 angles (45, 135, 225, 315 deg)" in lab["test"] and "1 to 3 m high in steps of 1 m" in lab["test"]
+    # without arguments it is the test of the last call, not the last one of the list
+    for more in ({"standard": "EN 61000-6-4", "distance": 3}, {}):
+        assert _call(server, "emc_test", project=board, **more)["emission_setup"] == out["emission_setup"]
     # a standard is measured as it says again, not with the few angles of the last test
     fcc = _call(server, "emc_test", project=board, standard="FCC A", reports=False)
     assert "3 m away, 1 to 4 m high, board" in fcc["test"] and "one full turn" in fcc["test"]

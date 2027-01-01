@@ -39,6 +39,8 @@ The chat is **experimental**: check results before you rely on them, as you woul
 - *Make the substrate 0.8 mm thick and compare the bandwidth.*
 - *Why does the analysis not converge?*
 - *Build a hairpin filter at 5 GHz with 10 % bandwidth, first as a circuit, then check it in 3D.*
+- *Is the power board supply.kicad_pcb below the EMC limit? The oscilloscope file is beside it.* ([a whole
+  conversation](TUTORIAL.md#22-the-emc-check-with-an-ai-assistant))
 
 The assistant answers in the language you write in. Larger models handle whole designs; small local models suit clear,
 single steps.

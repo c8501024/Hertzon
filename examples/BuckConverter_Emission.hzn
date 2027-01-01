@@ -1,0 +1,1399 @@
+{
+ "name": "BuckConverter_Emission",
+ "designs": [
+  {
+   "name": "BuckConverter",
+   "units": "mm",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Planar MoM",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True",
+    "Signals": "{\"active\": false, \"Frequency\": \"200kHz\", \"ports\": {\"Q1_pad5_2\": {\"Drive\": \"Current\", \"Waveform\": \"Trapezoid\", \"Low\": \"0A\", \"High\": \"5A\", \"DutyCycle\": \"25\", \"RiseTime\": \"8ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"20\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"15ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"SW\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"Q2_pad5_2\": {\"Drive\": \"Voltage\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"25\", \"RiseTime\": \"8ns\", \"FallTime\": \"8ns\", \"RingAmplitude\": \"20\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"15ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"SW\", \"R\": \"\", \"L\": \"\", \"C\": \"\"}, \"R1_pad1_2\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"2mOhm\", \"L\": \"0.5nH\", \"C\": \"\"}, \"C3_pad1_2\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"100nF\"}, \"C2_pad1_2\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"10uF\"}, \"C1_pad1_2\": {\"Drive\": \"Passive\", \"Waveform\": \"Trapezoid\", \"Low\": \"0V\", \"High\": \"48V\", \"DutyCycle\": \"50\", \"RiseTime\": \"10ns\", \"FallTime\": \"10ns\", \"RingAmplitude\": \"\", \"RingFrequency\": \"150MHz\", \"RingDecay\": \"20ns\", \"Spectrum\": \"Envelope\", \"Column\": \"\", \"Delay\": \"0ns\", \"Group\": \"\", \"R\": \"5mOhm\", \"L\": \"0.8nH\", \"C\": \"10uF\"}}, \"data\": {}}"
+   },
+   "variables": {
+    "stk_F_Cu_t": "70um",
+    "stk_F_Cu_B_Cu_t": "1.44mm",
+    "stk_B_Cu_t": "70um",
+    "stk_F_Cu_z": "stk_F_Cu_B_Cu_t + stk_B_Cu_t",
+    "stk_F_Cu_B_Cu_z": "stk_B_Cu_t",
+    "stk_B_Cu_z": "0",
+    "stk_total": "stk_F_Cu_t + stk_F_Cu_B_Cu_t + stk_B_Cu_t",
+    "stk_F_Cu_zs": "stk_F_Cu_z",
+    "stk_B_Cu_zs": "stk_B_Cu_z + stk_B_Cu_t"
+   },
+   "objects": [
+    {
+     "name": "Sub_F_Cu_B_Cu",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "0,0,stk_F_Cu_B_Cu_z",
+        "XSize": "52",
+        "YSize": "36",
+        "ZSize": "stk_F_Cu_B_Cu_t"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Subtract",
+       "props": {
+        "Tools": "Via1,Via2,Via3,Via4,Via5,Via6,Via7,Via8,Via9,Via10,Via11,Via12,Via13,Via14,Via15,Via16,Via17,Via18,Via19,Via20,Via21",
+        "KeepOriginals": "True"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "stk_F_Cu_B_Cu",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8fb070",
+     "transparency": 0.6,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "Stackup",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "F_Cu_SW_1",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "15.525,10.15,0;16.475,10.15,0;16.475,10.435,0;20.8,10.435,0;20.8,5.924001,0;20.811206,5.87249,0;20.856961,5.819686,0;20.924,5.800001,0;24.276,5.800001,0;24.327511,5.811207,0;24.380315,5.856962,0;24.4,5.924001,0;24.4,16.8,0;26.842843,18.36342,0;26.880315,18.400823,0;26.9,18.467862,0;26.9,23.476,0;26.888794,23.527511,0;26.843039,23.580315,0;26.776,23.6,0;18.624,23.6,0;18.572489,23.588794,0;18.519685,23.543039,0;18.5,23.476,0;18.5,19.694389,0;18.511863,19.641462,0;18.558279,19.589238,0;18.625561,19.570399,0;18.692347,19.590926,0;18.737434,19.644302,0;18.747794,19.667766,0;18.827235,19.747207,0;18.930012,19.792587,0;18.955143,19.7955,0;20.244865,19.7955,0;20.269992,19.792585,0;20.372765,19.747206,0;20.452206,19.667765,0;20.497586,19.564988,0;20.500499,19.539864,0;20.5005,18.650135,0;20.497585,18.625009,0;20.452206,18.522235,0;20.372765,18.442794,0;20.360626,18.437434,0;20.316999,18.405203,0;20.287974,18.341647,0;20.297918,18.272489,0;20.343673,18.219685,0;20.410712,18.2,0;20.8,18.2,0;20.8,10.835,0;16.475,10.835,0;16.475,11.05,0;15.525,11.05,0;15.525,10.835,0;13.45,10.835,0;13.45,10.935,0;11.95,10.935,0;11.95,10.335,0;13.45,10.335,0;13.45,10.435,0;15.525,10.435,0",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "",
+        "HoleSegmentTypes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB F.Cu",
+     "orientation": "stk_F_Cu"
+    },
+    {
+     "name": "F_Cu_GND_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "0.6245,35.4995,0;0.572989,35.488294,0;0.520185,35.442539,0;0.5005,35.3755,0;0.5005,0.6245,0;0.511706,0.572989,0;0.557461,0.520185,0;0.6245,0.5005,0;51.3755,0.5005,0;51.427011,0.511706,0;51.479815,0.557461,0;51.4995,0.6245,0;51.4995,35.3755,0;51.488294,35.427011,0;51.442539,35.479815,0;51.3755,35.4995,0",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "1.047794,8.842235,0;1.002413,8.945013,0;0.9995,8.970144,0;0.9995,9.759869,0;1.002415,9.784994,0;1.047794,9.887766,0;1.072348,9.912319,0;1.100849,9.956666,0;1.105833,10.026358,0;1.072348,10.087681,0;1.047793,10.112236,0;1.002413,10.215013,0;0.999502,10.240118,0;0.9995,11.029869,0;1.002415,11.054994,0;1.047794,11.157766,0;1.072348,11.182319,0;1.100849,11.226666,0;1.105833,11.296358,0;1.072348,11.357681,0;1.047793,11.382236,0;1.002413,11.485013,0;0.9995,11.510144,0;0.9995,12.299869,0;1.002415,12.324994,0;1.047794,12.427766,0;1.127235,12.507207,0;1.230012,12.552587,0;1.255143,12.5555,0;2.744865,12.5555,0;2.769992,12.552585,0;2.872765,12.507206,0;2.952205,12.427766,0;2.958699,12.418286,0;2.959845,12.419072,0;2.997873,12.375185,0;3.064912,12.3555,0;5.2255,12.3555,0;5.277011,12.366706,0;5.329815,12.412461,0;5.3495,12.4795,0;5.34949,13.617497,0;5.328962,13.684283,0;5.275588,13.729367,0;5.177235,13.772794,0;5.097793,13.852236,0;5.052413,13.955013,0;5.0495,13.980144,0;5.0495,15.019869,0;5.052415,15.044994,0;5.097794,15.147766,0;5.177235,15.227207,0;5.280012,15.272587,0;5.305143,15.2755,0;6.294865,15.2755,0;6.319992,15.272585,0;6.422765,15.227206,0;6.502206,15.147765,0;6.547585,15.044991,0;6.550499,15.019864,0;6.5505,13.980135,0;6.547585,13.955009,0;6.502206,13.852235,0;6.422765,13.772794,0;6.322989,13.728728,0;6.270185,13.682973,0;6.2505,13.615934,0;6.2505,12.591548,0;6.255092,12.558116,0;6.292123,12.498866,0;6.355307,12.469042,0;6.424584,12.478113,0;6.480013,12.502587,0;6.505143,12.5055,0;8.094865,12.5055,0;8.119992,12.502585,0;8.222765,12.457206,0;8.302206,12.377765,0;8.347586,12.274988,0;8.350499,12.249864,0;8.3505,11.560135,0;8.347585,11.535009,0;8.302206,11.432235,0;8.227652,11.357681,0;8.199151,11.313334,0;8.194167,11.243642,0;8.227652,11.182319,0;8.302206,11.107765,0;8.347585,11.004991,0;8.350499,10.979864,0;8.3505,10.290135,0;8.347585,10.265009,0;8.302206,10.162235,0;8.227652,10.087681,0;8.199151,10.043334,0;8.194167,9.973642,0;8.227652,9.912319,0;8.302206,9.837765,0;8.347585,9.734991,0;8.350499,9.709864,0;8.3505,9.020135,0;8.347585,8.995009,0;8.302206,8.892235,0;8.222765,8.812794,0;8.119991,8.767415,0;8.094864,8.764501,0;6.505135,8.7645,0;6.480009,8.767415,0;6.377235,8.812794,0;6.311848,8.878181,0;6.291206,8.894815,0;6.224167,8.9145,0;3.06335,8.91449,0;2.996564,8.893963,0;2.960078,8.850769,0;2.958699,8.851714,0;2.952206,8.842235,0;2.872765,8.762794,0;2.769991,8.717415,0;2.744864,8.714501,0;1.255135,8.7145,0;1.230009,8.717415,0;1.127235,8.762794,0|27.461149,5.804199,0;27.443796,5.757669,0;27.440907,5.753811,0;27.427375,5.731005,0;27.425377,5.726627,0;27.392859,5.689101,0;27.387316,5.682222,0;27.379221,5.671407,0;27.369658,5.661845,0;27.363653,5.655395,0;27.331128,5.617857,0;27.327068,5.615249,0;27.306431,5.598619,0;26.201381,4.49357,0;26.184751,4.472933,0;26.182143,4.468873,0;26.144605,4.436348,0;26.138155,4.430343,0;26.128593,4.42078,0;26.117778,4.412685,0;26.110899,4.407142,0;26.073373,4.374624,0;26.068995,4.372626,0;26.046189,4.359094,0;26.042331,4.356205,0;25.995801,4.338852,0;25.987637,4.335471,0;25.942457,4.314836,0;25.937685,4.314151,0;25.911992,4.307593,0;25.907483,4.30591,0;25.857951,4.302368,0;25.849156,4.301422,0;25.835799,4.299501,0;25.822308,4.299501,0;25.813461,4.299186,0;25.763927,4.295642,0;25.759215,4.296667,0;25.732857,4.299501,0;17.267381,4.299501,0;17.240931,4.296648,0;17.236456,4.29567,0;17.186683,4.299193,0;17.177931,4.299501,0;17.164201,4.299501,0;17.151069,4.30139,0;17.142186,4.302342,0;17.092892,4.305829,0;17.088153,4.307593,0;17.062555,4.314116,0;17.057543,4.314836,0;17.012573,4.335373,0;17.004326,4.338785,0;16.958006,4.356021,0;16.953944,4.359057,0;16.931224,4.372525,0;16.926627,4.374624,0;16.889272,4.406991,0;16.882316,4.412592,0;16.871695,4.420531,0;16.861969,4.430242,0;16.855581,4.436186,0;16.817857,4.468873,0;16.815374,4.472736,0;16.798681,4.493434,0;13.767363,7.520158,0;13.762128,7.52509,0;13.698943,7.554913,0;13.629664,7.545841,0;13.519991,7.497415,0;13.494864,7.494501,0;11.905135,7.4945,0;11.880009,7.497415,0;11.777235,7.542794,0;11.697793,7.622236,0;11.652413,7.725013,0;11.6495,7.750144,0;11.6495,8.439869,0;11.652415,8.464994,0;11.697794,8.567766,0;11.772348,8.642319,0;11.800849,8.686666,0;11.805833,8.756358,0;11.772348,8.817681,0;11.697793,8.892236,0;11.652413,8.995013,0;11.6495,9.020144,0;11.6495,9.709869,0;11.652415,9.734994,0;11.697794,9.837766,0;11.772348,9.912319,0;11.800849,9.956666,0;11.805833,10.026358,0;11.772348,10.087681,0;11.697793,10.162236,0;11.652413,10.265013,0;11.6495,10.290144,0;11.6495,10.979869,0;11.652415,11.004994,0;11.697794,11.107766,0;11.772348,11.182319,0;11.800849,11.226666,0;11.805833,11.296358,0;11.772348,11.357681,0;11.697793,11.432236,0;11.652413,11.535013,0;11.649502,11.560118,0;11.6495,12.249869,0;11.652415,12.274994,0;11.697794,12.377766,0;11.777235,12.457207,0;11.880012,12.502587,0;11.905117,12.505498,0;13.494867,12.5055,0;13.523304,12.502201,0;13.563865,12.50419,0;13.625213,12.537631,0;16.413119,15.321552,0;16.429815,15.342257,0;16.4495,15.409296,0;16.4495,15.919869,0;16.452415,15.944994,0;16.497794,16.047766,0;16.577235,16.127207,0;16.680012,16.172587,0;16.705143,16.1755,0;17.694865,16.1755,0;17.719992,16.172585,0;17.822765,16.127206,0;17.910331,16.03964,0;17.916076,16.033135,0;17.97875,16.002253,0;18.048171,16.010158,0;18.087251,16.042058,0;18.089669,16.03964,0;18.177235,16.127207,0;18.280012,16.172587,0;18.305143,16.1755,0;18.816323,16.1755,0;18.842681,16.178334,0;18.904004,16.211819,0;19.063181,16.370996,0;19.079815,16.391638,0;19.0995,16.458677,0;19.0995,17.804149,0;19.098182,17.822183,0;19.068956,17.885647,0;19.010059,17.923236,0;18.94019,17.923016,0;18.909037,17.913761,0;18.856109,17.901897,0;18.789288,17.8945,0;18.624,17.8945,0;18.537928,17.906876,0;18.470889,17.926561,0;18.370813,17.977447,0;18.326091,18.019613,0;18.280325,18.072429,0;18.228824,18.160488,0;18.2261,18.164929,0;18.173296,18.210683,0;18.104137,18.220626,0;18.040584,18.191601,0;18.027571,18.180325,0;17.930658,18.123646,0;17.892452,18.112688,0;17.840941,18.101482,0;17.776,18.0945,0;1.624,18.0945,0;1.537928,18.106876,0;1.470889,18.126561,0;1.370813,18.177447,0;1.326081,18.219624,0;1.280325,18.272429,0;1.223644,18.369346,0;1.212688,18.407547,0;1.201483,18.459053,0;1.1945,18.524,0;1.1945,34.376,0;1.206877,34.462079,0;1.22656,34.52911,0;1.277445,34.629184,0;1.319623,34.673919,0;1.372428,34.719675,0;1.469345,34.776356,0;1.507546,34.787312,0;1.559052,34.798517,0;1.623991,34.8055,0;19.676,34.8055,0;19.762078,34.793123,0;19.82911,34.77344,0;19.929187,34.722553,0;19.973908,34.680388,0;20.019675,34.627571,0;20.076354,34.530658,0;20.087312,34.492452,0;20.098518,34.440941,0;20.1055,34.376,0;20.1055,27.296314,0;20.11152,27.258148,0;20.150883,27.200422,0;20.215206,27.173141,0;20.219993,27.172585,0;20.322765,27.127206,0;20.402206,27.047765,0;20.447586,26.944988,0;20.450499,26.919864,0;20.4505,25.880135,0;20.447585,25.855009,0;20.402206,25.752235,0;20.322765,25.672794,0;20.219991,25.627415,0;20.194864,25.624501,0;20.176758,25.624501,0;20.114158,25.60754,0;20.066226,25.556705,0;20.022553,25.470813,0;19.980375,25.42608,0;19.927571,25.380325,0;19.830658,25.323646,0;19.792452,25.312688,0;19.740941,25.301482,0;19.676,25.2945,0;18.3295,25.2945,0;18.277989,25.283294,0;18.225185,25.237539,0;18.2055,25.1705,0;18.2055,23.938218,0;18.214642,23.891488,0;18.25814,23.836809,0;18.324294,23.814327,0;18.392101,23.83118,0;18.469345,23.876356,0;18.507546,23.887312,0;18.559052,23.898517,0;18.623991,23.9055,0;26.776,23.9055,0;26.862078,23.893123,0;26.92911,23.87344,0;27.029187,23.822553,0;27.073908,23.780388,0;27.104672,23.744885,0;27.158484,23.708683,0;27.228292,23.705749,0;27.288605,23.741021,0;27.319623,23.773919,0;27.372428,23.819675,0;27.469341,23.876354,0;27.507546,23.887312,0;27.559052,23.898517,0;27.623991,23.9055,0;31.676,23.9055,0;31.762078,23.893123,0;31.82911,23.87344,0;31.929187,23.822553,0;31.97392,23.780375,0;32.019675,23.727571,0;32.076354,23.630658,0;32.087312,23.592452,0;32.098518,23.540941,0;32.1055,23.476,0;32.1055,20.024,0;32.093124,19.937928,0;32.073439,19.870889,0;32.022553,19.770813,0;31.980375,19.72608,0;31.927571,19.680325,0;31.830658,19.623646,0;31.792452,19.612688,0;31.740941,19.601482,0;31.676,19.5945,0;29.624499,19.5945,0;29.572987,19.583294,0;29.520183,19.537539,0;29.500499,19.470501,0;29.5005,18.650135,0;29.497585,18.625009,0;29.452206,18.522235,0;29.372765,18.442794,0;29.269991,18.397415,0;29.244864,18.394501,0;29.2245,18.394501,0;29.172989,18.383295,0;29.120185,18.33754,0;29.1005,18.270501,0;29.10051,17.346468,0;29.121037,17.279682,0;29.174412,17.234595,0;29.247765,17.202206,0;29.327206,17.122765,0;29.372585,17.019991,0;29.375499,16.994864,0;29.3755,16.005135,0;29.372585,15.980009,0;29.327206,15.877235,0;29.23964,15.789669,0;29.233121,15.78391,0;29.202249,15.72123,0;29.210165,15.65181,0;29.242058,15.61275,0;29.23964,15.610331,0;29.327206,15.522765,0;29.372586,15.419988,0;29.375499,15.394864,0;29.3755,14.405135,0;29.372585,14.380009,0;29.327206,14.277235,0;29.247765,14.197794,0;29.144991,14.152415,0;29.119864,14.149501,0;28.608676,14.149501,0;28.582318,14.146667,0;28.520995,14.113183,0;27.536814,13.129002,0;27.520185,13.108364,0;27.5005,13.041325,0;27.5005,6.067142,0;27.503332,6.040794,0;27.504359,6.036073,0;27.500816,5.986539,0;27.5005,5.977692,0;27.5005,5.964201,0;27.49858,5.950852,0;27.497633,5.942049,0;27.494091,5.892517,0;27.492409,5.888008,0;27.48585,5.862315,0;27.485165,5.857543,0;27.464534,5.81237,0|29.423643,5.569346,0;29.412687,5.607547,0;29.401482,5.659053,0;29.394499,5.724,0;29.394499,11.076,0;29.406876,11.162079,0;29.426559,11.22911,0;29.47745,11.329193,0;29.519611,11.373909,0;29.572427,11.419675,0;29.66934,11.476354,0;29.707545,11.487312,0;29.759051,11.498517,0;29.82399,11.5055,0;37.3705,11.5055,0;37.422011,11.516706,0;37.474815,11.562461,0;37.4945,11.6295,0;37.4945,12.904167,0;37.491666,12.930525,0;37.458181,12.991848,0;37.397793,13.052236,0;37.352413,13.155013,0;37.349502,13.180118,0;37.3495,14.519869,0;37.352415,14.544994,0;37.397794,14.647766,0;37.458181,14.708152,0;37.474815,14.728794,0;37.4945,14.795833,0;37.4945,14.975998,0;37.506877,15.062079,0;37.52656,15.12911,0;37.577445,15.229184,0;37.619612,15.273909,0;37.672428,15.319675,0;37.769345,15.376356,0;37.807546,15.387312,0;37.859052,15.398517,0;37.923991,15.4055,0;49.676,15.4055,0;49.762078,15.393123,0;49.82911,15.37344,0;49.929187,15.322553,0;49.973908,15.280388,0;50.019675,15.227571,0;50.076354,15.130658,0;50.087312,15.092452,0;50.098518,15.040941,0;50.1055,14.976,0;50.1055,5.724,0;50.093124,5.637928,0;50.073439,5.570889,0;50.022553,5.470813,0;49.980375,5.42608,0;49.927571,5.380325,0;49.830658,5.323646,0;49.792452,5.312688,0;49.740941,5.301482,0;49.676,5.2945,0;29.823999,5.2945,0;29.737927,5.306876,0;29.670888,5.326561,0;29.570812,5.377447,0;29.52609,5.419613,0;29.480324,5.472429,0",
+        "HoleSegmentTypes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB F.Cu",
+     "orientation": "stk_F_Cu"
+    },
+    {
+     "name": "F_Cu_ISNS_3",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "31.780315,19.956961,0;31.8,20.024,0;31.8,23.476,0;31.788794,23.527511,0;31.743039,23.580315,0;31.676,23.6,0;27.624,23.6,0;27.572489,23.588794,0;27.519685,23.543039,0;27.5,23.476,0;27.5,20.024,0;27.511206,19.972489,0;27.556961,19.919685,0;27.624,19.9,0;31.676,19.9,0;31.727511,19.911206,0",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "",
+        "HoleSegmentTypes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB F.Cu",
+     "orientation": "stk_F_Cu"
+    },
+    {
+     "name": "F_Cu_VIN_4",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "19.727511,25.611206,0;19.780315,25.656961,0;19.8,25.724,0;19.8,25.925,0;20.15,25.925,0;20.15,26.875,0;19.8,26.875,0;19.8,34.376,0;19.788794,34.427511,0;19.743039,34.480315,0;19.676,34.5,0;1.624,34.5,0;1.572489,34.488794,0;1.519685,34.443039,0;1.5,34.376,0;1.5,18.524,0;1.511206,18.472489,0;1.556961,18.419685,0;1.624,18.4,0;17.776,18.4,0;17.827511,18.411206,0;17.880315,18.456961,0;17.9,18.524,0;17.9,25.6,0;19.676,25.6,0",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "",
+        "HoleSegmentTypes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB F.Cu",
+     "orientation": "stk_F_Cu"
+    },
+    {
+     "name": "B_Cu_GND_1",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "0.572989,35.488294,0;0.520185,35.442539,0;0.5005,35.3755,0;0.5005,0.6245,0;0.511706,0.572989,0;0.557461,0.520185,0;0.6245,0.5005,0;51.3755,0.5005,0;51.427011,0.511706,0;51.479815,0.557461,0;51.4995,0.6245,0;51.4995,35.3755,0;51.488294,35.427011,0;51.442539,35.479815,0;51.3755,35.4995,0;0.6245,35.4995,0",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "48.036794,10.328177,0;48.24192,10.25167,0;48.291519,10.23317,0;49.405355098,8.4999961,0;48.291511523,6.766827357,0;46.252258088,7.060028356,0;45.671824,9.036798,0;45.719326,9.164157,0;45.76683,9.29152,0;46.708486638,10.233172258,0;48.036794,10.328177,0|5.536794,29.828177,0;5.74192,29.75167,0;5.791519,29.73317,0;6.905355098,27.9999961,0;5.791511523,26.266827357,0;3.752258088,26.560028356,0;3.171824,28.536798,0;3.219326,28.664157,0;3.26683,28.79152,0;4.208486638,29.733172258,0;5.536794,29.828177,0",
+        "HoleSegmentTypes": "Line,Line,Arc,Arc,Line,Line,Arc|Line,Line,Arc,Arc,Line,Line,Arc"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB B.Cu",
+     "orientation": "stk_B_Cu"
+    },
+    {
+     "name": "B_Cu_VIN_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "6.586311778,27.791158092,0;5.208841908,29.586311778,0;3.413688222,28.208841908,0;4.791158092,26.413688222,0;6.586311778,27.791158092,0",
+        "SegmentTypes": "Arc,Arc",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "",
+        "HoleSegmentTypes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB B.Cu",
+     "orientation": "stk_B_Cu"
+    },
+    {
+     "name": "Via1",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "15,2,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via2",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "28,2,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via3",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "49,19,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via4",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "35.5,21.2,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via5",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "23.8,26.6,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via6",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "36,33,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via7",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "35.5,22.8,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via8",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "23.8,33.4,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via9",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "23.8,29,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via10",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "49,2,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via11",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "34,19.8,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via12",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "42,26,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via13",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "39,18.7,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via14",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "2,2,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via15",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "43,18.7,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via16",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "7.3,6.6,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via17",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "23.8,31.4,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via18",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "2,16.6,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.2",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via19",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "5,3.5,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.8",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via20",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "5,28,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.8",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Via21",
+     "history": [
+      {
+       "kind": "CreateCylinder",
+       "props": {
+        "CenterPosition": "47.5,30,stk_B_Cu_zs",
+        "Axis": "Z",
+        "Radius": "0.8",
+        "Height": "stk_F_Cu_zs-stk_B_Cu_zs",
+        "NumberOfSegments": "0"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "copper",
+     "solve_inside": false,
+     "model": true,
+     "color": "#d8a040",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Vias",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Q1_P5_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "17.9,21.235,stk_F_Cu_zs;17.9,22.035,stk_F_Cu_zs;18.5,22.035,stk_F_Cu_zs;18.5,21.235,stk_F_Cu_zs",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "",
+        "HoleSegmentTypes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#e67e22",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Ports",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "Q2_P5_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "26.9,21.235,stk_F_Cu_zs;26.9,22.035,stk_F_Cu_zs;27.5,22.035,stk_F_Cu_zs;27.5,21.235,stk_F_Cu_zs",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "",
+        "HoleSegmentTypes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#e67e22",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Ports",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "R1_P1_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "31.8,21.1,stk_F_Cu_zs;31.8,22.9,stk_F_Cu_zs;32.1055,22.9,stk_F_Cu_zs;32.1055,21.1,stk_F_Cu_zs",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "",
+        "HoleSegmentTypes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#e67e22",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Ports",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "C3_P1_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "20.15,25.925,stk_F_Cu_zs;20.15,26.875,stk_F_Cu_zs;20.450499948,26.875,stk_F_Cu_zs;20.450499948,25.925,stk_F_Cu_zs",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "",
+        "HoleSegmentTypes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#e67e22",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Ports",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "C2_P1_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "19.8,27.65,stk_F_Cu_zs;19.8,30.35,stk_F_Cu_zs;20.1055,30.35,stk_F_Cu_zs;20.1055,27.65,stk_F_Cu_zs",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "",
+        "HoleSegmentTypes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#e67e22",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Ports",
+     "orientation": "stk_Board"
+    },
+    {
+     "name": "C1_P1_2",
+     "history": [
+      {
+       "kind": "CreatePolyline",
+       "props": {
+        "Points": "19.8,31.05,stk_F_Cu_zs;19.8,33.75,stk_F_Cu_zs;20.1055,33.75,stk_F_Cu_zs;20.1055,31.05,stk_F_Cu_zs",
+        "SegmentTypes": "",
+        "Closed": "True",
+        "Covered": "True",
+        "Holes": "",
+        "HoleSegmentTypes": ""
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#e67e22",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "PCB Ports",
+     "orientation": "stk_Board"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "Cu_F_Cu",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "True",
+      "Material": "copper",
+      "Conductivity": "58000000",
+      "Permeability": "1",
+      "RoughnessModel": "Hammerstad-Jensen",
+      "Roughness": "0um",
+      "NoduleRadius": "0.5um",
+      "SurfaceRatio": "2.9",
+      "UseThickness": "True",
+      "Thickness": "stk_F_Cu_t",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "F_Cu_SW_1",
+      "F_Cu_GND_2",
+      "F_Cu_ISNS_3",
+      "F_Cu_VIN_4"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Cu_B_Cu",
+     "kind": "Finite Conductivity",
+     "props": {
+      "UseMaterial": "True",
+      "Material": "copper",
+      "Conductivity": "58000000",
+      "Permeability": "1",
+      "RoughnessModel": "Hammerstad-Jensen",
+      "Roughness": "0um",
+      "NoduleRadius": "0.5um",
+      "SurfaceRatio": "2.9",
+      "UseThickness": "True",
+      "Thickness": "stk_B_Cu_t",
+      "TwoSided": "True"
+     },
+     "faces": [],
+     "objects": [
+      "B_Cu_GND_1",
+      "B_Cu_VIN_2"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "Q1_pad5_2",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "1",
+      "Impedance": "50ohm",
+      "IntegrationLine": "18.5,21.635,stk_F_Cu_zs;17.9,21.635,stk_F_Cu_zs",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "Q1_P5_2"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Q2_pad5_2",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "2",
+      "Impedance": "50ohm",
+      "IntegrationLine": "27.5,21.635,stk_F_Cu_zs;26.9,21.635,stk_F_Cu_zs",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "Q2_P5_2"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "R1_pad1_2",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "3",
+      "Impedance": "50ohm",
+      "IntegrationLine": "32.1055,22,stk_F_Cu_zs;31.8,22,stk_F_Cu_zs",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "R1_P1_2"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "C3_pad1_2",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "4",
+      "Impedance": "50ohm",
+      "IntegrationLine": "20.450499948,26.4,stk_F_Cu_zs;20.15,26.4,stk_F_Cu_zs",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "C3_P1_2"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "C2_pad1_2",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "5",
+      "Impedance": "50ohm",
+      "IntegrationLine": "20.1055,29,stk_F_Cu_zs;19.8,29,stk_F_Cu_zs",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "C2_P1_2"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "C1_pad1_2",
+     "kind": "Lumped Port",
+     "props": {
+      "PortNumber": "6",
+      "Impedance": "50ohm",
+      "IntegrationLine": "20.1055,32.4,stk_F_Cu_zs;19.8,32.4,stk_F_Cu_zs",
+      "PortParasitics": "None",
+      "PortInductance": "0nH",
+      "PortCapacitance": "0pF",
+      "DeembedDistance": "0mm"
+     },
+     "faces": [],
+     "objects": [
+      "C1_P1_2"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [],
+   "setups": [
+    {
+     "name": "EMC",
+     "props": {
+      "Enabled": "True",
+      "Frequency": "1GHz",
+      "Board": "As drawn",
+      "MeshLevel": "Coarse",
+      "ViaSpacing": "",
+      "SaveFields": "False",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "EMC",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Interpolating",
+        "Distribution": "Linear Count",
+        "Start": "30MHz",
+        "Stop": "1GHz",
+        "Step": "0.1GHz",
+        "Count": "98",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "True",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False",
+        "Resonances": "True"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "emissions": [
+    {
+     "name": "EN_55032_Class_B_3m",
+     "props": {
+      "Distance": "3m",
+      "Site": "Ground plane",
+      "TableHeight": "0.8m",
+      "ScanStart": "1m",
+      "ScanStop": "4m",
+      "AngleStep": "",
+      "AngleStart": "0deg",
+      "HeightStep": "",
+      "Up": "+Z",
+      "Limit": "EN 55032 Class B",
+      "LimitPoints": "",
+      "RingingAllowance": "10"
+     }
+    }
+   ],
+   "reports": [
+    {
+     "name": "Emission 1",
+     "kind": "Emission",
+     "solution": "EMC : EMC",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "Limit"
+     ],
+     "props": {
+      "emission": "EN_55032_Class_B_3m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Emission All Angles 1",
+     "kind": "Emission",
+     "solution": "EMC : EMC",
+     "traces": [
+      "EmissionAllAngles",
+      "Emission",
+      "Limit"
+     ],
+     "props": {
+      "emission": "EN_55032_Class_B_3m",
+      "xlog": "True",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Emission over Angle 1",
+     "kind": "Emission Angle",
+     "solution": "EMC : EMC",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "EmissionAllAngles",
+      "Limit"
+     ],
+     "props": {
+      "emission": "EN_55032_Class_B_3m",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Emission Pattern 1",
+     "kind": "Emission Pattern",
+     "solution": "EMC : EMC",
+     "traces": [
+      "Emission",
+      "Limit"
+     ],
+     "props": {
+      "emission": "EN_55032_Class_B_3m",
+      "trace:Limit": "{\"color\": \"#c0392b\", \"style\": \"Dashed\"}"
+     }
+    },
+    {
+     "name": "Emission Table 1",
+     "kind": "Emission Table",
+     "solution": "EMC : EMC",
+     "traces": [
+      "EmissionHorizontal",
+      "EmissionVertical",
+      "Limit",
+      "Margin",
+      "AntennaHeight",
+      "Azimuth",
+      "EmissionAllAngles",
+      "MarginAllAngles",
+      "ElevationAllAngles",
+      "AzimuthAllAngles",
+      "EmissionFullTurn",
+      "Ringing"
+     ],
+     "props": {
+      "emission": "EN_55032_Class_B_3m"
+     }
+    }
+   ],
+   "field_plots": [],
+   "coord_systems": [
+    {
+     "name": "stk_Board",
+     "kind": "Relative",
+     "reference": "Global",
+     "props": {
+      "Mode": "Axis/Position",
+      "Origin": "0,0,0",
+      "XAxis": "1,0,0",
+      "YPoint": "0,1,0",
+      "Phi": "0deg",
+      "Theta": "0deg",
+      "Psi": "0deg"
+     }
+    },
+    {
+     "name": "stk_F_Cu",
+     "kind": "Relative",
+     "reference": "stk_Board",
+     "props": {
+      "Mode": "Axis/Position",
+      "Origin": "0,0,stk_F_Cu_zs",
+      "XAxis": "1,0,0",
+      "YPoint": "0,1,0",
+      "Phi": "0deg",
+      "Theta": "0deg",
+      "Psi": "0deg"
+     }
+    },
+    {
+     "name": "stk_B_Cu",
+     "kind": "Relative",
+     "reference": "stk_Board",
+     "props": {
+      "Mode": "Axis/Position",
+      "Origin": "0,0,stk_B_Cu_zs",
+      "XAxis": "1,0,0",
+      "YPoint": "0,1,0",
+      "Phi": "0deg",
+      "Theta": "0deg",
+      "Psi": "0deg"
+     }
+    }
+   ],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "Buck converter from 48 V to 12 V, imported from BuckConverter.kicad_pcb with Find Power Stage. EMC test at 3 m. The edges and the ringing of the signals are estimated; BuckConverter_Waveforms.csv has simulated ones to load. Drawn for this example, not a tested design.",
+   "stackup": {
+    "layers": [
+     {
+      "name": "F.Cu",
+      "kind": "Copper",
+      "thickness": "70um",
+      "material": "copper",
+      "permittivity": "",
+      "loss_tangent": "",
+      "subtype": "",
+      "representation": "Sheet",
+      "fill": "",
+      "origin": {
+       "thickness": "file",
+       "material": "assumed"
+      },
+      "file_material": ""
+     },
+     {
+      "name": "F.Cu/B.Cu",
+      "kind": "Dielectric",
+      "thickness": "1.44mm",
+      "material": "FR4_epoxy",
+      "permittivity": "4.5",
+      "loss_tangent": "0.02",
+      "subtype": "Core",
+      "representation": "Sheet",
+      "fill": "",
+      "origin": {
+       "thickness": "file",
+       "permittivity": "file",
+       "loss_tangent": "file",
+       "material": "file"
+      },
+      "file_material": "FR4"
+     },
+     {
+      "name": "B.Cu",
+      "kind": "Copper",
+      "thickness": "70um",
+      "material": "copper",
+      "permittivity": "",
+      "loss_tangent": "",
+      "subtype": "",
+      "representation": "Sheet",
+      "fill": "",
+      "origin": {
+       "thickness": "file",
+       "material": "assumed"
+      },
+      "file_material": ""
+     }
+    ],
+    "nominal_thickness": "1.6mm",
+    "source": "KiCad board BuckConverter.kicad_pcb",
+    "cs": "Global",
+    "plane": "XY",
+    "copper_files": -1,
+    "file_layer_count": 2,
+    "generator": "",
+    "not_simulated": [
+     {
+      "name": "F.Mask",
+      "side": "top",
+      "thickness": "10um"
+     },
+     {
+      "name": "B.Mask",
+      "side": "bottom",
+      "thickness": "10um"
+     }
+    ]
+   },
+   "components": [],
+   "wires": [],
+   "connectors": []
+  }
+ ],
+ "variables": {},
+ "materials": [
+  {
+   "name": "stk_F_Cu_B_Cu",
+   "permittivity": "4.5",
+   "permeability": "1",
+   "conductivity": "0",
+   "loss_tangent": "0.02",
+   "magnetic_loss_tangent": "0",
+   "color": "#8fb070",
+   "pec": false,
+   "library": "Project",
+   "description": "Stackup layer F.Cu/B.Cu",
+   "dispersion": "None",
+   "measured_frequency": "1GHz",
+   "eps_static": "4.6",
+   "eps_infinity": "4.2",
+   "relaxation_frequency": "1GHz",
+   "anisotropic": false,
+   "permittivity_tensor": "",
+   "permeability_tensor": "",
+   "loss_tangent_tensor": "",
+   "emsutil_key": ""
+  }
+ ],
+ "open_design": "",
+ "format": "hertzon-project",
+ "version": 2
+}

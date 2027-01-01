@@ -309,8 +309,8 @@ def t_list_examples(args):
         except (OSError, ValueError):
             des, notes = [], ""
         out.append({"name": f.stem, "designs": des, **({"notes": notes[:300]} if notes else {})})
-    boards = [{"name": f.stem, "file": str(f), "next": "read_board(files=[file]), then import_pcb"}
-              for f in sorted(_examples_dir().glob("*.kicad_pcb"))]
+    boards = [{"name": f.stem, "file": str(f), **({"waveforms": str(w)} if (w := f.with_name(f"{f.stem}_Waveforms.csv")).exists() else {}),
+               "next": "read_board(files=[file]), then import_pcb"} for f in sorted(_examples_dir().glob("*.kicad_pcb"))]
     return {"examples": out, **({"boards": boards} if boards else {}), "next": "open_example(name, path) copies one and opens it"}
 
 
