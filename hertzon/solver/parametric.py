@@ -5,8 +5,10 @@ python -m hertzon.solver.parametric PROJECT DESIGN NAME OUTDIR
 
 Every variation is a copy of the project with the swept variables set, in OUTDIR/variations/<id>/ (design.hzn
 and one result folder per setup, the same layout as the nominal results). A variation whose stored solution
-still matches (model and setup keys) is not solved again. The table with the state and the calculations of
-every variation is OUTDIR/table.json. A file OUTDIR/ABORT stops the run.
+still matches (model and setup keys) is not solved again. The variations of a circuit are analyzed in this
+process, one after the other and always anew (CircuitVariation). The table with the state and the calculations of
+every variation is OUTDIR/table.json. A file OUTDIR/ABORT stops the run. A run without one solved variation ends
+as failed, with the first error.
 """
 from __future__ import annotations
 
@@ -424,7 +426,8 @@ def solution_dir(project, design, setup: str) -> Path:
     try:
         from .keys import model_key, setup_key
         s = design.setup(setup)
-        if _is_current(nominal, {"model_key": model_key(project, design, s), "setup_key": setup_key(s, design)}):
+        keys = {"model_key": model_key(project, design, s), "setup_key": setup_key(s, design)}
+        if _is_current(nominal, keys) or run_status(nominal).get("solved_for") == keys:     # solved_for: a circuit
             return nominal
     except KeyError:
         pass
@@ -462,12 +465,39 @@ def _is_current(folder: Path, keys: dict) -> bool:
         st.get("setup_key", "") == keys["setup_key"]
 
 
+class CircuitVariation:
+    """One variation of a circuit, analyzed at once in this process (same interface as optimize.Evaluation). The
+    results have the layout and the keys of a solved 3D variation, so reports and Design Variation read both alike."""
+
+    def __init__(self, project: Project, design: str, setup: str, folder: Path, progress=None):
+        from .circuit import run_setup
+        self.error, self.warnings, self.progress = "", [], 100.0
+        st = ResultStore(folder)
+        d = project.design(design)
+        try:
+            _, self.warnings = run_setup(project, d, d.setup(setup), progress, out=folder)
+            st.write_json("status.json", {**st.read_json("status.json", {}), **_setup_keys(project, design, setup)})
+        except Exception as ex:  # noqa: BLE001
+            self.error = str(ex) or type(ex).__name__
+            st.write_json("status.json", {"state": "failed", "error": self.error, "circuit": True})
+
+    def finished(self) -> bool:
+        return True
+
+    def succeeded(self) -> bool:
+        return not self.error
+
+    def kill(self) -> None:
+        pass
+
+
 class ParametricRun:
     def __init__(self, project_path: str, design: str, name: str, out: Path):
         from .expressions import output_variables
         self.proj = Project.load(project_path)
         self.des = self.proj.design(design)
         self.ps = next(o for o in self.des.parametrics if o.name == name)
+        self.circuit = getattr(self.des, "kind", "3d") == "circuit"
         self.out = out
         self.ev = self.des.evaluator(self.proj)
         self.rows = variation_table(self.ps, self.ev)
@@ -482,14 +512,49 @@ class ParametricRun:
         self.cores = max(1, int(os.environ.get("HERTZON_CORES") or os.cpu_count() or 1))
         self.outvars = output_variables(self.des)
         self.t0 = time.time()
+        self._written = 0.0
+        self._warned: set[str] = set()
         self.table = {"name": name, "variables": list(self.rows[0].keys()), "setups": setups,
                       "calcs": [calc_name(c) for c in self.ps.calcs], "variations": []}
 
     def aborted(self) -> bool:
         return (self.out / "ABORT").exists()
 
-    def _write(self) -> None:
-        ResultStore(self.out).write_json("table.json", self.table)
+    def _write(self, force: bool = True) -> None:
+        """table.json; the variations of a circuit take milliseconds, so then at most twice a second (and at the end)."""
+        if force or not self.circuit or time.time() - self._written > 0.5:
+            ResultStore(self.out).write_json("table.json", self.table)
+            self._written = time.time()
+
+    def _start(self, k: int, row: dict, setup: str, folder: Path, path: Path, workers: int):
+        """Solve one setup of one variation: a circuit at once, a 3D design in a solver process of its own."""
+        if self.circuit:
+            total = len(self.table["variations"]) * len(self.setups)
+
+            def progress(done, n, text=""):             # full-wave line model: its cross-sections take seconds
+                emit("progress", value=100 * (k - 1 + done / max(1, n)) / total, text=f"Parametric {self.ps.name}: {text}")
+            p = Project.load(path)
+            p.path = self.proj.path                     # its 3D design blocks and files are next to the project
+            e = CircuitVariation(p, self.des.name, setup, folder, progress)
+            for w in e.warnings:
+                if w not in self._warned:               # most warnings are the same for every variation
+                    self._warned.add(w)
+                    log(f"{variation_label(row['variables'])}, {setup}: {w}", "warning")
+            return e
+        from .optimize import Evaluation
+        cmd = [sys.executable, "-m", "hertzon.solver.run", str(path), self.des.name, setup, str(folder)]
+        return Evaluation(k, [], row["variables"], folder, cmd, self._env(workers))
+
+    def _first_error(self) -> str:
+        """The first error of a run that solved nothing, "" when at least one setup of a variation is solved."""
+        states = [v for r in self.table["variations"] for v in r["state"].values()]
+        if not states or any(v != "failed" for v in states):
+            return ""
+        row = self.table["variations"][0]
+        s = self.setups[0]
+        n = len(self.table["variations"])
+        return (f"all {n} variations failed. First error" if n > 1 else "the variation failed") + \
+            f" ({variation_label(row['variables'])}, {s}): {row['error'][s]}"
 
     def _env(self, workers: int) -> dict:
         from .optimize import ROOT
@@ -537,7 +602,6 @@ class ParametricRun:
                 pass
 
     def run(self) -> bool:
-        from .optimize import Evaluation
         (self.out / "ABORT").unlink(missing_ok=True)
         n = len(self.rows)
         log(f"Parametric '{self.ps.name}': {n} variation(s) of {', '.join(self.table['variables'])}, "
@@ -554,7 +618,8 @@ class ParametricRun:
             self.table["variations"].append(row)
             for s in self.setups:
                 folder = vfold / _safe(s)
-                if _is_current(folder, _setup_keys(p, self.des.name, s)):
+                # the keys do not cover the data a circuit reads (3D solutions, Touchstone files): never reused
+                if not self.circuit and _is_current(folder, _setup_keys(p, self.des.name, s)):
                     row["state"][s] = "done"
                 else:
                     row["state"][s] = "pending"
@@ -565,8 +630,8 @@ class ParametricRun:
         reused = n * len(self.setups) - len(tasks)
         if reused:
             log(f"{reused} solution(s) of earlier runs are still valid and are reused")
-        workers = max(1, min(self.parallel, len(tasks)))
-        running: list[tuple[tuple, Evaluation]] = []
+        workers = 1 if self.circuit else max(1, min(self.parallel, len(tasks)))
+        running: list[tuple] = []                         # (task, evaluation)
         queue = list(tasks)
         done, total, last = 0, max(1, len(tasks)), 0.0
         k = 0
@@ -586,19 +651,18 @@ class ParametricRun:
                 shutil.rmtree(folder, ignore_errors=True)
                 folder.mkdir(parents=True, exist_ok=True)
                 k += 1
-                cmd = [sys.executable, "-m", "hertzon.solver.run", str(path), self.des.name, s, str(folder)]
-                running.append((task, Evaluation(k, [], row["variables"], folder, cmd, self._env(workers))))
                 row["state"][s] = "running"
                 log(f"Variation {self.table['variations'].index(row) + 1} of {n}: {variation_label(row['variables'])}"
                     + (f", {s}" if len(self.setups) > 1 else ""))
-                self._write()
+                self._write(force=False)
+                running.append((task, self._start(k, row, s, folder, path, workers)))
             for item in list(running):
-                (row, s, folder, path), e = item
+                (row, s, folder, _), e = item
                 if not e.finished():
                     continue
                 running.remove(item)
                 done += 1
-                ok = e.proc.returncode == 0 and e.done_seen and not e.error
+                ok = e.succeeded()
                 row["state"][s] = "done" if ok else "failed"
                 if not ok:
                     row["error"][s] = e.error or f"solver ended with code {e.proc.returncode} (see solver.log)"
@@ -606,16 +670,24 @@ class ParametricRun:
                 self._strip(folder)
                 if not any(v in ("pending", "running") for v in row["state"].values()):
                     self._calcs(row)
-                self._write()
+                self._write(force=False)
                 emit("param", done=done, total=len(tasks))
             now = time.time()
             if now - last > 0.5:
                 last = now
                 frac = (done + sum(e.progress / 100 for _, e in running)) / total
                 emit("progress", value=100 * frac, text=f"Parametric {self.ps.name}: {done} of {len(tasks)} solved")
-            time.sleep(0.2)
+            if not self.circuit:
+                time.sleep(0.2)
+        self._write()
         stopped = self.aborted()
         failed = sum(1 for r in self.table["variations"] for v in r["state"].values() if v == "failed")
+        error = "" if stopped else self._first_error()
+        if error:
+            ResultStore(self.out).write_json("status.json", {"state": "failed", "finished": time.time(),
+                                                             "failed": failed, "error": error})
+            emit("failed", error=error)
+            return False
         state = "aborted" if stopped else "done"
         ResultStore(self.out).write_json("status.json", {"state": state, "finished": time.time(), "failed": failed})
         if stopped:
@@ -649,7 +721,8 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     try:
         ResultStore(out).write_json("status.json", running_status())
-        return 0 if ParametricRun(sys.argv[1], sys.argv[2], sys.argv[3], out).run() else 3
+        run = ParametricRun(sys.argv[1], sys.argv[2], sys.argv[3], out)
+        return 0 if run.run() else 3 if run.aborted() else 1
     except Exception as ex:  # noqa: BLE001
         emit("log", level="error", msg=f"{type(ex).__name__}: {ex}")
         emit("traceback", text=traceback.format_exc())

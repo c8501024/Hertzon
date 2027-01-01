@@ -850,12 +850,24 @@ def analyze(project: Project, design: Design, freqs: np.ndarray, progress=None) 
     return CircuitResult(np.asarray(freqs, float), S_out, z0, [c.name for c in ports], net.warnings)
 
 
-def run_setup(project: Project, design: Design, setup: Setup, progress=None) -> tuple[Path, list[str]]:
-    """Analyze every enabled sweep of the setup and write the results. Returns (folder, warnings)."""
+def run_setup(project: Project, design: Design, setup: Setup, progress=None,
+              out: Path | None = None) -> tuple[Path, list[str]]:
+    """Analyze every enabled sweep of the setup and write the results, to OUT or else to the results of the setup
+    (the 3D design blocks and files of the circuit are always those of the project). Returns (folder, warnings)."""
+    from .keys import model_key, setup_key
+    out, warns = _run_setup(project, design, setup, progress, out)
+    st = ResultStore(out)
+    # the circuit these results belong to: parametric.solution_dir chooses between them and a solved variation
+    st.write_json("status.json", {**(st.read_json("status.json", {}) or {}), "solved_for": {
+        "model_key": model_key(project, design, setup), "setup_key": setup_key(setup, design)}})
+    return out, warns
+
+
+def _run_setup(project: Project, design: Design, setup: Setup, progress, out: Path | None) -> tuple[Path, list[str]]:
     if not project.path:
         raise CircuitError("Save the project first")
     ev = design.evaluator(project)
-    out = results_dir(project.path, design.name, setup.name)
+    out = Path(out) if out is not None else results_dir(project.path, design.name, setup.name)
     out.mkdir(parents=True, exist_ok=True)
     st = ResultStore(out)
     if setup.props.get("CircuitAnalysis", "S-Parameters") == "Harmonic Balance":
