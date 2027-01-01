@@ -6,9 +6,10 @@
 * NitrideWaveguide: silicon nitride, 1 um x 400 nm, with its quasi-TE and quasi-TM mode around 1550 nm and 1310 nm.
 * Bend90: a bend of 90 degrees with a radius of 2 um and its loss.
 * DirectionalCoupler: two strips with a gap of 100 nm and S-bends to four ports, half of the power in each output.
+* RingResonator: a ring with a radius of 2.5 um between two straight strips and its resonances from 1500 to 1600 nm.
 * GratingMirror: silicon bars in air every 650 nm, a mirror for light polarized across them from 1370 to 1660 nm.
 
-The bend and the coupler are half models: their fields are symmetric about the middle plane of the silicon. The grating is one
+The bend, the coupler and the ring are half models: their fields are symmetric about the middle plane of the silicon. The grating is one
 cell of a periodic structure.
 
 Run: python examples/make_photonics.py
@@ -233,6 +234,34 @@ def coupler() -> Project:
     return p
 
 
+def ring() -> Project:
+    """Ports 1 (in) and 2 (through) at the left guide. At a resonance the light leaves through the ring at port 4 (drop). The
+    sweep solves about 25 wavelengths and finds the narrow resonances between them."""
+    p = Project("Photonics_RingResonator")
+    d = p.designs[0]
+    d.name = "Ring"
+    d.units = "um"
+    d.variables.update({"R": "2.5um", "w": "450nm", "h": "220nm", "gap": "100nm", "side": "0.9um", "height": "0.8um",
+                        "x_g": "R+w+gap", "X": "x_g+w/2+side", "Y": "R+w/2+side"})
+    solid(d, "Cladding", SILICA, Position="-X,-Y,0um", XSize="2*X", YSize="2*Y", ZSize="height")
+    for name, radius in (("Ring", "R+w/2"), ("Hole", "R-w/2")):
+        solid(d, name, SILICON, "CreateCylinder", CenterPosition="0um,0um,0um", Axis="Z", Radius=radius, Height="h/2")
+    d.obj("Ring").history.append(Command.new("Subtract", Tools="Hole", KeepOriginals="False"))
+    d.obj("Hole").consumed_by = "Ring"
+    for guide, s in (("Left", "-1"), ("Right", "1")):
+        solid(d, guide, SILICON, Position=f"{s}*x_g-w/2,-Y,0um", XSize="w", YSize="2*Y", ZSize="h/2")
+    for i, (x, y) in enumerate((("-X", "-Y"), ("-X", "Y"), ("0um", "Y"), ("0um", "-Y")), 1):
+        port(d, i, Position=f"{x},{y},0um", Axis="Y", XSize="X", ZSize="height")
+    mesh(d, ["Ring", "Left", "Right"], "90nm", "200nm")
+    boundary(d, "Open", "Radiation", "-x +x +z")
+    boundary(d, "Middle", "Symmetry", "-z", Type="Perfect H")
+    setup(d, "1546.3nm", "1500nm", "1600nm", "0.1nm", MaximumPasses="1")
+    d.setups[0].sweeps[0].props["SweepType"] = "Interpolating"
+    report(d, "Through and Drop", "dB(S(2,1))", "dB(S(4,1))")
+    field_plot(d)
+    return p
+
+
 def grating() -> Project:
     """One period P of bars along y, and a short piece of their length. The side faces repeat the cell, and the Floquet ports
     below and above bring the light with E along the bars (TE00) and across them (TM00)."""
@@ -276,7 +305,7 @@ def grating() -> Project:
 
 
 def make() -> list[Project]:
-    return [strip(), rib(), nitride(), bend(), coupler(), grating()]
+    return [strip(), rib(), nitride(), bend(), coupler(), ring(), grating()]
 
 
 if __name__ == "__main__":

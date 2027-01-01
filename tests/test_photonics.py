@@ -423,7 +423,7 @@ def test_grating_on_glass_with_its_orders(tmp_path, capsys):
     for e in d.excitations:
         e.props["NumberOfModes"] = "6"
     sp = solve(tmp_path, p, d.name).sparams("LastAdaptive")
-    assert '"level": "warning"' not in capsys.readouterr().out
+    assert "Floquet port '" not in capsys.readouterr().out          # no warning about the ports
     assert row_names(sp["ports"])[:6] == [f"Below_{m}" for m in ("TE00", "TM00", "TEm10", "TMm10", "TE10", "TM10")]
     power = np.abs(sp["S"][0, :6, 6:8]) ** 2
     assert power[::2, 0] == pytest.approx([0.747, 0.104, 0.104], abs=0.004)

@@ -7,9 +7,9 @@ the GitHub release notes.
 
 ### Added
 - **Integrated optics, first step:** dielectric waveguides and small components at optical wavelengths, solved with the 3D FEM
-  and compared with a 2D mode solver, FDTD, coupled wave analysis and the Mie series ([docs](docs/PHOTONICS.md)). Six examples
+  and compared with a 2D mode solver, FDTD, coupled wave analysis and the Mie series ([docs](docs/PHOTONICS.md)). Seven examples
   under File > Open Example: `Photonics_StripWaveguide`, `Photonics_RibWaveguide`, `Photonics_NitrideWaveguide`,
-  `Photonics_Bend90`, `Photonics_DirectionalCoupler` and `Photonics_GratingMirror`.
+  `Photonics_Bend90`, `Photonics_DirectionalCoupler`, `Photonics_RingResonator` and `Photonics_GratingMirror`.
   - A frequency can be given as a wavelength in vacuum (`1550nm`), also as Start, Stop and Step of a sweep. The model unit can
     be nm. Reports of light are drawn over the wavelength or over the frequency in THz (**X axis**), with markers and export.
   - Materials have two optical models: refractive index with extinction, and the Sellmeier equation. The library has silicon,

@@ -11,6 +11,7 @@ solver: it gives the modes with their effective index, group index and fields, a
 | `examples/Photonics_NitrideWaveguide.hzn` | Silicon nitride, 1 µm x 400 nm, quasi-TE and quasi-TM mode around 1550 nm and 1310 nm |
 | `examples/Photonics_Bend90.hzn` | Bend of 90 degrees with a radius of 2 µm and its loss; the loss against the radius (Parametric *Radius*) |
 | `examples/Photonics_DirectionalCoupler.hzn` | Two strips with a gap of 100 nm and S-bends to four ports; half of the power in each output at 1550 nm |
+| `examples/Photonics_RingResonator.hzn` | A ring with a radius of 2.5 µm between two straight strips; through and drop port with the resonances from 1500 to 1600 nm |
 | `examples/Photonics_GratingMirror.hzn` | One cell of a grating: silicon bars in air reflect more than 99 % of the light polarized across them from 1370 to 1660 nm |
 
 `python examples/make_photonics.py` makes them. All sizes are variables of the design.
@@ -87,7 +88,7 @@ Hypercube + Nelder-Mead* meets the value to 0.0002 within about fifty. A design 
   `S(Out_M1,In_M1)`.
 - **Half models.** Where the cross-section is symmetric about the middle plane of the core, draw the upper half and put
   **Symmetry** on that plane: *Perfect H* for quasi-TE modes, *Perfect E* for quasi-TM. S-parameters and indices are the same
-  with half of the elements. The bend and the coupler are made this way.
+  with half of the elements. The bend, the coupler and the ring are made this way.
 - **Mesh.** Give the longest edge in the cores and in the cladding with *Length Based Inside Selection*. 80 to 90 nm and 180
   to 200 nm are enough for the S-parameters of silicon.
 
@@ -101,6 +102,11 @@ wavelength takes about as long):
 | 40 µm | 103,000 | 55 s | 7.1 GB |
 
 Components of some ten µm are practical on a desktop computer, a ring of 100 µm is not.
+
+**Resonators** need an *Interpolating* sweep with fine steps. It solves as many wavelengths as it takes to find the resonances, in
+the example of the ring (60,000 tetrahedra, about 6 min) 25 for 1500 to 1600 nm in steps of 0.1 nm.
+
+![Field in the ring at its resonance of 1546.3 nm: the light goes round the ring and leaves through the other waveguide](screenshots/photonics_ring.png)
 
 ## Periodic structures
 
@@ -154,6 +160,10 @@ or finer:
 | Bend, 500 nm wide, radius 1 µm | loss | 0.45 dB | 0.42 dB |
 | Bend, 500 nm wide, radius 2 µm | loss | 0.074 dB | 0.067 dB |
 | Coupler, 450 nm wide, gap 100 nm, 3 µm long with S-bends | through / cross | −2.77 / −3.62 dB | −2.65 / −3.70 dB |
+
+The ring of the example has resonances at 1511.3, 1546.3 and 1582.9 nm. Their distances of 35.0 and 36.6 nm are within 1 % of
+λ<sub>1</sub>λ<sub>2</sub> / (n<sub>g</sub> 2πR) with the group index of the straight guide. At the resonance the interpolating
+sweep gives the transmitted and the dropped power to 0.005, compared with a direct solution.
 
 Periodic structures at 1550 nm, a silicon film against the exact solution and the grating of the example against rigorous coupled
 wave analysis (grcwa). TE is the polarization with E along the bars:
