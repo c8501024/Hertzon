@@ -109,10 +109,13 @@ def build(project_dict: dict, path: str | None, design: str, names: list[str] | 
                  "quality": quality}, timeout, on_progress, should_stop)
 
 
-def probe(file: str, unit_scale: float, timeout: float, on_progress=None, should_stop=None) -> list:
+def probe(file: str, unit_scale: float, timeout: float, on_progress=None, should_stop=None,
+          enlarged: float = 1.0) -> list:
     """The bodies [(dim, tag)] of a CAD or STL file, read in the child process: a large STEP file that the
-    kernel reads for half an hour no longer holds the server (time limit, cancel, pings answered)."""
-    return _run({"kind": "probe", "file": file, "unit": unit_scale}, timeout, on_progress, should_stop)
+    kernel reads for half an hour no longer holds the server (time limit, cancel, pings answered).
+    unit_scale, enlarged: those of the Evaluator the model is built with (kernel.occ.import_cad)."""
+    return _run({"kind": "probe", "file": file, "unit": unit_scale, "enlarged": enlarged}, timeout, on_progress,
+                should_stop)
 
 
 def _run(job: dict, timeout: float, on_progress=None, should_stop=None):
@@ -197,7 +200,7 @@ def main() -> int:
             job = pickle.loads(bytes.fromhex(body))
             if job.get("kind") == "probe":
                 send("P", json.dumps({"done": 0, "total": 1, "message": f"reading {job['file']}"}))
-                send("R", pickle.dumps(probe_here(job["file"], job["unit"])).hex())
+                send("R", pickle.dumps(probe_here(job["file"], job["unit"], job.get("enlarged", 1.0))).hex())
                 continue
             from ..model.design import project_from_dict
             proj = project_from_dict(job["project"])
@@ -216,7 +219,7 @@ def main() -> int:
     return 0
 
 
-def probe_here(file: str, unit_scale: float) -> list:
+def probe_here(file: str, unit_scale: float, enlarged: float = 1.0) -> list:
     """The bodies of a CAD or STL file, read into a scratch model."""
     import gmsh
     from ..kernel import occ as K
@@ -226,7 +229,7 @@ def probe_here(file: str, unit_scale: float) -> list:
     if file.lower().endswith(".stl"):
         bodies = K.import_stl(file, unit_scale, count_only=True)
     else:
-        bodies = K.import_cad(file, unit_scale)
+        bodies = K.import_cad(file, unit_scale, enlarged)
     gmsh.model.occ.synchronize()
     return [(int(d), int(t)) for d, t in bodies]
 
@@ -235,8 +238,10 @@ def sheets_here(proj, des) -> list:
     """Where the sheets lie in the solids (kernel.occ.sheet_placement)."""
     from ..kernel import occ as K
     from ..model.materials import is_conductor
+    from ..solver import scaling
     K.ensure_gmsh("hertzon_mcp")
-    return K.sheet_placement(des, des.evaluator(proj), lambda n: is_conductor(proj.material(des.obj(n).material)))
+    return K.sheet_placement(des, scaling.enlarged(des, des.evaluator(proj)),
+                             lambda n: is_conductor(proj.material(des.obj(n).material)))
 
 
 def tessellate_here(proj, des, names, progress=None, quality: str = "coarse") -> tuple[dict, dict]:
@@ -244,7 +249,8 @@ def tessellate_here(proj, des, names, progress=None, quality: str = "coarse") ->
     the coarse display mesh; a picture uses the quality of the modeler (render_image)."""
     import gmsh
     from ..kernel import occ as K
-    ev = des.evaluator(proj)
+    from ..solver import scaling
+    ev = scaling.enlarged(des, des.evaluator(proj))
     K.ensure_gmsh("hertzon_mcp")
     gmsh.model.remove()
     gmsh.model.add("hertzon_mcp")
@@ -256,10 +262,11 @@ def tessellate_here(proj, des, names, progress=None, quality: str = "coarse") ->
         count[0] += 1
         if progress is not None:
             progress(count[0], n, f"building {name} ({count[0]} of {n - 1} objects)")
-    ctx = K.build_design(des, ev, names=names, on_progress=step)
-    if progress is not None:
-        progress(n - 1, n, "display mesh of the built objects")
-    tess = K.tessellate(ctx, quality) if ctx.built else {}
+
+    def built():
+        if progress is not None:
+            progress(n - 1, n, "display mesh of the built objects")
+    ctx, tess = K.draw(des, ev, names, quality, on_progress=step, on_built=built)
     return tess, dict(ctx.errors)
 
 

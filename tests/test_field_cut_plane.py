@@ -102,3 +102,39 @@ def test_plot_on_a_helper_sheet_follows_the_sheet():
     win.doc.tess = {"Cut": object(), "Patch": object()}     # both rebuilt (e.g. the sheet was resized)
     win._follow_helper_plots()
     assert drawn == ["Mag_E1"]                              # not the model object, not the hidden plot
+
+
+def _elements(quadratic: bool, noise: float) -> pv.UnstructuredGrid:
+    """A cube of 1 um of tetrahedra, each with points of its own; "z": the height of the middle of the element in um."""
+    cube = pv.ImageData(dimensions=(5, 5, 5), spacing=(0.25,) * 3).triangulate()
+    nodes = np.asarray(cube.points, float) * 1e-6
+    nodes += noise * np.random.default_rng(1).normal(size=nodes.shape)
+    C = nodes[np.asarray(cube.cells_dict[pv.CellType.TETRA])]
+    kind, n = pv.CellType.TETRA, 4
+    if quadratic:
+        C = np.concatenate([C, np.stack([(C[:, i] + C[:, j]) / 2 for i, j in F._EDGES], axis=1)], axis=1)
+        kind, n = pv.CellType.QUADRATIC_TETRA, 10
+    g = pv.UnstructuredGrid({kind: np.arange(n * len(C)).reshape(-1, n)}, C.reshape(-1, 3))
+    g.point_data["z"] = np.repeat(C[:, :4, 2].mean(axis=1) * 1e6, n)
+    return g
+
+
+@pytest.mark.parametrize("quadratic", [False, True])
+@pytest.mark.parametrize("noise", [0.0, 1e-20])
+def test_cut_on_element_faces_is_complete(quadratic, noise):
+    """A plane in the outer face of the mesh, such as the symmetry plane of a half model: there the cut found no element,
+    or a few spots by rounding. It shows the elements under the plane, or those on it where nothing is under it."""
+    g = _elements(quadratic, noise)
+    for z, lowest, highest in ((0.0, 0, 0.25), (0.5, 0.25, 0.5), (1.0, 0.75, 1.0), (0.6, 0.5, 0.75)):
+        for up in (1, -1):
+            s = F._cut(g, (0, 0, up), (0, 0, z * 1e-6), True)
+            shown = np.asarray(s.point_data["z"])
+            assert s.area * 1e12 == pytest.approx(1, rel=1e-5), (z, up)
+            if up > 0 or z in (0.0, 1.0):
+                assert lowest < shown.min() and shown.max() < highest
+            else:                                                   # seen from the other side: the elements on the plane
+                assert (0.5 if z == 0.5 else lowest) < shown.min() and shown.max() < 0.75
+            assert np.allclose(np.asarray(s.points)[:, 2], z * 1e-6, atol=1e-11) and "_d" not in s.point_data
+    merged = g.clean(tolerance=1e-9)                                # fields with one value per node
+    for z in (0.0, 0.5, 1.0):
+        assert F._cut(merged, (0, 0, 1), (0, 0, z * 1e-6), False).area * 1e12 == pytest.approx(1, rel=1e-5)

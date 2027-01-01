@@ -1,18 +1,31 @@
-"""Integrated optics: wavelengths, optical materials, the enlarged model and the modes of a silicon strip."""
+"""Integrated optics: wavelengths, optical materials, the enlarged model, open boundaries in glass and the modes of silicon
+waveguides."""
 import json
+import re
+import runpy
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from hertzon.model.design import Design, Project
-from hertzon.model.expr import C0, Evaluator, fmt_optical
+from hertzon.kernel import occ as K
+from hertzon.model import schema
+from hertzon.model.design import Assignment, Design, Project
+from hertzon.model.expr import C0, Evaluator, clean_length, clean_point, fmt_optical, freq_text
 from hertzon.model.materials import SYSTEM_BY_NAME, Material, dispersive_eps
-from hertzon.solver import scaling
+from hertzon.model.validate import broken_body_notes, validate
+from hertzon.solver import bridge, scaling
 from hertzon.solver.results import ResultStore, effective_index, group_index
 from hertzon.solver.sweeps import sweep_frequencies
 
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "StripWaveguide.hzn"
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+STRIP = EXAMPLES / "Photonics_StripWaveguide.hzn"
+
+
+@pytest.fixture(scope="module")
+def maker():
+    """The functions of examples/make_photonics.py."""
+    return runpy.run_path(str(EXAMPLES / "make_photonics.py"))
 
 
 @pytest.fixture(autouse=True)
@@ -77,9 +90,28 @@ def test_only_optical_models_are_enlarged():
     d = Design("D")
     assert scaling.choose(d, 10e9) == 1
     assert scaling.choose(d, 1.9e14) == scaling.FACTOR
-    from hertzon.model.design import Assignment
     d.boundaries.append(Assignment("R", "Lumped RLC", {}))
     assert scaling.choose(d, 1.9e14) == 1
+
+
+def test_messages_name_real_sizes_and_wavelengths():
+    """The solver sees the enlarged model; its messages speak of the real one, below 10 THz as ever."""
+    assert scaling.size_text(0.25e-3) == "0.25 mm" and scaling.size_text(1e-3, 0, 2.5e-3) == "(1, 0, 2.5) mm"
+    assert scaling.freq_text(2.45e9) == "2.45 GHz" and scaling.freq_text(1e9, 2e9) == "1, 2 GHz"
+    assert bridge.solved_frequencies_text("S", [2e9, 1e9]) == "Sweep 'S': 2 adaptively sampled frequencies (GHz): 1, 2"
+    scaling.activate(1000)
+    assert scaling.size_text(0.22e-3) == "220 nm" and scaling.size_text(1e-3, 0, 5e-4) == "(1000, 0, 500) nm"
+    assert scaling.freq_text(C0 / 1.55e-3) == "193.414 THz (1550 nm)"
+    assert bridge.solved_frequencies_text("S", [C0 / 1.5e-3, C0 / 1.6e-3]) == \
+        "Sweep 'S': 2 adaptively sampled frequencies: 187.37, 199.862 THz (1600, 1500 nm)"
+    assert freq_text(C0 / 1.31e-6) == "228.849 THz (1310 nm)" and freq_text(5.8e9) == "5.8 GHz"
+
+
+def test_picked_lengths_keep_nanometres():
+    """A picked or typed length under 100 nm was float noise of the view for a model in mm, in nm it is a slab."""
+    assert clean_length(90e-9, "nm") == 90e-9 and clean_length(-20e-9, "um") == -20e-9
+    assert clean_length(90e-9) == 0 and clean_length(1e-16, "nm") == 0
+    assert np.array_equal(clean_point([90e-9, 1e-17, -5e-9], "nm"), [90e-9, 0, -5e-9])
 
 
 def test_results_are_stored_in_real_size(tmp_path):
@@ -88,6 +120,7 @@ def test_results_are_stored_in_real_size(tmp_path):
     st.save_sparams("Sweep", [2e11], np.eye(2)[None], [50, 50], [{"name": "1", "deembed": 1e-3}], gamma=[[1j, 2j]])
     st.write_json("convergence.json", {"passes": [{"pass": 1, "gamma": [[[0.0, 5.0]]]}], "frequencies": [2e11]})
     st.save_npz("mesh.npz", nodes=np.ones((2, 3)), tets=np.array([[0, 1]], np.int32))
+    st.write_json("mesh_stats.json", {"tets": 1, "nodes": 2000, "objects": [{"min_edge": 1e-3, "max_vol": 1e-9}]})
     real = ResultStore(tmp_path)
     s = real.sparams("Sweep")
     assert s["freq"][0] == pytest.approx(2e14) and s["solved"][0] == pytest.approx(2e14)
@@ -98,6 +131,9 @@ def test_results_are_stored_in_real_size(tmp_path):
     assert c["passes"][0]["gamma"] == [[[0, 5000]]]
     with np.load(tmp_path / "mesh.npz") as m:
         assert np.allclose(m["nodes"], 1e-3) and m["tets"].dtype == np.int32
+    stats = real.read_json("mesh_stats.json")
+    assert stats["nodes"] == 2000                                          # a number, not coordinates
+    assert stats["objects"] == [{"min_edge": pytest.approx(1e-6), "max_vol": pytest.approx(1e-18)}]
     assert st.sparams("Sweep")["freq"][0] == pytest.approx(2e11)          # and enlarged for the solver itself
     assert st.read_json("convergence.json")["frequencies"] == [pytest.approx(2e11)]
 
@@ -110,6 +146,21 @@ def test_effective_and_group_index():
     assert np.allclose(group_index(d)[:, 0], n + 0.3 * f / 1.9e14, rtol=1e-4)      # ng = n + f dn/df
 
 
+def test_group_index_of_an_interpolating_sweep(tmp_path):
+    """Between the solved frequencies gamma is interpolated, its slope has steps there: the group index comes from the
+    solved ones. With the two ends of the sweep alone it was the same at every wavelength."""
+    def gamma(f):
+        return (1j * 2 * np.pi * f / C0 * (2.4 + 0.3 * (f / 1.9e14 - 1) + 2 * (f / 1.9e14 - 1) ** 2))[:, None]
+    solved, f = np.linspace(1.8e14, 2.0e14, 9), C0 / np.linspace(C0 / 2.0e14, C0 / 1.8e14, 6)[::-1]
+    st = ResultStore(tmp_path)
+    interpolated = 1j * np.interp(f, solved, gamma(solved)[:, 0].imag)[:, None]
+    st.save_sparams("Sweep", f, np.zeros((6, 1, 1)), [50], [{"name": "1"}], solved=solved, gamma=interpolated,
+                    gamma_solved=gamma(solved))
+    x = f / 1.9e14
+    exact = 2.4 + 0.3 * (x - 1) + 2 * (x - 1) ** 2 + x * (0.3 + 4 * (x - 1))
+    assert np.allclose(group_index(st.sparams("Sweep"))[:, 0], exact, rtol=1e-6)
+
+
 def test_material_survives_the_project_file(tmp_path):
     p = Project("P")
     p.materials.append(Material(name="glass", dispersion="Sellmeier", sellmeier_b="1.1", sellmeier_c="100nm"))
@@ -118,38 +169,166 @@ def test_material_survives_the_project_file(tmp_path):
     assert (m.dispersion, m.sellmeier_b, m.sellmeier_c) == ("Sellmeier", "1.1", "100nm")
 
 
-def test_example_file_is_current(tmp_path):
-    import runpy
-    mod = runpy.run_path(str(EXAMPLE.parent / "make_photonics.py"))
-    mod["make"]().save(tmp_path / "StripWaveguide.hzn")
-    a, b = (json.loads(x.read_text(encoding="utf-8"))["designs"] for x in (EXAMPLE, tmp_path / "StripWaveguide.hzn"))
-    assert a == b
+def test_example_files_are_current(tmp_path, maker):
+    projects = maker["make"]()
+    assert {p.name for p in projects} == {f.stem for f in EXAMPLES.glob("Photonics_*.hzn")}
+    for p in projects:
+        p.save(tmp_path / f"{p.name}.hzn")
+        stored, made = (json.loads((folder / f"{p.name}.hzn").read_text(encoding="utf-8"))["designs"]
+                        for folder in (EXAMPLES, tmp_path))
+        assert stored == made, p.name
 
 
-def test_example_is_valid():
-    from hertzon.model.validate import validate
-    p = Project.load(EXAMPLE)
+def drawn(d: Design, *names: str) -> tuple[Evaluator, dict]:
+    K.ensure_gmsh("hertzon_test")
+    ev = scaling.enlarged(d, d.evaluator())
+    ctx, tess = K.draw(d, ev, list(names) or K.model_names(d))
+    assert not ctx.errors
+    return ev, tess
+
+
+@pytest.mark.parametrize("file", sorted(f.name for f in EXAMPLES.glob("Photonics_*.hzn")))
+def test_examples_are_valid(file):
+    p = Project.load(EXAMPLES / file)
     for d in p.designs:
-        assert not [c for c in validate(p, d) if c.level in ("error", "warning")]
+        _, tess = drawn(d)
+        assert not [c for c in validate(p, d, tess) if c.level in ("error", "warning")]
+        assert d.reports and all(t for r in d.reports for t in r.traces)
+
+
+def test_bodies_under_100_nm_have_their_real_size(tmp_path, maker, monkeypatch):
+    """OpenCASCADE takes points closer than 0.1 um for one. The window, the checks, the STEP export and import build the
+    enlarged model like the solver and bring it back to its size."""
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")            # the cache of translated STEP files
+    d = maker["rib"]().designs[0]
+    ev, tess = drawn(d)
+    assert ev.enlarged == 1000
+    slab = tess["Slab"]
+    assert slab.bbox == pytest.approx((-2e-6, 0, -110e-9, 2e-6, 0.3e-6, -20e-9), abs=1e-15)
+    assert slab.volume == pytest.approx(4e-6 * 0.3e-6 * 90e-9, rel=1e-6)
+    assert max(slab.face_area) == pytest.approx(4e-6 * 0.3e-6, rel=1e-6)
+    # the core stands in the slab: both are silicon, the cladding around them is another material
+    over = {frozenset(x[:2]): x[2:] for x in K.solid_overlaps(d, ev, ["Cladding", "Core"])}
+    assert over[frozenset(("Cladding", "Core"))][0] == pytest.approx(500e-9 * 220e-9 * 0.3e-6, rel=1e-6)
+    step = export(tmp_path / "slab.step", d, ev, "Slab")
+    assert np.ptp(points(step), axis=0) == pytest.approx([4, 0.3, 0.09], abs=1e-6)       # um
+    back = Design("Back")
+    back.units = "nm"
+    back.add_object("Import", name="Slab", material="silicon_optical", File=str(step), Body="0")
+    again = drawn(back)[1]["Slab"]
+    assert again.bbox == pytest.approx(slab.bbox, abs=1e-15) and again.volume == pytest.approx(slab.volume, rel=1e-6)
+
+
+def export(path, d: Design, ev: Evaluator, *names: str):
+    import gmsh
+    gmsh.model.remove()
+    gmsh.model.add("export")
+    K.build_design(d, ev, names=list(names))
+    K.write_step(str(path), ev.enlarged)
+    gmsh.model.remove()
+    return path
+
+
+def points(step) -> np.ndarray:
+    """The corners of the bodies of a STEP file in um (its coordinates are millimetres)."""
+    import re
+    text = "".join(step.read_text().split())
+    assert "SI_UNIT(.MILLI.,.METRE.)" in text
+    at = dict(re.findall(r"#(\d+)=CARTESIAN_POINT\('[^']*',\(([^)]*)\)\)", text))
+    return 1e3 * np.array([[float(x) for x in at[n].split(",")] for n in
+                           re.findall(r"=VERTEX_POINT\('[^']*',#(\d+)\)", text)])
+
+
+def test_a_sheet_a_few_100_nm_away_lies_outside():
+    """The check allowed 1 um, more than the gaps of a photonic model."""
+    def note(gap, units):
+        d = Design("D")
+        d.units = units
+        d.add_object("CreateBox", name="Glass", material="silica_optical", Position="0,0,0", XSize="2", YSize="2",
+                     ZSize="2")
+        d.add_object("CreateRectangle", name="Sheet", Position=f"0,0,2+{gap}", Axis="Z", XSize="1", YSize="1")
+        return [m for _, m in broken_body_notes(d, drawn(d)[1]) if "outside every solid" in m]
+    assert not note("0", "um") and note("0.3um", "um")
+    assert not note("0", "mm") and not note("0.5um", "mm") and note("10um", "mm")
+
+
+def test_closed_walls_are_named():
+    """Perfect conductors around a bend or a splitter keep the light it radiates in the model."""
+    p = Project.load(STRIP)
+    d = p.design("Strip")
+    def notes():
+        return [c.message for c in validate(p, d) if c.level == "warning" and "outer walls are perfect conductors" in
+                c.message]
+    assert not notes()
+    d.boundaries.clear()
+    assert notes()
+    d.setups[0].props["PortsOnly"] = "True"             # the modes alone need no open boundary
+    assert not notes()
+
+
+def solve(tmp_path, p: Project, design: str) -> ResultStore:
+    p.save(tmp_path / "p.hzn")
+    assert bridge.run(str(tmp_path / "p.hzn"), design, "Setup1", str(tmp_path / "out")) == 0
+    return ResultStore(tmp_path / "out")
+
+
+def glass_line(maker, kind: str, **props) -> Project:
+    """A plane wave in glass (perfect conductors above and below, perfect magnetic walls at the sides) that runs into an
+    open boundary after 1 um."""
+    p = Project("P")
+    d = p.designs[0]
+    d.name, d.units = "D", "um"
+    maker["solid"](d, "Cladding", "silica_optical", Position="0um,0um,0um", XSize="0.5um", YSize="1um", ZSize="0.5um")
+    maker["port"](d, 1, Position="0um,0um,0um", Axis="Y", XSize="0.5um", ZSize="0.5um")
+    maker["boundary"](d, "Open", kind, "+y", **props)
+    maker["boundary"](d, "Sides", "Perfect H", "-x +x")
+    q = schema.defaults(schema.MESH_OPS["Length Based Inside Selection"])
+    q.update(MaxLength="0.15um")
+    d.mesh_ops.append(Assignment("M", "Length Based Inside Selection", q, objects=["Cladding"]))
+    maker["setup"](d, "1550nm", "1500nm", "1600nm", "50nm", MaximumPasses="1")
+    d.setups[0].sweeps.clear()
+    return p
+
+
+def reflection_db(st: ResultStore) -> float:
+    return 20 * np.log10(abs(st.sparams("LastAdaptive")["S"][0, 0, 0]))
+
+
+def test_radiation_boundary_in_glass(tmp_path, maker):
+    """It absorbed a wave in vacuum: light in glass came back with (n - 1)/(n + 1), -14.8 dB."""
+    assert reflection_db(solve(tmp_path, glass_line(maker, "Radiation"), "D")) < -45
+
+
+def test_pml_continues_the_glass(tmp_path, maker):
+    """The object with the PML became air, and so were its layers."""
+    p = glass_line(maker, "PML", Thickness="0.4um", Layers="4")
+    d = p.designs[0]
+    d.boundaries[:] = [b for b in d.boundaries if b.kind == "PML"]          # TE10 of a guide of 0.8 um in glass: above
+    d.obj("Cladding").history[0].props["XSize"] = "0.8um"                   # its cutoff there, far below it in air
+    d.obj("PortFace1").history[0].props["XSize"] = "0.8um"
+    d.obj("Cladding").history[0].props["ZSize"] = d.obj("PortFace1").history[0].props["ZSize"] = "0.4um"
+    st = solve(tmp_path, p, "D")
+    assert effective_index(st.sparams("LastAdaptive"))[0, 0].real == pytest.approx(
+        np.sqrt(1.444 ** 2 - (1.55 / 1.6) ** 2), abs=0.003)
+    assert reflection_db(st) < -30
 
 
 def run(tmp_path, design, edit=None):
-    from hertzon.solver import bridge
-    p = Project.load(EXAMPLE)
+    p = Project.load(STRIP)
     d = p.design(design)
-    st = d.setups[0]
     if edit:
-        edit(d, st)
-    p.save(tmp_path / "p.hzn")
-    assert bridge.run(str(tmp_path / "p.hzn"), design, st.name, str(tmp_path / "out")) == 0
-    return ResultStore(tmp_path / "out")
+        edit(d, d.setups[0])
+    return solve(tmp_path, p, design)
 
 
 def test_strip_waveguide_carries_its_mode_without_loss(tmp_path):
     """One wave port mode at both ends: matched, no power lost, and the index of a 2D mode solver (femwell: 2.4454 with
-    n = 3.476; 2.446 with the 3.4777 of the library)."""
+    n = 3.476; 2.446 with the 3.4777 of the library). Here the core is drawn before its cladding: the port took the
+    material of the last solid drawn over its face and lost 19 % of the power."""
     def short(d, st):
         d.variables["len"] = "0.8um"
+        d.objects.insert(0, d.objects.pop([o.name for o in d.objects].index("Core")))
+        assert d.objects.index(d.obj("Core")) < d.objects.index(d.obj("Cladding"))
         st.props["MaximumPasses"] = "1"
         st.sweeps.clear()
     st = run(tmp_path, "Strip", short)
@@ -161,6 +340,7 @@ def test_strip_waveguide_carries_its_mode_without_loss(tmp_path):
     assert effective_index(s)[0, 0].real == pytest.approx(2.446, abs=0.004)
     with np.load(tmp_path / "out" / "mesh.npz") as m:
         assert np.ptp(m["nodes"], axis=0) == pytest.approx([3e-6, 0.8e-6, 3e-6])
+        assert st.read_json("mesh_stats.json")["nodes"] == len(m["nodes"])
     # the stored field carries the 1 W of the port through the real cross-section (0.5 Re E x H*)
     port = np.load(tmp_path / "out" / "portfields_LastAdaptive.npz")
     x, t = port["nodes_1"], port["tris_1"]
@@ -172,9 +352,42 @@ def test_strip_waveguide_carries_its_mode_without_loss(tmp_path):
 
 
 def test_coupler_supermodes(tmp_path):
-    """Two strips with a gap of 200 nm (in metres OpenCASCADE lost the bodies): the even and the odd mode."""
+    """Two strips with a gap of 200 nm (in metres OpenCASCADE lost the bodies): the even mode, both guides in phase, has
+    the higher index, the odd mode the lower one."""
     st = run(tmp_path, "Coupler_Modes", lambda d, st: st.sweeps.clear())
-    n = np.sort(effective_index(st.sparams("LastAdaptive"))[0].real)
-    assert n[1] - n[0] == pytest.approx(0.021, abs=0.001)
-    label = st.read_json("ports.json")[0]["mode_labels"][0]
-    assert "hybrid, 99 % E along x" in label and "e+06 rad/m" in label
+    n = effective_index(st.sparams("LastAdaptive"))[0].real
+    assert n[0] - n[1] == pytest.approx(0.021, abs=0.001)
+    for k, label in enumerate(st.read_json("ports.json")[0]["mode_labels"]):
+        assert re.fullmatch(rf"P1 M{k + 1} \(hybrid, 9\d % E along x, {('even', 'odd')[k]} in x, even in z, n_eff {n[k]:.5g}\)", label)
+    from hertzon.solver.port_modes import mode_picture, port_mode_table
+    modes = port_mode_table(st, "LastAdaptive")[0]["modes"]
+    assert [m["n_eff"] for m in modes] == pytest.approx(n, rel=1e-5) and modes[0]["wavelength_nm"] == 1550
+    assert mode_picture(st, "LastAdaptive", 1, 1)[:4] == b"\x89PNG"
+
+
+def test_scattering_of_a_sphere_follows_mie(tmp_path):
+    """Light of 600 nm on a sphere of 300 nm with n = 2. Mie series: 9.755e-13 m2 forward (4 pi r2 |E|2 / |Ei|2), 2.983e-13 m2
+    over all directions."""
+    from hertzon.solver.farfield_post import farfield
+    p = Project.load(EXAMPLES / "SphereRCS.hzn")
+    d = p.designs[0]
+    d.units, d.variables["R"] = "nm", "150nm"
+    p.materials.append(Material(name="n2", dispersion="Refractive index", refractive_index="2", extinction="0"))
+    d.objects[0].material = "n2"
+    d.settings["AutoOpenPadding"] = "300nm"
+    d.setups[0].props.update(Frequency="600nm", MaximumPasses="1")
+    ff = farfield(solve(tmp_path, p, d.name), d, d.spheres[0].name, "LastAdaptive")
+    assert ff["freq_0"][0] == pytest.approx(C0 / 600e-9)
+    th, ph, U = np.ravel(ff["theta"]), np.ravel(ff["phi"]), np.sum(np.abs(ff["E_0_1"]) ** 2, axis=0)
+    assert 4 * np.pi * U[0, 0] == pytest.approx(9.755e-13, rel=0.05)
+    assert np.trapezoid(np.trapezoid(U, ph, axis=1) * np.sin(th), th) == pytest.approx(2.983e-13, rel=0.06)
+    # the same power from the fields on the far field surface (Ei = 1 V/m)
+    assert ff["Prad_0_1"][0] * 2 * 376.73 == pytest.approx(2.983e-13, rel=0.06)
+
+
+def test_rib_index(tmp_path):
+    """The slab of 90 nm is solved as drawn (femwell: 2.5694)."""
+    p = Project.load(EXAMPLES / "Photonics_RibWaveguide.hzn")
+    p.design("Rib").setups[0].sweeps.clear()
+    n = effective_index(solve(tmp_path, p, "Rib").sparams("LastAdaptive"))[0, 0].real
+    assert n == pytest.approx(2.5694, abs=0.002)

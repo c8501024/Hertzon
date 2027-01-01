@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpin
                                QHBoxLayout, QLabel, QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QSlider, QSpinBox,
                                QWidget, QApplication, QStackedWidget)
 
+from ..model.expr import freq_text
 from . import busy, fields as F
 from .gif_export import MAX_GIF_FPS, FpsMeter, write_gif
 
@@ -38,8 +39,8 @@ def animation_frames(fp, variable: str, freqs: list[float], ports: list[int], *,
     if variable == "Frequency":
         if indices is None:
             indices = sorted(range(len(freqs)), key=lambda i: freqs[i])
-        return [(f"Freq = {freqs[i] / 1e9:.6g} GHz", {"freq": i, "port": port, "phase": ph if phase is None else phase,
-                                                      "swept": "freq", "fval": freqs[i]}) for i in indices]
+        return [(f"Freq = {freq_text(freqs[i])}", {"freq": i, "port": port, "phase": ph if phase is None else phase,
+                                                   "swept": "freq", "fval": freqs[i]}) for i in indices]
     return [(f"Excitation = port {p}", {"freq": fi, "port": p, "phase": ph, "swept": "port"}) for p in ports]
 
 
@@ -82,7 +83,7 @@ class AnimationSetupDialog(QDialog):
         self.order = sorted(range(len(freqs)), key=lambda i: freqs[i])
         for cb in (self.f0, self.f1):
             for i in self.order:
-                cb.addItem(f"{freqs[i] / 1e9:.6g} GHz", i)
+                cb.addItem(freq_text(freqs[i]), i)
         self.f1.setCurrentIndex(max(0, len(self.order) - 1))
         self.fph = QDoubleSpinBox()
         self.fph.setRange(-360, 360)

@@ -23,6 +23,21 @@ def test_cg_converges_on_quadratic():
     assert cg.done and cg.s["value"] < 0.02 and f([0.5] * 3) > 0.3
 
 
+def test_cg_with_relative_costs_does_not_depend_on_their_scale():
+    """A goal on an effective index costs about 0.01 at the start: with costs relative to that of the start the steps are
+    those of a cost of 1 (absolute ones moved along such a small slope in tiny steps)."""
+    def path(unit, relative):
+        cg = ConjugateGradient([0.5, 0.5], {}, relative=relative)
+        out = []
+        while not cg.done and len(out) < 20:
+            for p in cg.propose():
+                cg.observe(p, unit * float(np.sum((np.asarray(p) - [0.2, 0.7]) ** 2 * [4, 1])))
+                out.append(p)
+        return np.array(out)
+    assert np.allclose(path(1e-3, True), path(10, True))
+    assert np.abs(path(1e-3, False)[-1] - [0.5, 0.5]).max() < 0.06 and np.abs(path(1e-3, True)[-1] - [0.2, 0.7]).max() < 0.06
+
+
 def test_gradient_batch_is_one_sample_per_variable():
     cg = ConjugateGradient([0.5, 1.0], {})
     cg.observe(cg.propose()[0], 1.0)

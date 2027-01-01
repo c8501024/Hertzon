@@ -6,16 +6,21 @@ the GitHub release notes.
 ## Unreleased
 
 ### Added
-- **Integrated optics, first step:** dielectric waveguides at optical wavelengths, solved with the 3D FEM
-  ([docs](docs/PHOTONICS.md), example `StripWaveguide.hzn`).
+- **Integrated optics, first step:** dielectric waveguides and small components at optical wavelengths, solved with the 3D FEM
+  and compared with a 2D mode solver, FDTD and the Mie series ([docs](docs/PHOTONICS.md)). Five examples under File > Open
+  Example: `Photonics_StripWaveguide`, `Photonics_RibWaveguide`, `Photonics_NitrideWaveguide`, `Photonics_Bend90` and
+  `Photonics_DirectionalCoupler`.
   - A frequency can be given as a wavelength in vacuum (`1550nm`), also as Start, Stop and Step of a sweep. The model unit can
-    be nm.
+    be nm. Reports of light are drawn over the wavelength or over the frequency in THz (**X axis**), with markers and export.
   - Materials have two optical models: refractive index with extinction, and the Sellmeier equation. The library has silicon,
     silica and silicon nitride for integrated optics.
   - The effective index `Neff(1)` and the group index `Ng(1)` of the port modes are quantities of the reports and Output
-    Variables. With **Solve Ports Only** a setup is a mode solver for waveguide cross-sections.
-  - Models from 10 THz up are solved 1000 times enlarged at 1/1000 of the frequency, because the CAD kernel takes points closer than
-    0.1 µm for one. The results are those of the real size. Models below 10 THz are solved as before.
+    Variables, and goals of an optimization. With **Solve Ports Only** a setup is a mode solver for waveguide cross-sections.
+  - Models from 10 THz up are built and solved 1000 times enlarged at 1/1000 of the frequency, because the CAD kernel takes points
+    closer than 0.1 µm for one. The window, the results and STEP files have the real size, so a layer of 90 nm can be drawn,
+    exported and imported. Models below 10 THz are solved as before.
+  - Radiation and PML end a model in its own material, such as the glass around a silicon core. Validate warns when light that a
+    bend or a splitter radiates cannot leave the model.
 - **3D FEM, Huray surface roughness:** the *Finite Conductivity* boundary has a choice *Roughness model*. *Huray* describes rough
   copper foil by the radius of the nodules on it and their surface relative to the flat area (*Hall-Huray surface ratio*), as
   other field solvers do. Its loss can grow to more than twice that of smooth metal, the limit of the Hammerstad-Jensen model, which
@@ -27,6 +32,16 @@ the GitHub release notes.
 ### Changed
 - **Planar MoM, surface roughness:** Validate and the notes of the solution now say that the planar solver takes the metal as
   smooth when a boundary has a surface roughness (RMS or Huray). It was left out without a message.
+
+### Fixed
+- **Field plots on a symmetry plane:** a plot on a plane that lies exactly in an outer face of the model, such as XY at the
+  symmetry plane of a half model, showed only a few spots of the field or nothing. It covers the whole plane now.
+- **PML on a dielectric object:** the object and its layers became air. Both keep the material of the object.
+- **Validate through the MCP server:** two overlapping bodies of the same material no longer count as a possible conflict.
+- **Port Field Display:** a port with the impedance definition Zwave shows that impedance, like Solution Data. After a sweep with
+  **Solve Ports Only** every frequency has its own mode fields; those of the last frequency were shown for all.
+- **Solutions from the command line or the MCP server:** a solution of a design with ports or boundaries on faces no longer counts
+  as outdated as soon as the window has drawn the design.
 
 ## 0.5.7 (2026-12-30)
 

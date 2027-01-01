@@ -5,6 +5,7 @@ import numpy as np
 import pyvista as pv
 from . import vtk_classes as vtk
 
+from ..model.expr import freq_text
 from ..solver.results import ResultStore, results_dir
 from .doc import result_dir
 
@@ -324,7 +325,7 @@ def frequency_choices(doc, solution: str) -> tuple[list[tuple[str, int]], bool]:
     # the solver stores the frequencies in the order it solved them (a fast or parallel sweep: not ascending);
     # the list shows them by frequency, each entry keeps the index of its stored field. Modes stay in order.
     order = range(len(freqs)) if eigen else sorted(range(len(freqs)), key=lambda i: freqs[i])
-    return [((f"Mode {i + 1}: " if eigen else "") + f"{freqs[i] / 1e9:.6g} GHz", i) for i in order], eigen
+    return [((f"Mode {i + 1}: " if eigen else "") + freq_text(freqs[i]), i) for i in order], eigen
 
 
 def excitation_choices(st, nports: int = 1) -> list[tuple[int, str]]:
@@ -479,18 +480,66 @@ def _grid_key(st: ResultStore, sol: str) -> str:
 def _cut(work: pv.UnstructuredGrid, normal, origin, per_element: bool) -> pv.PolyData:
     """Cut plane through the solver mesh. With per-element fields (discontinuous at material boundaries and
     metal sheets) the points of neighbouring elements are kept apart: a merging cut gives every point on such
-    a boundary the value of just one side, which shows as jagged spots along patches and ground planes."""
-    if not per_element:
-        return work.slice(normal=normal, origin=origin)
-    plane = vtk.vtkPlane()
-    plane.SetOrigin(*origin)
-    plane.SetNormal(*normal)
-    cut = vtk.vtkCutter()
-    cut.SetCutFunction(plane)
-    cut.SetInputData(work)
-    cut.SetLocator(vtk.vtkNonMergingPointLocator())
-    cut.Update()
-    return pv.wrap(cut.GetOutput())
+    a boundary the value of just one side, which shows as jagged spots along patches and ground planes.
+
+    Where element faces lie in the plane, it shows the elements under it, and the elements on it where nothing is
+    under it: the lower outer face of the mesh, such as the symmetry plane of a half model. (A plain cut finds no
+    element there, or a few spots by rounding.)"""
+    n = np.asarray(normal, float) / np.linalg.norm(normal)
+    d = (np.asarray(work.points, float) - np.asarray(origin, float)) @ n
+    eps = 1e-6 * float(np.ptp(d)) if len(d) else 0.0
+    if not per_element:                 # in an outer face: just inside the mesh
+        inward = 0.0 if not len(d) else eps if abs(d.min()) <= eps else -eps if abs(d.max()) <= eps else 0.0
+        return work.slice(normal=n, origin=np.asarray(origin, float) + inward * n if inward else origin)
+    d[np.abs(d) <= eps] = 0.0
+    g = work.copy(deep=False)
+    g.point_data["_d"] = d
+    out = _zero_surface(g)
+    alone = _standing_alone(work, d, eps)
+    if len(alone):
+        g.point_data["_d"] = -d
+        top = _zero_surface(g.extract_cells(alone))
+        out = out.append_polydata(top) if out.n_cells else top
+    return out
+
+
+def _zero_surface(grid: pv.UnstructuredGrid) -> pv.PolyData:
+    """Where the point values "_d" (the distance from a plane) are zero, each cell with points of its own. A cell with
+    a face at zero is drawn when its other points are below."""
+    f = vtk.vtkContourFilter()
+    f.SetInputData(grid)
+    f.SetInputArrayToProcess(0, 0, 0, vtk.vtkDataObject.FIELD_ASSOCIATION_POINTS, "_d")
+    f.SetValue(0, 0.0)
+    f.ComputeNormalsOff()
+    f.ComputeGradientsOff()
+    f.SetLocator(vtk.vtkNonMergingPointLocator())
+    f.Update()
+    out = pv.wrap(f.GetOutput())
+    if "_d" in out.point_data:
+        out.point_data.remove("_d")
+    return out
+
+
+def _standing_alone(work: pv.UnstructuredGrid, d: np.ndarray, eps: float) -> np.ndarray:
+    """Tetrahedra standing with a face on the plane (d: distance of the points from it) with no element below it."""
+    found = [np.zeros(0, np.int64)]
+    for kind, conn in work.cells_dict.items():
+        if kind not in (vtk.VTK_TETRA, vtk.VTK_QUADRATIC_TETRA):
+            continue
+        corners = np.asarray(conn)[:, :4]
+        on = d[corners] == 0
+        side = np.where(on.sum(axis=1) == 3, np.sign(d[corners].sum(axis=1)), 0)
+        up, down = side > 0, side < 0
+        if not up.any():
+            continue
+        ids = np.flatnonzero(np.asarray(work.celltypes) == kind)[up]
+        if down.any():
+            from scipy.spatial import cKDTree
+            P = np.asarray(work.points, float)
+            middle = lambda sel: (P[corners[sel]] * on[sel][..., None]).sum(axis=1) / 3      # noqa: E731
+            ids = ids[~np.isfinite(cKDTree(middle(down)).query(middle(up), distance_upper_bound=2 * eps)[0])]
+        found.append(ids)
+    return np.concatenate(found)
 
 
 def conductor_cells(doc, mesh: dict | None, ncells: int) -> np.ndarray:
@@ -1663,11 +1712,11 @@ def overlay_at(prep: dict, phase_deg: float = 0.0, log_scale: bool = False, vmin
     freqs, freq_index, port = prep["freqs"], prep["freq_index"], prep["port"]
     fr = freqs[freq_index] if freq_index < len(freqs) else 0
     if prep.get("eigen"):    # an eigenvector has no amplitude of its own: the values are relative
-        return meshes, (f"{quantity}  mode {freq_index + 1}  {fr / 1e9:.6g} GHz  phase {phase_deg:g} deg  "
+        return meshes, (f"{quantity}  mode {freq_index + 1}  {freq_text(fr)}  phase {phase_deg:g} deg  "
                         f"max {hi:.4g} {ulabel} (relative amplitude){note}")
     if prep.get("static"):   # electrostatic / DC conduction / magnetostatic: no frequency, no phase
         return meshes, f"{quantity}  {prep.get('excitation') or f'excitation {port}'}  DC  max {hi:.4g} {ulabel}{note}"
-    return meshes, f"{quantity}  {prep.get('excitation') or f'port {port}'}  {fr / 1e9:.6g} GHz  phase {phase_deg:g} deg  max {hi:.4g} {ulabel}{note}"
+    return meshes, f"{quantity}  {prep.get('excitation') or f'port {port}'}  {freq_text(fr)}  phase {phase_deg:g} deg  max {hi:.4g} {ulabel}{note}"
 
 
 MESH_QUALITY = ["None", "Mean Ratio", "Aspect Ratio", "Max Edge Length", "Volume"]
@@ -1742,7 +1791,7 @@ def mesh_overlay(doc, view, solution_setup: str, objects: list[str], quality: st
             ug = pv.UnstructuredGrid({pv.CellType.TETRA: tets.astype(np.int64)}, nodes)
             ug.cell_data["_q"] = qv if qv is not None else np.zeros(len(tets))
             pts = np.asarray(t.points, float)
-            sl = ug.slice(normal=np.asarray(t.face_normal[0], float), origin=pts.mean(0))
+            sl = _cut(ug, np.asarray(t.face_normal[0], float), pts.mean(0), True)
             b = np.c_[pts.min(0), pts.max(0)]
             pad = 1e-6 * float(np.linalg.norm(b[:, 1] - b[:, 0]) or 1)
             sl = sl.clip_box(list((b + [[-pad, pad]]).ravel()), invert=False)

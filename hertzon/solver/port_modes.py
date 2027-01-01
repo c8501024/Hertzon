@@ -158,6 +158,11 @@ def describe_mode(E_function, fr: dict, modetype: str, beta: complex) -> dict:
         # a dielectric waveguide: the polarization tells its modes apart (quasi-TE or quasi-TM to the chip plane)
         ax, part = polarization(E, fr)
         out["polarization"] = {"axis": ax, "part": round(part, 3)}
+        # even and odd are meant for the main component of E, as usual in optics: both guides of a coupler in phase is
+        # the even mode. The mirror image of a field turns the component along the axis around
+        if ax in sym:
+            s, turned = sym[ax], {"even": "odd", "odd": "even"}
+            sym[ax] = {"correlation": -s["correlation"], "parity": turned.get(s["parity"], s["parity"])}
         out["short"] = f"hybrid, {100 * part:.0f} % E along {ax}"
         par = [f"{p['parity']} in {a}" for a, p in sym.items() if p["parity"] != "none"]
         out["short"] += "".join(", " + x for x in par)
@@ -172,12 +177,14 @@ def describe_mode(E_function, fr: dict, modetype: str, beta: complex) -> dict:
 
 
 def excitation_label(port: int, mode: int, info: dict | None) -> str:
-    """'P1 M2 (TE10-like, beta 72.3 rad/m)'."""
+    """'P1 M2 (TE10-like, beta 72.3 rad/m)'; light: 'P1 M1 (hybrid, 99 % E along x, n_eff 2.4473)'."""
     s = f"P{port} M{mode}"
     if info:
         b = info.get("beta") or [0, 0]
         extra = info.get("short", "")
-        if abs(b[0]) > 0 or abs(b[1]) > 0:
+        if info.get("n_eff"):
+            extra = f"{extra}, n_eff {info['n_eff']:.5g}"
+        elif abs(b[0]) > 0 or abs(b[1]) > 0:
             bt = f"beta {b[0]:.4g} rad/m" if abs(b[0]) >= abs(b[1]) else f"alpha {abs(b[1]):.4g} Np/m"
             extra = f"{extra}, {bt}" if extra else bt
         if extra:
@@ -355,6 +362,8 @@ def port_mode_table(store, label: str) -> list[dict]:
                           "type": r.get("type"), "beta_rad_per_m": float(f"{g.imag:.6g}"),
                           "alpha_Np_per_m": float(f"{g.real:.4g}"), "zo_ohm": float(f"{r.get('zo', float('nan')):.5g}"),
                           "propagating": bool(abs(g.imag) > 10 * abs(g.real)),
+                          **({"n_eff": float(f"{r['n_eff']:.6g}"), "wavelength_nm": float(f"{C0 / freqs[k] * 1e9:.6g}")}
+                             if r.get("n_eff") and k < len(freqs) else {}),
                           **({"symmetry": r["symmetry"]} if "symmetry" in r else {}),
                           **({"rect_match": r["rect_match"]} if "rect_match" in r else {})})
         out.append({"name": q["name"], "number": q["number"], **({"axes": q["axes"]} if "axes" in q else {}),
@@ -382,17 +391,18 @@ def mode_picture(store, label: str, port: int, mode: int, freq_index: int = 0, t
     U, V = (xyz - c) @ fr["u"], (xyz - c) @ fr["v"]
     eu, ev = E @ fr["u"], E @ fr["v"]
     mag = np.sqrt(np.abs(eu) ** 2 + np.abs(ev) ** 2)
-    scale = 1e3                                                          # mm
+    size = max(np.ptp(U), np.ptp(V))
+    scale, unit = (1e3, "mm") if size > 1e-4 else (1e6, "um")
     fig, ax = plt.subplots(figsize=(6, 6 * max(0.35, min(2.5, np.ptp(V) / max(np.ptp(U), 1e-30))) + 0.6), dpi=110)
     tri = Triangulation(U * scale, V * scale, tris)
     pc = ax.tripcolor(tri, mag, shading="gouraud", cmap="viridis")
     step = max(1, len(U) // 400)
     ax.quiver(U[::step] * scale, V[::step] * scale, np.real(eu)[::step], np.real(ev)[::step], color="white",
               scale_units="xy", angles="xy", width=0.004,
-              scale=float(np.max(mag) or 1.0) / (0.06 * max(np.ptp(U), np.ptp(V)) * scale))
+              scale=float(np.max(mag) or 1.0) / (0.06 * size * scale))
     ax.set_aspect("equal")
-    ax.set_xlabel(f"u = {axis_name(fr['u'])} (mm, from the face centre)")
-    ax.set_ylabel(f"v = {axis_name(fr['v'])} (mm)")
+    ax.set_xlabel(f"u = {axis_name(fr['u'])} ({unit}, from the face centre)")
+    ax.set_ylabel(f"v = {axis_name(fr['v'])} ({unit})")
     ax.set_title(title or f"Port {port} mode {mode}: |E_t| and Re(E_t)", fontsize=10)
     fig.colorbar(pc, ax=ax, shrink=0.8, label="|E_t| (V/m, 1 W)")
     fig.tight_layout()

@@ -1659,7 +1659,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Object CS", "Select exactly one object first.")
             return
         c = np.asarray(self.doc.tess[objs[0]].points, float)
-        c = clean_point((c.min(axis=0) + c.max(axis=0)) / 2) / LENGTH_UNITS[self.des.units]
+        c = clean_point((c.min(axis=0) + c.max(axis=0)) / 2, self.des.units) / LENGTH_UNITS[self.des.units]
         k = 1
         while f"ObjectCS{k}" in self.des.cs_names():
             k += 1
@@ -1759,7 +1759,7 @@ class MainWindow(QMainWindow):
         f = lambda v: ",".join(f"{a:.6g}" for a in v)  # noqa: E731
         self.doc.checkpoint()
         cs = CoordSys(name, "Face", "Global")
-        cs.props.update(Mode="Axis/Position", Origin=f(clean_point(c) / s), XAxis=f(x), YPoint=f(y))
+        cs.props.update(Mode="Axis/Position", Origin=f(clean_point(c, self.des.units) / s), XAxis=f(x), YPoint=f(y))
         cs.props["Face"] = f"{sel[0].obj}:{fi}"
         self.des.coord_systems.append(cs)
         self.des.working_cs = name
@@ -1899,7 +1899,7 @@ class MainWindow(QMainWindow):
             t = self.doc.tess.get(sel[0].obj)
             if t is not None and sel[0].index < len(t.face_area):
                 s = LENGTH_UNITS[self.des.units]
-                c = clean_point(t.face_center[sel[0].index])
+                c = clean_point(t.face_center[sel[0].index], self.des.units)
                 txt += (f"   area {t.face_area[sel[0].index] / s ** 2:.6g} {self.des.units}²,"
                         f" center ({c[0] / s:.4g}, {c[1] / s:.4g}, {c[2] / s:.4g})")
         self.hint.setText("Selected: " + txt)
@@ -1950,7 +1950,7 @@ class MainWindow(QMainWindow):
         self.mode_label.setText(f"  {mode.capitalize()} mode  ")
 
     def _fmt(self, v: float) -> str:
-        return f"{clean_length(v) / LENGTH_UNITS[self.des.units]:.6g}"
+        return f"{clean_length(v, self.des.units) / LENGTH_UNITS[self.des.units]:.6g}"
 
     def _pt(self, p) -> str:
         return ",".join(self._fmt(x) for x in p)
@@ -3088,6 +3088,8 @@ class MainWindow(QMainWindow):
             simp = self._ask_stl_simplify(path)
             if simp is None:
                 return
+        from ..solver import scaling
+        ev = scaling.enlarged(self.des, self.doc.evaluator())
         K.ensure_gmsh("hertzon_import_probe")
         gmsh.model.remove()
         gmsh.model.add("hertzon_import_probe")
@@ -3095,11 +3097,11 @@ class MainWindow(QMainWindow):
             if path.lower().endswith(".stl"):
                 # STL: faceted solids, one per connected shell; coordinates in model units
                 # only count the shells here; the solids are built once by the model rebuild below
-                bodies = K.import_stl(path, LENGTH_UNITS[self.des.units], count_only=True, simplify=simp)
+                bodies = K.import_stl(path, ev.unit_scale, count_only=True, simplify=simp)
             else:
                 # through the CAD cache (#697): a STEP/IGES file is translated once here, and the build below reads
                 # the BREP it leaves (it translated the file a second time before)
-                bodies = K.import_cad(path, LENGTH_UNITS[self.des.units])
+                bodies = K.import_cad(path, ev.unit_scale, ev.enlarged)
             gmsh.model.occ.synchronize()
         except Exception as e:  # noqa: BLE001
             QMessageBox.critical(self, "Import", f"Import failed:\n{e}")
@@ -3233,11 +3235,13 @@ class MainWindow(QMainWindow):
             return
         import gmsh
         from ..kernel import occ as K
+        from ..solver import scaling
         K.ensure_gmsh("hertzon_export")
         gmsh.model.remove()
         gmsh.model.add("hertzon_export")
-        K.build_design(self.des, self.doc.evaluator())
-        K.write_step(path)
+        ev = scaling.enlarged(self.des, self.doc.evaluator())
+        K.build_design(self.des, ev)
+        K.write_step(path, ev.enlarged)
         self.msgs.add("info", f"Exported {path}")
 
     def edit_stackup(self) -> None:
@@ -3407,7 +3411,7 @@ class MainWindow(QMainWindow):
         last = self.view.draw.points[-1] if self.view.draw and self.view.draw.points else None
         if self.coord_mode.currentText() == "Relative" and last is not None:
             p = np.asarray(p) - last
-        x, y, z = (float(c) for c in clean_point(p))       # no float noise in the coordinate boxes (#688)
+        x, y, z = (float(c) for c in clean_point(p, self.des.units))       # no float noise in the coordinate boxes (#688)
         cs = self.coord_sys.currentText()
         if cs == "Cylindrical":
             vals = (f"{math.hypot(x, y) / s:.6g}", f"{math.degrees(math.atan2(y, x)):.6g}deg", f"{z / s:.6g}")
@@ -3451,7 +3455,7 @@ class MainWindow(QMainWindow):
 
     def _draw_finished(self, kind: str, pts: list) -> None:
         # picked points without float noise (#688): a corner snapped to the origin is 0,0,0, not 2.8e-14
-        P = [clean_point(np.asarray(p, float)) for p in pts]
+        P = [clean_point(np.asarray(p, float), self.des.units) for p in pts]
         if kind == "IntegrationLine":
             self._line_drawn(P)
             return
@@ -3900,11 +3904,12 @@ class MainWindow(QMainWindow):
 
     def _body_count(self, name: str) -> int:
         from ..kernel import occ as K
+        from ..solver import scaling
         import gmsh
         K.ensure_gmsh("hertzon_bodies")
         gmsh.model.remove()
         gmsh.model.add("hertzon_bodies")
-        ctx = K.build_design(self.des, self.doc.evaluator(), names=[name])
+        ctx = K.build_design(self.des, scaling.enlarged(self.des, self.doc.evaluator()), names=[name])
         dt = ctx.built.get(name, [])
         top = max((d for d, _ in dt), default=0)
         n = len([d for d in dt if d[0] == top])
@@ -4852,10 +4857,15 @@ class MainWindow(QMainWindow):
         sw = Sweep("Sweep" if not st.sweeps else f"Sweep{len(st.sweeps) + 1}")
         sw.props["Start"] = "1GHz"
         try:
-            f = self.doc.evaluator().freq(st.props.get("Frequency", "5GHz"))
+            text = st.props.get("Frequency", "5GHz")
+            f, w = self.doc.evaluator().freq(text), self.doc.evaluator().wavelength(text)
             sw.props["Start"] = f"{f * 0.5 / 1e9:g}GHz"
             sw.props["Stop"] = f"{f * 1.5 / 1e9:g}GHz"
             sw.props["Step"] = f"{f / 100 / 1e9:g}GHz"
+            if w is not None:           # a setup at a wavelength: 50 nm to both sides of 1550 nm
+                side = 10 ** math.floor(math.log10(w / 20)) * 5
+                sw.props.update(Start=f"{(w - side) * 1e9:g}nm", Stop=f"{(w + side) * 1e9:g}nm",
+                                Step=f"{side / 5 * 1e9:g}nm")
         except Exception:  # noqa: BLE001
             pass
         if edit_sweep(self, self.doc, sw):
@@ -4990,12 +5000,13 @@ class MainWindow(QMainWindow):
         """Exact check of overlapping model solids (model.validate.Overlap), None if it failed."""
         from ..kernel import occ as K
         from ..model.validate import classify_overlaps
+        from ..solver import scaling
         names = [o.name for o in self.des.live_objects() if o.model and o.history[0].kind != "CreateRegion"
                  and o.name in self.doc.tess and self.doc.tess[o.name].dim == 3]
         from . import busy
         try:
             boxes = {n: self.doc.tess[n].bbox for n in names}
-            ev = self.doc.evaluator()
+            ev = scaling.enlarged(self.des, self.doc.evaluator())
             return busy.run(lambda: classify_overlaps(self.doc.project, self.des,
                                                       K.solid_overlaps(self.des, ev, names, boxes=boxes)),
                             "Checking for overlapping solids ...", self._status_text)
@@ -5042,9 +5053,10 @@ class MainWindow(QMainWindow):
         """Sheets through conductors or ending inside solids (kernel.occ.sheet_placement), None if it failed."""
         from ..kernel import occ as K
         from ..model.materials import is_conductor
+        from ..solver import scaling
         from . import busy
         try:
-            ev = self.doc.evaluator()
+            ev = scaling.enlarged(self.des, self.doc.evaluator())
             return busy.run(lambda: K.sheet_placement(
                 self.des, ev, lambda n: is_conductor(self.doc.project.material(self.des.obj(n).material))),
                 "Checking sheets ...", self._status_text)

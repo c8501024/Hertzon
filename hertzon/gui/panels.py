@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QFrame, QWidget, QVBoxLayout, QHBoxLayout, QLabel
 
 from . import theme
 from ..model import schema
+from ..model.expr import C0, OPTICAL_HZ, freq_text
 from ..model.materials import normalize_color
 from .props import PropertyGrid
 from ..solver.results import ResultStore, results_dir, STOP_REASONS
@@ -1098,8 +1099,9 @@ class SolutionDataDialog(QDialog):
                                     f"{p['memory']:.0f} MB" if p.get("memory") else ""] for p in prof]))
         ao = self.st.read_json("auto_open.json") if self.st else None
         if ao:
-            lay.addWidget(QLabel(f"Auto Open: {ao['kind']}, padding {ao['padding'] * 1e3:.4g} mm "
-                                 f"(lambda at lowest frequency {ao['lambda_low'] * 1e3:.4g} mm)"))
+            f, unit = (1e3, "mm") if ao["lambda_low"] > C0 / OPTICAL_HZ else (1e9, "nm")
+            lay.addWidget(QLabel(f"Auto Open: {ao['kind']}, padding {ao['padding'] * f:.4g} {unit} "
+                                 f"(lambda at lowest frequency {ao['lambda_low'] * f:.4g} {unit})"))
         return w
 
     # ---- convergence ---------------------------------------------------------------------------
@@ -1129,7 +1131,7 @@ class SolutionDataDialog(QDialog):
             qmap.update({"Power Balance": "power_balance", "Delta Efficiency": "delta_eff"})
         lay.addWidget(QLabel(f"Solved Passes: {len(passes)}    {state}    Target Max {dq}: "
                              f"{conv.get('max_delta_s', '')}    Adaptive frequency: "
-                             + ", ".join(f"{f / 1e9:.6g} GHz" for f in fa)))
+                             + ", ".join(freq_text(f) for f in fa)))
         row = QHBoxLayout()
         view = QComboBox()
         view.addItems(["Table", "Plot"])
@@ -1251,8 +1253,13 @@ class SolutionDataDialog(QDialog):
             f = d.get("adaptive_freq", 0) if d.get("xaxis") == "Pass" else np.max(d["freq"])
             return f >= OPTICAL_HZ
 
-        def freq_text(f) -> str:
-            return fmt_optical(f) if f >= OPTICAL_HZ else f"{f / 1e9:.6g} GHz"
+        def freq_header(d) -> str:
+            return "Pass" if d.get("xaxis") == "Pass" else "Freq [THz] (wavelength)" if optical(d) else "Freq [GHz]"
+
+        def freq_cell(d, f) -> str:
+            if d.get("xaxis") == "Pass":
+                return str(int(f))
+            return f"{f / 1e12:.6g} ({C0 / f * 1e9:.6g} nm)" if optical(d) else f"{f / 1e9:.6g}"
 
         def load_kinds(d):
             # Gamma and Zo of the port modes: listed when the solution has them (wave ports; a ports only
@@ -1312,12 +1319,12 @@ class SolutionDataDialog(QDialog):
                 passes = d.get("xaxis") == "Pass"
                 table.setRowCount(len(d["freq"]))
                 table.setColumnCount(1 + len(pairs))
-                table.setHorizontalHeaderLabels(["Pass" if passes else "Freq [GHz]"]
+                table.setHorizontalHeaderLabels([freq_header(d)]
                                                 + [f"{k}{i + 1}{j + 1}" if n < 10 else f"{k}({i + 1},{j + 1})"
                                                    for i, j in pairs])
                 table.setVerticalHeaderLabels([str(r + 1) for r in range(len(d["freq"]))])
                 for r, f in enumerate(d["freq"]):
-                    table.setItem(r, 0, QTableWidgetItem(str(int(f)) if passes else f"{f / 1e9:.6g}"))
+                    table.setItem(r, 0, QTableWidgetItem(freq_cell(d, f)))
                     for c, (i, j) in enumerate(pairs):
                         table.setItem(r, c + 1, QTableWidgetItem(fmt_val(MM[r, i, j])))
                 table.resizeColumnsToContents()
@@ -1364,17 +1371,14 @@ class SolutionDataDialog(QDialog):
             passes = d.get("xaxis") == "Pass"
             rows = range(len(d["freq"])) if fsel.currentIndex() == 0 else [fsel.currentIndex() - 1]
             unit = {"gamma": " [1/m]", "zo": " [ohm]"}.get(key, "")
-            light = optical(d) and not passes
             table.setRowCount(len(rows))
             table.setColumnCount(1 + len(names))
-            table.setHorizontalHeaderLabels(["Pass" if passes else "Freq [THz] (wavelength)" if light else "Freq [GHz]"]
+            table.setHorizontalHeaderLabels([freq_header(d)]
                                             + [f"{kind.currentText()} {n}{unit}" for n in names])
             table.setVerticalHeaderLabels([str(r + 1) for r in range(len(rows))])
             for r, k in enumerate(rows):
                 f = d["freq"][k]
-                table.setItem(r, 0, QTableWidgetItem(str(int(f)) if passes else
-                                                     f"{f / 1e12:.6g} ({C0 / f * 1e9:.6g} nm)" if light else
-                                                     f"{f / 1e9:.6g}"))
+                table.setItem(r, 0, QTableWidgetItem(freq_cell(d, f)))
                 for c in range(len(names)):
                     v = A[min(k, len(A) - 1), c]
                     table.setItem(r, c + 1, QTableWidgetItem("N/A" if np.isnan(v) else port_val(v, key)))
@@ -1437,7 +1441,6 @@ class SolutionDataDialog(QDialog):
         fmt.currentTextChanged.connect(fill)
         exp_ts.clicked.connect(export_ts)
         exp_csv.clicked.connect(export_csv)
-        from ..model.expr import C0, OPTICAL_HZ, fmt_optical
         from ..solver.results import effective_index, group_index, s_labels
         load_freqs()
         # one entry per row of S: a port with several modes (Floquet TE00 / TM00) has a row per mode, a terminal

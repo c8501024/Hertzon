@@ -104,6 +104,7 @@ def broken_body_notes(design: Design, tess: dict) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     live = [o for o in design.live_objects() if o.model and o.name in tess]
     solids = [tess[o.name].bbox for o in live if tess[o.name].dim == 3]
+    near = min(1e-6, 1e-3 * max((b[k + 3] - b[k] for b in solids if len(b) == 6 for k in range(3)), default=0.0))
     for o in live:
         t = tess[o.name]
         first = o.history[0]
@@ -113,7 +114,7 @@ def broken_body_notes(design: Design, tess: dict) -> list[tuple[str, str]]:
             src = f" (Body {body} of {str(first.props.get('File', '')).replace(chr(92), '/').rsplit('/', 1)[-1]})"
         bb = t.bbox
         loose = (t.dim == 2 and bool(solids) and len(bb) == 6 and not any(
-            all(bb[k] <= b[k + 3] + 1e-6 and b[k] <= bb[k + 3] + 1e-6 for k in range(3)) for b in solids))
+            all(bb[k] <= b[k + 3] + near and b[k] <= bb[k + 3] + near for k in range(3)) for b in solids))
         if loose:                       # one message for the object, whether it is an import or not
             out.append(("warning", f"The sheet '{o.name}'{src} lies outside every solid: EMerge can only mesh volumes, so the "
                                    "mesh stops with a KeyError of three node numbers. Move it onto a solid"
@@ -230,13 +231,14 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
         for ov in overlaps:
             add("3D Model", ov.level, ov.message)
     elif tess is not None:
-        solids = [(o.name, tess[o.name]) for o in live if o.name in tess and tess[o.name].dim == 3
+        # an overlap of one material changes nothing (the core of a rib waveguide standing in its slab)
+        solids = [(o.name, tess[o.name], str(o.material)) for o in live if o.name in tess and tess[o.name].dim == 3
                   and o.history[0].kind != "CreateRegion"]
         for i in range(len(solids)):
             for j in range(i + 1, len(solids)):
-                a, ta = solids[i]
-                b, tb = solids[j]
-                if _boxes_overlap(ta.bbox, tb.bbox) and not _contains(ta.bbox, tb.bbox) and not _contains(tb.bbox, ta.bbox):
+                a, ta, ma = solids[i]
+                b, tb, mb = solids[j]
+                if ma != mb and _boxes_overlap(ta.bbox, tb.bbox) and not _contains(ta.bbox, tb.bbox) and not _contains(tb.bbox, ta.bbox):
                     add("3D Model", "warning", f"Objects '{a}' and '{b}' may intersect; partial overlaps of "
                                                "different materials are only allowed for a metal in a dielectric "
                                                "(material override)")
@@ -428,6 +430,12 @@ def validate(project: Project, design: Design, tess: dict | None = None, errors:
             add("Boundaries and Excitations", level, msg)
     elif not open_bc:
         add("Boundaries and Excitations", "ok", "Outer boundary is Perfect E (closed problem)")
+        from ..solver import scaling
+        if ports and scaling.enlarged(design, ev).enlarged != 1 and \
+                any(s.props.get("PortsOnly") != "True" for s in design.setups):
+            add("Boundaries and Excitations", "warning", "The outer walls are perfect conductors: light radiated by a "
+                "bend, a taper or a splitter stays in the model, and its loss comes out too small. Assign Radiation or "
+                "PML to the outer faces of the cladding (the ports may lie on them)")
     if not any(c.level == "error" for c in out if c.category == "Boundaries and Excitations"):
         add("Boundaries and Excitations", "ok", f"{len(design.boundaries)} boundaries, {len(design.excitations)} excitations")
 

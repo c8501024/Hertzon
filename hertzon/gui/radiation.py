@@ -10,6 +10,7 @@ import json
 
 import numpy as np
 
+from ..model.expr import freq_text
 from ..solver.farfield_post import stored_frequencies
 from ..solver.results import ResultStore
 from . import fields as F
@@ -18,10 +19,6 @@ from .reports import FF_CATEGORIES, ff_categories, ff_db, ff_solution_list, ff_t
 
 DEFAULTS = {"transparency": "0.3", "range": "30", "scale": "0.6"}
 LIMITS = {"transparency": (0.0, 1.0), "range": (3.0, 120.0), "scale": (0.05, 10.0)}
-
-
-def freq_text(f: float) -> str:
-    return f"{f / 1e9:.6g} GHz"
 
 
 def default_trace(design) -> str:

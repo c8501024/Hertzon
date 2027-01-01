@@ -147,6 +147,11 @@ class Evaluator:
         return LENGTH_UNITS[self.model_unit] * (self._scale or {}).get("m", 1.0)
 
     @property
+    def enlarged(self) -> float:
+        """How many times larger than in reality its lengths are (1 but for the enlarged models of scaling.py)."""
+        return (self._scale or {}).get("m", 1.0)
+
+    @property
     def speed(self) -> float:
         """Factor of the speed of light in the scaled units (1 without a scale)."""
         return (self._scale or {}).get("m", 1.0) * (self._scale or {}).get("Hz", 1.0)
@@ -355,19 +360,22 @@ def split_list(text: str) -> list[str]:
 # points carry float noise of about 1e-16 m from the display mesh and the camera (#688); below this, OpenCASCADE
 # treats two points as the same anyway
 RESOLUTION_M = 1e-7
+# models of integrated optics are built 1000 times enlarged (solver.scaling): bodies of 90 nm are real there
+RESOLUTION_OPTICAL_M = 1e-10
 C0 = 299792458.0
 OPTICAL_HZ = 1e13           # above it frequencies are shown with their wavelength
 
 
-def clean_length(value_m: float) -> float:
-    """A picked length or coordinate (metres) with float noise below the geometry's resolution set to 0."""
-    return 0.0 if abs(value_m) < RESOLUTION_M else float(value_m)
+def clean_length(value_m: float, unit: str = "mm") -> float:
+    """A picked length or coordinate (metres) with float noise below the geometry's resolution set to 0; unit: the
+    model unit (a model in nm or um is taken for optics)."""
+    return 0.0 if abs(value_m) < (RESOLUTION_OPTICAL_M if unit in ("nm", "um") else RESOLUTION_M) else float(value_m)
 
 
-def clean_point(p):
-    """A picked point (metres) with every coordinate below the geometry's resolution set to 0."""
+def clean_point(p, unit: str = "mm"):
+    """A picked point (metres) with every coordinate below the geometry's resolution set to 0 (see clean_length)."""
     import numpy as np
-    return np.array([clean_length(float(x)) for x in p])
+    return np.array([clean_length(float(x), unit) for x in p])
 
 
 def fmt_length(value_m: float, unit: str = "mm") -> str:
@@ -381,6 +389,14 @@ def fmt_optical(value_hz: float) -> str:
     if value_hz < OPTICAL_HZ:
         return fmt_freq(value_hz)
     return f"{fmt_freq(value_hz)} ({C0 / value_hz * 1e9:.6g}nm)"
+
+
+def freq_text(value_hz: float) -> str:
+    """A frequency as the window shows it: ``2.45 GHz``, light (from 10 THz) with its wavelength in vacuum:
+    ``193.414 THz (1550 nm)``."""
+    if value_hz < OPTICAL_HZ:
+        return f"{value_hz / 1e9:.6g} GHz"
+    return f"{value_hz / 1e12:.6g} THz ({C0 / value_hz * 1e9:.6g} nm)"
 
 
 def fmt_freq(value_hz: float) -> str:

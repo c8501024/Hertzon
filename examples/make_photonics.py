@@ -1,9 +1,13 @@
-"""Creates examples/StripWaveguide.hzn: integrated optics at 1550 nm (docs/PHOTONICS.md).
+"""Creates the examples of integrated optics, examples/Photonics_*.hzn (docs/PHOTONICS.md):
 
-* "Strip": a silicon strip waveguide (500 nm x 220 nm) in SiO2 with a wave port at both ends, swept from 1500 to
-  1600 nm. The effective and group index of its mode are Neff(1) and Ng(1).
-* "Coupler_Modes": the cross-section of a directional coupler, two of these strips with a gap of 200 nm. Solve ports
-  only with two modes: the difference of their indices gives the length for a full crossover, lambda / (2 dn).
+* StripWaveguide: a silicon strip (500 nm x 220 nm) in SiO2 with a wave port at both ends, and the two modes of the
+  cross-section of a directional coupler.
+* RibWaveguide: the same strip on a slab of 90 nm, effective and group index, and the index against the width.
+* NitrideWaveguide: silicon nitride, 1 um x 400 nm, with its quasi-TE and quasi-TM mode around 1550 nm and 1310 nm.
+* Bend90: a bend of 90 degrees with a radius of 2 um and its loss.
+* DirectionalCoupler: two strips with a gap of 100 nm and S-bends to four ports, half of the power in each output.
+
+The bend and the coupler are half models: their fields are symmetric about the middle plane of the silicon.
 
 Run: python examples/make_photonics.py
 """
@@ -16,62 +20,221 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from hertzon.model import schema  # noqa: E402
-from hertzon.model.design import Assignment, Design, Project, Report, Setup, Sweep  # noqa: E402
+from hertzon.model.design import (Assignment, Command, Design, FaceRef, FieldPlot, ParametricSetup, Project,  # noqa: E402
+                                  Report, Setup, Sweep)
+
+SILICON, SILICA, NITRIDE = "silicon_optical", "silica_optical", "silicon_nitride_optical"
+COLORS = {SILICON: "#7d7fa6", SILICA: "#bcd8e8", NITRIDE: "#6fa58d"}
 
 
-def waveguide(d: Design, cores: list[tuple[str, str]], modes: int, ports: int,
-              mesh: tuple[str, str]) -> None:
-    """The cladding, the cores (name, x of the left side) along y and wave ports over the whole cross-section. mesh: the
-    longest edge in the cores and in the cladding, whose field decays within about 130 nm."""
-    d.units = "um"
-    d.variables.update({"w": "500nm", "h": "220nm", "len": "1um", "box_x": "3um", "box_z": "3um"})
-    d.add_object("CreateBox", name="Cladding", material="silica_optical", color="#bcd8e8", transparency=0.8,
-                 Position="-box_x/2,0um,-box_z/2", XSize="box_x", YSize="len", ZSize="box_z")
-    for name, x in cores:
-        d.add_object("CreateBox", name=name, material="silicon_optical", color="#7d7fa6",
-                     Position=f"{x},0um,-h/2", XSize="w", YSize="len", ZSize="h")
-    for i, y in list(enumerate(("0um", "len"), 1))[:ports]:
-        d.add_object("CreateRectangle", name=f"PortFace{i}", Position=f"-box_x/2,{y},-box_z/2", Axis="Y",
-                     XSize="box_x", ZSize="box_z")
-        q = schema.defaults(schema.EXCITATIONS["Wave Port"])
-        q.update(PortNumber=str(i), NumberOfModes=str(modes))
-        d.excitations.append(Assignment(str(i), "Wave Port", q, objects=[f"PortFace{i}"]))
-    for name, size, objects in (("Core_Mesh", mesh[0], [n for n, _ in cores]), ("Cladding_Mesh", mesh[1], ["Cladding"])):
+def solid(d: Design, name: str, material: str, kind: str = "CreateBox", **props) -> None:
+    o = d.add_object(kind, name=name, material=material, **props)
+    o.color, o.transparency = COLORS[material], 0.85 if material == SILICA else 0.0
+
+
+def port(d: Design, number: int, modes: int = 1, name: str = "", **rect) -> None:
+    """A wave port on a rectangle of its own. With several modes the name of the port is in the traces: S(Out_M1,In_M1)."""
+    sheet = d.add_object("CreateRectangle", name=f"PortFace{number}", **rect)
+    sheet.transparency = 0.8
+    q = schema.defaults(schema.EXCITATIONS["Wave Port"])
+    q.update(PortNumber=str(number), NumberOfModes=str(modes))
+    d.excitations.append(Assignment(name or str(number), "Wave Port", q, objects=[sheet.name]))
+
+
+def mesh(d: Design, cores: list[str], core: str, cladding: str) -> None:
+    """The longest edges in the cores and in the cladding, whose field decays within about 130 nm."""
+    for name, size, objects in (("Core_Mesh", core, cores), ("Cladding_Mesh", cladding, ["Cladding"])):
         q = schema.defaults(schema.MESH_OPS["Length Based Inside Selection"])
         q.update(MaxLength=size)
         d.mesh_ops.append(Assignment(name, "Length Based Inside Selection", q, objects=objects))
 
 
-def wavelengths(st: Setup, step: str) -> None:
+def boundary(d: Design, name: str, kind: str, sides: str, **props) -> None:
+    """A boundary on the faces of the cladding named by their outward direction ("-x +x +z")."""
+    from hertzon.kernel import occ as K
+    from hertzon.solver import scaling
+    K.ensure_gmsh("make_photonics")
+    _, tess = K.draw(d, scaling.enlarged(d, d.evaluator()), ["Cladding"])
+    t = tess["Cladding"]
+    faces = []
+    for side in sides.split():
+        axis, sign = "xyz".index(side[1]), 1 if side[0] == "+" else -1
+        faces.append(max(range(len(t.face_center)), key=lambda i: sign * t.face_center[i][axis]))
+    q = schema.defaults(schema.BOUNDARIES[kind])
+    q.update(props)
+    d.boundaries.append(Assignment(name, kind, q, faces=[FaceRef("Cladding", i) for i in faces]))
+
+
+def setup(d: Design, wavelength: str, start: str, stop: str, step: str, **props) -> None:
+    st = Setup("Setup1")
+    st.props.update(Frequency=wavelength, **props)
     sw = Sweep("Sweep")
-    sw.props.update(SweepType="Discrete", Distribution="Linear Step", Start="1500nm", Stop="1600nm", Step=step)
+    sw.props.update(SweepType="Discrete", Distribution="Linear Step", Start=start, Stop=stop, Step=step)
     st.sweeps.append(sw)
+    d.setups.append(st)
 
 
-def make() -> Project:
-    p = Project("StripWaveguide")
+def report(d: Design, name: str, *traces: str) -> None:
+    d.reports.append(Report(name=name, kind="Rectangular", solution="Setup1 : Sweep", traces=list(traces)))
+
+
+def parametric(d: Design, name: str, variable: str, steps: tuple[str, str, str], title: str, trace: str) -> None:
+    """A parametric sweep of a size and the report of TRACE over that size."""
+    sweep = dict(zip(("start", "stop", "step"), steps), variable=variable, type="Linear step", sync="")
+    calc = {"calc": trace, "solution": "Setup1 : LastAdaptive", "func": "Value", "start": "", "stop": ""}
+    d.parametrics.append(ParametricSetup(name, sweeps=[sweep], setups=["Setup1"], calcs=[calc]))
+    d.reports.append(Report(name=title, kind="Rectangular", solution="Setup1 : LastAdaptive", traces=[trace],
+                            props={"families": name, "family_x": f"var:{variable}"}))
+
+
+def field_plot(d: Design) -> None:
+    fp = FieldPlot("Mag_E_Chip", "Mag_E", "Setup1 : LastAdaptive", plane="XY@0")
+    fp.props.update(port="1", freq="0", phase="0")
+    d.field_plots.append(fp)
+
+
+def waveguide(d: Design, cores: list[tuple[str, str]], modes: int, ports: int, sizes: tuple[str, str],
+              material: str = SILICON, **variables) -> None:
+    """A cladding of box_x by box_z, straight cores (name, x of the left side) along y and wave ports over the whole
+    cross-section."""
+    d.units = "um"
+    d.variables.update({"w": "500nm", "h": "220nm", "len": "1um", "box_x": "3um", "box_z": "3um", **variables})
+    solid(d, "Cladding", SILICA, Position="-box_x/2,0um,-box_z/2", XSize="box_x", YSize="len", ZSize="box_z")
+    for name, x in cores:
+        solid(d, name, material, Position=f"{x},0um,-h/2", XSize="w", YSize="len", ZSize="h")
+    if "slab" in variables:
+        solid(d, "Slab", material, Position="-box_x/2,0um,-h/2", XSize="box_x", YSize="len", ZSize="slab")
+    for i, y in list(enumerate(("0um", "len"), 1))[:ports]:
+        port(d, i, modes, Position=f"-box_x/2,{y},-box_z/2", Axis="Y", XSize="box_x", ZSize="box_z")
+    mesh(d, [o.name for o in d.objects if o.material == material], *sizes)
+
+
+def strip() -> Project:
+    p = Project("Photonics_StripWaveguide")
     d = p.designs[0]
     d.name = "Strip"
     waveguide(d, [("Core", "-w/2")], 1, 2, ("90nm", "200nm"))
-    st = Setup("Setup1")
-    st.props.update(Frequency="1550nm", MaximumPasses="4", MaximumDeltaS="0.02")
-    wavelengths(st, "20nm")
-    d.setups.append(st)
-    for name, tr in (("Transmission", ["dB(S(2,1))", "dB(S(1,1))"]), ("Effective Index", ["re(Neff(1))"]),
-                     ("Group Index", ["Ng(1)"])):
-        d.reports.append(Report(name=name, kind="Rectangular", solution="Setup1 : Sweep", traces=tr))
+    boundary(d, "Open", "Radiation", "-x +x -z +z")
+    setup(d, "1550nm", "1500nm", "1600nm", "20nm", MaximumPasses="4", MaximumDeltaS="0.02")
+    report(d, "Transmission", "dB(S(2,1))", "dB(S(1,1))")
+    report(d, "Effective Index", "re(Neff(1))")
+    report(d, "Group Index", "Ng(1)")
     c = Design(name="Coupler_Modes")
-    waveguide(c, [("Core1", "-gap/2-w"), ("Core2", "gap/2")], 2, 1, ("60nm", "150nm"))
-    c.variables.update({"gap": "200nm", "len": "0.3um", "box_x": "4um"})
-    st = Setup("Setup1")
-    st.props.update(Frequency="1550nm", PortsOnly="True")
-    wavelengths(st, "20nm")
-    c.setups.append(st)
-    c.reports.append(Report(name="Index Difference", kind="Rectangular", solution="Setup1 : Sweep",
-                            traces=["re(Neff(1))-re(Neff(2))"]))
+    waveguide(c, [("Core1", "-gap/2-w"), ("Core2", "gap/2")], 2, 1, ("60nm", "150nm"), gap="200nm", len="0.3um",
+              box_x="4um")
+    setup(c, "1550nm", "1500nm", "1600nm", "20nm", PortsOnly="True")
+    report(c, "Index Difference", "re(Neff(1))-re(Neff(2))")
     p.designs.append(c)
     return p
 
 
+def rib() -> Project:
+    p = Project("Photonics_RibWaveguide")
+    d = p.designs[0]
+    d.name = "Rib"
+    waveguide(d, [("Core", "-w/2")], 1, 1, ("50nm", "120nm"), slab="90nm", len="0.3um", box_x="4um", box_z="2um")
+    setup(d, "1550nm", "1500nm", "1600nm", "20nm", PortsOnly="True")
+    report(d, "Effective Index", "re(Neff(1))")
+    report(d, "Group Index", "Ng(1)")
+    parametric(d, "Width", "w", ("350nm", "650nm", "50nm"), "Index over Width", "re(Neff(1))")
+    return p
+
+
+def nitride() -> Project:
+    p = Project("Photonics_NitrideWaveguide")
+    p.designs.clear()
+    for name, band in (("C_Band", ("1550nm", "1530nm", "1570nm", "10nm")),
+                       ("O_Band", ("1310nm", "1290nm", "1330nm", "10nm"))):
+        d = Design(name=name)
+        waveguide(d, [("Core", "-w/2")], 2, 1, ("100nm", "150nm"), NITRIDE, w="1um", h="400nm", len="0.3um",
+                  box_x="5um", box_z="4um")
+        setup(d, *band, PortsOnly="True")
+        report(d, "Effective Index", "re(Neff(1))", "re(Neff(2))")
+        report(d, "Group Index", "Ng(1)", "Ng(2)")
+        p.designs.append(d)
+    return p
+
+
+def arc(d: Design, name: str, position: str, angle: str, center: str) -> None:
+    """A bent piece of the core: the cross-section at POSITION (on a face across y) turned about a vertical axis."""
+    solid(d, name, SILICON, "CreateRectangle", Position=position, Axis="Y", XSize="w", ZSize="h/2")
+    d.obj(name).history.append(Command.new("SweepAroundAxis", Axis="Z", Angle=angle, Center=center))
+
+
+def unite(d: Design, core: str, tools: list[str]) -> None:
+    d.obj(core).history.append(Command.new("Unite", Tools=",".join(tools)))
+    for name in tools:
+        d.obj(name).consumed_by = core
+
+
+def bend() -> Project:
+    """In along +y at x = 0, out along +x. Each port has eight modes: that of the strip and the seven that the cladding
+    guides behind the port face, which absorb the light the bend has radiated towards the port."""
+    p = Project("Photonics_Bend90")
+    d = p.designs[0]
+    d.name = "Bend"
+    d.units = "um"
+    d.variables.update({"R": "2um", "w": "500nm", "h": "220nm", "straight": "0.4um", "side": "1.2um",
+                        "height": "0.9um", "port_w": "1.6um"})
+    solid(d, "Cladding", SILICA, Position="-side,0um,0um", XSize="side+R+straight", YSize="straight+R+side",
+          ZSize="height")
+    solid(d, "Core", SILICON, Position="-w/2,0um,0um", XSize="w", YSize="straight", ZSize="h/2")
+    arc(d, "Arc", "-w/2,straight,0um", "-90deg", "R,straight,0um")
+    solid(d, "Out", SILICON, Position="R,straight+R-w/2,0um", XSize="straight", YSize="w", ZSize="h/2")
+    unite(d, "Core", ["Arc", "Out"])
+    port(d, 1, 8, "In", Position="-port_w/2,0um,0um", Axis="Y", XSize="port_w", ZSize="port_w/2")
+    port(d, 2, 8, "Out", Position="R+straight,straight+R-port_w/2,0um", Axis="X", YSize="port_w", ZSize="port_w/2")
+    mesh(d, ["Core"], "90nm", "200nm")
+    boundary(d, "Open", "Radiation", "-x +x -y +y +z")
+    boundary(d, "Middle", "Symmetry", "-z", Type="Perfect H")
+    setup(d, "1550nm", "1500nm", "1600nm", "25nm", MaximumPasses="3", MaximumDeltaS="0.02")
+    report(d, "Bend Loss", "-dB(S(Out_M1,In_M1))")
+    report(d, "Reflection", "dB(S(In_M1,In_M1))")
+    field_plot(d)
+    parametric(d, "Radius", "R", ("1um", "3um", "0.5um"), "Loss over Radius", "-dB(S(Out_M1,In_M1))")
+    return p
+
+
+def coupler() -> Project:
+    """Ports 1 (in) and 2 (through) at the left guide, 3 (cross) and 4 (isolated) at the right one. Each guide has two
+    S-bends of two arcs with the angle theta."""
+    p = Project("Photonics_DirectionalCoupler")
+    d = p.designs[0]
+    d.name = "Coupler"
+    d.units = "um"
+    d.variables.update({"w": "450nm", "h": "220nm", "gap": "100nm", "Lc": "3.3um", "R": "3um", "theta": "24deg",
+                        "straight": "0.2um", "side": "1um", "height": "0.8um",
+                        "x_c": "gap/2+w/2", "x_p": "x_c+2*R*(1-cos(theta))",        # middle of a guide, of its ports
+                        "y_p": "Lc/2+2*R*sin(theta)", "X": "x_p+w/2+side", "Y": "y_p+straight"})
+    solid(d, "Cladding", SILICA, Position="-X,-Y,0um", XSize="2*X", YSize="2*Y", ZSize="height")
+    for guide, s in (("Left", "-1"), ("Right", "1")):
+        solid(d, guide, SILICON, Position=f"{s}*x_c-w/2,-Lc/2,0um", XSize="w", YSize="Lc", ZSize="h/2")
+        tools = []
+        for end, e in (("In", "-1"), ("Out", "1")):
+            angle = f"{-int(s) * int(e)}*theta"
+            arc(d, f"{guide}{end}1", f"{s}*x_c-w/2,{e}*Lc/2,0um", angle, f"{s}*(x_c+R),{e}*Lc/2,0um")
+            arc(d, f"{guide}{end}2", f"{s}*x_p-w/2,{e}*y_p,0um", angle, f"{s}*(x_p-R),{e}*y_p,0um")
+            solid(d, f"{guide}{end}3", SILICON, Position=f"{s}*x_p-w/2,{e}*y_p,0um", XSize="w",
+                  YSize=f"{e}*straight", ZSize="h/2")
+            tools += [f"{guide}{end}{i}" for i in (1, 2, 3)]
+        unite(d, guide, tools)
+    for i, (x, y) in enumerate((("-X", "-Y"), ("-X", "Y"), ("0um", "Y"), ("0um", "-Y")), 1):
+        port(d, i, Position=f"{x},{y},0um", Axis="Y", XSize="X", ZSize="height")
+    mesh(d, ["Left", "Right"], "80nm", "180nm")
+    boundary(d, "Open", "Radiation", "-x +x +z")
+    boundary(d, "Middle", "Symmetry", "-z", Type="Perfect H")
+    setup(d, "1550nm", "1500nm", "1600nm", "25nm", MaximumPasses="2", MaximumDeltaS="0.02")
+    report(d, "Outputs", "dB(S(2,1))", "dB(S(3,1))")
+    report(d, "Coupled Part", "mag(S(3,1))^2/(mag(S(2,1))^2+mag(S(3,1))^2)")
+    report(d, "Loss", "-10*log10(mag(S(2,1))^2+mag(S(3,1))^2)")
+    field_plot(d)
+    return p
+
+
+def make() -> list[Project]:
+    return [strip(), rib(), nitride(), bend(), coupler()]
+
+
 if __name__ == "__main__":
-    make().save(HERE / "StripWaveguide.hzn")
+    for project in make():
+        project.save(HERE / f"{project.name}.hzn")

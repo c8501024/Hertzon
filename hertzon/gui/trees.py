@@ -387,11 +387,11 @@ def solution_state(doc, setup: str) -> str:
     st = run_status(d)
     state = st.get("state", "")
     if state == "done" and "model_key" in st:
-        from ..solver.keys import model_key, setup_key
+        from ..solver.keys import same_model, setup_key
         try:
             s = doc.design.setup(setup)
-            if st["model_key"] != model_key(doc.project, doc.design, s) or \
-                    st.get("setup_key", "") != setup_key(s, doc.design):
+            if st.get("setup_key", "") != setup_key(s, doc.design) or \
+                    not same_model(st["model_key"], doc.project, doc.design, s):
                 return "outdated"
         except Exception:  # noqa: BLE001
             pass

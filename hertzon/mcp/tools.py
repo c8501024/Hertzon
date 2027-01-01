@@ -950,6 +950,7 @@ def t_add_object(args):
 def t_import_geometry(args):
     from . import geomworker as W
     from .protocol import cancelled, progress
+    from ..solver import scaling
     ctx = load(args)
     d = ctx.des
     f = _abspath(args["file"])
@@ -957,8 +958,9 @@ def t_import_geometry(args):
         raise ToolError(f"File not found: {f}")
     # read in the geometry process: a large file never holds the server (time limit, cancel)
     limit = W.default_timeout() if args.get("timeout_s") is None else float(args["timeout_s"])
+    ev = scaling.enlarged(d, d.evaluator(ctx.proj))
     try:
-        bodies = W.probe(f, _unit(d), limit, on_progress=progress, should_stop=cancelled)
+        bodies = W.probe(f, ev.unit_scale, limit, on_progress=progress, should_stop=cancelled, enlarged=ev.enlarged)
     except W.BuildTimeout:
         raise ToolError(f"Reading {Path(f).name} took longer than {limit:g} s and was stopped. The server is "
                         "still available. Give timeout_s for a longer limit (or set HERTZON_MCP_BUILD_TIMEOUT).") \

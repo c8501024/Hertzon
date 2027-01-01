@@ -168,10 +168,12 @@ class ResultStore:
         _replace(tmp, self._io(name))
 
     def save_sparams(self, solution: str, freq, S, z0, ports, solved=None, gamma=None, zo=None,
-                     terminals=None, ports_only: bool = False, z0_solver=None, power=None, zwave=None) -> None:
+                     terminals=None, ports_only: bool = False, z0_solver=None, power=None, zwave=None,
+                     gamma_solved=None) -> None:
         """gamma, zo: propagation constant per port mode and characteristic impedance per port (terminal)
         over frequency; zwave: wave impedance per port mode; terminals: the terminals of a terminal solution; ports_only: only the port modes
-        were solved (no S-parameters, no Touchstone file)."""
+        were solved (no S-parameters, no Touchstone file); gamma_solved: gamma at the frequencies ``solved`` of an
+        interpolating sweep (between them gamma is interpolated)."""
         freq = np.asarray(freq, float).ravel()
         S = np.asarray(S, complex)
         if S.ndim == 2:
@@ -184,6 +186,8 @@ class ResultStore:
             extra["zo"] = np.asarray(zo, complex)
         if zwave is not None:
             extra["zwave"] = np.asarray(zwave, complex)
+        if gamma_solved is not None:
+            extra["gamma_solved"] = np.asarray(gamma_solved, complex)
         if terminals is not None:
             extra["terminals"] = np.array(json.dumps(terminals))
         if ports_only:
@@ -253,7 +257,7 @@ class ResultStore:
         with np.load(p, allow_pickle=False) as d:
             out = {"freq": d["freq"], "S": d["S"], "z0": d["z0"], "solved": d["solved"],
                    "ports": json.loads(str(d["ports"]))}
-            for k in ("gamma", "zo", "zwave", "z0_solver", "power_waves"):
+            for k in ("gamma", "gamma_solved", "zo", "zwave", "z0_solver", "power_waves"):
                 if k in d.files:
                     out[k] = d[k]
             if "terminals" in d.files:
@@ -297,24 +301,24 @@ def effective_index(data: dict) -> np.ndarray:
 
 
 def group_index(data: dict) -> np.ndarray:
-    """Group index d beta / d k0 of every port mode (frequency x mode), from a spline through the solved frequencies.
-    It contains the dispersion of the materials. NaN with a single frequency: a sweep is needed."""
+    """Group index d beta / d k0 of every port mode (frequency x mode), from a spline through the solved frequencies
+    (between them gamma is interpolated, its slope has steps). It contains the dispersion of the materials. NaN with a
+    single frequency: a sweep is needed."""
     G = np.atleast_2d(np.asarray(data["gamma"], complex))
     f = _mode_frequency(data)
     out = np.full((len(f), G.shape[1]), np.nan)
     if data.get("xaxis") == "Pass" or len(G) != len(f):
         return out
-    solved = np.asarray(data.get("solved", f), float).ravel()
-    pick = np.array([np.min(np.abs(solved - x)) <= 1e-9 * x for x in f]) if len(solved) else np.zeros(len(f), bool)
-    if pick.sum() < 2:
-        pick[:] = True
+    fs, Gs = f, G
+    if data.get("gamma_solved") is not None:
+        fs, Gs = np.asarray(data["solved"], float).ravel(), np.atleast_2d(np.asarray(data["gamma_solved"], complex))
     k = 2 * np.pi * f / 299792458.0
-    kp, first = np.unique(k[pick], return_index=True)
+    kp, first = np.unique(2 * np.pi * fs / 299792458.0, return_index=True)
     if len(kp) < 2:
         return out
     from scipy.interpolate import CubicSpline
-    for i in range(G.shape[1]):
-        b = G[pick, i].imag[first]
+    for i in range(min(G.shape[1], Gs.shape[1])):
+        b = Gs[first, i].imag
         if np.isfinite(b).all():
             # k0 scaled to about 1: the spline sees no huge numbers
             out[:, i] = CubicSpline(kp / kp[-1], b / kp[-1], bc_type="natural" if len(kp) == 2 else "not-a-knot")(

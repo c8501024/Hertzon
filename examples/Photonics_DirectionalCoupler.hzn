@@ -1,0 +1,919 @@
+{
+ "name": "Photonics_DirectionalCoupler",
+ "designs": [
+  {
+   "name": "Coupler",
+   "units": "um",
+   "kind": "3d",
+   "settings": {
+    "SolutionType": "Modal",
+    "AutoOpen": "Off",
+    "AutoOpenBoundary": "Auto",
+    "AutoOpenPadding": "",
+    "FilterAirMargin": "12mm",
+    "MaterialOverride": "True"
+   },
+   "variables": {
+    "w": "450nm",
+    "h": "220nm",
+    "gap": "100nm",
+    "Lc": "3.3um",
+    "R": "3um",
+    "theta": "24deg",
+    "straight": "0.2um",
+    "side": "1um",
+    "height": "0.8um",
+    "x_c": "gap/2+w/2",
+    "x_p": "x_c+2*R*(1-cos(theta))",
+    "y_p": "Lc/2+2*R*sin(theta)",
+    "X": "x_p+w/2+side",
+    "Y": "y_p+straight"
+   },
+   "objects": [
+    {
+     "name": "Cladding",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-X,-Y,0um",
+        "XSize": "2*X",
+        "YSize": "2*Y",
+        "ZSize": "height"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silica_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#bcd8e8",
+     "transparency": 0.85,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Left",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-1*x_c-w/2,-Lc/2,0um",
+        "XSize": "w",
+        "YSize": "Lc",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "LeftIn1,LeftIn2,LeftIn3,LeftOut1,LeftOut2,LeftOut3",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "LeftIn1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-1*x_c-w/2,-1*Lc/2,0um",
+        "Axis": "Y",
+        "XSize": "w",
+        "YSize": "1",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "SweepAroundAxis",
+       "props": {
+        "Axis": "Z",
+        "Angle": "-1*theta",
+        "Center": "-1*(x_c+R),-1*Lc/2,0um",
+        "CoordinateSystem": "Global"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Left",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "LeftIn2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-1*x_p-w/2,-1*y_p,0um",
+        "Axis": "Y",
+        "XSize": "w",
+        "YSize": "1",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "SweepAroundAxis",
+       "props": {
+        "Axis": "Z",
+        "Angle": "-1*theta",
+        "Center": "-1*(x_p-R),-1*y_p,0um",
+        "CoordinateSystem": "Global"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Left",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "LeftIn3",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-1*x_p-w/2,-1*y_p,0um",
+        "XSize": "w",
+        "YSize": "-1*straight",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Left",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "LeftOut1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-1*x_c-w/2,1*Lc/2,0um",
+        "Axis": "Y",
+        "XSize": "w",
+        "YSize": "1",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "SweepAroundAxis",
+       "props": {
+        "Axis": "Z",
+        "Angle": "1*theta",
+        "Center": "-1*(x_c+R),1*Lc/2,0um",
+        "CoordinateSystem": "Global"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Left",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "LeftOut2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-1*x_p-w/2,1*y_p,0um",
+        "Axis": "Y",
+        "XSize": "w",
+        "YSize": "1",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "SweepAroundAxis",
+       "props": {
+        "Axis": "Z",
+        "Angle": "1*theta",
+        "Center": "-1*(x_p-R),1*y_p,0um",
+        "CoordinateSystem": "Global"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Left",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "LeftOut3",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "-1*x_p-w/2,1*y_p,0um",
+        "XSize": "w",
+        "YSize": "1*straight",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Left",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "Right",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "1*x_c-w/2,-Lc/2,0um",
+        "XSize": "w",
+        "YSize": "Lc",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "Unite",
+       "props": {
+        "Tools": "RightIn1,RightIn2,RightIn3,RightOut1,RightOut2,RightOut3",
+        "KeepOriginals": "False"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "RightIn1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "1*x_c-w/2,-1*Lc/2,0um",
+        "Axis": "Y",
+        "XSize": "w",
+        "YSize": "1",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "SweepAroundAxis",
+       "props": {
+        "Axis": "Z",
+        "Angle": "1*theta",
+        "Center": "1*(x_c+R),-1*Lc/2,0um",
+        "CoordinateSystem": "Global"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Right",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "RightIn2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "1*x_p-w/2,-1*y_p,0um",
+        "Axis": "Y",
+        "XSize": "w",
+        "YSize": "1",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "SweepAroundAxis",
+       "props": {
+        "Axis": "Z",
+        "Angle": "1*theta",
+        "Center": "1*(x_p-R),-1*y_p,0um",
+        "CoordinateSystem": "Global"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Right",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "RightIn3",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "1*x_p-w/2,-1*y_p,0um",
+        "XSize": "w",
+        "YSize": "-1*straight",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Right",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "RightOut1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "1*x_c-w/2,1*Lc/2,0um",
+        "Axis": "Y",
+        "XSize": "w",
+        "YSize": "1",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "SweepAroundAxis",
+       "props": {
+        "Axis": "Z",
+        "Angle": "-1*theta",
+        "Center": "1*(x_c+R),1*Lc/2,0um",
+        "CoordinateSystem": "Global"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Right",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "RightOut2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "1*x_p-w/2,1*y_p,0um",
+        "Axis": "Y",
+        "XSize": "w",
+        "YSize": "1",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      },
+      {
+       "kind": "SweepAroundAxis",
+       "props": {
+        "Axis": "Z",
+        "Angle": "-1*theta",
+        "Center": "1*(x_p-R),1*y_p,0um",
+        "CoordinateSystem": "Global"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Right",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "RightOut3",
+     "history": [
+      {
+       "kind": "CreateBox",
+       "props": {
+        "Position": "1*x_p-w/2,1*y_p,0um",
+        "XSize": "w",
+        "YSize": "1*straight",
+        "ZSize": "h/2"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "silicon_optical",
+     "solve_inside": true,
+     "model": true,
+     "color": "#7d7fa6",
+     "transparency": 0.0,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": "Right",
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortFace1",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-X,-Y,0um",
+        "Axis": "Y",
+        "XSize": "X",
+        "YSize": "1",
+        "ZSize": "height"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.8,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortFace2",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "-X,Y,0um",
+        "Axis": "Y",
+        "XSize": "X",
+        "YSize": "1",
+        "ZSize": "height"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.8,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortFace3",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0um,Y,0um",
+        "Axis": "Y",
+        "XSize": "X",
+        "YSize": "1",
+        "ZSize": "height"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.8,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    },
+    {
+     "name": "PortFace4",
+     "history": [
+      {
+       "kind": "CreateRectangle",
+       "props": {
+        "Position": "0um,-Y,0um",
+        "Axis": "Y",
+        "XSize": "X",
+        "YSize": "1",
+        "ZSize": "height"
+       },
+       "suppressed": false
+      }
+     ],
+     "material": "vacuum",
+     "solve_inside": true,
+     "model": true,
+     "color": "#8080ff",
+     "transparency": 0.8,
+     "wireframe": false,
+     "visible": true,
+     "consumed_by": null,
+     "group": "",
+     "orientation": "Global"
+    }
+   ],
+   "boundaries": [
+    {
+     "name": "Open",
+     "kind": "Radiation",
+     "props": {
+      "Order": "First order",
+      "FarFieldReference": "True"
+     },
+     "faces": [
+      {
+       "obj": "Cladding",
+       "face": 0,
+       "sig": []
+      },
+      {
+       "obj": "Cladding",
+       "face": 1,
+       "sig": []
+      },
+      {
+       "obj": "Cladding",
+       "face": 5,
+       "sig": []
+      }
+     ],
+     "objects": [],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Middle",
+     "kind": "Symmetry",
+     "props": {
+      "Type": "Perfect H",
+      "ImpedanceMultiplier": "1"
+     },
+     "faces": [
+      {
+       "obj": "Cladding",
+       "face": 4,
+       "sig": []
+      }
+     ],
+     "objects": [],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "excitations": [
+    {
+     "name": "1",
+     "kind": "Wave Port",
+     "props": {
+      "PortNumber": "1",
+      "NumberOfModes": "1",
+      "ModeType": "Auto",
+      "ImpedanceDefinition": "Zpv",
+      "IntegrationLine": "",
+      "Renormalize": "False",
+      "RenormImpedance": "50ohm",
+      "Deembed": "False",
+      "DeembedDistance": "0",
+      "ReferenceConductor": ""
+     },
+     "faces": [],
+     "objects": [
+      "PortFace1"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "2",
+     "kind": "Wave Port",
+     "props": {
+      "PortNumber": "2",
+      "NumberOfModes": "1",
+      "ModeType": "Auto",
+      "ImpedanceDefinition": "Zpv",
+      "IntegrationLine": "",
+      "Renormalize": "False",
+      "RenormImpedance": "50ohm",
+      "Deembed": "False",
+      "DeembedDistance": "0",
+      "ReferenceConductor": ""
+     },
+     "faces": [],
+     "objects": [
+      "PortFace2"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "3",
+     "kind": "Wave Port",
+     "props": {
+      "PortNumber": "3",
+      "NumberOfModes": "1",
+      "ModeType": "Auto",
+      "ImpedanceDefinition": "Zpv",
+      "IntegrationLine": "",
+      "Renormalize": "False",
+      "RenormImpedance": "50ohm",
+      "Deembed": "False",
+      "DeembedDistance": "0",
+      "ReferenceConductor": ""
+     },
+     "faces": [],
+     "objects": [
+      "PortFace3"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "4",
+     "kind": "Wave Port",
+     "props": {
+      "PortNumber": "4",
+      "NumberOfModes": "1",
+      "ModeType": "Auto",
+      "ImpedanceDefinition": "Zpv",
+      "IntegrationLine": "",
+      "Renormalize": "False",
+      "RenormImpedance": "50ohm",
+      "Deembed": "False",
+      "DeembedDistance": "0",
+      "ReferenceConductor": ""
+     },
+     "faces": [],
+     "objects": [
+      "PortFace4"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "mesh_ops": [
+    {
+     "name": "Core_Mesh",
+     "kind": "Length Based Inside Selection",
+     "props": {
+      "MaxLength": "80nm",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Left",
+      "Right"
+     ],
+     "edges": [],
+     "enabled": true
+    },
+    {
+     "name": "Cladding_Mesh",
+     "kind": "Length Based Inside Selection",
+     "props": {
+      "MaxLength": "180nm",
+      "RestrictElements": "False",
+      "MaxElements": "1000"
+     },
+     "faces": [],
+     "objects": [
+      "Cladding"
+     ],
+     "edges": [],
+     "enabled": true
+    }
+   ],
+   "setups": [
+    {
+     "name": "Setup1",
+     "props": {
+      "Enabled": "True",
+      "SolutionFrequencyMode": "Single",
+      "Frequency": "1550nm",
+      "MultiFrequencies": "1GHz,2GHz",
+      "LowFrequency": "1GHz",
+      "HighFrequency": "10GHz",
+      "BroadbandFrequencies": "3",
+      "PortsOnly": "False",
+      "MaximumPasses": "2",
+      "MaximumDeltaS": "0.02",
+      "DeltaSQuantity": "Complex S",
+      "MaximumDeltaEnergy": "0.001",
+      "UseMatrixConvergence": "False",
+      "MaxDeltaMag": "0.02",
+      "MaxDeltaPhase": "2",
+      "UsePowerBalance": "False",
+      "MaxPowerBalance": "0.01",
+      "MaxDeltaEfficiency": "0.01",
+      "LambdaRefinement": "True",
+      "LambdaTarget": "0.3333",
+      "UseFreeSpaceLambda": "False",
+      "PercentRefinement": "30",
+      "MaximumRefinement": "1000000",
+      "MinimumPasses": "2",
+      "MinimumConvergedPasses": "1",
+      "BasisOrder": "First Order",
+      "CurvedElements": "True",
+      "ConvergePortZo": "True",
+      "PortZoTolerance": "0.3",
+      "Solver": "Auto",
+      "ErrorInclusion": "50",
+      "RefinementRatio": "0.6",
+      "GrowthRate": "1.6",
+      "EnforceRefinementPercent": "True",
+      "RefinementMethod": "hzAURA (EMerge)",
+      "SaveFields": "True",
+      "Threads": "0",
+      "_BasisNames": "v2"
+     },
+     "sweeps": [
+      {
+       "name": "Sweep",
+       "props": {
+        "Enabled": "True",
+        "SweepType": "Discrete",
+        "Distribution": "Linear Step",
+        "Start": "1500nm",
+        "Stop": "1600nm",
+        "Step": "25nm",
+        "Count": "101",
+        "SamplesPerDecade": "20",
+        "Points": "1GHz;2GHz",
+        "SaveFields": "False",
+        "SaveFarFields": "False",
+        "ErrorTolerance": "0.5",
+        "MaxSolutions": "250",
+        "Parallel": "False"
+       }
+      }
+     ],
+     "eigen": false
+    }
+   ],
+   "spheres": [],
+   "reports": [
+    {
+     "name": "Outputs",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "dB(S(2,1))",
+      "dB(S(3,1))"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Coupled Part",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "mag(S(3,1))^2/(mag(S(2,1))^2+mag(S(3,1))^2)"
+     ],
+     "props": {}
+    },
+    {
+     "name": "Loss",
+     "kind": "Rectangular",
+     "solution": "Setup1 : Sweep",
+     "traces": [
+      "-10*log10(mag(S(2,1))^2+mag(S(3,1))^2)"
+     ],
+     "props": {}
+    }
+   ],
+   "field_plots": [
+    {
+     "name": "Mag_E_Chip",
+     "quantity": "Mag_E",
+     "solution": "Setup1 : LastAdaptive",
+     "faces": [],
+     "objects": [],
+     "plane": "XY@0",
+     "props": {
+      "port": "1",
+      "freq": "0",
+      "phase": "0"
+     }
+    }
+   ],
+   "coord_systems": [],
+   "field_exprs": [],
+   "field_funcs": [],
+   "optimetrics": [],
+   "parametrics": [],
+   "working_cs": "Global",
+   "notes": "",
+   "stackup": null,
+   "components": [],
+   "wires": [],
+   "connectors": []
+  }
+ ],
+ "variables": {},
+ "materials": [],
+ "open_design": "",
+ "format": "hertzon-project",
+ "version": 2
+}

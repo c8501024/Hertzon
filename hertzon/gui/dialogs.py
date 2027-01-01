@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QColorDialog, QDialog, QVBoxLayout, QHBoxLayout, 
 
 from ..model import schema
 from ..model.design import Assignment, Setup, Sweep, InfiniteSphere, GeoObject
+from ..model.expr import freq_text
 from ..model.materials import (DISPERSIONS, EMERGE_DISPERSION, EMERGE_LIBRARY, OPTICAL_MODELS, Material,
                                normalize_color)
 from ..model.validate import validate, CATEGORIES, worst
@@ -487,7 +488,7 @@ def edit_sweep(parent, doc, sw: Sweep) -> bool:
         try:
             from ..solver.bridge import sweep_frequencies
             f = sweep_frequencies(dlg.values, doc.evaluator())
-            preview.setText(f"{len(f)} frequency points from {f.min() / 1e9:.6g} GHz to {f.max() / 1e9:.6g} GHz")
+            preview.setText(f"{len(f)} frequency points from {freq_text(f.min())} to {freq_text(f.max())}")
         except Exception as e:  # noqa: BLE001
             preview.setText(theme.css(f"<span style='color:#c0392b'>{e}</span>"))
     dlg = NamedPropsDialog("Edit Frequency Sweep", sw.name, schema.sweep_props(doc.design), sw.props, doc.evaluator(),

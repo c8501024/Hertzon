@@ -18,7 +18,7 @@ import re
 
 import numpy as np
 
-from ..model.expr import FREQ_UNITS, LENGTH_UNITS, OPTICAL_HZ, Evaluator
+from ..model.expr import C0, FREQ_UNITS, LENGTH_UNITS, OPTICAL_HZ, Evaluator
 from .results import ResultStore
 
 FACTOR = 1000.0         # micrometres become millimetres
@@ -37,6 +37,24 @@ def scale() -> float:
 def hz(f):
     """The real frequency of the frequency F of the solved model."""
     return f * _STATE["scale"] if _STATE["scale"] != 1 else f
+
+
+def size_text(*lengths: float, digits: int = 4) -> str:
+    """Lengths of the solved model (or the coordinates of a point) for a message, in real size: ``0.25 mm``,
+    ``(1, 0, 2.5) mm``; of an enlarged model ``250 nm``."""
+    f, unit = (1e3, "mm") if _STATE["scale"] == 1 else (1e9 / _STATE["scale"], "nm")
+    t = ", ".join(f"{v * f:.{digits}g}" for v in lengths)
+    return f"({t}) {unit}" if len(lengths) > 1 else f"{t} {unit}"
+
+
+def freq_text(*freqs: float, digits: int = 6) -> str:
+    """Frequencies of the solved model for a message, as those of the real one: ``2.45 GHz``, ``1, 2, 3 GHz``, light
+    with its wavelength in vacuum: ``193.414 THz (1550 nm)``."""
+    fs = [hz(float(f)) for f in freqs]
+    if fs and min(fs) >= OPTICAL_HZ:
+        return (", ".join(f"{f / 1e12:.{digits}g}" for f in fs) + " THz ("
+                + ", ".join(f"{C0 / f * 1e9:.{digits}g}" for f in fs) + " nm)")
+    return ", ".join(f"{f / 1e9:.{digits}g}" for f in fs) + " GHz"
 
 
 def choose(design, lowest: float) -> float:
@@ -58,10 +76,26 @@ def evaluator(ev: Evaluator, s: float) -> Evaluator:
     return Evaluator(ev.variables, ev.model_unit, {**{u: s for u in LENGTH_UNITS}, **{u: 1 / s for u in FREQ_UNITS}})
 
 
+def enlarged(design, ev: Evaluator) -> Evaluator:
+    """EV to build the bodies of DESIGN with in the window, the checks and the exports: enlarged like the model the
+    solver builds, so that a body under 0.1 um has a shape there too and both number its faces alike. A design in nm or um
+    without a setup yet counts as optical. What is built this way has to be brought back to its size (kernel.occ.draw)."""
+    from .bridge import lowest_frequency
+    lows = []
+    for st in design.setups:
+        try:
+            lows.append(lowest_frequency(design, st, ev))
+        except Exception:  # noqa: BLE001 - a static setup, or a frequency that is not valid yet
+            return ev
+    if not lows and design.units not in ("nm", "um"):
+        return ev
+    return evaluator(ev, choose(design, min(lows) if lows else OPTICAL_HZ))
+
+
 # name of a stored value -> power of the scale from the solved to the real model (a length -1, a frequency +1);
 # "field", "dof" and "power" depend on the excitation
 _POWERS = [(re.compile(k), p) for k, p in (
-    (r"freq(_\d+)?|frequencies|solved|gamma", 1),
+    (r"freq(_\d+)?|frequencies|solved|gamma(_solved)?", 1),
     (r"nodes(_\d+)?|curv_disp|vis|sym_pos|gnd_pos|deembed|padding|lambda_low|box|lattice|(min|max|rms)_edge", -1),
     (r"wns", -2),
     (r"(min|max|mean|std|total)_vol", -3),
@@ -101,7 +135,7 @@ def real_json(data, back: bool = False):
     if isinstance(data, dict):
         out = {}
         for k, v in data.items():
-            f = _factor(str(k), back)
+            f = 1.0 if k == "nodes" else _factor(str(k), back)      # in JSON the number of them, in an npz the points
             out[k] = _times(v, f) if f != 1 else real_json(v, back)
         return out
     if isinstance(data, (list, tuple)):
