@@ -115,7 +115,7 @@ has 136,000 tetrahedra; a sweep takes more than 14 GB and about a minute per wav
 [from their parts](#a-ring-from-its-parts).
 
 **Resonators** need an *Interpolating* sweep with fine steps. It solves as many wavelengths as it takes to find the resonances, in
-the example of the ring (60,000 tetrahedra, about 6 min) 25 for 1500 to 1600 nm in steps of 0.1 nm.
+the example of the ring (60,000 tetrahedra, 5 minutes and 8 GB) 25 for 1500 to 1600 nm in steps of 0.1 nm.
 
 ![Field in the ring at its resonance of 1546.3 nm: the light goes round the ring and leaves through the other waveguide](screenshots/photonics_ring.png)
 
@@ -153,7 +153,7 @@ these parts:
 
 Only where the ring runs beside the guide does it need 3D. In `Photonics_LargeRing` the design *Coupling* has the guide and ±32
 degrees of a ring with a radius of 10 µm, with a port across each of the four ends. The circuit has it twice, above and below, and two
-waveguides of 20 µm close the ring. The 3D sweep takes 7 minutes and 8 GB (74,000 tetrahedra, four cores), the circuit 4 s for
+waveguides of 20 µm close the ring. The 3D sweep takes 4 minutes and 7 GB (74,000 tetrahedra, four cores), the circuit 4 s for
 10,001 wavelengths. The resonances are 8.4 to 9.3 nm apart, as the group index says to 0.2 %. `R` and `theta` are project
 variables, so that both designs follow them.
 
@@ -163,10 +163,10 @@ ring with a radius of 5 µm, solved in three ways with elements of 90 nm in the 
 | Ring with a radius of 5 µm | Tetrahedra | Memory | Resonance |
 |---|---|---|---|
 | In one piece | 136,000 | more than 14 GB | 1544.7 nm |
-| Two halves in a circuit | 68,000 | 9.2 GB | 1544.7 nm |
-| Coupling region and waveguides | 29,000 | 3.6 GB | 1545.0 nm |
+| Two halves in a circuit | 68,000 | 8.7 GB | 1544.7 nm |
+| Coupling region and waveguides | 29,000 | 3.3 GB | 1545.0 nm |
 
-The dropped power is 0.90 to 0.94 in all three. The last resonance is the better one: in 3D a mesh of 90 nm gives the arcs an index
+The dropped power there is 0.91 to 0.95 in all three. The last resonance is the better one: in 3D a mesh of 90 nm gives the arcs an index
 that is slightly too small ([Accuracy](#accuracy)), while the waveguides have that of the port. What they miss is the bend: its index
 is higher than that of the straight guide, for this strip by 0.0007 at a radius of 5 µm, which moves the resonance by 0.1 nm. The
 difference falls with the square of the radius.
@@ -273,7 +273,7 @@ the band:
 | Splitter of the example [chip layout](#chip-layouts) | loss at 1500 / 1550 / 1600 nm | 0.27 / 0.21 / 0.17 dB | 0.28 / 0.21 / 0.17 dB |
 | Y splitter of gdsfactory (`mmi1x2_with_sbend`) | loss at 1500 / 1550 / 1600 nm | 0.25 / 0.15 / 0.16 dB | 0.25 / 0.15 / 0.17 dB |
 
-The ring of the example has resonances at 1511.3, 1546.3 and 1582.9 nm. Their distances of 35.0 and 36.6 nm are within 1 % of
+The ring of the example has resonances at 1511.3, 1546.3 and 1583.0 nm. Their distances of 35.0 and 36.7 nm are within 1 % of
 λ<sub>1</sub>λ<sub>2</sub> / (n<sub>g</sub> 2πR) with the group index of the straight guide. At the resonance the interpolating
 sweep gives the transmitted and the dropped power to 0.005, compared with a direct solution.
 
@@ -287,7 +287,7 @@ The mesh changes the phase of the light a little, and with it the wavelength of 
 | 60 nm | 2.3546 to 2.3550 | −0.2 to 0 nm |
 
 With 60 nm the second resonance of the example is at 1547.5 instead of 1546.3 nm. That model has 102,000 instead of 60,000
-tetrahedra and needs 10.6 instead of 4 GB.
+tetrahedra and needs 7.7 instead of 4.8 GB at one wavelength.
 
 Periodic structures at 1550 nm, a silicon film against the exact solution and the grating of the example against rigorous coupled
 wave analysis (grcwa). TE is the polarization with E along the bars:
