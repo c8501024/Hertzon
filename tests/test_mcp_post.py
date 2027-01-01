@@ -48,7 +48,8 @@ def solved(tmp_path_factory):
         props.update(PortNumber=str(i))
         d.excitations.append(Assignment(f"WP{i}", "Wave Port", props, objects=[f"P{i}"]))
     st = Setup("Setup1")
-    st.props.update(Frequency="10GHz", MaximumPasses="3")
+    # the S-parameters are right after two passes, the Poynting flux through single faces needs two more
+    st.props.update(Frequency="10GHz", MinimumPasses="4", MaximumPasses="4")
     d.setups.append(st)
     path = str(tmp / "wg.hzn")
     p.save(path)

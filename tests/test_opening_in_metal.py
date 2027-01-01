@@ -33,6 +33,7 @@ def test_the_opening_in_a_metal_wall_stays_open(tmp_path, metal, subtract):
     b = B.Bridge(p, d, st, tmp_path)
     with em.Simulation("opening_in_metal", save_file=False) as m:
         b.prepare(m)
+        m.mw._initialize_field()
         m.mw._initialize_bc_data()
         across, sides = [], []
         for bc in m.mw.bc.boundary_conditions:
