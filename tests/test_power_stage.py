@@ -304,7 +304,8 @@ def test_mcp(tmp_path, monkeypatch):
     assert any(x.startswith("U2: a converter of its own") for x in r["power_stage"]["notes"])
     high, low = (next(q["name"] for q in r["ports"] if q["pad"].startswith(x)) for x in ("Q1", "Q2"))
     s = call(srv, "set_signals")
-    assert s["ports"][high] == dict(Drive="Current", Waveform="Trapezoid", Low="0A", High="", DutyCycle="50", RiseTime="", FallTime="", Delay="0ns", Group="SW")
+    assert s["ports"][high] == dict(Drive="Current", Waveform="Trapezoid", Low="0A", High="", DutyCycle="50", RiseTime="", FallTime="", RingAmplitude="", Delay="0ns",
+                                     Group="SW")
     assert s["problem"].endswith(f"of {high}, {low}")
     out = call(srv, "emc_test", standard="EN 55032 B", distance=10)
     assert s["problem"] in out["next"][0]
