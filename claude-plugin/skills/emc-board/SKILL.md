@@ -21,7 +21,8 @@ Ask in one message, and do not make values up. Where the user has none, propose 
   medical and industrial equipment EN 55011, digital devices in the USA FCC Part 15.
 - **How the lab measures**, if the result is to be compared: 3 or 10 m, a full turn or only some angles, how the board lies.
 - **The switching**: supply voltage, current, switching frequency, duty cycle, rise and fall time at the switching node, or
-  a file of the oscilloscope. For several half bridges also the delay between them.
+  a file of the oscilloscope, which is better, with the bandwidth of the oscilloscope and its probe together. For several half
+  bridges also the delay between them.
 
 ## The board
 
@@ -46,17 +47,26 @@ Ask in one message, and do not make values up. Where the user has none, propose 
   to 6 dB less there. A typical value from a data sheet is a guess, the measured edge at the switching node is not.
 - The spectrum of an edge counts with its upper bound (`Spectrum` Envelope). The exact spectrum of a straight edge has gaps, and a
   resonance in such a gap looks harmless until the next edge is 10 % faster. Do not switch to Exact for a better verdict.
-- `read_waveform()` measures levels, edges and ringing in a file of an oscilloscope. Use the trapezoid it proposes, not the
-  samples: noise of 8 bits looks like emission above 50 to 100 MHz, by up to 25 dB. Only if `looks_like` says that a trapezoid
-  would miss some dB, use the samples. Take several points on an edge and a probe with a short ground lead.
+- The corners of an entered edge are sharp while `CornerTime` is empty, which is an upper bound: above 1/(pi x corner time) real
+  edges have less. When the verdict says so at the closest peak, tell the user that a measured edge can show a lower level there.
+  Without a measurement a quarter of the shorter edge is a careful value; try it as an assumption and give both numbers.
+- `read_waveform()` measures levels, edges, corners and ringing in a file of an oscilloscope. Give it the `bandwidth`, and use what
+  it returns as `waveform` for the comparison with the limit. Where the noise hides the harmonics, the spectrum of the edges alone
+  counts, and above `good_up_to_MHz` an upper bound, often 10 to 30 dB too high: a peak there that is over the limit is not a
+  failure yet, a file with less noise (12 bits, averaging) tells more. Pass on the note that a faster ringing may be missing.
+- Its `trapezoid` has the same values as numbers. Use it to try slower edges (corner time with them) or less ringing, and compare
+  these rows with the trapezoid as it is. If `looks_like` says that a trapezoid would miss some dB, say so with the result.
+- Take several points on an edge and a probe with a short ground lead. Voltage and current of a half bridge come from one
+  measurement; for several equal half bridges the same two columns can be used again, each with its own `Delay`. If the current is
+  in volts, ask for the ratio of the current probe, since the level depends on it.
 - Ringing raises the emission around its frequency, typically by 10 dB and up to 25 dB when little damps it, and it does not come
   out of the solution, since the signals are fixed voltages and currents. Ask for its size, frequency and decay: a measured edge
   or a circuit simulation. `RingAmplitude` empty means not known, 0 that a measurement shows none; never enter 0 for a better
   verdict. While it is empty, the reports have a light red area of 10 dB (`ringing_allowance`), each peak has
   `margin_with_ringing_dB`, and the verdict names the ringing frequencies that would go over the limit. Half bridges with silicon
   MOSFETs ring at about 50 to 120 MHz, those with GaN at 270 to 540 MHz: say if the named frequencies are in reach.
-- The trapezoid is an upper bound, also of the ringing: from about twice the ringing frequency on it is often 10 dB and more too
-  high. If only such a peak is over the limit, say so and compare with the samples up to `good_up_to_MHz`.
+- The ringing of a trapezoid is an upper bound too: from about twice its frequency on it is often 10 dB and more too high, most of
+  all with sharp corners. If only such a peak is over the limit, say so, and compare with the `waveform` or a corner time.
 - From a switching frequency of 1 MHz up, try three to five duty cycles and frequencies within 5 percent of the given ones and report the
   worst: the harmonics lie far apart and can miss a narrow resonance by some dB.
 

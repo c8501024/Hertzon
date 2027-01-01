@@ -818,18 +818,27 @@ SIGNAL: list[Prop] = [
       help="Time between the middles of the rising and the falling edge, in percent of the period"),
     P("RiseTime", "float", "10ns", label="Rise time (0 to 100 %)", visible_if=("Waveform", "Trapezoid")),
     P("FallTime", "float", "10ns", label="Fall time (0 to 100 %)", visible_if=("Waveform", "Trapezoid")),
+    P("CornerTime", "float", "", label="Corner time", visible_if=("Waveform", "Trapezoid"), empty="sharp",
+      help="How long the bends at both ends of an edge take. Above 1 / (pi x corner time), 318 MHz for 1 ns, the spectrum falls by 60 instead of "
+           "40 dB per decade. Empty: sharp corners, the upper bound. Trapezoid from Waveform enters what the waveform shows"),
     P("RingAmplitude", "float", "", label="Ringing (% of the step)", visible_if=("Waveform", "Trapezoid"), empty="not known",
       help="A decaying oscillation after both edges. 0: none, as a measurement shows. Empty: not known, and the emission reports show in light red "
            "what it can add"),
     P("RingFrequency", "freq", "150MHz", label="Ringing frequency", visible_if=("Waveform", "Trapezoid")),
     P("RingDecay", "float", "20ns", label="Ringing decay time", visible_if=("Waveform", "Trapezoid"),
       help="Time in which the ringing falls to 37 %"),
-    P("Spectrum", "choice", "Envelope", choices=("Envelope", "Exact"), visible_if=("Waveform", "Trapezoid"),
+    P("Spectrum", "choice", "Envelope", choices=("Envelope", "Exact"),
       help="Envelope: the upper bound of the spectrum. The one of straight edges has gaps at 1, 2, 3 ... / rise time, and no real edge is "
            "exactly as long and as straight as the one entered here, so the emission must not rely on a gap. The same holds for the harmonics "
-           "that the duty cycle suppresses: the plots show the upper edge. Exact: every harmonic as it is, with all gaps"),
+           "that the duty cycle suppresses: the plots show the upper edge. A loaded waveform counts as it is, and where the noise of the "
+           "oscilloscope hides its harmonics, with the spectrum of its edges alone. Exact: every harmonic as it is, with all gaps and all noise"),
     P("Column", "text", "", label="Waveform column", visible_if=("Waveform", "Data"),
       help="Column of a loaded waveform file, 'file : column'"),
+    P("Bandwidth", "freq", "", visible_if=("Waveform", "Data"), empty="not known",
+      help="Of the oscilloscope together with its probe. They show 3 dB too little there, which is added again, and next to nothing above, where the "
+           "upper bound of the edges and of the ringing counts. Empty for a circuit simulation"),
+    P("Start", "float", "", label="Rising edge at", visible_if=("Waveform", "Trapezoid"), empty="0ns",
+      help="Where the rising edge begins in the period, before the delay. Trapezoid from Waveform enters where it is in the file"),
     P("Delay", "float", "0ns", help="Shifts the waveform to later times"),
     P("Group", "text", "", label="Belongs to",
       help="Ports with the same name here count as one source, such as the switches of one half bridge. The emission reports show how "
@@ -913,7 +922,8 @@ EMISSION: list[Prop] = [
       help="Frequency in MHz and field in dBuV/m at this distance, for example '30 40; 230 40; 230 47; 1000 47'"),
     P("RingingAllowance", "float", "10", label="Allowance for ringing (dB)",
       help="Most switches ring after an edge. While the ringing of a signal is empty, the reports show in light red how much it can add around "
-           "its frequency, which can be any up to about 500 MHz. 10 dB are usual, 20 dB possible when little damps it. 0: show nothing"),
+           "its frequency, which can be any up to about 500 MHz. 10 dB are usual, 20 dB possible when little damps it. They count from edges with "
+           "sharp corners, whatever corner time is entered. 0: show nothing"),
 ]
 
 SOLUTION_TYPES = ("Modal", "Terminal", "Eigenmode", "Planar MoM", "Electrostatic")

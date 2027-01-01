@@ -118,6 +118,15 @@ def test_the_verdict():
     assert emc.verdict(r) == "No limit line to compare with"
 
 
+def test_the_verdict_says_where_sharp_corners_decide():
+    """Close to the limit at a frequency at which the corners of the entered edges count: that level is an upper bound."""
+    r = {**_result(np.array([0.0, 24, 5]), np.array([0.0, 24, 5])), "sharp": 127e6}
+    assert emc.verdict(r).endswith("The edges are entered with sharp corners, so the level at 150 MHz is an upper bound. Those of real edges are round: a "
+                                   "corner time, or a waveform from an oscilloscope, shows how much lower it is")
+    for other in ({"sharp": None}, {"sharp": 180e6}, {"Margin": r["Margin"] + 5}, {"Margin": np.full(3, np.nan)}):
+        assert emc.corner_text({**r, **other}) == ""
+
+
 def test_the_verdict_names_the_ringing_that_would_be_too_much():
     r = {**_result(np.array([10.0, 24, 5]), np.array([10.0, 24, 5])), "Ringing": np.array([10.0, 10, 10]), "ringing": 10.0}
     assert emc.verdict(r) == ("Below the limit: 6.0 dB margin, closest at 150 MHz. That is less than the uncertainty of a measurement (6.3 dB). No ringing is "

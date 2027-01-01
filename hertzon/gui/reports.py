@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QComboBox, QLi
 
 from . import theme
 from ..model.design import Report
-from ..model.emc import UNCERTAINTY, emission_report, over_limit, ringing_text  # noqa: F401
+from ..model.emc import UNCERTAINTY, corner_text, emission_report, over_limit, ringing_text  # noqa: F401
 from ..model.schema import limit_name
 from ..post.quantities import (NF_FUNCS, MAGNITUDE_FUNCS, quantity_meta, functions_for, phasor_value,  # noqa: F401
                                migrate_near_report, NF_QUANTITIES, nf_name, QuantityMeta)
@@ -2992,9 +2992,11 @@ class ReportWindow(QWidget):
         self._red = band is not None
         if self._red:                           # under the curves, in the light red of a warning
             name, xs, lo, hi = band
-            most = (hi - lo).max() if "angle" in data else data["emission"]["ringing"]         # at the frequency of the report, or at any
+            r, most = data["emission"], (hi - lo).max()
+            # at the frequency of the report, or at any; more than the allowance where a corner time lowers the edges
+            most = f"{most:.3g}" if "angle" in data else f"up to {most:.3g}" if r["round"] else f"{r['ringing']:.3g}"
             next(c[3] for c in curves if c[0] == name).fill_between(xs, lo, hi, color=theme.ink("#c0392b"), alpha=0.14, lw=0, zorder=1,
-                                                                    label=f"Ringing can add {most:.3g} dB")
+                                                                    label=f"Ringing can add {most} dB")
         self._draw_markers(ax, curves, unit, xlabel)
         if passes:
             from matplotlib.ticker import MaxNLocator
@@ -3110,7 +3112,7 @@ class ReportWindow(QWidget):
             out += f"All angles: {red.format('over', -m) if m < 0 else f'{m:.1f} dB'} at {w['freq'] / 1e6:.5g} MHz, elevation " \
                    f"{w['ElevationAllAngles']:.0f} deg, azimuth {w['AzimuthAllAngles']:.0f} deg. "
         ring = ringing_text(r, " (light red)" if self._red else "")
-        warn = "".join(f"<br><span style='color:#b36b00'>{n}</span>" for n in ([ring] if ring else []) + r["notes"])
+        warn = "".join(f"<br><span style='color:#b36b00'>{n}</span>" for n in [x for x in (ring, corner_text(r)) if x] + r["notes"])
         return theme.css(out + "Estimate for the board alone, no proof of compliance: cables and enclosure are not included." + warn)
 
     def _apply_axes(self, ax, ax2) -> None:
