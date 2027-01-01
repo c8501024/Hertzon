@@ -440,7 +440,7 @@ def test_calculator_dialog_does_not_grow(kind):
     for model in ("Hammerstad-Jensen", "Huray", "Hammerstad-Jensen"):        # nor the window when one compares them
         dlg.fields["RoughnessModel"].setText(model)
         size()
-    assert dlg.width() <= width + 4
+    assert dlg.width() == width
     dlg.close()
     assert after.height() <= before.height() and after.width() <= max(before.width(), 1100)      # its width
     assert max(y) - min(y) <= 2 and len(rows) == max(rows) + 1

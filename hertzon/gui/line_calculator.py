@@ -827,8 +827,8 @@ class LineCalculatorDialog(QDialog):
         self._analyze()
 
     def _show_rough(self, *_) -> None:
-        """Only the values of the chosen roughness model. Those of the other one are hidden first: all of them at once
-        would widen the window."""
+        """Only the values of the chosen roughness model. The window keeps its width: a field that is shown sets the
+        smallest width at once, so those of the other model and the old results must not count any more by then."""
         model = self.fields["RoughnessModel"]
         chosen = model.text()
         two = chosen == LC.HURAY                                 # two values share the row with the model
@@ -836,8 +836,9 @@ class LineCalculatorDialog(QDialog):
         for of, e in self._rough_fields:
             if of != chosen:
                 e.hide()
-        model.setMinimumWidth(76 if two else 0)
-        model.setMaximumWidth(76 if two else 16777215)           # Qt's "no limit"
+        model.setMinimumWidth(72 if two else 0)                  # the width of its text
+        model.setMaximumWidth(72 if two else 16777215)           # Qt's "no limit"
+        self.table.parentWidget().layout().activate()
         for of, e in self._rough_fields:
             if of == chosen:
                 e.show()
