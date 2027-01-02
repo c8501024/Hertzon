@@ -508,6 +508,9 @@ def load_emission(doc, solution: str, name: str, table: bool = False, angle: tup
 
 FAMILY_KINDS = ("Rectangular", "Smith Chart", "Data Table", "Antenna Parameters", "Antenna Parameters Table",
                 "Radiation Pattern", "3D Polar Plot", "Monostatic RCS", "Monostatic RCS Table") + TDR_KINDS
+RANGE_KINDS = ("Rectangular", "Data Table")          # show a tolerance setup as nominal curve and range
+RANGE_NAMES = ("  lowest", "  highest")
+FAMILY_RANGE, FAMILY_ALL = "Nominal and range", "All curves"
 FF_KINDS = ("Radiation Pattern", "3D Polar Plot")
 # complex quantities: a plot needs a function (mag, dB, re, im, ...), a bare one would silently be its magnitude
 COMPLEX_CATEGORIES = ("S Parameter", "Y Parameter", "Z Parameter", "Port Zo", "Gamma", "Effective Index")
@@ -943,8 +946,27 @@ class ReportWindow(QWidget):
             fr.addWidget(fv)
             form.addRow("Families:", self._fam_row)
             form.setRowVisible(self._fam_row, bool(doc.design.parametrics))
+            self._fam_values = fv
+            if report.kind in RANGE_KINDS:
+                self.fam_show = QComboBox()
+                self.fam_show.addItems([FAMILY_RANGE, FAMILY_ALL])
+                self.fam_show.setCurrentText(report.props.get("family_show", FAMILY_RANGE))
+                self.fam_show.setToolTip("Of a tolerance setup: the nominal design with the lowest and the highest value of all "
+                                         "analyses, or one curve per analysis")
+                self.fam_show.currentTextChanged.connect(self._fam_show_changed)
+                form.addRow("Show:", self.fam_show)
+                self._form = form
+                self._show_family_row()
             if self._family():
                 self._fill_solutions()
+        self.goals = None
+        if report.kind == "Rectangular" and (doc.design.optimetrics or report.props.get("goals")):
+            self.goals = QComboBox()
+            self.goals.addItems(["None"] + [o.name for o in doc.design.optimetrics])
+            self.goals.setCurrentText(report.props.get("goals", "") or "None")
+            self.goals.setToolTip("Draw the goals of an optimization on the traces shown as limit lines")
+            self.goals.currentTextChanged.connect(self._goals_changed)
+            form.addRow("Goals:", self.goals)
         self.cat = QComboBox()
         self.qty = QComboBox()
         self.func = QComboBox()
@@ -1427,6 +1449,7 @@ class ReportWindow(QWidget):
         self._form.setRowVisible(self.xfreq, self._over_variable() and (self.xfreq.count() > 1 or not family))
         if was != self._wavelength():
             self._convert_axis_values(was)
+        self._show_family_row()
         self.changed.emit()
         self.refresh()
 
@@ -1841,6 +1864,7 @@ class ReportWindow(QWidget):
             self.families.setCurrentText(cur if cur in names else "Nominal")
             self.families.blockSignals(False)
         self._form.setRowVisible(self._fam_row, bool(names))
+        self._show_family_row()
         if self.families.currentText() != cur:
             self._families_changed(self.families.currentText())
 
@@ -1848,11 +1872,93 @@ class ReportWindow(QWidget):
         self.report.props["families"] = self._family()
         if getattr(self, "ff_var", None) is not None:
             self._form.setRowVisible(self.ff_var, bool(self._family()))
+        self._show_family_row()
         self._fill_solutions()
         if getattr(self, "xvar", None) is not None:
             self._fill_xaxis()
         self.changed.emit()
         self.refresh()
+
+    # ---- tolerance setup: nominal curve and range --------------------------------------------------
+    def _is_tolerance(self) -> bool:
+        from ..solver.parametric import parametric_dir, read_table
+        return bool(self._family() and self.doc.project.path and read_table(
+            parametric_dir(self.doc.project.path, self.doc.design_name, self._family())).get("tolerance"))
+
+    def _show_family_row(self) -> None:
+        if getattr(self, "fam_show", None) is not None:
+            on = self._is_tolerance() and not self._family_x()      # over a variable: always curves
+            self._form.setRowVisible(self.fam_show, on)
+            self._fam_values.setEnabled(not on or self.fam_show.currentText() == FAMILY_ALL)
+
+    def _fam_show_changed(self, text: str) -> None:
+        self.report.props["family_show"] = text
+        self._show_family_row()
+        self.changed.emit()
+        self.refresh()
+
+    def _range_folders(self) -> list | None:
+        """Folders of all solved analyses of the tolerance setup shown, the nominal design first; None when the report
+        draws one curve per variation (or no tolerance setup)."""
+        if self.report.kind not in RANGE_KINDS or self.report.props.get("family_show", FAMILY_RANGE) != FAMILY_RANGE \
+                or self._family_x() or "AdaptivePasses" in self.sol.currentText() or not self._is_tolerance():
+            return None
+        from ..solver.parametric import parametric_dir, read_table
+        out = parametric_dir(self.doc.project.path, self.doc.design_name, self._family())
+        setup = self.sol.currentText().partition(":")[0].strip()
+        rows = [r for r in read_table(out)["variations"] if r.get("state", {}).get(setup) == "done"]
+        nominal = [r for r in rows if not any(r["levels"].values())]
+        if not nominal:
+            raise RuntimeError(f"{self._family()}: the nominal design is not solved; choose Show: {FAMILY_ALL}")
+        return [out / "variations" / r["id"] for r in nominal + [r for r in rows if r not in nominal]]
+
+    def _range(self, tr: str) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        """(x, lowest, highest value of all analyses) of a trace, at the x values of the nominal curve."""
+        folders = self._range_folders()
+        if folders is None:
+            return None
+        x0, y0 = self._trace_xy(tr, folders[0])
+        lo, hi = np.array(y0, float), np.array(y0, float)
+        for folder in folders[1:]:
+            x, y = self._trace_xy(tr, folder)
+            if len(x) != len(x0) or not np.allclose(x, x0):
+                y = np.interp(x0, x, y, left=np.nan, right=np.nan)
+            lo, hi = np.fmin(lo, y), np.fmax(hi, y)
+        return x0, lo, hi
+
+    def _range_text(self) -> str:
+        from ..solver import tolerance as T
+        from ..solver.parametric import parametric_dir, read_table
+        t = read_table(parametric_dir(self.doc.project.path, self.doc.design_name, self._family()))
+        return " ".join(T.scope_text(t["tolerance"], t["variations"]))
+
+    # ---- goals of an optimization as limit lines ---------------------------------------------------
+    def _goals_changed(self, name: str) -> None:
+        self.report.props["goals"] = "" if name == "None" else name
+        self.changed.emit()
+        self.refresh()
+
+    def _goal_lines(self) -> list[tuple[str, str, np.ndarray, np.ndarray]]:
+        """(trace, label, x, y) of the goals of the chosen optimization on the traces over frequency."""
+        op = next((o for o in self.doc.design.optimetrics if o.name == self.report.props.get("goals")), None)
+        if op is None:
+            return []
+        ev, out = self.doc.evaluator(), []
+        flat = lambda s: re.sub(r"\s", "", s)  # noqa: E731
+        for tr in self.report.traces:
+            expr, sol = split_trace(tr)
+            data = self._sol_data(sol, self._variations()[0][1])
+            if data.get("xaxis") in ("Pass", "Variable"):
+                continue
+            for g in op.goals:
+                if flat(str(g.get("calc", ""))) != flat(expr) or g.get("cond") not in ("<=", ">=", "="):
+                    continue
+                ends = [float(ev.freq(g[k])) if str(g.get(k, "")).strip() else float(fn(data["freq"]))
+                        for k, fn in (("start", np.min), ("stop", np.max))]
+                v = float(ev.value(str(g["value"])))
+                x = np.sort(self._x_axis({**data, "freq": np.array(ends)})[0])
+                out.append((tr, f"Goal {expr} {g['cond']} {v:g}", x, np.array([v, v])))
+        return out
 
     def _variations(self) -> list[tuple[str, object]]:
         """(legend suffix, folder) of the curves: the nominal design, or the chosen variations."""
@@ -1862,6 +1968,9 @@ class ReportWindow(QWidget):
                 from .tuning import TUNED, tuning_state
                 return [("", None), (tuning_state(self.doc).label(), TUNED)]
             return [("", None)]
+        folders = self._range_folders()
+        if folders is not None:
+            return [("  nominal", folders[0])]
         from ..solver.parametric import variation_label
         return [("  " + variation_label(texts), folder) for texts, folder in self._family_rows()]
 
@@ -2630,6 +2739,11 @@ class ReportWindow(QWidget):
                     continue
                 curves.append((with_unit(self.doc, tr) + suffix, xs, y))
                 plain.append((tr + suffix, xs, y))
+            edges = self._range(tr)
+            if edges is not None:
+                curves += [(with_unit(self.doc, tr) + s, edges[0], e) for s, e in zip(RANGE_NAMES, edges[1:])]
+        if kind == "Rectangular":
+            curves += [(label, x, y) for _, label, x, y in self._goal_lines()]
         band = self._ringing_band(plain, data)
         if band is not None:                    # the outer edge of the light red area
             every = "AllAngles" if any(c[0].endswith("AllAngles") for c in plain) else ""
@@ -3113,6 +3227,7 @@ class ReportWindow(QWidget):
         from .tuning import TUNED
         tuned = any(r == TUNED for _, r in variations)
         colors: dict[str, str] = {}
+        extra = []                              # (values, axes) of ranges and goals
         for tr, suffix, root in [(t, s, r) for t in self.report.traces for s, r in variations]:
             if root == TUNED:
                 try:
@@ -3154,6 +3269,19 @@ class ReportWindow(QWidget):
                             alpha=kw.get("alpha", 1.0), label="_nolegend_")
             colors.setdefault(tr, line.get_color())
             curves.append((tr + suffix, xs, y, target, line.get_color()))
+            edges = self._range(tr) if root is not None and root != TUNED else None
+            if edges is not None:
+                x, lo, hi = edges
+                extra += [(lo, target), (hi, target)]
+                label = f"{self.shown_trace(tr)}  range of {len(self._range_folders())} analyses"
+                if len(x) > 2:
+                    target.fill_between(x, lo, hi, color=line.get_color(), alpha=0.22, lw=0, zorder=1, label=label)
+                else:                           # one frequency: the range as a bar
+                    target.errorbar(x, y, [y - lo, hi - y], fmt="none", ecolor=line.get_color(), capsize=5, label=label)
+        for tr, label, x, y in self._goal_lines():
+            target = ax2 if self._style(tr).get("y2") and ax2 is not None else ax
+            target.plot(x, y, color=theme.ink("#c0392b"), lw=1.6, ls="--", label=label)
+            extra.append((y, target))
         band = self._ringing_band([c[:3] for c in curves], data)
         self._red = band is not None
         if self._red:                           # under the curves, in the light red of a warning
@@ -3170,7 +3298,7 @@ class ReportWindow(QWidget):
         if self.report.props.get("ylog") != "True":
             for a in (ax, ax2):
                 if a is not None:
-                    flat_ylim(a, [c[2] for c in curves if c[3] is a])
+                    flat_ylim(a, [c[2] for c in curves if c[3] is a] + [y for y, t in extra if t is a])
         if self.report.kind == "Emission":              # the zeros between the harmonics are not the subject
             top = max(np.nanmax(c[2]) for c in curves if np.any(np.isfinite(c[2]))) if curves else 60.0
             high = top if band is None else max(top, np.nanmax(band[3]))
@@ -3232,6 +3360,8 @@ class ReportWindow(QWidget):
         if "tdr" in data:
             self.info.setText(self._tdr_text(data) + " Double-click: marker. Right-click: markers, axes, traces, copy, templates.")
             return
+        if self._range_folders() is not None:
+            what = f"line: nominal design, shaded: range of {len(self._range_folders())} analyses. {self._range_text()} "
         self.info.setText(f"{len(data['freq'])} points, {what}"
                           "Double-click: marker. Right-click: markers, axes, traces, copy, templates.")
 
@@ -3674,6 +3804,10 @@ class ReportWindow(QWidget):
                 if xs0 is not None and (len(xs) != len(xs0) or not np.allclose(xs, xs0)):
                     y = np.interp(xs0, xs, y, left=np.nan, right=np.nan)
                 cols.append((tr + suffix, y))
+            edges = self._range(tr)
+            if edges is not None:
+                cols += [(tr + s, e if len(edges[0]) == len(xs0) and np.allclose(edges[0], xs0) else
+                          np.interp(xs0, edges[0], e, left=np.nan, right=np.nan)) for s, e in zip(RANGE_NAMES, edges[1:])]
         return cols
 
     def _draw_table(self) -> None:
@@ -3709,6 +3843,8 @@ class ReportWindow(QWidget):
             self.info.setText(self._emission_text(data))
         if "tdr" in data:
             self.info.setText(self._tdr_text(data))
+        elif self._range_folders() is not None:
+            self.info.setText(self._range_text())
 
     def _ff(self, root=None):
         """Far field quantities of the report solution at the chosen frequency (cached until refresh); root:

@@ -228,12 +228,16 @@ class Optimization:
 @dataclass
 class ParametricSetup:
     """Optimization > Parametric: sweep definitions of variables, the setups solved for every variation
-    and calculations on the solutions."""
+    and calculations on the solutions. With tolerances it is a tolerance setup (Optimization > Tolerance,
+    hertzon.solver.tolerance): its variations are the limits of the tolerances instead of the sweeps."""
     name: str
     sweeps: list[dict] = field(default_factory=list)      # {"variable", "type", "start", "stop", "step", "sync"}
     setups: list[str] = field(default_factory=list)       # General tab: setups solved for every variation
     calcs: list[dict] = field(default_factory=list)       # {"calc", "solution", "func", "start", "stop"}
     props: dict[str, str] = field(default_factory=lambda: schema.defaults(schema.PARAMETRIC))
+    # {"variable", "lower", "upper" (changes: "-10%", "0.5mil"), "group", "direction" (+ or - in the group), "kind",
+    # "source", "combine"}
+    tolerances: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -418,6 +422,10 @@ class Project:
         d.pop("path", None)
         d["format"] = "hertzon-project"
         d["version"] = FILE_VERSION
+        for des in d["designs"]:
+            for ps in des["parametrics"]:
+                if not ps["tolerances"]:             # a parametric sweep is written as before
+                    del ps["tolerances"]
         return d
 
     def save(self, path: str | Path) -> None:
@@ -545,7 +553,8 @@ def design_from_dict(d: dict) -> Design:
         des.optimetrics.append(op)
     for o in d.get("parametrics", []):
         ps = ParametricSetup(o["name"], [dict(s) for s in o.get("sweeps", [])], list(o.get("setups", [])),
-                             [dict(c) for c in o.get("calcs", [])])
+                             [dict(c) for c in o.get("calcs", [])],
+                             tolerances=[dict(t) for t in o.get("tolerances", [])])
         ps.props.update(o.get("props", {}))
         des.parametrics.append(ps)
     des.working_cs = d.get("working_cs", "Global")

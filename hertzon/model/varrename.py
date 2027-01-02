@@ -117,6 +117,9 @@ def rename_in_design(des, f, old: str, new: str) -> int:
             if sw.get("variable") == old:
                 sw["variable"], n = new, n + 1
             n += _props(sw, f, skip=_NAME_KEYS | {"variable", "type", "sync"})
+        for t in ps.tolerances:
+            if t.get("variable") == old:
+                t["variable"], n = new, n + 1
         for c in ps.calcs:
             n += _props(c, f)
     for c in des.components:
