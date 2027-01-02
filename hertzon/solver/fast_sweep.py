@@ -25,6 +25,7 @@ from contextlib import contextmanager
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.linalg import qr
 
 try:
     from numba import njit, prange
@@ -290,6 +291,11 @@ class _Factor:
             out[:, i] = x
         return out
 
+    @property
+    def at_once(self) -> int:
+        """Columns for one call of solve. PARDISO copies them, and more at once are not faster."""
+        return COLUMNS if self._p is not None else 10 ** 6
+
     def _block(self, B: np.ndarray) -> np.ndarray:
         """All columns of B in one PARDISO solve (phase 33 with nrhs columns, column major)."""
         from emerge._emerge.solvers import pardiso as PI
@@ -318,7 +324,7 @@ class _Factor:
             Bf.ctypes.data_as(PI.CPX16_P), X.ctypes.data_as(PI.CPX16_P), ctypes.byref(err))
         if err.value != 0:
             raise RuntimeError(f"PARDISO error {err.value}")
-        return np.ascontiguousarray(X)
+        return X
 
     def close(self) -> None:
         if self._p is not None:
@@ -365,10 +371,33 @@ class _Columns:
         self.k = r
 
 
+# Blocks of one vector for every port are the memory of a sweep next to the factorization and the basis, so nothing here
+# copies a whole one: a solve with the factorization and a product for the residual take this many columns at a time,
+# the products of two blocks this many rows.
+COLUMNS = 8
+ROWS = 65536
+
+
+def _norms(X: np.ndarray) -> np.ndarray:
+    """The lengths of the columns (numpy's norm of all of them at once makes two copies)."""
+    return np.array([np.linalg.norm(X[:, j]) for j in range(X.shape[1])])
+
+
+def _front(W: np.ndarray, X: np.ndarray) -> np.ndarray:
+    """The first columns of the block W, which become X."""
+    W[:, :X.shape[1]] = X
+    return W[:, :X.shape[1]]
+
+
 def _left(L: np.ndarray, R: np.ndarray, symmetric: bool) -> np.ndarray:
     """L^T R, the projection from the left: L^T keeps the reduced system of a complex symmetric matrix symmetric, a
     matrix that is not (periodic boundaries with a phase shift) gets L^H."""
-    return L.T @ R if symmetric else (R.conj().T @ L).conj().T      # R is the narrow block: the one to copy
+    if symmetric:
+        return L.T @ R
+    G = np.zeros((R.shape[1], L.shape[1]), dtype=np.complex128)
+    for i in range(0, len(L), ROWS):
+        G += R[i:i + ROWS].conj().T @ L[i:i + ROWS]         # R is the narrow block: the one to conjugate
+    return G.conj().T
 
 
 def _grown(G: np.ndarray, M, L: np.ndarray, R: np.ndarray, symmetric: bool) -> np.ndarray:
@@ -379,11 +408,15 @@ def _grown(G: np.ndarray, M, L: np.ndarray, R: np.ndarray, symmetric: bool) -> n
     if r == k:
         return G
     H = np.empty((r, r), dtype=np.complex128)
-    H[:, k:] = _left(L, spmm(M, R[:, k:]), symmetric)
     if k:
         H[:k, :k] = G
-        # of a symmetric matrix the new rows are the new columns
-        H[k:, :k] = H[:k, k:].T if symmetric else (M.T @ L[:, k:].conj()).T @ R[:, :k]
+    for j in range(k, r, COLUMNS):
+        new = slice(j, min(j + COLUMNS, r))
+        H[:, new] = _left(L, spmm(M, R[:, new]), symmetric)
+        if k and not symmetric:
+            H[new, :k] = (M.T @ L[:, new].conj()).T @ R[:, :k]
+    if k and symmetric:
+        H[k:, :k] = H[:k, k:].T                             # the new rows are the new columns
     return H
 
 
@@ -764,36 +797,40 @@ class ReducedSolver:
         """Orthonormalize the columns of X against the basis and each other and append the new directions:
         block Gram-Schmidt against the basis (again where a column lost most of its length: what is left of it is
         not orthogonal to rounding then), then a QR factorization of the block. Columns that are in the basis
-        already, or depend on others of the block, are dropped."""
-        W = np.array(X, dtype=np.complex128, order="F")
-        if W.ndim == 1:
-            W = W[:, None]
-        n0 = np.linalg.norm(W, axis=0)
-        keep0 = n0 > 0
-        if not keep0.any():
+        already, or depend on others of the block, are dropped. All of it in the place of the new columns in the basis:
+        with many ports every copy of them counts."""
+        X = X[:, None] if X.ndim == 1 else X
+        n0 = _norms(X)
+        good = n0 > 0
+        if not good.any():
             return 0
-        W, n0 = W[:, keep0], n0[keep0]
-        V, before = self.V, n0
-        for _ in range(3 if V is not None else 0):
-            W -= V @ (W.conj().T @ V).conj().T              # V^H W without a conjugated copy of V
-            after = np.linalg.norm(W, axis=0)
+        if self._cols is None:
+            self._cols = _Columns(len(X), self._capacity(X.shape[1]))
+        k = self._cols.k
+        W = self._cols.room_for(int(good.sum()))
+        W[:] = X if good.all() else X[:, good]
+        V, n0 = self._cols.view[:, :k], n0[good]
+        before = n0
+        for _ in range(3 if k else 0):
+            C = _left(V, W, False)
+            for i in range(0, len(W), ROWS):
+                W[i:i + ROWS] -= V[i:i + ROWS] @ C
+            after = _norms(W)
             good = after > 1e-10 * n0
             settled = np.all(after[good] > 0.5 * before[good])
-            W, n0, before = W[:, good], n0[good], after[good]
+            W, n0, before = _front(W, W[:, good]) if not good.all() else W, n0[good], after[good]
             if settled:
                 break
         while W.shape[1]:
-            Q, R = np.linalg.qr(W)
+            Q, R = qr(W, overwrite_a=True, mode="economic", check_finite=False)
             good = np.abs(np.diag(R)) > 1e-10 * n0
             if good.all():
+                if Q.ctypes.data != W.ctypes.data:
+                    W[:] = Q
                 break
-            W, n0 = W[:, good], n0[good]
-        if not W.shape[1]:
-            return 0
-        if self._cols is None:
-            self._cols = _Columns(Q.shape[0], self._capacity(Q.shape[1]))
-        self._cols.room_for(Q.shape[1])[:] = Q
-        return Q.shape[1]
+            W, n0 = _front(W, Q @ R[:, good]), n0[good]     # the good columns as they were
+        self._cols.k = k + W.shape[1]
+        return W.shape[1]
 
     def _capacity(self, nb: int) -> int | None:
         return None if self.max_basis is None else self.max_basis + nb
@@ -815,8 +852,8 @@ class ReducedSolver:
         if not np.isfinite(room):
             return
         from .bridge import FAST_SWEEP_MIN_VECTORS, SWEEP_MEMORY_FACTOR, _current_rss, _peak_rss, sweep_kept_bytes
-        # the right hand sides, residuals and solutions of one frequency (6 x nb vectors)
-        work = 16.0 * 6 * nb * n + 30.0 * nnz
+        # the right hand sides, the residuals and A0^-1 times them, and what the solver takes of some columns at a time
+        work = 16.0 * 3 * (nb + min(nb, COLUMNS)) * n + 30.0 * nnz
         most = 0.85 * max(0.0, room) - sweep_kept_bytes(nf, nb, self.n_tets, self.n_freqs, self.keep_fields) - work
         peak = _peak_rss()
         if peak > 0:
@@ -869,7 +906,7 @@ class ReducedSolver:
         M = _rows(A, symmetric)
         B = np.zeros(b2.shape, dtype=np.complex128, order="F")
         B[solve_ids] = b2[solve_ids]
-        bn = np.maximum(np.linalg.norm(B, axis=0), 1e-300)
+        bn = np.maximum(_norms(B), 1e-300)
         it, rel, ok = 0, np.inf, False
         # the error of S is quadratic in the residual for a symmetric matrix, linear for another one
         tol = self.tol if symmetric or not self.s_error else self.tol ** 2
@@ -901,7 +938,7 @@ class ReducedSolver:
                 self.proj.frequency(M, k0, symmetric)
             else:
                 self._moments(x)
-            self.found.append((x.conj().T @ self.V).conj().T)
+            self.found.append(_left(self.V, x, False))
             self.n_direct += 1
         if self.s_error and k0 is not None:
             self._keep(float(np.real(k0)), B)
@@ -931,15 +968,21 @@ class ReducedSolver:
         """The data of E and B on the pattern of A (_Projection), None where nobody keeps them."""
         return None
 
-    def _back(self, r: np.ndarray) -> np.ndarray:
-        """A0^-1 r with the factorization, on all rows."""
-        z = np.zeros(r.shape, dtype=np.complex128, order="F")
-        z[self.ids] = self.fac.solve(r[self.ids])
+    def _back(self, r: np.ndarray, cols: np.ndarray | None = None) -> np.ndarray:
+        """A0^-1 r with the factorization, on all rows (cols: for these columns only)."""
+        cols = np.arange(r.shape[1]) if cols is None else cols
+        z = np.zeros((r.shape[0], len(cols)), dtype=np.complex128, order="F")
+        for j in range(0, len(cols), self.fac.at_once):
+            some = cols[j:j + self.fac.at_once]
+            b = np.empty((len(self.ids), len(some)), dtype=np.complex128, order="F")
+            for i, c in enumerate(some):
+                b[:, i] = r[self.ids, c]
+            z[self.ids, j:j + len(some)] = self.fac.solve(b)
         return z
 
     def _residual(self, M, x: np.ndarray, B: np.ndarray) -> np.ndarray:
         """B - A x, zero on the rows of perfect conductors."""
-        r = spmm(M, x)
+        r = spmm(M, x, chunk=COLUMNS)
         np.subtract(B, r, out=r)
         r[self.fixed] = 0.0
         return r
@@ -964,10 +1007,12 @@ class ReducedSolver:
                 from loguru import logger
                 logger.info(f"PARDISO {self.fac.kind}: symbolic {self.fac.times[0]:.3f}s, numeric "
                             f"{self.fac.times[1]:.3f}s, solve {time.perf_counter() - t:.3f}s")
-            r = self._residual(M, x, B)
-            if np.max(np.linalg.norm(r, axis=0) / bn) > 1e-9:
-                x += self._back(r)          # one step of iterative refinement
-            if np.all(np.isfinite(x)):
+            for j in range(0, B.shape[1], COLUMNS):
+                some = slice(j, j + COLUMNS)
+                r = self._residual(M, x[:, some], B[:, some])
+                if np.max(_norms(r) / bn[some]) > 1e-9:
+                    x[:, some] += self._back(r)     # one step of iterative refinement
+            if np.isfinite(_norms(x)).all():
                 return x
         except Exception as ex:  # noqa: BLE001
             from loguru import logger
@@ -995,7 +1040,7 @@ class ReducedSolver:
                 y = np.linalg.lstsq(G, br, rcond=None)[0]
             x = V @ y
             r = self._residual(M, x, B)
-            col = np.linalg.norm(r, axis=0) / bn
+            col = _norms(r) / bn
             rel = float(np.max(col)) if np.all(np.isfinite(col)) else float("inf")
             if check_s and np.isfinite(rel):
                 last, bx = bx, br.T @ y
@@ -1007,6 +1052,7 @@ class ReducedSolver:
                     self.worst_s = max(self.worst_s, float(err.max()))
                 self.found.append(y)
                 return x, rel, it, True
+            x = None                            # not good enough: its memory is needed
             if self.fac is None or not np.isfinite(rel):
                 return x, rel, it, False
             first, best = first or rel, min(best, rel)
@@ -1016,8 +1062,10 @@ class ReducedSolver:
                 return x, rel, it, False
             if self._full(m):
                 self._make_room(m, y)
-            if self._add(self._back(r[:, open_cols])) == 0:
+            z, r = self._back(r, np.flatnonzero(open_cols)), None
+            if self._add(z) == 0:
                 return x, rel, it, False
+            z = None
             self.n_enrich += 1
             it += 1
 

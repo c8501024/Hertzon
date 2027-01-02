@@ -145,6 +145,58 @@ def test_block_orthonormalization_drops_known_directions():
     assert np.allclose(V.conj().T @ V, np.eye(9), atol=1e-12)
 
 
+def test_new_directions_take_their_place_in_the_basis():
+    """A block with a zero column, a combination of its own columns and one of the basis: what is left is orthonormal
+    and spans the rest, also next to the basis that is there already."""
+    red = ReducedSolver(lambda *a, **k: None)
+    rng = np.random.default_rng(5)
+    X = rng.standard_normal((500, 7)) + 1j * rng.standard_normal((500, 7))
+    X[:, 2] = 0.0
+    X[:, 5] = X[:, 1] - 2j * X[:, 3]
+    kept = X.copy()
+    assert red._add(X) == 5 and np.array_equal(X, kept)
+    Y = np.hstack([X[:, :2], rng.standard_normal((500, 2)), np.zeros((500, 1)), X[:, :2] @ [[1.0], [1e-3j]]])
+    assert red._add(Y) == 2
+    assert red._add(X) == 0
+    V = red.V
+    assert V.shape == (500, 7) and np.allclose(V.conj().T @ V, np.eye(7), atol=1e-12)
+    for Z in (X, Y):
+        assert np.allclose(V @ (V.conj().T @ Z), Z, atol=1e-10)
+
+
+def test_many_ports_need_few_blocks_of_memory():
+    """What a sweep takes next to the factorization are blocks with one vector for every port (0.2 GB each with 16 ports
+    and 780k unknowns). An adaptive pass needs its right hand sides, its solutions and the basis, a sweep frequency one
+    or two more: the copies of whole blocks were another two or three."""
+    import tracemalloc
+
+    class Symmetric:
+        symmetric = True
+
+    def solved(n, nb):
+        """The blocks of nb vectors that the first solve of a chain of n unknowns takes, and one in its basis."""
+        rng = np.random.default_rng(2)
+        K = sp.diags([2.5 + rng.random(n) + 0j, -np.ones(n - 1), -np.ones(n - 1)], [0, -1, 1]).tocsc()
+        b = np.zeros((n, nb), complex)
+        b[rng.choice(n - 5, nb, replace=False), np.arange(nb)] = 1.0
+        red, ids, took = ReducedSolver(lambda *a, **k: None, tol=1e-6), np.arange(n - 5), []
+        for shift in (0.0, 4e-6):       # so close that one enrichment is enough
+            A = (K - shift * sp.identity(n)).tocsc()
+            had = red._cols._a.nbytes if red._cols else 0
+            tracemalloc.start()
+            try:
+                x, _ = red.solve(A, b, ids, matrix_type=Symmetric, k0=1.0 + shift)
+                took.append((tracemalloc.get_traced_memory()[1] - (red._cols._a.nbytes - had)) / (16.0 * n * nb))
+            finally:
+                tracemalloc.stop()
+            assert np.linalg.norm((A @ x - b)[ids], axis=0).max() < 1e-6
+        assert red.n_direct == 1 and red.n_enrich == 1
+        return took
+    solved(200, 3)                          # compiles what is not compiled yet
+    first, second = solved(20000, 32)
+    assert first < 4.0 and second < 6.0
+
+
 def _fem_like(n=300, seed=11, symmetric=True, everywhere=False):
     """A(k) = E - k^2 B + D(k) on one sparsity pattern like the matrices of the assembler: E and B of the volumes,
     D of ports and radiation boundaries (the last rows, or `everywhere`), which goes with sqrt(k) here."""
