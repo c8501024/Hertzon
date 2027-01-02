@@ -16,7 +16,9 @@ import numpy as np
 
 from ..model import circuit as CK
 from ..model.design import Design, Project, Setup
+from ..model.expr import C0, OPTICAL_HZ
 from .results import ResultStore, results_dir
+from . import photonics as PH
 from . import tlines as TL
 from .sweeps import sweep_frequencies
 
@@ -310,6 +312,8 @@ def element_y(c: CK.Component, f: float, v, table=None) -> np.ndarray | None:
     full-wave cross-section of a line (xsection.Table), else the closed-form model."""
     w = 2 * np.pi * f
     t = c.type
+    if t in CK.PHOTONIC_TYPES:
+        return PH.admittance(t, v, f)
     if t in ("R", "L", "C", "SRLC", "PRLC", "DCBLOCK", "DCFEED"):
         if t == "R":
             y = 1.0 / max(v, 1e-12)
@@ -521,6 +525,11 @@ def auto_junctions(design: Design) -> bool:
     return design.settings.get(CK.AUTO, "True") != "False"
 
 
+def is_optical(block) -> bool:
+    """The data of an N-port block are those of guided light."""
+    return isinstance(block, NPortData) and block.freq[0] >= OPTICAL_HZ
+
+
 @dataclass
 class LinearNetwork:
     """The linear parts of a circuit, evaluated once: assemble(f) gives the nodal admittance matrix at f."""
@@ -534,6 +543,12 @@ class LinearNetwork:
     where: dict
     warnings: list[str]
     repeated: dict = field(default_factory=dict)  # parts with two or more pins on the same node
+    absorb: dict = field(default_factory=dict)    # free pins of photonic parts and optical blocks: light leaves there
+
+    @property
+    def light(self) -> bool:
+        """Guided light: every pin is matched, an impedance has no meaning."""
+        return any(c.type in CK.PHOTONIC_TYPES or is_optical(self.blocks.get(c.name)) for c in self.comps)
 
     def block_y(self, name: str, f: float, short: float | None = None) -> np.ndarray:
         """Admittance matrix of an N-port block at f: from its data, or from its circuit model (exact at every
@@ -581,6 +596,10 @@ class LinearNetwork:
                 Ym = Ym.copy()
                 for j in self.open_ends[c.name]:
                     Ym[j, j] += 1j * om * ce
+            if self.absorb.get(c.name):
+                free = self.absorb[c.name]
+                Ym = Ym.copy()
+                Ym[free, free] += 1 / PH.Z_REF
             if self.repeated.get(c.name):
                 np.add.at(Y, self.where[c.name], Ym)    # two pins on one node: += would add only one of them
             else:
@@ -664,6 +683,12 @@ def _ghz(f: float) -> str:
     return f"{f / 1e9:.6g}"
 
 
+def _band(lo: float, hi: float) -> str:
+    if lo >= OPTICAL_HZ:
+        return f"{C0 / hi * 1e9:.6g} to {C0 / lo * 1e9:.6g} nm"
+    return f"{_ghz(lo)} to {_ghz(hi)} GHz"
+
+
 def _block(project: Project, c: CK.Component, freqs: np.ndarray, base, stack: tuple, warnings: list[str],
            progress, dc_point: bool, span: str):
     """The model of an N-port block for the frequencies freqs: its data, or its circuit model when the block is set
@@ -683,8 +708,8 @@ def _block(project: Project, c: CK.Component, freqs: np.ndarray, base, stack: tu
     if need.size and (need.min() < lo * (1 - 1e-9) or need.max() > hi * (1 + 1e-9)):
         what = (f"full-wave FEM data of '{c.props.get('Design', '')}'" if c.type == "EM"
                 else "Touchstone data")
-        text = (f"{c.name}: the analysis needs {_ghz(need.min())} to {_ghz(need.max())} GHz{span}, the {what} "
-                f"cover {_ghz(lo)} to {_ghz(hi)} GHz")
+        text = (f"{c.name}: the analysis needs {_band(need.min(), need.max())}{span}, the {what} "
+                f"cover {_band(lo, hi)}")
         if not circuit_model_name(project, c):
             raise CircuitError(text + ". The block has no circuit model to switch to. Extend the frequency range of "
                                "the data, narrow the analysis or choose a circuit model for the block")
@@ -726,6 +751,8 @@ def linear_network(project: Project, design: Design, freqs: np.ndarray, progress
     ev = design.evaluator(project)
     comps, nodes_of, n, notes = board_netlist(project, design)
     warnings: list[str] = list(notes)
+    if PH.check_band(comps, freqs):
+        raise CircuitError(PH.check_band(comps, freqs))
     base = Path(project.path).parent if project.path else None
     stack = tuple(_stack) or (design.name,)
     blocks: dict[str, NPortData | CircuitModel] = {}
@@ -737,7 +764,7 @@ def linear_network(project: Project, design: Design, freqs: np.ndarray, progress
     values = {}
     for c in comps:
         try:
-            values[c.name] = _params(c, ev, subst)
+            values[c.name] = PH.params(c, ev, project, freqs, warnings) if c.type in CK.PHOTONIC_TYPES else _params(c, ev, subst)
         except CircuitError as e:
             raise CircuitError(f"{c.name}: {e}") from e
         except Exception as e:  # noqa: BLE001
@@ -763,7 +790,20 @@ def linear_network(project: Project, design: Design, freqs: np.ndarray, progress
     open_ends = {c.name: [j for j, x in enumerate(nodes_of[c.name]) if x != 0 and uses[x] == 1]
                  for c in comps if c.type == "MCLIN"}
     repeated = {c.name: True for c in comps if len(set(nodes_of[c.name])) < len(nodes_of[c.name])}
-    return LinearNetwork(comps, nodes_of, n, values, blocks, tables, open_ends, where, warnings, repeated)
+    light = [c for c in comps if c.type in CK.PHOTONIC_TYPES or is_optical(blocks.get(c.name))]
+    absorb = {}
+    if light:
+        at: dict[int, list[str]] = {}               # node -> the pins there; a net label is no pin of a part
+        for c in comps:
+            for j, x in enumerate(nodes_of[c.name] if c.type != "LABEL" else []):
+                at.setdefault(x, []).append(f"{c.name} pin {j + 1}")
+        for c in light:
+            absorb[c.name] = [j for j, x in enumerate(nodes_of[c.name]) if x != 0 and len(at[x]) == 1]
+            crowd = next((at[x] for x in nodes_of[c.name] if x != 0 and len(at[x]) > 2), None)
+            if crowd:
+                raise CircuitError(f"{len(crowd)} pins of guided light meet at one point ({', '.join(crowd)}). A waveguide goes "
+                                   "on into one other; divide the light with a splitter or a directional coupler")
+    return LinearNetwork(comps, nodes_of, n, values, blocks, tables, open_ends, where, warnings, repeated, absorb)
 
 
 def circuit_ports(project: Project, design: Design) -> tuple[list, list[int], list[float]]:
@@ -840,6 +880,8 @@ def analyze(project: Project, design: Design, freqs: np.ndarray, progress=None) 
     ports, port_nodes, z_ref = circuit_ports(project, design)
     net = linear_network(project, design, freqs, progress)
     zr = block_references(net, ports, port_nodes, z_ref, freqs, net.warnings)
+    if net.light:
+        zr[:] = PH.Z_REF
     P = len(ports)
     S_out = np.zeros((len(freqs), P, P), complex)
     pidx = np.array(port_nodes) - 1

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFr
                                QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton,
                                QScrollArea, QSlider, QSpinBox, QVBoxLayout, QWidget)
 
+from ..model import circuit as CK
 from ..solver.optimetrics import fmt_value, split_value
 from .tuning import STEPS, tuning_state
 
@@ -30,8 +31,9 @@ def tunable_parameters(design) -> list[tuple[str, str, str]]:
     key: "var:<name>" or "part:<part>:<property>"."""
     out = [(f"var:{k}", k, v) for k, v in design.variables.items() if split_value(v) is not None]
     for c in design.components:
+        unused = CK.unused_values(design, c)
         for k, v in c.props.items():
-            if k in _NOT_VALUES or split_value(v) is None:
+            if k in _NOT_VALUES or k in unused or split_value(v) is None:
                 continue
             out.append((f"part:{c.name}:{k}", f"{c.name}.{k}", v))
     return out
@@ -69,7 +71,9 @@ class CircuitTuning:
         vals = [split_value(get_parameter(design, k)) for k in self.keys]
         self.values = np.array([v[0] for v in vals], float)
         self.units = [v[1] for v in vals]
-        self.ranges = np.array([(-span * abs(v), span * abs(v)) if v else (-1.0, 1.0) for v in self.values], float)
+        turn = {"deg": 180.0, "rad": np.pi}          # a phase of 0, such as that of a heater, goes once around
+        reach = [span * abs(v) if v else turn.get(u, 1.0) for v, u in zip(self.values, self.units)]
+        self.ranges = np.array([(-r, r) for r in reach], float)
         self.caps = (True, True)
         self.ff = None
         self.grid = None

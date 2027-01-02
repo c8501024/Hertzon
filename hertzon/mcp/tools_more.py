@@ -933,6 +933,8 @@ def t_edit_circuit(args):
         _place(d, c, spec)
         d.components.append(c)
         changed.append(f"added {name}")
+        if ctype in CK.PHOTONIC_TYPES and CK.optical_sweep(d):
+            changed.append("the sweep now runs from 1500 to 1600 nm (set_setup changes it)")
     for spec in args.get("modify") or []:
         c = next((x for x in d.components if x.name == spec.get("name")), None)
         if c is None:
@@ -1609,7 +1611,8 @@ VALUES = {"type": "object", "description": "variable -> value ('1.2mm' or a numb
           "additionalProperties": {"type": ["string", "number"]}}
 PART = {"type": "object", "properties": {
     "type": {"type": "string", "description": "part type (get_circuit include_library): PORT, GND, R, L, C, MLIN, "
-                                              "MLOC, MTEE, SUBST, TLIN, EM (3D design), SNP (Touchstone) ..."},
+                                              "MLOC, MTEE, SUBST, TLIN, EM (3D design), SNP (Touchstone), guided light: WGUIDE, "
+                                              "PHASE, DCOUPLER, YSPLIT, GCOUPLER ..."},
     "name": {"type": "string"}, "x": NUM, "y": NUM, "rot": {"type": "integer", "enum": [0, 90, 180, 270]},
     "mirror": {"type": "boolean"}, "props": {"type": "object"},
     "attach": {"type": "string", "description": "'Part:pin': place the part so that its pin 'pin' sits on this "

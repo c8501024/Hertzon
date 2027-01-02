@@ -2,7 +2,8 @@
 
 Hertzon solves dielectric waveguides and small components of integrated optics, such as a silicon strip, a bend or a
 directional coupler at 1550 nm, with the same 3D FEM as a microwave model. A wave port on the cross-section is the mode
-solver: it gives the modes with their effective index, group index and fields, and it feeds the 3D model with them.
+solver: it gives the modes with their effective index, group index and fields, and it feeds the 3D model with them. A
+[circuit](#circuits-of-components) joins such components with waveguides to an interferometer, a filter or a larger ring.
 
 | Example | Content |
 |---|---|
@@ -13,6 +14,8 @@ solver: it gives the modes with their effective index, group index and fields, a
 | `examples/Photonics_DirectionalCoupler.hzn` | Two strips with a gap of 100 nm and S-bends to four ports; half of the power in each output at 1550 nm |
 | `examples/Photonics_RingResonator.hzn` | A ring with a radius of 2.5 µm between two straight strips; through and drop port with the resonances from 1500 to 1600 nm |
 | `examples/Photonics_GratingMirror.hzn` | One cell of a grating: silicon bars in air reflect more than 99 % of the light polarized across them from 1370 to 1660 nm |
+| `examples/Photonics_Interferometer.hzn` | Circuit: fibres, a splitter, two arms of different length with a heater and a directional coupler |
+| `examples/Photonics_LargeRing.hzn` | Circuit: a ring with a radius of 10 µm from its coupling region, solved in 3D, and waveguides |
 
 `python examples/make_photonics.py` makes them. All sizes are variables of the design.
 
@@ -91,7 +94,8 @@ Hypercube + Nelder-Mead* meets the value to 0.0002 within about fifty. A design 
   **Symmetry** on that plane: *Perfect H* for quasi-TE modes, *Perfect E* for quasi-TM. S-parameters and indices are the same
   with half of the elements. The bend, the coupler and the ring are made this way.
 - **Mesh.** Give the longest edge in the cores and in the cladding with *Length Based Inside Selection*. 80 to 90 nm and 180
-  to 200 nm are enough for the S-parameters of silicon.
+  to 200 nm are enough for the magnitudes of the S-parameters of silicon. For the wavelength of a resonance take 60 nm in
+  the core, see [Accuracy](#accuracy).
 
 Time and memory of a silicon strip (half model, 90 / 200 nm, one wavelength, two cores of a cloud server; each further
 wavelength takes about as long):
@@ -103,12 +107,65 @@ wavelength takes about as long):
 | 40 µm | 103,000 | 55 s | 7.1 GB |
 
 Components of some ten µm are practical on a desktop computer. The ring of the example with a radius of 5 µm instead of 2.5 µm
-has 136,000 tetrahedra and takes 11.6 GB and about a minute per wavelength. A ring of 100 µm is too large.
+has 136,000 tetrahedra; a sweep takes more than 14 GB and about a minute per wavelength. Larger rings are solved
+[from their parts](#a-ring-from-its-parts).
 
 **Resonators** need an *Interpolating* sweep with fine steps. It solves as many wavelengths as it takes to find the resonances, in
 the example of the ring (60,000 tetrahedra, about 6 min) 25 for 1500 to 1600 nm in steps of 0.1 nm.
 
 ![Field in the ring at its resonance of 1546.3 nm: the light goes round the ring and leaves through the other waveguide](screenshots/photonics_ring.png)
+
+## Circuits of components
+
+![Interferometer as a circuit design and its two outputs over the wavelength](screenshots/photonics_circuit.png)
+
+A [circuit design](CIRCUIT.md) joins waveguides, couplers and solved 3D components. The tab **Photonics** and the part library have
+these parts:
+
+| Part | Values | Model |
+|---|---|---|
+| Waveguide | length, loss in dB/cm, index | delay and loss of the length, from the effective index at a wavelength and the group index or from a solved design (**Index from**) |
+| Phase Shifter | phase, loss | the same phase at every wavelength, such as that of a heater |
+| Directional Coupler | K, loss | the part K of the power goes to the other guide, 90 degrees behind, at every wavelength |
+| Splitter 1x2 | loss | half of the light to each output; backwards it combines two waves |
+| Grating Coupler | loss, best wavelength, 3 dB bandwidth | fibre to chip, a Gaussian over the wavelength |
+
+- **Wavelengths.** The first photonic part sets the sweep of a new circuit to 1500 to 1600 nm. A thousand wavelengths take about a
+  second.
+- **Connections.** Power Ports send and receive the light. All pins are matched: a port has no impedance here, and light that reaches
+  a free pin leaves the circuit. Two pins meet at a point; the analysis refuses a third, because light is divided by a splitter or
+  a coupler.
+- **Index from a cross-section.** Solve the cross-section of the waveguide as a 3D design with **Solve Ports Only** over the
+  wavelengths and drag it from the Project Manager into the schematic. It becomes a waveguide with this index and its dispersion.
+  **Index from** lists all 3D designs with wave ports; the first mode of the first port counts.
+- **3D components.** A 3D design with a solved sweep becomes a block with one pin per port, or per mode of a port with several. So the
+  coupling of a real coupler over the wavelength replaces the constant K. The sweep of the block has to cover that of the circuit.
+- **Tuning.** **Simulation > Tuning** has a slider for every variable and value ([docs](CIRCUIT.md#tuning)). In the example `phi`
+  is the phase of the heater: 180 degrees swap the outputs.
+
+### A ring from its parts
+
+![A ring with a radius of 10 µm: the schematic, the field in the coupling region and the through and drop port over the wavelength](screenshots/photonics_large_ring.png)
+
+Only where the ring runs beside the guide does it need 3D. In `Photonics_LargeRing` the design *Coupling* has the guide and ±32
+degrees of a ring with a radius of 10 µm, with a port across each of the four ends. The circuit has it twice, above and below, and two
+waveguides of 20 µm close the ring. The 3D sweep takes 7 minutes and 8 GB (74,000 tetrahedra, four cores), the circuit 4 s for
+10,001 wavelengths. The resonances are 8.4 to 9.3 nm apart, as the group index says to 0.2 %. `R` and `theta` are project
+variables, so that both designs follow them.
+
+Cut the ring where the middle of the guide and that of the ring are 2 µm apart or more, so that each port sees only one of them. A
+ring with a radius of 5 µm, solved in three ways with elements of 90 nm in the core:
+
+| Ring with a radius of 5 µm | Tetrahedra | Memory | Resonance |
+|---|---|---|---|
+| In one piece | 136,000 | more than 14 GB | 1544.7 nm |
+| Two halves in a circuit | 68,000 | 9.2 GB | 1544.7 nm |
+| Coupling region and waveguides | 29,000 | 3.6 GB | 1545.0 nm |
+
+The dropped power is 0.90 to 0.94 in all three. The last resonance is the better one: in 3D a mesh of 90 nm gives the arcs an index
+that is slightly too small ([Accuracy](#accuracy)), while the waveguides have that of the port. What they miss is the bend: its index
+is higher than that of the straight guide, for this strip by 0.0007 at a radius of 5 µm, which moves the resonance by 0.1 nm. The
+difference falls with the square of the radius.
 
 ## Periodic structures
 
@@ -167,6 +224,18 @@ The ring of the example has resonances at 1511.3, 1546.3 and 1582.9 nm. Their di
 λ<sub>1</sub>λ<sub>2</sub> / (n<sub>g</sub> 2πR) with the group index of the straight guide. At the resonance the interpolating
 sweep gives the transmitted and the dropped power to 0.005, compared with a direct solution.
 
+The mesh changes the phase of the light a little, and with it the wavelength of a resonance. The silicon strip of the ring (450 nm x
+220 nm) has the index 2.3551. In a 3D model it acts as if it were smaller:
+
+| Longest edge in the core | Index in 3D | Shift of a resonance |
+|---|---|---|
+| 90 nm | 2.3517 | −1.2 nm |
+| 70 nm | 2.3533 | −0.7 nm |
+| 60 nm | 2.3546 to 2.3550 | −0.2 to 0 nm |
+
+With 60 nm the second resonance of the example is at 1547.5 instead of 1546.3 nm. That model has 102,000 instead of 60,000
+tetrahedra and needs 10.6 instead of 4 GB.
+
 Periodic structures at 1550 nm, a silicon film against the exact solution and the grating of the example against rigorous coupled
 wave analysis (grcwa). TE is the polarization with E along the bars:
 
@@ -192,7 +261,7 @@ the Mie series:
 
 - Leave about 1 µm of cladding around a silicon core, more for silicon nitride.
 - Bends are solved as 3D components. Modes of a bend and the leakage loss into a substrate are not solved yet
-  ([roadmap](ROADMAP.md#step-6-photonics)), nor are GDS files and circuits of photonic components.
+  ([roadmap](ROADMAP.md#step-6-photonics)). GDS files are neither read nor written, and a photonic circuit has no layout yet.
 - The sources are port modes, Floquet ports and a plane wave. There is no Gaussian beam yet, so the coupling of a fibre to a
   grating coupler cannot be solved.
 - Derivative tuning is not available; use a parametric sweep or an optimization.

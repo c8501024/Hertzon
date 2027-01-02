@@ -1,5 +1,7 @@
 """MCP tools of the design assistants, optimizers, derivative tuning and circuits (file mode, no FEM solve)."""
+import cmath
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -158,6 +160,24 @@ def test_results_of_a_waveguide(server, tmp_path):
     st.save_sparams("Band", f, np.tile(0.1 * np.eye(2), (3, 1, 1)), [50, 50], ports)
     r = call(server, "get_results", setup="Modes", kind="sparameters", params=["S11"], frequencies=["1500nm"])
     assert r["rows"] == [{"freq_GHz": 199862, "wavelength_nm": 1500, "S11_dB": -20, "S11_deg": 0}]
+
+
+def test_circuit_of_photonic_parts(server, tmp_path):
+    """A ring of a coupler and a waveguide: the first photonic part sets the sweep to wavelengths."""
+    call(server, "create_project", path=str(tmp_path / "ring.hzn"))
+    call(server, "create_circuit", name="Ring")
+    c = call(server, "edit_circuit", add=[
+        {"type": "PORT", "name": "P1", "x": 0, "y": 0},
+        {"type": "DCOUPLER", "name": "A", "attach": "P1:1", "props": {"K": "0.1"}},
+        {"type": "PORT", "name": "P2", "attach": "A:2"},
+        {"type": "WGUIDE", "name": "W", "x": 40, "y": 100, "props": {"L": "2*pi*10um", "Neff": "2.35", "Ng": "4.3", "Alpha": "30"}}],
+        connect=[{"from": "A:3", "to": "W:1"}, {"from": "A:4", "to": "W:2"}])
+    assert "the sweep now runs from 1500 to 1600 nm (set_setup changes it)" in c["changed"] and c["unconnected_pins"] == []
+    assert call(server, "run_simulation")["Setup1"]["state"] == "done"
+    r = call(server, "get_results", kind="sparameters", params=["S21"], frequencies=["1550nm"])
+    t, x = math.sqrt(0.9), cmath.exp(-2j * math.pi * 2.35 * 2 * math.pi * 10 / 1.55) * 10 ** (-30 * 2 * math.pi * 1e-3 / 20)
+    assert r["rows"][0]["wavelength_nm"] == 1550
+    assert r["rows"][0]["S21_dB"] == pytest.approx(20 * math.log10(abs((t - x) / (1 - t * x))), abs=0.01)
 
 
 def test_circuit_build_solve_layout_and_back(server, tmp_path):

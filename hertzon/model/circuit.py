@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .expr import OPTICAL_HZ
+
 GRID = 10
 
 
@@ -137,6 +139,25 @@ TYPES: dict[str, TypeInfo] = {
     "COAX": TypeInfo("Coaxial Line", "CX", {"Di": "0.91mm", "Do": "2.98mm", "Er": "2.1", "TanD": "0.0002",
                                              "Cond": "5.8e7", **_ROUGH, "L": "100mm"}, [(-40, 0), (40, 0)],
                      "Coaxial line: inner and outer diameter, dielectric, conductor loss", "Transmission Lines"),
+    # ---- photonics: guided light, matched at every pin (hertzon/solver/photonics.py)
+    "WGUIDE": TypeInfo("Waveguide", "WG", {"L": "100um", "Alpha": "2", "Design": "", "Neff": "2.45", "Ng": "4.2",
+                                           "Lambda": "1550nm"}, [(-40, 0), (40, 0)],
+                       "Optical waveguide of the length L with the effective index Neff at the wavelength, the group index Ng "
+                       "and a loss in dB/cm. With a solved 3D design of the cross-section (Solve Ports Only) the index "
+                       "comes from its first mode, over all its wavelengths", "Photonics"),
+    "PHASE": TypeInfo("Phase Shifter", "PH", {"Phase": "90deg", "Loss": "0dB"}, [(-30, 0), (30, 0)],
+                      "A phase at every wavelength, such as that of a heater on one arm of an interferometer", "Photonics"),
+    "DCOUPLER": TypeInfo("Directional Coupler", "DC", {"K": "0.5", "Loss": "0dB"},
+                         [(-40, -10), (40, -10), (-40, 10), (40, 10)],
+                         "Two waveguides side by side: from pin 1 the part K of the power goes to pin 4 in the other guide, "
+                         "90 degrees behind, the rest to pin 2. The same K at every wavelength; a solved 3D design of the "
+                         "coupler as a block has the real one", "Photonics"),
+    "YSPLIT": TypeInfo("Splitter 1x2", "YS", {"Loss": "0dB"}, [(-30, 0), (30, -10), (30, 10)],
+                       "Divides the light at pin 1 equally between pins 2 and 3. Backwards it combines them: two equal "
+                       "waves in phase leave at pin 1, of two in opposite phase nothing does", "Photonics"),
+    "GCOUPLER": TypeInfo("Grating Coupler", "GC", {"Loss": "4dB", "Lambda": "1550nm", "BW": "60nm"}, [(-30, 0), (30, 0)],
+                         "Fibre to chip: the loss at the best wavelength, and 3 dB more at both ends of the bandwidth BW "
+                         "(a Gaussian over the wavelength)", "Photonics"),
     # ---- data
     "SNP": TypeInfo("Touchstone", "S", {"File": "", "Model": "Data", "CircuitModel": ""}, [],
                     "N-port from a Touchstone file, ports against ground. Model: the file's data or a circuit "
@@ -168,6 +189,7 @@ TYPES: dict[str, TypeInfo] = {
                     "Nonlinear"),
 }
 NPORT_TYPES = ("SNP", "EM")
+PHOTONIC_TYPES = ("WGUIDE", "PHASE", "DCOUPLER", "YSPLIT", "GCOUPLER")
 # Model of an N-port block: its data (the full-wave FEM solution of a 3D design, or a Touchstone file) or a circuit
 # model, a circuit design of the project with the same ports. A block whose data do not cover the frequencies of an
 # analysis switches to its circuit model (with a warning); without a circuit model the analysis stops.
@@ -181,11 +203,48 @@ FULL_WAVE_TYPES = ("MLIN", "MLOC", "MLSC", "MCURVE", "CPWLIN")     # lines the f
 DEVICE_TYPES = ("DEVICE",)          # drawn as a block with one pin per terminal
 NONLINEAR_TYPES = ("DEVICE", "VDC", "IDC")       # parts only an external circuit engine simulates
 BLOCK_TYPES = NPORT_TYPES + DEVICE_TYPES
-CATEGORIES = ("Basic", "Lumped Elements", "Transmission Lines", "Data", "Nonlinear")
+CATEGORIES = ("Basic", "Lumped Elements", "Transmission Lines", "Photonics", "Data", "Nonlinear")
 BLOCK_W = 100                       # width of an N-port block
 
 
 _NOT_IN_VAR = re.compile(r"[^A-Za-z0-9_]")
+
+
+def guided_light(design, project=None) -> bool:
+    """A circuit of guided light: it has a photonic part or its sweep runs over wavelengths. Every pin is matched there, and
+    an impedance has no meaning."""
+    if any(c.type in PHOTONIC_TYPES for c in design.components):
+        return True
+    try:
+        ev = design.evaluator(project)
+        return any(ev.freq(sw.props["Start"]) >= OPTICAL_HZ for st in design.setups for sw in st.sweeps)
+    except Exception:  # noqa: BLE001 (a value with an error)
+        return False
+
+
+def unused_values(design, c: Component, project=None) -> tuple[str, ...]:
+    """Values of a part that have no effect: the impedance of a port for guided light, and the indices of a waveguide that takes
+    them from a solved design."""
+    if c.type == "PORT" and guided_light(design, project):
+        return ("Z0",)
+    if c.type == "WGUIDE" and c.props.get("Design", "").strip():
+        return ("Neff", "Ng", "Lambda")
+    return ()
+
+
+def waveguide_designs(project) -> list[str]:
+    """The 3D designs that can give a waveguide its index: those with a wave port."""
+    return [d.name for d in project.designs if getattr(d, "kind", "3d") == "3d" and any(p.kind == "Wave Port" for p in d.ports())]
+
+
+def optical_sweep(design, start: str = "1500nm", stop: str = "1600nm") -> bool:
+    """The first photonic part of a circuit that still has the sweep of a new one (1 to 10 GHz): wavelengths instead.
+    True when the sweep was changed."""
+    sweeps = [sw.props for st in design.setups for sw in st.sweeps]
+    if len(sweeps) != 1 or (sweeps[0].get("Start"), sweeps[0].get("Stop")) != ("1GHz", "10GHz"):
+        return False
+    sweeps[0].update(Distribution="Linear Step", Start=start, Stop=stop, Step="0.1nm")
+    return True
 
 
 def var_name(text: str) -> str:

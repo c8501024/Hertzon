@@ -48,6 +48,7 @@ A circuit design has its own ribbon instead of the 3D one:
 | Schematic | Select, Wire, Rotate, Mirror, Delete; Ground, Power Port, Net Label; Fit All, zoom |
 | Lumped Elements | R, L, C, series and parallel RLC, attenuator, DC block, DC feed, Touchstone |
 | Transmission Lines | substrate, microstrip lines and stubs, coupled microstrip; *Line Model › Full Wave*; *Discontinuities › Automatic* and the junction parts; coplanar line, Via to Ground, stripline, coaxial line; ideal (TEM) lines and stubs |
+| Photonics | waveguide, phase shifter, directional coupler, 1x2 splitter and grating coupler for [circuits of guided light](PHOTONICS.md#circuits-of-components) |
 | Data | Touchstone, 3D Design (a design of this project, or *From Project File...*) |
 | Simulation | Sweep, Add Sweep, Design Variables, Analyze; *Create 3D Layout*, *Update 3D Layout*, *Update Schematic* (in a 3D design: *Create Circuit*) |
 | Results | Rectangular Plot, Smith Chart, Data Table, Solution Data, Touchstone export |
@@ -106,6 +107,8 @@ click. While placing, **R** rotates and **M** mirrors; right-click or **Esc** en
 | | Stripline | W, L | centred strip between two ground planes spaced H |
 | | Coaxial Line | Di, Do, Er, TanD, Cond, RoughnessModel, Roughness, NoduleRadius, SurfaceRatio, L | TEM with dielectric and conductor loss |
 | Ideal (TEM) | Ideal Line, Ideal Open Stub, Ideal Short Stub | Z0, E, F | lossless, impedance and electrical length E at frequency F, no substrate |
+| Photonics | Waveguide | L, Alpha, Design or Neff, Ng and Lambda | guided light with its effective and group index, from values or from a solved cross-section, and a loss in dB/cm |
+| | Phase Shifter, Directional Coupler, Splitter 1x2, Grating Coupler | Phase; K; Loss; Lambda, BW | matched S-matrices, see [Circuits of components](PHOTONICS.md#circuits-of-components) |
 | Data | Touchstone | File, Model | N-port from a `.sNp` file, ports against ground (or its circuit model, as a 3D design block) |
 | | 3D Design | Design, Solution, Model | the solved S-parameters of a 3D design of the project, or its circuit model, see [below](#3d-designs-as-blocks) |
 
@@ -334,7 +337,8 @@ trace at one frequency over the swept variable. Double-click a variation in the 
 **Simulation › Tuning** (also **Optimization › Derivative Tuning...** or the right-click menu of a setup or
 sweep) docks a panel with sliders. Check the design variables and part values to tune (any value that is a plain
 number with a unit, such as `C` = `1.2pF` of a capacitor or `zt` = `50ohm`); each gets a slider over the value
-plus and minus the *Range* (50 % at the start) and a spin box for an exact value. A circuit is solved in
+plus and minus the *Range* (50 % at the start; an angle of 0 goes from -180 to 180 degrees) and a spin box for an
+exact value. A circuit is solved in
 milliseconds, so every slider move solves it again with the slider values (about 0.1 s for the 56 parts of a
 fifth-order hairpin filter at 91 frequencies). The open reports on the tuned solution draw the tuned curves
 (solid) over the solved ones (dashed), and a report can plot a quantity against a tuned parameter (X axis).
