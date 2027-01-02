@@ -47,6 +47,21 @@ def test_the_face_of_a_gmsh_error_is_traced_to_its_object():
         gmsh.finalize()
 
 
+def test_the_map_of_the_faces_has_bodies_and_sheets():
+    from hertzon.solver.bridge import Bridge
+    try:
+        a, b = _scene()
+        s = gmsh.model.occ.addRectangle(0, 0, 20e-3, 1e-3, 1e-3)
+        gmsh.model.occ.synchronize()
+        geos = {"Body A": (3, a), "Body B": (3, b), "Sheet": (2, s)}
+        owner = Bridge._face_owners(types.SimpleNamespace(
+            geos={n: types.SimpleNamespace(dim=d, tags=[t]) for n, (d, t) in geos.items()}))
+        assert sorted(owner) == sorted(t for _, t in gmsh.model.getEntities(2))
+        assert [list(owner.values()).count(n) for n in geos] == [6, 6, 1] and owner[s] == "Sheet"
+    finally:
+        gmsh.finalize()
+
+
 def test_a_lost_volume_names_the_object_it_was_a_piece_of():
     """gmsh is shut down when commit_geometry raises "Unknown model region with tag N": the objects still know their tags."""
     import types

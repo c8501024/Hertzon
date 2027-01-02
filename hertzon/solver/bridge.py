@@ -273,8 +273,7 @@ class Bridge:
             import gmsh
             for name, g in self.geos.items():
                 tags = [int(t) for t in getattr(g, "tags", [])]
-                dim = getattr(g, "dim", None)
-                if dim == 2 or isinstance(g, GeoSurface):
+                if g.dim == 2:
                     for t in tags:
                         out.setdefault(t, name)
                 else:
