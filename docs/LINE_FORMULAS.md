@@ -168,26 +168,26 @@ impedance ωµ/β falls with it. Not included: the junctions
 of circuits (T, step, gap, cross) take the higher loss but not the inductance, and a *Via to Ground* is always smooth.
 
 **Compared with the 3D FEM**, for what the default Huray values add to smooth copper at 10 GHz. The values are those of the 3D
-FEM against the line model. The microstrip lines have about 50 Ω and copper of 35 µm; their ranges cover four to nine slightly
-different meshes:
+FEM against the line model. The microstrip lines have about 50 Ω and copper of 35 µm; their ranges cover four slightly different
+meshes:
 
 | Model | Added loss | Added phase |
 |---|---|---|
 | Rectangular waveguide WR90 | within 3 % | within 5 % |
-| Microstrip on 0.1 mm, trace as a sheet, after 2 passes | −6 to +14 % | +19 to +32 % |
-| the same after 6 passes | +6 to +13 % | +5 to +12 % |
-| Microstrip on 0.254 and 0.508 mm, trace as a sheet, after 2 passes | +7 to +11 % | +13 to +21 % |
-| the same after 6 passes | −2 to +6 % | −4 to +12 % |
-| Microstrip on 0.1 mm, trace as a solid, after 2 passes | −12 to −11 % | +18 to +19 % |
-| the same after 6 passes | −6 to −3 % | +2 to +7 % |
-| Microstrip on 0.254 and 0.508 mm, trace as a solid, after 2 passes | −2 to +6 % | +17 to +54 % |
-| the same after 6 passes | −3 to +2 % | 0 to +5 % |
+| Microstrip on 0.1 mm, trace as a sheet, after 2 passes | +6 to +7 % | +17 to +21 % |
+| the same after 6 passes | +5 to +9 % | 0 to +10 % |
+| Microstrip on 0.254 and 0.508 mm, trace as a sheet, after 2 passes | +4 to +6 % | +11 to +15 % |
+| the same after 6 passes | −1 to +6 % | −3 to +4 % |
+| Microstrip on 0.1 mm, trace as a solid, after 2 passes | −11 to −10 % | +12 to +18 % |
+| the same after 6 passes | −5 % | +2 % |
+| Microstrip on 0.254 and 0.508 mm, trace as a solid, after 2 passes | +2 to +4 % | +11 to +19 % |
+| the same after 6 passes | −3 to +2 % | +1 to +5 % |
 
 The waveguide has no free edges. At those of a sheet the 3D FEM has a correction that is fitted to the loss, so a part of the
 error of the inductance stays. It gets smaller with a finer mesh, and is smaller than the usual mesh error of the phase
 ([#933](https://github.com/c8501024/Hertzon/issues/933)). A solid trace has no free edges and needs no such correction: nine lines
-of smooth copper, with traces of 0.1 to 2 mm width and 18 µm to 1 mm thickness, have 0.89 to 1.11 times the loss of the exact
-current from the second pass on.
+of smooth copper, with traces of 0.1 to 2 mm width and 18 µm to 1 mm thickness, have 0.90 to 1.03 times the loss of the exact
+current from the third pass on, and 0.84 to 1.06 times after two passes.
 
 ## Accuracy
 

@@ -115,7 +115,7 @@ same design variables. The same 5 GHz edge-coupled filter, solved on each level 
 <div class="lv"><img src="gui/mf_mom.webp" alt="Surface current on the filter from the planar MoM solver" width="1000" height="546" loading="lazy">
 <div><b>2. Planar MoM <span>4 s</span></b><p>Full-wave, with all coupling between the traces and the real edge of the board.</p></div></div>
 <div class="lv"><img src="gui/mf_fem.webp" alt="Adaptive finite-element mesh of the filter" width="1000" height="546" loading="lazy">
-<div><b>3. 3D FEM <span>7 min 15 s</span></b><p>Adaptive meshing for any 3D shape: connectors, housings, waveguides.</p></div></div>
+<div><b>3. 3D FEM <span>6 min 16 s</span></b><p>Adaptive meshing for any 3D shape: connectors, housings, waveguides.</p></div></div>
 </div>
 <div class="split">
 <div>
@@ -131,8 +131,8 @@ from that optimum. <a href="docs/planar-mom.html">More</a></li>
 </div>
 <img src="screenshots/mf_sparams.png" alt="S21 of the filter from circuit, planar MoM and 3D FEM" width="1320" height="820" loading="lazy">
 </div>
-<p class="glance-not">In this example the 3 dB band of the MoM is within 0.1 % of that of 3D FEM, and the insertion loss agrees within 0.1 dB. The circuit puts
-the centre of the band 0.5 % and its upper edge 1.1 % too high. 3D FEM: 6 adaptive passes, 120,103 tetrahedra. Whole analyses on four cores of a cloud computer.</p>
+<p class="glance-not">In this example the 3 dB band of the MoM is within 0.2 % of that of 3D FEM, and the insertion loss agrees within 0.1 dB. The circuit puts
+the centre of the band 0.6 % and its upper edge 1.2 % too high. 3D FEM: 5 adaptive passes, 91,354 tetrahedra. Whole analyses on four cores of a cloud computer.</p>
 <div class="split" id="mom">
 <div>
 <h3 class="mf-h">Hertzon's own planar solver</h3>

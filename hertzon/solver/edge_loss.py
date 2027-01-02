@@ -34,8 +34,8 @@ without the factor 0.8 to 3.1 times.
 Nothing else changes: not the mesh, not the size of the matrix, and the loss of a face without free edges stays as it
 was. Solid conductors have no free edges either. At their edges the current grows slower, like 1/distance^(1/3), and its
 loss has a limit: they are right without a correction. Nine microstrip lines with a solid trace of 0.1 to 2 mm width
-had 0.89 to 1.11 times the loss of real copper from the second pass on, 0.99 times on average, when the passes do not
-refine the inside of the metal (bridge.inside_metal; with it 1.08 to 1.35 times).
+have 0.84 to 1.06 times the loss of real copper from the second pass on, 0.96 times on average. For that the passes must
+not refine the inside of the metal (bridge.inside_metal; it was 1.08 to 1.35 times before).
 """
 from __future__ import annotations
 

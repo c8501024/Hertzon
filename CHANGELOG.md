@@ -79,9 +79,11 @@ the GitHub release notes.
   and filters ended too high in frequency. The new estimate counts both and refines the larger part first
   ([how it works](docs/MESHER.md#error-estimate)). Against the planar method of moments with the same sheets a hairpin filter ends
   4 MHz too high instead of 35 MHz, after 4 passes instead of 8 and with a third of the memory, and a stepped low-pass 31 MHz
-  instead of 44 MHz in less than a third of the time. Over 17 models an analysis takes 25 % less time and 16 % less memory on
-  average. Some need one pass more than before, such as a half-wave dipole. Meshes and S-parameters differ a little from
-  those of 0.5.7.
+  instead of 44 MHz in less than a third of the time. An edge-coupled 5 GHz filter of copper 35 µm thick ends 3 MHz too low
+  instead of 33 MHz, compared with an independent finite element solver (NGSolve). Over 32 models an analysis takes 20 % less
+  time and 11 % less memory on average. Four of them take longer, because they need one pass more: a half-wave dipole (127
+  instead of 78 s), the example `StubFilter` (64 instead of 43 s) and two small models (3 to 4 s more). Meshes and S-parameters
+  differ a little from those of 0.5.7.
 - **EMerge 3.1.0:** the curved elements are now those of EMerge itself and also cover thin conductors, impedance boundaries and the
   faces of wave ports, and the matrices are set up faster.
 - **Planar MoM, surface roughness:** Validate and the notes of the solution now say that the planar solver takes the metal as
@@ -95,7 +97,7 @@ the GitHub release notes.
 ### Fixed
 - **3D FEM, conductor loss of metal drawn as a body:** a *Finite Conductivity* boundary on a body of copper or of a perfect
   conductor (a trace with its real thickness, the pin of a coaxial line) was solved like a sheet with two sides. A part of the
-  current flowed inside the metal, and the loss came out up to 40 % too small. The faces of a body now have one side, and the
+  current flowed inside the metal, and the loss came out up to 45 % too small. The faces of a body now have one side, and the
   loss is that of the same body made of real copper. An *Impedance* boundary on a perfect conductor did nothing at all and now
   takes its place. Such solutions are marked as outdated; sheets, and bodies of copper without a boundary, are not affected by
   this.

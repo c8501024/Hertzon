@@ -75,7 +75,7 @@ frequency by accident. What bounds the error is the larger of the two. So both p
 their share of the larger one. Equal parts count the same, and of two that differ by a factor of 1.5 the larger one counts 25
 times as much.
 
-The estimate is part of EMerge (`compute_balanced_estimate` in `adaptive_mesh.py`, kernel
+The estimate is part of EMerge since 3.1.1 (`compute_balanced_estimate` in `adaptive_mesh.py`, kernel
 `emr/src/microwave/residual_estimate.rs`). Hertzon 0.5.7 and earlier used an estimate of EMerge that, because of a missing
 division by the volume, only saw the charge. The solution of each mesh was right, but narrow lines were refined too little and
 filters ended too high in frequency. EMerge 3.1.0 repaired this with a residual indicator (FERRET-1). Distance from Hertzon's
@@ -85,9 +85,9 @@ planar method of moments with the same sheets, in MHz, at the same number of unk
 |---|---|---|---|---|
 | Patch on 0.1 mm | 218,000 | +3.1 | +1.0 | −1.2 |
 | Patch on 0.25 mm | 220,000 | +2.5 | +1.9 | −1.3 |
-| Hairpin filter | 230,000 | +44.5 | +25.0 | −1.6 |
-| Edge-coupled filter on 0.508 mm | 615,000 | +7.3 | −7.5 | +2.6 |
-| Stepped low-pass | 214,000 | +91.1 | +38.3 | +30.1 |
+| Hairpin filter | 230,000 | +44.5 | +25.0 | +1.2 |
+| Edge-coupled filter on 0.508 mm | 615,000 | +7.3 | −7.5 | +4.5 |
+| Stepped low-pass | 215,000 | +91.1 | +38.3 | +30.6 |
 
 ## Why local Delaunay refinement
 
