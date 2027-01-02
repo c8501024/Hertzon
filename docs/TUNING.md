@@ -22,8 +22,8 @@ detail, then the method, its accuracy and its limits.
 3. **Choose the setup and the sweep** to tune. *Solution frequency* tunes the adaptive solution of a
    setup without a sweep.
    - A **discrete** sweep is tuned at its own points.
-   - An analyzed **interpolating** sweep is tuned at the frequencies it solved. The tuned curve is
-     interpolated over the sweep frequencies the same way as the solved one.
+   - An analyzed **interpolating** sweep is tuned at the frequencies it solved and some between them, 17 in
+     all. The tuned curve has all sweep frequencies.
    - A **fast** sweep, or a sweep not analyzed yet, is tuned at **Points** equally spaced frequencies.
      The default is 51 and the maximum is 201.
 4. **Check the variables** to tune (at most 6) and click **Compute Derivatives**. The job runs in the

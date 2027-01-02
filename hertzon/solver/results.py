@@ -159,12 +159,14 @@ class ResultStore:
         tmp.write_text(json.dumps(data, indent=1, default=_json_default), encoding="utf-8")
         _replace(tmp, self._io(name))
 
+    compress = True         # False: files that the next adaptive pass replaces (a tenth of its time went to zlib)
+
     def save_npz(self, name: str, **arrays) -> None:
         tmp = self._io(name + ".tmp.npz")
         # field data hardly compresses (complex floats) and zlib is single-threaded: a field file of a few
         # 100 MB took 20 s per adaptive pass compressed, about 1 s written as it is
         big = sum(getattr(a, "nbytes", 0) for a in arrays.values()) > 32_000_000
-        (np.savez if big else np.savez_compressed)(tmp, **arrays)
+        (np.savez if big or not self.compress else np.savez_compressed)(tmp, **arrays)
         _replace(tmp, self._io(name))
 
     def save_sparams(self, solution: str, freq, S, z0, ports, solved=None, gamma=None, zo=None,

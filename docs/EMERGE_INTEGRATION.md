@@ -139,12 +139,23 @@ way:
 
 **Proposal:** PARDISO per worker thread on EMerge's `hertzon` branch.
 
-### Reduced basis in the interpolating sweep (`hybrid_sweep`)
+### Frequency sweeps from one factorization (`fast_sweep`)
 
-Check frequencies of the interpolating sweep are first solved in the span of the earlier solutions (no
-factorization); only those that the basis cannot reach are factorized. 30–48 % of the total time.
-**Proposal:** compare with EMerge's `run_adaptive_sweep` (AAA) before deciding whether this goes upstream
-or Hertzon switches to it.
+EMerge factorizes the matrix of every frequency of a sweep. The fast and the interpolating sweep of Hertzon start with
+the factorization and the solution that the last adaptive pass leaves. EMerge assembles every frequency exactly, and
+it is solved in the space of the field solutions so far (a small system of equations). The residual of the full
+system tells how good that is. Where it is too large, the space gets what one back substitution with the
+factorization at hand gives for the residual, or the frequency is factorized in place of the last one, whichever is
+cheaper. Most models need no further factorization for the whole band, a very wide band or many ports some. The space
+may take as much memory as the adaptive passes needed and 15 % more. At that limit only the solutions of the sweep
+stay in it.
+
+The interpolating sweep takes S between the frequencies it solved from the same small system of equations, which
+contains the resonances. Nine solved frequencies are enough for most models. The rational function that was fitted to
+S before needed 13 to 65 and could miss a narrow resonance between them. Every gap between the solved frequencies is
+checked where the field is largest, so at a resonance if there is one. The curve passes through every solved point. The
+rational fit is still used where dispersive materials fill more than about half of the mesh (an optical waveguide in
+glass), on the GPU and for frequencies solved in parallel.
 
 ### Error estimate of the adaptive passes
 

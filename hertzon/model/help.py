@@ -218,17 +218,17 @@ HELP: dict[str, str] = {
     "MinimumFrequency": "Lowest eigenfrequency to search for.",
     "MaximumDeltaFreq": "Convergence target: maximum relative change of the eigenfrequencies (%).",
     # ---- sweeps -------------------------------------------------------------------------------
-    "SweepType": "Discrete solves every point; Interpolating solves few points and fits a rational model; "
-                 "Fast factorizes the matrix once at the centre frequency and solves every point in a reduced basis built from it (model order reduction, Fast/ALPS); S-parameters and fields exist at every point, accuracy is checked by the residual at each frequency.",
+    "SweepType": "Discrete solves every point; Interpolating solves few points and computes the S-parameters between them from their field solutions; "
+                 "Fast solves every point in a reduced basis built from the factorization of the last adaptive pass (model order reduction, Fast/ALPS); S-parameters and fields exist at every point, accuracy is checked by the residual at each frequency.",
     "Distribution": "Linear Step, Linear Count, Log Scale or a list of single points.",
     "Start": "First frequency of the sweep.",
     "Stop": "Last frequency of the sweep.",
     "Step": "Frequency step.",
     "Count": "Number of frequency points.",
     "SamplesPerDecade": "Points per decade for logarithmic sweeps.",
-    "ErrorTolerance": "Interpolating sweep: convergence tolerance of the fit (%). Fast sweep: the allowed relative residual of every reduced solution is 0.02 times this value (0.5 % gives 1e-4).",
+    "ErrorTolerance": "Interpolating sweep: allowed error of the S-parameters between the solved points (%). Fast sweep: the allowed relative residual of every reduced solution is 0.02 times this value (0.5 % gives 1e-4).",
     "MaxSolutions": "Interpolating sweep: maximum number of solved frequencies.",
-    "Parallel": "Solve several sweep frequencies at the same time, each with PARDISO on its share of the cores (Tools > Options: Parallel sweep processes, e.g. 4 on 64 cores = 16 cores per frequency). PARDISO gets less efficient with very many threads on one matrix, so a few frequencies at once usually finish a sweep sooner. Every frequency in flight needs its own factorization in memory; Hertzon runs fewer at once when the memory would not suffice.",
+    "Parallel": "For a Discrete sweep: solve several frequencies at the same time, each with PARDISO on its share of the cores (Tools > Options: Parallel sweep processes, e.g. 4 on 64 cores = 16 cores per frequency). PARDISO gets less efficient with very many threads on one matrix, so a few frequencies at once usually finish a sweep sooner. Every frequency in flight needs its own factorization in memory; Hertzon runs fewer at once when the memory would not suffice. An Interpolating sweep is mostly faster without this option: it then needs one factorization for the whole band. A Fast sweep always works that way.",
     # ---- far field ----------------------------------------------------------------------------
     "PhiStart": "Start of the phi range.", "PhiStop": "End of the phi range.", "PhiStep": "Phi step.",
     "ThetaStart": "Start of the theta range.", "ThetaStop": "End of the theta range.", "ThetaStep": "Theta step.",

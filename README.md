@@ -339,8 +339,8 @@ The projects and the raw results of every run are in
 [examples/benchmark/scaling](examples/benchmark/scaling). Results of the Hertzon Bench suite from many computers
 are compared on [hertzon-bench.pages.dev](https://hertzon-bench.pages.dev).
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: a solver interface for several
-solvers, openEMS (FDTD), eddy currents, circuit co-simulation and photonics.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for what is in work and what comes next: a 3D method of moments for large metal
+structures, shielding, topology optimization, openEMS (FDTD) and eddy currents.
 
 ## Examples
 

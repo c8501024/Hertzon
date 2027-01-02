@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 import traceback
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -245,6 +246,8 @@ class Bridge:
     scan: tuple = (0.0, 0.0)                        # scan angles theta, phi of the periodic cell (degrees)
     sparta: bool = False                            # the matrix solver is SPARTA (set_sparta)
     sweep_solver: str = ""                          # SPARTA choice for the sweeps only (set_solver)
+    own_factor: bool = False                        # fast_sweep._Factor has the setup's solver (set_solver)
+    solver: object = None                           # fast_sweep.ModelSolver of the passes and sweeps (model_solver)
     gap_fills: list = field(default_factory=list)   # hairline gaps between conductors to close (cad_repair.py)
     rebuilds: list = field(default_factory=list)    # objects whose faces are rebuilt (cad_repair.rebuild_bodies)
 
@@ -2202,9 +2205,10 @@ class Bridge:
                 info("Periodic cell: solving with SuperLU (PARDISO of this EMerge version solves the "
                      "transposed system)")
                 name = "SuperLU"
+        from .solver_choice import ACCELERATE, impossible, unavailable
+        self.own_factor = name in ("PARDISO", ACCELERATE, "SPARTA (CPU)") and not self.sweep_solver
         if name == "Auto":
             return
-        from .solver_choice import impossible, unavailable
         if impossible(name):     # e.g. PARDISO of a project from a Windows PC opened on a Mac
             warn(f"Solver {name}: {unavailable(name)}; using automatic choice")
             return
@@ -2266,18 +2270,26 @@ class Bridge:
         save_flds = p.get("SaveFields", "True") == "True"
 
         def on_pass(fields, step):
-            self.save_mesh()
-            if save_flds:
-                self.save_fields(fields, "LastAdaptive", progress=False)
-            self.save_farfields(fields, "LastAdaptive")
-            self.antenna_pass(step)
+            self.store.compress = False
+            try:
+                self.save_mesh()
+                if save_flds:
+                    self.save_fields(fields, "LastAdaptive", progress=False)
+                self.save_farfields(fields, "LastAdaptive")
+                self.antenna_pass(step)
+            finally:
+                self.store.compress = True
             emit("passdata", step=step)
 
         key = self.keys["model_key"] if hasattr(self, "keys") else model_key(self.project, self.design, self.setup)
         state = load_amr_state(self.out, key, fa) if resume else None
+        solver = self.model_solver()
         conv = adaptive_loop(m, fa, p, self.out, on_pass, key=key, resume=state, power=self.pass_power,
                              ds_limits=adaptive_delta_s(self.setup, self.ev),
-                             sweep_load=self.sweep_load() if self._plane_wave_sweeps() else None)
+                             sweep_load=self.sweep_load() if self._plane_wave_sweeps() else None, solver=solver)
+        if solver is not None and not any(s.props.get("Enabled", "True") == "True" and self.sweep_basis(s.props)
+                                          for s in self.setup.sweeps):
+            solver.reset()          # no sweep continues from the factorization of the last pass
         last = conv.pop("_last", None)
         conv["final_tets"] = int(m.mesh.n_tets)
         conv["frequencies"] = fa
@@ -2572,15 +2584,15 @@ class Bridge:
                 raise RuntimeError(f"Sweep '{name}' not found")
             freqs = tuning.tuning_frequencies(sw.props, self.ev, int(spec.get("points", 51)))
             if sw.props.get("SweepType", "Interpolating") == "Interpolating" and len(freqs) > 1:
-                # the frequencies the interpolating sweep solved; the tuned curve is interpolated over the
-                # sweep frequencies as the sweep interpolates its solutions
+                # the frequencies the interpolating sweep solved and some between them; the tuned curve has all
+                # sweep frequencies
                 saved = self.store.sparams(name) or {}
                 solved = np.unique(np.asarray(saved.get("solved", []), float))
                 if 3 <= len(solved) <= tuning.MAX_POINTS and len(saved.get("freq", [])) > len(solved):
                     grid = np.asarray(saved["freq"], float)
-                    freqs = solved
+                    freqs = tuning.model_frequencies(solved, grid)
             info(f"Derivative tuning of {', '.join(variables)} at {len(freqs)} frequencies of '{name}'"
-                 + (f" (the solved frequencies, interpolated over {len(grid)})" if grid is not None else ""))
+                 + (f" (interpolated over {len(grid)})" if grid is not None else ""))
 
         def progress(k, n):
             emit("progress", value=15 + 83 * k / n, text=f"Tuning '{name}': {k} of {n} frequencies")
@@ -3166,6 +3178,8 @@ class Bridge:
         finally:
             KEEP_SOLVER = False
             keep_fields(self.m, True)
+            if self.solver is not None:
+                self.solver.reset()
             if self.sparta:
                 try:
                     self.m.mw.solveroutine.reset()
@@ -3210,11 +3224,18 @@ class Bridge:
                 prog.planned = len(fr)
             prog.show()
             keep_fields(m, sweep_keeps_fields(p))
+            basis = self.sweep_basis(p) if len(fr) > 1 else None
+            if par and kind == "Interpolating" and len(fr) > 1 and self.model_solver() is not None:
+                info(f"Sweep '{sw.name}': every frequency is factorized, as the sweep solves several in parallel. "
+                     "Without 'Solve frequencies in parallel' most interpolating sweeps need one factorization and "
+                     "finish sooner")
+            if self.solver is not None and basis is None:
+                self.solver.reset()         # EMerge factorizes every frequency: never two factorizations in memory
             if p.get("SweepType") == "Fast" and len(fr) > 1:
                 from .fast_sweep import fast_sweep
                 tol = max(1e-6, float(p.get("ErrorTolerance", "0.5")) / 100.0 * 0.02)
                 f, S, z0, data = fast_sweep(m, fr, tol=tol, log=lambda s, n=sw.name: info(f"Fast sweep '{n}': {s}"),
-                                            on_solved=prog.solved)
+                                            on_solved=prog.solved, solver=basis)
                 self.save_s(sw.name, f, S, z0, solved=f)
                 self.save_sweep_fields(sw, list(data.field)[-len(f):])
             elif p.get("SweepType", "Interpolating") == "Discrete":
@@ -3222,7 +3243,8 @@ class Bridge:
                 self.save_s(sw.name, f, S, z0, solved=f)
                 self.save_sweep_fields(sw, list(data.field)[-len(f):])
             else:
-                self.interpolating_sweep(sw.name, fr, p, par, nw, prog)
+                with basis.sweep(**self.sweep_accuracy(p)) if basis is not None else nullcontext():
+                    self.interpolating_sweep(sw.name, fr, p, par, nw, prog, basis)
                 if self.design.spheres:
                     info(f"Sweep '{sw.name}': an interpolating sweep stores S-parameters only; far fields over "
                          "frequency need a Discrete or Fast sweep with 'Save far fields'")
@@ -3263,9 +3285,41 @@ class Bridge:
         except Exception:  # noqa: BLE001
             pass
 
+    def model_solver(self):
+        """The solver of the adaptive passes and the sweeps of this setup (fast_sweep.ModelSolver), or None where the
+        matrix solver of the setup has to solve every frequency itself: a GPU, or a solver that the fast sweep has no
+        factorization of. HERTZON_HYBRID_SWEEP=0 switches it off."""
+        if not self.own_factor or os.environ.get("HERTZON_HYBRID_SWEEP", "1") == "0":
+            return None
+        if self.solver is None:
+            from .fast_sweep import ModelSolver
+            self.solver = ModelSolver(self.m)
+        return self.solver
+
+    def sweep_basis(self, p: dict):
+        """model_solver for a sweep with the properties p, None for one that factorizes every frequency: a Discrete
+        sweep, or an interpolating one that solves several frequencies in parallel (which SPARTA never does)."""
+        kind = p.get("SweepType", "Interpolating")
+        if kind == "Discrete" or kind != "Fast" and p.get("Parallel") == "True" and not self.sparta:
+            return None
+        return self.model_solver()
+
+    def sweep_accuracy(self, p: dict) -> dict:
+        """What an interpolating sweep asks of a solution in the reduced basis (fast_sweep.ModelSolver.sweep): an
+        estimated error of S of 1/500 of the error tolerance of the fit between the solved frequencies (1e-5 for
+        0.5 %), and a relative residual that the estimate holds for. With wave ports that is a smaller one: in a
+        waveguide with two modes, 1 % below the cutoff of the next, a residual of 3e-3 left an error of 6e-4 that the
+        estimate did not see."""
+        tol = float(p.get("ErrorTolerance", "0.5")) / 100.0
+        rel = min(0.02, 4 * tol)
+        if any(q.get("kind") == "Wave Port" for q in self.port_map):
+            rel /= 20
+        return {"tol": max(1e-6, rel), "s_error": tol / 500}
+
     def interpolating_sweep(self, name: str, fr: np.ndarray, p: dict, par: bool, nw: int,
-                            prog: "SweepProgress | None" = None) -> None:
-        """Rational (vector fitting) interpolation with independent validation points."""
+                            prog: "SweepProgress | None" = None, basis=None) -> None:
+        """Rational (vector fitting) interpolation with independent validation points. basis: the reduced solver
+        that solves the frequencies (sweep_basis)."""
         m = self.m
         tol = float(p.get("ErrorTolerance", "0.5")) / 100.0
         nmax = int(p.get("MaxSolutions", "250"))
@@ -3274,13 +3328,13 @@ class Bridge:
         # points are enough then, every check point that the basis cannot reach is solved directly
         from . import hybrid_sweep
         hyb = None
-        if os.environ.get("HERTZON_HYBRID_SWEEP", "1") != "0":
+        if basis is None and os.environ.get("HERTZON_HYBRID_SWEEP", "1") != "0":
             hybrid_sweep.apply()
             hyb = hybrid_sweep.Hybrid(tol=max(1e-6, tol / 10))     # see hybrid_sweep for the measured errors
         # with k frequencies at a time, start and validation batches are multiples of k (no half
         # empty round: 6 instead of 5 start points with 2, validation points in rounds of k)
         k = _parallel_workers(m, 64, nw) if par else 1
-        n_start, n_check = -(-(5 if hyb else 7) // k) * k, -(-4 // k) * k
+        n_start, n_check = -(-(5 if hyb or basis else 7) // k) * k, -(-4 // k) * k
         # S has a branch point (square root) at the cutoff of a wave port mode inside the band, which no
         # rational function follows: each side of a cutoff is fitted on its own
         cuts = wave_port_cutoffs(m, f1, f2)
@@ -3291,7 +3345,7 @@ class Bridge:
         S_all: dict[float, np.ndarray] = {}
         errs: list[float] = []
         prog = prog or SweepProgress(name, 65, 30)
-        prog.plan(sum(min(len(b), n_start) for b in bands), errs, tol, 0, nmax)
+        prog.plan(sum(min(len(b), n_start) for b in bands), errs, tol, 1 if basis else 0, nmax)
         dense = []
         z0 = None
         hybrid_sweep.ACTIVE = hyb
@@ -3310,8 +3364,8 @@ class Bridge:
                 fs: list[float] = list(np.linspace(lo, hi, n_start))
                 edges = band_cutoffs(band, [(fc, cutoff_rows(labels, self.port_map) if TERMINALS is None
                                                  else frozenset()) for fc, labels in cuts])
-                z0 = self._interpolate(name, band, nmax, tol, fs, part, errs, n_check, par, nw, prog, hyb,
-                                       known=S_all, cutoffs=edges)
+                z0, Sd = self._interpolate(name, band, nmax, tol, fs, part, errs, n_check, par, nw, prog, hyb,
+                                           known=S_all, cutoffs=edges, basis=basis)
                 # the sweep frequencies between the last solution and a cutoff (start points keep clear of
                 # it) are solved: a rational fit extrapolated towards the branch point at the cutoff swings
                 # (R48 at 3.15 GHz, 0.2 % below its cutoff: S21 0.60 or 0.65 from run to run)
@@ -3322,8 +3376,9 @@ class Bridge:
                     z0 = z0 if z0 is not None else z0g
                     for f in gap:
                         part[float(f)] = Sm[int(np.argmin(np.abs(gf - f)))]
-                ff = np.array(sorted(part))
-                Sd = _fit(_sparam_model(), ff, np.array([part[f] for f in ff]), edges)(band)
+                if Sd is None:
+                    ff = np.array(sorted(part))
+                    Sd = _fit(_sparam_model(), ff, np.array([part[f] for f in ff]), edges)(band)
                 for k_, f in enumerate(band):
                     # the solved frequencies keep their solution (the fit meets them only to its tolerance)
                     if float(f) in part:
@@ -3332,25 +3387,35 @@ class Bridge:
                 S_all.update(part)
         finally:
             hybrid_sweep.ACTIVE = None
-        if hyb is not None:
-            info(f"Sweep '{name}': {hyb.summary()}")
+        if hyb or basis:
+            info(f"Sweep '{name}': {(hyb or basis).summary()}")
         info(solved_frequencies_text(name, sorted(S_all)))
         self.save_s(name, fr, np.concatenate(dense), z0, solved=np.array(sorted(S_all)))
 
     def _interpolate(self, name, fr, nmax, tol, fs, S_all, errs, n_check, par, nw, prog, hyb, known=None,
-                     cutoffs=()):
-        """Solves start and check frequencies into S_all until the rational fit of S_all meets tol; returns the
-        port impedances. known: solutions of other bands of the same sweep (they count towards MaxSolutions).
+                     cutoffs=(), basis=None):
+        """Solves start and check frequencies into S_all until the curve between them meets tol. Returns the port
+        impedances and S at the frequencies fr, None when the caller has to fit S_all.
+
+        With a basis the curve is that of the reduced system (ReducedSolver.curve). It is checked where the field is
+        largest between two solved frequencies, at a resonance, and done when three errors are within tol: at the last
+        check frequencies, the change of the whole curve with them, and that of each solved frequency from the others.
+        Otherwise, or when that curve does not get there, it is a rational fit of S_all, which is checked in the middle
+        of the largest gaps and has to pass two checks in a row.
+        known: solutions of other bands of the same sweep (they count towards MaxSolutions).
         cutoffs: those at the edges of the band (fitted in sqrt(f^2 - fc^2) where better, see results._cutoff_fit)."""
         SparamModel = _sparam_model()
         m = self.m
         known = known or {}
         z0 = None
         passes_ok = 0
-        it = 0
+        probe = fr[::len(fr) // 400 + 1]
+        curve, error, missed = None, np.inf, 0          # of the reduced system: S at probe, its error at the last check
+        turns = None
         while True:
-            it += 1
             todo = [f for f in fs if f not in S_all]
+            if basis is not None and todo:
+                todo = basis.outwards(todo)
             if todo:
                 if hyb is not None:
                     hyb.reduced = False             # start points: direct (in parallel when switched on)
@@ -3361,37 +3426,68 @@ class Bridge:
                     S_all[f] = Sm[k]
             ff = np.array(sorted(S_all))
             SS = np.array([S_all[f] for f in ff])
-            if len(ff) + len(known) >= nmax:
-                warn(f"Sweep '{name}': maximum number of solutions ({nmax}) reached")
-                break
-            # validation: fit on all but every other new candidate, check midpoints of the largest gaps
+            full = len(ff) + len(known) >= nmax
+            # validation: check the largest gaps
             # (next to a cutoff the gaps are measured in sqrt(f^2 - fc^2), which opens up where S turns fastest)
             x, f_of = cutoff_variable(ff, cutoffs)
             gaps = np.diff(x)
-            cand = sorted(float(f_of((x[i] + x[i + 1]) / 2)) for i in np.argsort(gaps)[::-1][:n_check])
-            model = _fit(SparamModel, ff, SS, cutoffs)
+            checks = f_of((x[:-1] + x[1:]) / 2)
+            order = np.argsort(gaps)[::-1]
+            at = np.r_[probe, checks]
+            if basis is not None and turns is None:
+                turns = near_cutoffs(m, fr)
+            found = basis.curve(at, S_all, turns) if basis is not None else None
+            last, curve = curve, None
+            if found is not None:
+                curve, far = found[0][:len(probe)], found[2]
+                # of each gap the frequency with the largest field, the middle where it changes little
+                gap = np.r_[np.searchsorted(ff, probe) - 1, np.arange(len(gaps))].clip(0, len(gaps) - 1)
+                u = (cutoff_variable(np.r_[ff[0], at], cutoffs)[0][1:] - x[gap]) / gaps[gap]
+                field = np.where((u > 0.1) & (u < 0.9), found[1] * u * (1 - u), 0.0)
+                here = np.array([np.flatnonzero(gap == i)[np.argmax(field[gap == i])] for i in range(len(gaps))])
+                checks, at_checks = at[here], found[0][here]
+                doubt = np.maximum(far[:-1], far[1:])
+                if last is not None:
+                    change = np.abs(curve - last).reshape(len(probe), -1).max(axis=1)
+                    np.maximum.at(doubt, gap[:len(probe)], change)
+                    error = max(error, float(doubt.max()))
+                    missed = 0 if error <= tol else missed + 1
+                if error <= tol or full:
+                    if error > tol:
+                        warn(f"Sweep '{name}': maximum number of solutions ({nmax}) reached")
+                    return z0, basis.curve(fr, S_all, turns)[0]
+                # first the gaps where the curve is not settled
+                order = order[np.argsort(-np.where(doubt > tol, doubt, 0.0)[order], kind="stable")]
+            if full:
+                warn(f"Sweep '{name}': maximum number of solutions ({nmax}) reached")
+                break
+            pick = sorted(order[:n_check])
+            cand = [float(checks[i]) for i in pick]
+            fit = _fit(SparamModel, ff, SS, cutoffs) if curve is None or missed > 2 else None
             if hyb is not None and hyb.V is not None:
                 gf, Sm = self._check_points(m, cand, {**known, **S_all}, par, nw, prog, hyb, name)
             else:
                 gf, Sm, _, _ = solve_at(m, cand, parallel=par, n_workers=nw, on_solved=prog.solved,
                                         announce=(name,))
-            err = 0.0
-            for f in cand:
+            err = error = 0.0
+            for i, f in zip(pick, cand):
                 k = int(np.argmin(np.abs(gf - f)))
                 S_all[f] = Sm[k]
-                err = max(err, float(np.max(np.abs(model(np.array([f]))[0] - Sm[k]))))
+                if fit is not None:
+                    err = max(err, float(np.max(np.abs(fit(np.array([f]))[0] - Sm[k]))))
+                if curve is not None:
+                    error = max(error, float(np.max(np.abs(at_checks[i] - Sm[k]))))
+            if curve is None:
+                error = np.inf
             emit("log", level="info", msg=f"Sweep '{name}': {len(S_all) + len(known)} solutions, max interpolation "
-                                          f"error {err:.2e}")
-            if err <= tol:
-                passes_ok += 1
-                if passes_ok >= 2:
-                    break
-            else:
-                passes_ok = 0
-            errs.append(err)
-            prog.plan(len(S_all) + len(known), errs, tol, passes_ok, nmax)
+                                          f"error {err if curve is None else error:.2e}")
+            passes_ok = passes_ok + 1 if fit is not None and err <= tol else 0
+            if passes_ok >= 2:
+                break
+            errs.append(err if curve is None else error)
+            prog.plan(len(S_all) + len(known), errs, tol, passes_ok if curve is None else 1, nmax)
             fs = sorted(S_all)
-        return z0
+        return z0, None
 
     @staticmethod
     def _check_points(m, cand, S_all, par, nw, prog, hyb, name="Sweep"):
@@ -3526,7 +3622,7 @@ def aligned_delta(S_old: np.ndarray, S_new: np.ndarray, track=None) -> tuple[flo
 
 def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str = "", resume: dict | None = None,
                   power=None, ds_limits: list[float] | None = None,
-                  sweep_load: tuple | None = (0, False, False)) -> dict:
+                  sweep_load: tuple | None = (0, False, False), solver=None) -> dict:
     """Adaptive mesh refinement with the reference tool's semantics.
 
     Pass 1 solves the initial mesh; from pass 2 on Delta S is the maximum change of any S-parameter
@@ -3540,6 +3636,7 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
     sweep_load: (frequencies, fast) of the Discrete or Fast sweep on the final mesh (Bridge.sweep_load), so
     that the memory guard leaves room for the solutions it keeps; None: no sweep follows, the guard reserves
     only the next pass (#628: a 4x4 array without sweeps stopped a pass early on the reserve of a sweep).
+    solver: fast_sweep.ModelSolver; it keeps the factorization and the solution of the last pass for the sweeps.
     """
     sweep = sweep_load is not None
     sweep_load = sweep_load or (0, False, False)
@@ -3626,7 +3723,8 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
         z0 = np.array([50.0])
         for sf in fa:
             fresh_port_modes(m)
-            data, conditions = m.mw._run_adaptive_mesh(step, sf)
+            with solver.adaptive_pass(sf == fa[0]) if solver is not None else nullcontext():
+                data, conditions = m.mw._run_adaptive_mesh(step, sf)
             faces.append(conditions)
             fields.append(data.field[-1])
             Ss.append(np.array(data.scalar[-1].Sp))
@@ -3715,6 +3813,8 @@ def adaptive_loop(m, fa: list[float], p: dict, out: Path, on_pass=None, key: str
                                fields=sweep_load[2] if len(sweep_load) > 2 else True):
             stop = "memory_guard"
             break
+        if solver is not None:
+            solver.reset()          # another pass follows: this factorization is not used again
         if on_pass is not None:
             # current mesh + fields as "LastAdaptive" so they can be plotted while the solve continues
             exc = [dict(getattr(fl, "excitation", {}) or {}) for fl in fields]
@@ -4679,10 +4779,11 @@ def _system_free_memory() -> float:
 SWEEP_MEMORY_FACTOR = 1.15
 # share of the usable memory (own process + free) the next adaptive pass and the sweep may plan with
 GUARD_FRACTION = 0.95
-# basis vectors per excitation a fast sweep needs at least to solve one frequency from its centre factorization
-# (fast_sweep.ReducedSolver: the solution plus up to 8 enrichments, each held as V and A V, with temporaries
-# and margin); a basis that grows beyond the memory starts again from the current solution
-FAST_SWEEP_MIN_VECTORS = 3 * (8 + 1)
+# basis vectors per excitation a fast sweep needs at least to solve one frequency from the factorization at hand
+# (fast_sweep.ReducedSolver: the solution plus 8 enrichments, and the residual, the next enrichment and the solution
+# in work); a basis that grows beyond the memory starts again from the current solution. A factorization takes the
+# place of the one before, so none is planned on top of that of the adaptive pass.
+FAST_SWEEP_MIN_VECTORS = 8 + 1 + 3
 # what a stored sweep frequency holds per tetrahedron besides the solution (material tensors and more)
 SWEEP_BYTES_PER_TET = 900.0
 # what EMerge keeps per tetrahedron and frequency with the fields of a sweep (the averaged εr, μr, σ)
@@ -4714,22 +4815,6 @@ def sweep_kept_bytes(n: float, n_exc: int, tets: float, points: int, fields: boo
     return kept * points + current
 
 
-def fast_sweep_direct_bytes(scale: float = 1.0) -> float:
-    """Memory of a direct solve inside a fast sweep: its factorization exists next to the centre factorization
-    and the basis until it is released (the last PARDISO factorization, FACTOR, x scale for another mesh, plus
-    20 % for its work arrays). Without a planned direct solve, the Rotman lens array (sweep on 48k
-    tetrahedra) and the edge-coupled filter (201 points on 91k) were ended by the operating system in the
-    first direct solve after their basis had taken the memory the stored solutions no longer need. 0 with an
-    EMerge that keeps every sweep frequency (emerge_releases_sweeps): what it keeps planned more than this."""
-    if not emerge_releases_sweeps():
-        return 0.0
-    try:
-        from .fast_assembly import FACTOR
-        return 1.2 * float(FACTOR.get("bytes", 0) or 0) * scale
-    except Exception:  # noqa: BLE001
-        return 0.0
-
-
 def sweep_memory(next_tets: float, cur_tets: int, n_exc: int, points: int, fast: bool, fields: bool = True) -> float:
     """Memory (bytes) a Discrete or Fast sweep needs on top of its adaptive pass that scales with the ports:
     it keeps the solution of every excitation at every frequency (n_exc x points vectors of the unknowns,
@@ -4746,8 +4831,6 @@ def sweep_memory(next_tets: float, cur_tets: int, n_exc: int, points: int, fast:
         return 0.0
     n = unknowns / cur_tets * next_tets
     basis = 16.0 * n * n_exc * FAST_SWEEP_MIN_VECTORS if fast else 0.0
-    if fast:
-        basis += fast_sweep_direct_bytes((next_tets / cur_tets) ** (4 / 3))
     return sweep_kept_bytes(n, n_exc, next_tets, points, fields) + basis
 
 
@@ -5070,16 +5153,15 @@ class SweepProgress:
     def plan(self, n: int, errs: list, tol: float, passes_ok: int, nmax: int) -> None:
         """Interpolating sweep. n: frequencies solved so far, before the first validation the initial
         points about to be solved. Each further round adds BATCH frequencies; the sweep is converged
-        after two rounds in a row within the tolerance. The rounds still needed come from how fast
-        the interpolation error fell in the last rounds."""
-        if not errs:
-            rounds = 2
-        elif errs[-1] <= tol:
+        after two rounds in a row within the tolerance (passes_ok: how many it has; the curve of a reduced basis needs
+        one, so it starts with 1). The rounds still needed come from how fast the interpolation error fell in the last
+        rounds."""
+        if not errs or errs[-1] <= tol:
             rounds = 2 - passes_ok
         else:
             rates = [math.log(a / b) for a, b in zip(errs[-3:-1], errs[-2:]) if b > 0 and a > b]
             need = math.ceil(math.log(errs[-1] / tol) / (sum(rates) / len(rates))) if rates else 2
-            rounds = min(10, max(1, need)) + 1          # until within the tolerance, then once more
+            rounds = min(10, max(1, need)) + 1 - passes_ok          # until within the tolerance, then once more
         with self._lock:
             if errs:
                 self.done = max(self.done, n)
@@ -5581,6 +5663,17 @@ def wave_port_cutoffs(m, f1: float, f2: float) -> list[tuple[float, list[str]]]:
         else:
             merged.append((fc, [(i, label)]))
     return [(fc, [label for _, label in sorted(labels)]) for fc, labels in merged]
+
+
+def near_cutoffs(m, band) -> list[float]:
+    """The cutoffs of wave port modes around a band, up to three times as far as its ends (Hz): a mode and its
+    impedance follow sqrt(f^2 - fc^2) inside the band also when their cutoff fc is that far outside of it."""
+    lo, hi = float(np.min(band)), float(np.max(band))
+    out: list[float] = []
+    for fc, _ in wave_port_cutoffs(m, lo / 3, lo) + wave_port_cutoffs(m, hi, 3 * hi):
+        if not out or fc > out[-1] * 1.001:         # one for the same mode of several ports
+            out.append(fc)
+    return out
 
 
 CUTOFF_CLEARANCE = 0.01     # solved frequencies keep 1 % from a cutoff: there beta -> 0 and the mode is singular

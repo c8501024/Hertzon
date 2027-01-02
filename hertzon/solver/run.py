@@ -1,4 +1,5 @@
 """Solver process entry point: python -m hertzon.solver.run PROJECT DESIGN SETUP OUTDIR"""
+import os
 import sys
 
 
@@ -27,8 +28,18 @@ def full_speed() -> None:
         pass
 
 
+def no_busy_waiting() -> None:
+    """The solver alternates between libraries with threads of their own: MKL (PARDISO), OpenBLAS (numpy), numba and
+    EMerge's compiled kernels. By default the threads of MKL (0.2 s) and OpenBLAS (26 ms) keep running after each call,
+    waiting for the next one, and take the cores from the library that works next: the sparse products of a sweep
+    took 53 ms instead of 35, an antenna with 11 passes 50 s instead of 46. Both read this when they are loaded."""
+    os.environ.setdefault("KMP_BLOCKTIME", "0")
+    os.environ.setdefault("OPENBLAS_THREAD_TIMEOUT", "4")
+
+
 def main() -> int:
     full_speed()
+    no_busy_waiting()
     # Windows consoles/pipes default to cp1252; EMerge logs Unicode symbols
     for stream in (sys.stdout, sys.stderr):
         try:

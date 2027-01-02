@@ -100,10 +100,17 @@ the GitHub release notes.
   ([how it works](docs/MESHER.md#error-estimate)). Against the planar method of moments with the same sheets a hairpin filter ends
   4 MHz too high instead of 35 MHz, after 4 passes instead of 8 and with a third of the memory, and a stepped low-pass 31 MHz
   instead of 44 MHz in less than a third of the time. An edge-coupled 5 GHz filter of copper 35 µm thick ends 3 MHz too low
-  instead of 33 MHz, compared with an independent finite element solver (NGSolve). Over 69 models, among them every structure of
-  the design wizard, an analysis takes 16 % less time and 9 % less memory on average. Eight of them take more than 10 % longer,
-  because they need one or two passes more: most of all the hairpin diplexer of the wizard (161 instead of 82 s) and a half-wave
-  dipole (127 instead of 78 s). Meshes and S-parameters differ a little from those of 0.5.7.
+  instead of 33 MHz, compared with an independent finite element solver (NGSolve). Some models need one or two passes more. With
+  the faster sweeps (below) only small ones without a sweep take longer for that, by 3 to 4 s. Meshes and S-parameters differ a
+  little from those of 0.5.7.
+- **Frequency sweeps take a quarter of the time.** An interpolating or a fast sweep continues from the last adaptive pass, where it
+  factorized the matrix at 5 to 22 frequencies again before. The S-parameters between the solved frequencies now come from the field
+  solutions instead of a curve fitted to them, so nine solved frequencies are enough for most models (13 to 65 before), and a
+  narrow resonance between them is found. In the worst model, a printed balun from 0.05 to 26 GHz, the curve was 0.07 off, now it is
+  0.00002. *Solve frequencies in parallel* only helps a Discrete sweep now.
+- **Design wizard, hairpin filter:** the adaptive passes go on until S changes by less than 0.02 (0.05 before). Against the planar
+  method of moments the middle of the pass band is 4 MHz too high, with 0.5.7 it was 46 MHz, and the analysis takes a quarter of
+  the time.
 - **EMerge 3.1.0:** the curved elements are now those of EMerge itself and also cover thin conductors, impedance boundaries and the
   faces of wave ports, and the matrices are set up faster.
 - **Hertzon Bench:** the reference results of the hairpin filter, the two patches and the medium drone are computed with the new error

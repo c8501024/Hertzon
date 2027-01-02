@@ -217,11 +217,11 @@ def test_guard_leaves_room_for_the_solutions_of_a_sweep_with_many_ports(monkeypa
     monkeypatch.setitem(fast_assembly.FACTOR, "unknowns", 425502)
     monkeypatch.setattr(B, "memory_forecast", lambda n, c: (11.0 * 2 ** 30, 15.3 * 2 ** 30))
     assert not B.next_pass_too_large(48244, 30, sweep=True)                                  # 12.65 GB fits
-    assert not B.next_pass_too_large(48244, 30, sweep=True, n_exc=1, points=11, fast=True)   # + 1.05 GB
+    assert not B.next_pass_too_large(48244, 30, sweep=True, n_exc=1, points=11, fast=True)   # + 0.9 GB
     assert B.next_pass_too_large(48244, 30, sweep=True, n_exc=11, points=17, fast=True)
-    assert "would need about 19.3 GB of memory, 15.3 GB available" in capfd.readouterr().out
+    assert "would need about 17.9 GB of memory, 15.3 GB available" in capfd.readouterr().out
     extra = B.sweep_memory(62717, 48244, 11, 17, True)
-    assert 6 * 2 ** 30 < extra < 7.5 * 2 ** 30
+    assert 5 * 2 ** 30 < extra < 5.6 * 2 ** 30
     assert B.sweep_memory(62717, 48244, 11, 0, False) == 0.0                # interpolating sweep: x1.15 only
 
 
@@ -237,11 +237,9 @@ def test_guard_plans_only_what_emerge_keeps_of_a_sweep(monkeypatch):
     assert no_fields == pytest.approx(16 * n * 2 * 11 + 900 * 62717)
     fields = B.sweep_memory(62717, 48244, 11, 17, False, fields=True)
     assert fields == pytest.approx(no_fields + 17 * (16 * n * 11 + 48 * 62717))
-    # a fast sweep also plans a direct solve next to its centre factorization, scaled to the next mesh
-    monkeypatch.setitem(fast_assembly.FACTOR, "bytes", 2.62 * 2 ** 30)
+    # a fast sweep also plans its basis; its factorizations take the place of that of the adaptive pass
     fast = B.sweep_memory(62717, 48244, 11, 17, True, fields=False)
-    assert fast == pytest.approx(no_fields + 16 * n * 11 * B.FAST_SWEEP_MIN_VECTORS
-                                 + 1.2 * 2.62 * 2 ** 30 * (62717 / 48244) ** (4 / 3))
+    assert fast == pytest.approx(no_fields + 16 * n * 11 * B.FAST_SWEEP_MIN_VECTORS)
     monkeypatch.setattr(B, "emerge_releases_sweeps", lambda: False)
     assert B.sweep_memory(62717, 48244, 11, 17, False, fields=False) > fields
 

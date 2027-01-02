@@ -1249,6 +1249,26 @@ def tuning_frequencies(props: dict, ev, points: int) -> np.ndarray:
     return np.linspace(fr.min(), fr.max(), n) if len(fr) > 1 else fr
 
 
+def model_frequencies(solved, grid, points: int = 17) -> np.ndarray:
+    """The frequencies of the tuning model of an interpolating sweep: those that it solved, and sweep points (grid) in
+    the middle of the largest gaps between them until there are `points`. A sweep gets along with nine. Here the basis
+    is checked at the model frequencies only, and everything but the volumes is interpolated between them. Stub filter
+    from 0.3 to 5.7 GHz, one variable: S of the tuned filter is off by 5e-5 with nine, 2e-5 with 17 (and half the time
+    more), 4e-6 with 25 frequencies."""
+    grid = np.unique(np.asarray(grid, float))
+    f = [float(x) for x in np.unique(np.asarray(solved, float))]
+    free = [float(x) for x in grid if np.abs(np.array(f) - x).min() > 1e-9 * x]
+    while free and len(f) < points:
+        gaps = [(b - a, a, b) for a, b in zip(f, f[1:]) if any(a < x < b for x in free)]
+        if not gaps:
+            break
+        _, a, b = max(gaps)
+        x = min((x for x in free if a < x < b), key=lambda x: abs(x - 0.5 * (a + b)))
+        free.remove(x)
+        f = sorted(f + [x])
+    return np.array(f)
+
+
 def morph_constraints(m) -> tuple[set, set]:
     """(fixed, sliding) face tags of the morphing: Floquet ports stay where they are, nodes on the outer
     boundary and on wave port faces may slide within them (a substrate filling the region may change its
@@ -1276,8 +1296,8 @@ def variable_step(text: str) -> float:
 def build(bridge, variables: list[str], freqs: np.ndarray, path: Path, log=None, progress=None,
           grid=None, band: bool = True) -> dict:
     """Tuning model of the EMerge model of bridge (prepared, final adaptive mesh) for the design
-    variables, saved to path. grid: frequencies of the curve when the model frequencies are the solved
-    points of an interpolating sweep (the curve is interpolated over them)."""
+    variables, saved to path. grid: frequencies of the curve when the model frequencies are some of an
+    interpolating sweep (model_frequencies)."""
     from . import bridge as B
     from .results import port_entries
     m, design = bridge.m, bridge.design
@@ -1502,8 +1522,8 @@ class TuningModel:
 
     def sparams(self, dp) -> tuple[np.ndarray, np.ndarray]:
         """(S at freq_out, reference impedance per row) at the variable offsets dp, after the same port
-        post-processing (de-embedding, renormalization) as a solved sweep. A model of the solved points of
-        an interpolating sweep is interpolated over the sweep frequencies as the sweep does."""
+        post-processing (de-embedding, renormalization) as a solved sweep. Where no basis spans the band, S of an
+        interpolating sweep is a rational fit over the model frequencies."""
         from .results import deembed_renormalize, fit_sparams
         beta, z0 = self.port_constants(dp)
         if self.stack_out is not None:
