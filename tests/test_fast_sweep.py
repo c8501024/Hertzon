@@ -102,14 +102,14 @@ def test_basis_gets_the_memory_emerge_no_longer_keeps(monkeypatch):
         assert red.max_basis == int((0.85 * room - keep - 16.0 * 6 * nb * n) / (16.0 * n))
         sizes[fields] = red.max_basis
     # a frequency the basis cannot reach takes the place of the factorization: no memory for a second one is planned
-    # (the two matrices of the split are: nnz entries each)
+    # (the matrices of the split are: one and a half with nnz entries)
     monkeypatch.setitem(fast_assembly.FACTOR, "bytes", 16.0 * n * 50)
     red = ReducedSolver(lambda *a, **k: None, n_freqs=61, room=lambda: room, n_tets=tets, keep_fields=False)
     red._set_max_basis(n, nb, nf)
     assert red.max_basis == sizes[False]
     red._set_max_basis(n, nb, nf, nnz=40 * n)
     assert red.max_basis == int((0.85 * room - 16.0 * 2 * nb * nf - 900.0 * tets - 16.0 * 6 * nb * n
-                                 - 20.0 * 40 * n) / (16.0 * n))
+                                 - 30.0 * 40 * n) / (16.0 * n))
     monkeypatch.setitem(fast_assembly.FACTOR, "bytes", 0)
     monkeypatch.setattr(bridge, "emerge_releases_sweeps", lambda: False)
     red = ReducedSolver(lambda *a, **k: None, n_freqs=61, room=lambda: room, n_tets=tets, keep_fields=False)
@@ -229,6 +229,58 @@ def test_projection_keeps_a_port_next_to_copper():
         proj.frequency(A(k), k, True)
         assert np.allclose(proj.matrix(V), V.T @ (A(k) @ V), rtol=0, atol=1e-8)
     assert len(proj.parts) == 2
+
+
+@pytest.mark.parametrize("symmetric", [True, False])
+def test_a_dispersive_substrate_is_in_one_part_only(symmetric):
+    """All entries inside a dispersive substrate follow one function of the frequency: the first part has them, and the
+    later ones have those of the copper and the radiation boundary only (180 MB per part in a patch array)."""
+    from hertzon.solver.fast_sweep import _Projection
+    n, rng = 300, np.random.default_rng(9)
+    whole, E, B = _fem_like(symmetric=symmetric)
+    M = whole(1.0)
+    rows, cols = np.repeat(np.arange(n), np.diff(M.indptr)), M.indices
+    slab, diag = (rows < 180) & (cols < 180), rows == cols
+    copper, open_ = np.where(diag & (rows % 30 == 0), 1e5, 0.0), np.where(diag & (rows >= n - 12), 1.0, 0.0)
+    eps = lambda k: 4.0 - 0.1 * np.log(k) - 0.05j / k                    # noqa: E731
+    A = lambda k: sp.csr_matrix((E - k ** 2 * np.where(slab, eps(k), 1.0) * B + np.sqrt(k) * copper      # noqa: E731
+                                 + 1j * k * open_, M.indices, M.indptr), shape=M.shape)
+    V = np.linalg.qr(rng.standard_normal((n, 6)) + 1j * rng.standard_normal((n, 6)))[0]
+    V[::30] *= 1e-3
+    proj = _Projection(n)
+    for k, m in ((1.0, 2), (1.4, 3), (0.7, 3), (2.0, 5), (1.2, 6), (0.9, 6), (1.7, 6)):
+        proj.frequency(A(k), k, symmetric)
+        W = V[:, :m]
+        assert np.allclose(proj.matrix(W), (W.T if symmetric else W.conj().T) @ (A(k) @ W), rtol=0, atol=1e-9)
+        proj.solved()
+        assert proj.A is None                                   # the next one is assembled without it in memory
+    sizes = [part.M.nnz for part in proj.parts]
+    assert not proj.whole and sizes[0] == len(proj.pos) > 0.3 * M.nnz
+    assert 2 <= len(sizes) <= 3 and max(sizes[1:]) <= 22        # ten rows of copper, twelve of the boundary
+    assert len(proj._at) == (1 if symmetric else 2)
+
+
+def test_entries_that_join_the_boundary_part_later():
+    """An entry that came close to zero at the first frequencies, in rows that D did not have: the parts move along."""
+    from hertzon.solver.fast_sweep import _Projection
+    n, rng = 300, np.random.default_rng(10)
+    whole, E, B = _fem_like()
+    M = whole(1.0)
+    rows, cols = np.repeat(np.arange(n), np.diff(M.indptr)), M.indices
+    port = np.where((rows >= n - 12) & (cols >= n - 12), rng.standard_normal(M.nnz), 0.0)
+    port = port + sp.csr_matrix((port, M.indices, M.indptr), shape=M.shape).T.tocsr().sorted_indices().data
+    metal = np.where((rows == cols) & (rows < 40), 1e3, 0.0)
+    late = np.where((rows == cols) & (rows >= 100) & (rows < 120), 2.0, 0.0)
+    A = lambda k: sp.csr_matrix((E - k ** 2 * B + k * port + np.sqrt(k) * metal         # noqa: E731
+                                 + max(k - 1.5, 0.0) * late, M.indices, M.indptr), shape=M.shape)
+    V = np.linalg.qr(rng.standard_normal((n, 7)) + 1j * rng.standard_normal((n, 7)))[0]
+    proj, count = _Projection(n, lambda _A: (E, B)), []
+    for k, m in ((1.0, 2), (1.4, 3), (1.2, 3), (2.0, 5), (1.7, 5), (2.3, 7), (0.8, 7)):
+        proj.frequency(A(k), k, True)
+        W = V[:, :m]
+        assert np.allclose(proj.matrix(W), W.T @ (A(k) @ W), rtol=0, atol=1e-8)
+        count.append((len(proj.pos), len(proj.parts)))
+    assert count[2][0] + 20 == count[3][0] == count[-1][0] and count[-1][1] == 3 and proj.left is None
 
 
 def test_enrichments_stop_where_a_factorization_is_cheaper():

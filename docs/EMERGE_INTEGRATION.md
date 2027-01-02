@@ -154,8 +154,8 @@ The interpolating sweep takes S between the frequencies it solved from the same 
 contains the resonances. Nine solved frequencies are enough for most models. The rational function that was fitted to
 S before needed 13 to 65 and could miss a narrow resonance between them. Every gap between the solved frequencies is
 checked where the field is largest, so at a resonance if there is one. The curve passes through every solved point. The
-rational fit is still used where the matrix is no sum of a few parts (dispersive substrates), on the GPU and for
-frequencies solved in parallel.
+rational fit is still used where dispersive materials fill more than about half of the mesh (an optical waveguide in
+glass), on the GPU and for frequencies solved in parallel.
 
 ### Error estimate of the adaptive passes
 

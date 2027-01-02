@@ -104,7 +104,7 @@ the GitHub release notes.
   factorized the matrix at 5 to 22 frequencies again before. The S-parameters between the solved frequencies now come from the field
   solutions instead of a curve fitted to them, so nine solved frequencies are enough for most models (13 to 65 before), and a
   narrow resonance between them is found. In the worst model, a printed balun from 0.05 to 26 GHz, the curve was 0.07 off, now it is
-  0.001. *Solve frequencies in parallel* only helps a Discrete sweep now.
+  0.00002. *Solve frequencies in parallel* only helps a Discrete sweep now.
 - **Design wizard, hairpin filter:** the adaptive passes go on until S changes by less than 0.02 (0.05 before). Against the planar
   method of moments the middle of the pass band is 4 MHz too high, with 0.5.7 it was 46 MHz, and the analysis takes a quarter of
   the time.

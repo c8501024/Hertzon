@@ -47,9 +47,10 @@ if njit is not None:
 
 
     @njit(cache=True, nogil=True, parallel=True, fastmath={"contract", "reassoc", "nsz"})
-    def _rest_count(indptr, a, p, q, t, cnt):  # pragma: no cover - compiled
-        """Entries of a - p - t q per row that are more than rounding. Most rows have none: their largest excess over
-        the rounding, which the compiler vectorizes, comes first."""
+    def _rest_mark(indptr, a, p, q, t, mark):  # pragma: no cover - compiled
+        """Marks the entries of a - p - t q that are more than rounding, and returns how many were not marked yet. Most
+        rows have none: their largest excess over the rounding, which the compiler vectorizes, comes first."""
+        new = 0
         for i in prange(indptr.shape[0] - 1):
             w = 0.0
             for k in range(indptr[i], indptr[i + 1]):
@@ -57,25 +58,43 @@ if njit is not None:
                 v = a[k].imag - p[k].imag - t * q[k].imag
                 big = p[k].real ** 2 + p[k].imag ** 2 + t * t * (q[k].real ** 2 + q[k].imag ** 2)
                 w = max(w, u * u + v * v - 1e-24 * big)
-            c = 0
             if w > 0.0:
                 for k in range(indptr[i], indptr[i + 1]):
                     r = a[k] - p[k] - t * q[k]
                     big = p[k].real ** 2 + p[k].imag ** 2 + t * t * (q[k].real ** 2 + q[k].imag ** 2)
-                    c += r.real ** 2 + r.imag ** 2 > 1e-24 * big
-            cnt[i] = c
+                    if r.real ** 2 + r.imag ** 2 > 1e-24 * big and not mark[k]:
+                        mark[k] = True
+                        new += 1
+        return new
 
     @njit(cache=True, nogil=True, parallel=True)
-    def _rest_fill(indptr, a, p, q, t, rows, ptr, pos):  # pragma: no cover - compiled
-        """Where the entries are that _rest_count found in these rows (the last ptr of a row limits them)."""
-        for j in prange(rows.shape[0]):
-            i, m = rows[j], ptr[j]
-            for k in range(indptr[i], indptr[i + 1]):
-                r = a[k] - p[k] - t * q[k]
-                big = p[k].real ** 2 + p[k].imag ** 2 + t * t * (q[k].real ** 2 + q[k].imag ** 2)
-                if r.real ** 2 + r.imag ** 2 > 1e-24 * big and m < ptr[j + 1]:
-                    pos[m] = k
-                    m += 1
+    def _rest_values(ptr, ix, pos, a, p, q, t, ur, uc, d):  # pragma: no cover - compiled
+        """d = a - p - t q at the entries pos, in the units ur of their rows and uc of their columns (ix); returns the
+        largest |d|^2."""
+        top = 0.0
+        for i in prange(ptr.shape[0] - 1):
+            w = 0.0
+            for k in range(ptr[i], ptr[i + 1]):
+                e = pos[k]
+                d[k] = (a[e] - p[e] - t * q[e]) / (ur[i] * uc[ix[k]])
+                w = max(w, d[k].real ** 2 + d[k].imag ** 2)
+            top = max(top, w)
+        return top
+
+    @njit(cache=True, nogil=True, parallel=True)
+    def _rest_left(ptr, ix, pos, p, q, t, ur, uc, low, d):  # pragma: no cover - compiled
+        """Sets what does not count in d to zero (|d|^2 below low, or rounding of the entries of the whole matrix) and
+        returns how many entries are left."""
+        left = 0
+        for i in prange(ptr.shape[0] - 1):
+            for k in range(ptr[i], ptr[i + 1]):
+                e, v = pos[k], d[k].real ** 2 + d[k].imag ** 2
+                big = p[e].real ** 2 + p[e].imag ** 2 + t * t * (q[e].real ** 2 + q[e].imag ** 2)
+                if v > low and v * (ur[i] * uc[ix[k]]) ** 2 > 1e-24 * big:
+                    left += 1
+                else:
+                    d[k] = 0.0
+        return left
 
 
 class _Complex(ctypes.Structure):
@@ -375,10 +394,42 @@ def _same(a: np.ndarray, b: np.ndarray) -> bool:
     return a.ctypes.data == b.ctypes.data or np.array_equal(a, b)
 
 
-# The boundary part D(f) of the matrices of a sweep (_Projection): another part is kept where the ones so far leave more
-# than this share of it, up to this many (or four, if more would hold more entries than the matrix). Radiation
-# boundaries and lumped ports take one or two, copper up to eight in a wide sweep.
+# D(f), what the matrix A(f) of a sweep has besides P + t Q (_Projection): entries of which the parts so far leave more
+# than this share go into another part. There are at most this many parts, with no more entries together than A.
 PART_TOL, MAX_PARTS = 1e-7, 24
+
+
+class _Part:
+    """One of the matrices whose combination is D(f) (_Projection): M on the rows and columns of D; at: which entries
+    of D it has, None: all of them. It is what the parts before it left of D at one frequency."""
+
+    def __init__(self, M, at: np.ndarray | None):
+        self.M, self.at = M, at
+        self.tell = self.weight = None
+
+    def take(self, d: np.ndarray) -> complex:
+        """Its coefficient in D, which becomes D without it. Most of its entries have changed by one factor since the
+        part was made: those of one material or one kind of boundary. With this factor as the coefficient nothing is
+        left of them, and the next part is small. The entries that tell it stay the same, so the coefficient is a
+        linear function of D(f), and as smooth."""
+        m = self.M.data
+        if self.tell is None:
+            i = np.arange(0, len(m), len(m) // 20000 + 1)
+            size = np.abs(m[i])
+            i = i[size > 1e-3 * size.max()]
+            factor = d[i if self.at is None else self.at[i]] / m[i]
+            _, which, count = np.unique(np.round(factor / (1e-5 * (np.abs(factor).mean() or 1.0))),
+                                        return_inverse=True, return_counts=True)
+            i = i[which.reshape(-1) == np.argmax(count)]
+            self.tell = i if self.at is None else self.at[i]
+            self.weight = m[i].conj() / np.vdot(m[i], m[i]).real
+        c = complex(self.weight @ d[self.tell])
+        if self.at is None:
+            for i in range(0, len(m), 65536):
+                d[i:i + 65536] -= c * m[i:i + 65536]
+        else:
+            d[self.at] -= c * m
+        return c
 
 
 class _Projection:
@@ -387,7 +438,7 @@ class _Projection:
     Inside the volumes an entry of the FEM matrix is E - k0^2 B. Where the materials do not change with frequency,
     A(f) = P + t Q, with two fixed matrices and t from the frequency; only the entries of ports, radiation
     boundaries, lossy metal and dispersive materials do not follow. Their rest D(f) is taken from the assembled
-    matrix of every frequency (_rest_count finds all that is more than rounding). Its entries are constants times a few
+    matrix of every frequency (_rest_mark finds all that is more than rounding). Its entries are constants times a few
     functions of the frequency, such as k0 at a radiation boundary or a lumped port and about sqrt(k0) on copper, so D
     is a combination of a few matrices, the `parts`, with the coefficients c(f). Its entries on copper are 10^5 times as
     large as those of a port or a radiation boundary, and the field there as much smaller, so each row and column of D
@@ -396,9 +447,11 @@ class _Projection:
     0.5 s per frequency; D has 6 % of the entries there).
 
     P and Q are E and B where the assembler keeps them on the pattern of A (`volume`), which takes no memory here.
-    For another matrix (reduced by periodic boundaries) they are the matrix of the first frequency and the
-    difference to the second one. Where D holds more than half of the entries (a dispersive substrate), or the
-    frequency is not known, A(f) V is computed in full."""
+    For another matrix (a dispersive material, or reduced by periodic boundaries) they are the matrix of the first
+    frequency and the difference to the second one. The entries inside a dispersive substrate all follow one function,
+    so one part has them and the others stay small (patch array: 11 of 24 million entries; orthogonal parts had all of
+    them, 180 MB each). Where D holds more than half of the entries, or the frequency is not known, A(f) V is computed
+    in full."""
 
     def __init__(self, n: int, volume=None):
         self.n = n
@@ -406,17 +459,19 @@ class _Projection:
         self.P = self.Q = None              # CSR matrices
         self.k2 = self.dk2 = 0.0            # t = (k0^2 - k2) / dk2
         self.whole = njit is None           # the full product at every frequency
-        self.pos: np.ndarray | None = None  # the entries of D: where they are in A.data
-        self.unit: tuple = ()               # the size of D in each of its rows and columns (square roots)
-        self.parts: list = []               # CSR matrices on the rows and columns of D, in these units, orthonormal
-        self.size = 0.0                     # the largest norm of D in these units so far
+        self.mark: np.ndarray | None = None         # which entries of A are in D
+        self.pos: np.ndarray | None = None          # where they are in A.data
+        self.rows = self.cols = None        # the rows and columns that have any
+        self.unit: tuple = ()               # the size of D in each of them (square roots)
+        self.parts: list[_Part] = []
+        self.top = 0.0                      # the largest |D|^2 in these units so far
         self.clear()
 
     def clear(self) -> None:
         """The basis starts again; the matrices stay."""
         self.G0 = self.G1 = self.G = _NONE
         self.Gk = [_NONE] * len(self.parts)
-        self._at = [None, None]             # V on the rows and on the columns of D, times their units
+        self._at: list = []                 # V on the rows and on the columns of D, times their units
 
     def combine(self, V: np.ndarray, Q: np.ndarray) -> None:
         """The basis V becomes V Q."""
@@ -426,8 +481,7 @@ class _Projection:
         self.G0, self.G1, self.G, *self.Gk = (L @ G @ Q if len(G) == len(Q) else _NONE
                                               for G in (self.G0, self.G1, self.G, *self.Gk))
         for at in self._at:
-            if at is not None:
-                at.combine(Q)
+            at.combine(Q)
 
     def scale(self, k0):
         """t(f), at any frequency."""
@@ -461,6 +515,10 @@ class _Projection:
         elif np.array_equal(A.data, self.P.data):
             self.t = 0.0                    # the first frequency again (that of the last adaptive pass)
 
+    def solved(self) -> None:
+        """The frequency is done: its matrix goes before the next one is assembled."""
+        self.A = self.left = None
+
     @staticmethod
     def _like(A, data: np.ndarray):
         """A matrix with these values on the pattern of A (read-only, like E and B: one compiled kernel for both)."""
@@ -471,68 +529,89 @@ class _Projection:
     def _give_up(self) -> None:
         """From here on the full product: the split does not pay (or the pattern of the matrix changed)."""
         self.whole, self.t = True, None
-        self.P = self.Q = self.pos = None
+        self.P = self.Q = self.mark = self.pos = self._ix = None
         self.parts = []
         self.clear()
 
     def _rest(self) -> None:
-        """D = A - P - t Q as a combination of the parts; where they leave too much of it, that is the next part."""
+        """D = A - P - t Q as a combination of the parts; what they leave of it is the next part."""
         A, p, q = self.A, self.P.data, self.Q.data
-        cnt = np.empty(self.n, dtype=np.int64)
-        _rest_count(A.indptr, A.data, p, q, self.t, cnt)
-        nd = int(cnt.sum())
-        if nd > 0.5 * A.nnz:
-            self._give_up()
-        if not nd or self.whole:
+        if self.mark is None:
+            self.mark = np.zeros(A.nnz, dtype=bool)
+        if _rest_mark(A.indptr, A.data, p, q, self.t, self.mark):
+            self._entries()
+        if self.pos is None or self.whole:
             return
-        rows = np.flatnonzero(cnt)
-        pos = np.empty(nd, dtype=np.int64)
-        _rest_fill(A.indptr, A.data, p, q, self.t, rows, np.r_[0, np.cumsum(cnt[rows])], pos)
-        d = self._entries(pos)
-        self.size = max(self.size, float(np.linalg.norm(d)))
-        c = []
-        for part in self.parts:
-            c.append(np.vdot(part.data, d))
-            d -= c[-1] * part.data
-        left = float(np.linalg.norm(d))
-        if left > PART_TOL * self.size:
-            if len(self.parts) < min(MAX_PARTS, max(4, A.nnz // len(d))):
-                self.parts.append(self._on_entries(d / left))
+        d, top = self._values()
+        self.top = max(self.top, top)
+        c, left = [part.take(d) for part in self.parts], len(d)
+        if self.parts:
+            left = _rest_left(self._ptr, self._ix, self.pos, p, q, self.t, *self.unit, PART_TOL ** 2 * self.top, d)
+        if left:
+            at = None if left > 0.5 * len(d) else np.flatnonzero(d)
+            M = self._matrix(d if at is None else d[at], at)
+            if len(self.parts) < MAX_PARTS and M.nnz + sum(part.M.nnz for part in self.parts) <= A.nnz:
+                self.parts.append(_Part(M, at))
                 self.Gk.append(_NONE)
-                c.append(left)
+                c.append(1.0)
             else:
-                self.left = self._on_entries(d)
+                self.left = M
         self.c = np.array(c)
 
-    def _entries(self, pos: np.ndarray) -> np.ndarray:
-        """Takes these entries (sorted) into those of D and returns D on all of them, in its units. They are those of
-        the same ports and boundaries at every frequency, so they change once at most, where one came close to zero."""
-        old, A = self.pos, self.A
-        new = pos if old is None else old if np.array_equal(pos, old) else np.union1d(old, pos)
-        d = A.data[new] - self.P.data[new] - self.t * self.Q.data[new]
-        if old is None or len(new) > len(old):
-            was, i = (self.rows, self.cols) if self.unit else (), A.indices.dtype
-            row = np.searchsorted(A.indptr, new, side="right") - 1
-            self.rows, ir, n = np.unique(row, return_inverse=True, return_counts=True)
-            self.cols, ic = np.unique(A.indices[new], return_inverse=True)
-            self.pos, self._ix, self._ptr = new, ic.reshape(-1).astype(i), np.r_[0, np.cumsum(n)].astype(i)
-            unit = [np.zeros(len(self.rows)), np.zeros(len(self.cols))]
-            for u, k in zip(unit, (ir, ic)):
-                np.maximum.at(u, k.reshape(-1), np.abs(d))
-                np.sqrt(u, out=u)
-            for u, ix, had, uh in zip(unit, (self.rows, self.cols), was, self.unit):
-                u[np.searchsorted(ix, had)] = uh                # the parts so far keep their units
-            self.unit, self._at = tuple(unit), [None, None]
-            self._per = 1.0 / (unit[0][ir.reshape(-1)] * unit[1][self._ix])
-            for k, part in enumerate(self.parts):
-                full = np.zeros(len(new), dtype=np.complex128)
-                full[np.searchsorted(new, old)] = part.data
-                self.parts[k] = self._on_entries(full)
-        d *= self._per
-        return d
+    def _entries(self) -> None:
+        """The marked entries are those of D from here on. They belong to the same materials, ports and boundaries at
+        every frequency; only one that came close to zero at the first frequencies may join later."""
+        A, was = self.A, (self.pos, self.rows, self.cols, self.unit)
+        pos = np.flatnonzero(self.mark)
+        if len(pos) > 0.5 * A.nnz:
+            self._give_up()
+            return
+        kind = A.indptr.dtype               # 32 bits where they will do
+        self.pos = pos = pos.astype(kind)
+        ptr, ix = np.searchsorted(pos, A.indptr).astype(kind), A.indices[pos]
+        row, col = np.diff(ptr) > 0, np.zeros(self.n, dtype=bool)
+        col[ix] = True
+        if self.symmetric:
+            row = col = row | col           # one list, and V on it once
+        self.rows, self.cols = np.flatnonzero(row), np.flatnonzero(col)
+        self._ix, self._ptr = (np.cumsum(col) - 1)[ix].astype(kind), np.r_[ptr[self.rows], ptr[-1]]
+        self._at = []
+        # the units: square roots of the largest entry; rows and columns from before keep theirs, as the parts do
+        self.unit = np.ones(len(self.rows)), np.ones(len(self.cols))
+        size = np.abs(self._values()[0])
+        ur, uc, some = np.zeros(len(self.rows)), np.zeros(len(self.cols)), np.diff(self._ptr) > 0
+        ur[some] = np.maximum.reduceat(size, self._ptr[:-1][some])
+        np.maximum.at(uc, self._ix, size)
+        if self.symmetric:
+            ur = uc = np.maximum(ur, uc)
+        self.unit = np.sqrt(ur), np.sqrt(uc)
+        if was[0] is None:
+            return
+        for u, ix, had, uh in zip(self.unit, (self.rows, self.cols), was[1:3], was[3]):
+            u[np.searchsorted(ix, had)] = uh
+        before = np.zeros(A.nnz, dtype=bool)
+        before[was[0]] = True
+        now = np.flatnonzero(before[pos])   # where the entries from before are
+        for part in self.parts:
+            part.tell = None if part.tell is None else now[part.tell]
+            if part.at is None:
+                d = np.zeros(len(pos), dtype=np.complex128)
+                d[now] = part.M.data
+            else:
+                part.at, d = now[part.at], part.M.data
+            part.M = self._matrix(d, part.at)
 
-    def _on_entries(self, d: np.ndarray):
-        return sp.csr_matrix((d, self._ix, self._ptr), shape=(len(self.rows), len(self.cols)), copy=False)
+    def _values(self) -> tuple[np.ndarray, float]:
+        """D on its entries, in its units, and the largest |D|^2 in them."""
+        d = np.empty(len(self.pos), dtype=np.complex128)
+        return d, _rest_values(self._ptr, self._ix, self.pos, self.A.data, self.P.data, self.Q.data, self.t,
+                               *self.unit, d)
+
+    def _matrix(self, d: np.ndarray, at: np.ndarray | None):
+        """The entries `at` of D (None: all) with these values, on the rows and columns of D."""
+        ix, ptr = (self._ix, self._ptr) if at is None else (
+            self._ix[at], np.searchsorted(at, self._ptr).astype(self._ptr.dtype))
+        return sp.csr_matrix((d, ix, ptr), shape=(len(self.rows), len(self.cols)), copy=False)
 
     def grow(self, V: np.ndarray) -> None:
         """The projections of P, Q and the parts for the columns that V got since."""
@@ -541,8 +620,8 @@ class _Projection:
         if self.Q is not None:
             self.G1 = _grown(self.G1, self.Q, V, V, sym)
         if self.parts:
-            L, R = self._part(0, self.rows, V), self._part(1, self.cols, V)
-            self.Gk = [_grown(g, d, L, R, sym) for g, d in zip(self.Gk, self.parts)]
+            L, R = self._ends(V)
+            self.Gk = [_grown(g, part.M, L, R, sym) for g, part in zip(self.Gk, self.parts)]
 
     def matrix(self, V: np.ndarray) -> np.ndarray:
         """V^T A(f) V."""
@@ -554,7 +633,7 @@ class _Projection:
         for c, g in zip(self.c, self.Gk):
             G += c * g
         if self.left is not None:
-            self.G = _grown(self.G, self.left, self._part(0, self.rows, V), self._part(1, self.cols, V), self.symmetric)
+            self.G = _grown(self.G, self.left, *self._ends(V), self.symmetric)
             G += self.G
         return G
 
@@ -565,14 +644,15 @@ class _Projection:
             G += np.multiply.outer(ci, g)
         return G
 
-    def _part(self, i: int, ix: np.ndarray, V: np.ndarray) -> np.ndarray:
-        """V on the rows (i = 0) or columns (1) of D in their units, of which only the new columns are taken."""
-        if self._at[i] is None:
-            self._at[i] = _Columns(len(ix))
-        at = self._at[i]
-        if at.k < V.shape[1]:
-            at.room_for(V.shape[1] - at.k)[:] = V[ix, at.k:] * self.unit[i][:, None]
-        return at.view
+    def _ends(self, V: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """V on the rows and on the columns of D (the same for a symmetric matrix) in their units; only the columns
+        that V got since are taken."""
+        sides = list(zip((self.rows, self.cols), self.unit))[:1 if self.symmetric else 2]
+        self._at = self._at or [_Columns(len(ix)) for ix, _ in sides]
+        for at, (ix, u) in zip(self._at, sides):
+            if at.k < V.shape[1]:
+                at.room_for(V.shape[1] - at.k)[:] = V[ix, at.k:] * u[:, None]
+        return self._at[0].view, self._at[-1].view
 
 
 # How the coefficients of a sweep may depend on the frequency (ReducedSolver.curve): powers of k0, the most important
@@ -720,11 +800,11 @@ class ReducedSolver:
 
     def _set_max_basis(self, n: int, nb: int, nf: int, nnz: int = 0) -> None:
         """How many basis vectors fit in the memory. The solutions of all sweep frequencies are kept as far as EMerge
-        keeps them (bridge.sweep_kept_bytes), _Projection may still take a matrix (nnz entries), and 15 % of the room
-        under the memory guard stays free. Nor does a sweep take more than the guard planned for it on top of the
-        adaptive passes, or half a gigabyte with a small model: a basis of many ports would fill all of the room (4x4
-        array, 16 ports, 780k unknowns: 0.2 GB with every enrichment). The basis has that capacity from the start, so it
-        does not copy itself when it grows."""
+        keeps them (bridge.sweep_kept_bytes), _Projection may still take a matrix and a half (nnz entries each), and
+        15 % of the room under the memory guard stays free. Nor does a sweep take more than the guard planned for it on
+        top of the adaptive passes, or half a gigabyte with a small model: a basis of many ports would fill all of the
+        room (4x4 array, 16 ports, 780k unknowns: 0.2 GB with every enrichment). The basis has that capacity from the
+        start, so it does not copy itself when it grows."""
         self._limited = True
         if self.room is None:
             return
@@ -736,7 +816,7 @@ class ReducedSolver:
             return
         from .bridge import FAST_SWEEP_MIN_VECTORS, SWEEP_MEMORY_FACTOR, _current_rss, _peak_rss, sweep_kept_bytes
         # the right hand sides, residuals and solutions of one frequency (6 x nb vectors)
-        work = 16.0 * 6 * nb * n + 20.0 * nnz
+        work = 16.0 * 6 * nb * n + 30.0 * nnz
         most = 0.85 * max(0.0, room) - sweep_kept_bytes(nf, nb, self.n_tets, self.n_freqs, self.keep_fields) - work
         peak = _peak_rss()
         if peak > 0:
@@ -825,6 +905,7 @@ class ReducedSolver:
             self.n_direct += 1
         if self.s_error and k0 is not None:
             self._keep(float(np.real(k0)), B)
+        self.proj.solved()
         self.t_solve += time.time() - t
         rep = SolveReport(solver=f"PARDISO ({self.fac.kind})" if self.fresh else "Fast sweep", exit_code=0)
         rep.add(fast_sweep=how)
@@ -980,8 +1061,8 @@ class ReducedSolver:
     def curve(self, freqs, solved: dict, cutoffs=()) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
         """S at any frequencies of the sweep, from the reduced system and S of the solved ones (frequency -> S); the
         size of the field there, which peaks at a resonance; and how far S of each solved frequency is from the curve
-        of the others (0 at both ends). None where it does not work: a dispersive substrate, a basis that started
-        again, ports whose modes change. cutoffs: of port modes around the band (Hz).
+        of the others (0 at both ends). None where it does not work: dispersive materials in most of the model, a basis
+        that started again, ports whose modes change. cutoffs: of port modes around the band (Hz).
 
         The resonances are in the reduced system V^T A(f) V y = V^T b(f), which is solved at every frequency. The
         coefficients in it, c(f) of the boundaries and V^T b(f) of the ports, have none: they follow simple functions
@@ -993,7 +1074,7 @@ class ReducedSolver:
 
         A rational function fitted to S of the solved frequencies, the usual way, needs two to seven times as many of
         them and can miss a narrow resonance between them (balun from 0.05 to 26 GHz: an error of 0.07 after 65
-        solutions, here 0.001 after 9), and turned errors of 1e-6 in them into 1e-3 next to a sharp resonance."""
+        solutions, here 2e-5 after 13), and turned errors of 1e-6 in them into 1e-3 next to a sharp resonance."""
         from .terminals import _between
         V, p = self.V, self.proj
         f = np.array(sorted(solved), dtype=float)
