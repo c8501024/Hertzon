@@ -1902,7 +1902,8 @@ class ReportWindow(QWidget):
         if fig is not None and fig.axes and self._random():
             from ..solver.tolerance import distribution_text
             ax = fig.axes[0]
-            ax.set_title(f"{ax.get_title()}\n{distribution_text(self._family_table()['tolerance'])}", fontsize=9)
+            ax.set_title(f"{ax.get_title()}\n{distribution_text(self._family_table()['tolerance'])}", fontsize=9,
+                         wrap=True)          # a narrow window or a column of a paper: on more lines instead of cut off
 
     def _sample_style(self, tr: str, suffix: str, variations: list, colors: dict, ax) -> dict:
         """Line style of one sample of a Monte Carlo analysis, {} for any other curve: all samples of a trace are thin lines

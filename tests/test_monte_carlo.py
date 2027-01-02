@@ -255,6 +255,10 @@ def test_report(tmp_path):
         assert (at.min(), at.max()) == pytest.approx([got[k] for k in keys])
     # the distribution is named in the plot, and so in every picture of it
     assert "40 random samples, normal distribution" in ax.get_title() and "seed 1" in ax.get_title()
+    w.fig.set_size_inches(3.5, 2.6)                                                 # a column of a paper
+    w.fig.canvas.draw()
+    box = ax.title.get_window_extent()
+    assert box.x0 >= 0 and box.x1 <= w.fig.bbox.width
     t = _report(p, "Data Table")
     assert [t.table.horizontalHeaderItem(c).text().split("  ")[-1].split(" [")[0] for c in range(1, 7)] == list(want)
     assert "40 random samples" in t.info.text()
