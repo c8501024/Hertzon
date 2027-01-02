@@ -2882,52 +2882,23 @@ class Bridge:
         # discontinuous across material interfaces (normal E jumps by eps_r) like in the reference tool
         # With few enough tets also the edge midpoints are stored (10-node quadratic tets, VTK order),
         # so the plots show the 2nd order field inside an element and not only a linear interpolation.
-        tets = np.asarray(m.mesh.tets)
-        nt = tets.shape[1]
-        C = np.asarray(m.mesh.nodes)[:, tets]                    # (3, 4, N)
-        quad = nt * max(1, len(self.fields_of())) * max(1, len(fields)) <= 600_000
-        if quad:
-            mids = [(C[:, i] + C[:, j]) / 2 for i, j in TET10_EDGES]
-            C = np.concatenate([C, np.stack(mids, axis=1)], axis=1)   # (3, 10, N)
-        npt = C.shape[1]
-        cm = self.curved_mesh()
-        lazy = os.environ.get("HERTZON_EAGER_FIELDS") != "1" and \
-            not any(p.get("kind") == "Incident Plane Wave" for p in self.port_map) and \
-            not any(getattr(f, "_rel", False) for f in fields)
-        if lazy:   # only the solution: fields are computed when a plot needs them (hertzon.solver.lazy_fields)
-            from .lazy_fields import solution_arrays
-            self.store.save_npz(f"solution_{label}.npz",
-                                **solution_arrays(m, fields, self.fields_of(), excite, npt == 10, cm))
+        quad = int(m.mesh.n_tets) * max(1, len(self.fields_of())) * max(1, len(fields)) <= 600_000
+        from .lazy_fields import fields_from_solution, solution_arrays
+        at_once = os.environ.get("HERTZON_EAGER_FIELDS") == "1" or \
+            any(p.get("kind") == "Incident Plane Wave" for p in self.port_map)
+        sol = solution_arrays(m, fields, self.fields_of(), excite, quad, self.curved_mesh(),
+                              np.complex128 if at_once else np.complex64)
+        if not at_once:   # only the solution: fields are computed when a plot needs them (hertzon.solver.lazy_fields)
+            self.store.save_npz(f"solution_{label}.npz", **sol)
             info("Solution saved (field data is computed at the end of the analysis)")
             return
-        P = C.transpose(0, 2, 1).reshape(3, -1)                  # tet-major
-        mapping = np.repeat(np.arange(nt, dtype=np.int64), npt)
-        from .lazy_fields import field_layout
-        out = {"tet4" if npt == 4 else "tet10": np.array([1]), "layout": field_layout(npt)}
-        if cm:      # the points of the curved tetrahedra lie on the true geometry, as in the plots
-            from . import curvilinear as CV
-            ct = cm["curv_tets"].astype(np.int64)
-            lam = np.eye(4)
-            if npt == 10:
-                lam = np.vstack([lam] + [(lam[i] + lam[j]) / 2 for i, j in TET10_EDGES])
-            Xc, _ = CV.curved_map(np.transpose(C[:, :4, ct], (2, 1, 0)), cm["curv_disp"], lam)
-            P = P.copy()
-            P[:, (ct[:, None] * npt + np.arange(npt)).ravel()] = Xc.reshape(-1, 3).T
-        x, y, z = P[0], P[1], P[2]
-
-        for k, fld in enumerate(fields):
-            freq = float(getattr(fld, "freq", 0.0))
-            for port in self.fields_of():
-                try:
-                    excite(fld, port)
-                    _interp_known_tets(fld, x, y, z, mapping)
-                    Ev, Hv = np.vstack([fld.Ex, fld.Ey, fld.Ez]).T, np.vstack([fld.Hx, fld.Hy, fld.Hz]).T
-                    out[f"E_{k}_{port['number']}"] = Ev.astype(np.complex64)
-                    out[f"H_{k}_{port['number']}"] = Hv.astype(np.complex64)
-                except Exception as ex:  # noqa: BLE001
-                    warn(f"Field export for port {port['number']} failed: {ex}")
-            out[f"freq_{k}"] = np.array([freq])
-        self.store.save_npz(f"fields_{label}.npz", **out)
+        # the same computation: it knows the place of every point in its curved tetrahedron, EMerge's interpolate has
+        # to search for it (6 s per frequency in a model with many round bodies)
+        try:
+            self.store.save_npz(f"fields_{label}.npz", **fields_from_solution(sol))
+        except Exception as ex:  # noqa: BLE001
+            warn(f"Field export failed: {ex}")
+            return
         try:     # an older on-demand solution of this label must not win over these fields
             (self.store.folder / f"solution_{label}.npz").unlink(missing_ok=True)
         except OSError:
@@ -4329,9 +4300,6 @@ def load_amr_state(out: Path, key: str, fa) -> dict | None:
         return None
 
 
-TET10_EDGES = [(0, 1), (1, 2), (0, 2), (0, 3), (1, 3), (2, 3)]   # VTK quadratic tetra mid-edge order
-
-
 def scattered_energy(fld, m) -> tuple[float, float]:
     """Electric energy of the scattered and of the total field, sampled at the tetrahedron centroids."""
     fld.set_field_vector()
@@ -4339,15 +4307,12 @@ def scattered_energy(fld, m) -> tuple[float, float]:
     c = nodes[:, tets].mean(axis=1)
     a, b, d = (nodes[:, tets[i]] - nodes[:, tets[0]] for i in (1, 2, 3))
     vol = np.abs(np.einsum("ij,ij->j", a, np.cross(b, d, axis=0))) / 6
-    mapping = np.arange(tets.shape[1], dtype=np.int64)
-    fld._rel = True
-    _interp_known_tets(fld, c[0], c[1], c[2], mapping)
-    e2 = np.abs(fld.Ex) ** 2 + np.abs(fld.Ey) ** 2 + np.abs(fld.Ez) ** 2
-    ws = float(np.nansum(np.real(fld.er) * e2 * vol))
-    fld.set_field_vector()
-    _interp_known_tets(fld, c[0], c[1], c[2], mapping)
-    e2 = np.abs(fld.Ex) ** 2 + np.abs(fld.Ey) ** 2 + np.abs(fld.Ez) ** 2
-    return ws, float(np.nansum(np.real(fld.er) * e2 * vol))
+    _interp_known_tets(fld, c[0], c[1], c[2], np.arange(tets.shape[1], dtype=np.int64))
+    total = np.array([fld.Ex, fld.Ey, fld.Ez])
+    scattered = total - fld.backE(c[0], c[1], c[2], np.ones(tets.shape[1], bool))
+    w = np.real(fld.er) * vol
+    ws, wt = (float(np.nansum(w * np.sum(np.abs(e) ** 2, axis=0))) for e in (scattered, total))
+    return ws, wt
 
 
 THIN_LAYER_RATIO = 0.25       # a dielectric whose smallest extent is below this share of the next one is a layer

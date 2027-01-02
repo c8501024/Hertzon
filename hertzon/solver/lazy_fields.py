@@ -28,7 +28,7 @@ RUN = lambda text, fn: fn(None)  # noqa: E731
 _INDEX = ("tets", "tris", "edges", "tet_to_edge", "tet_to_tri", "tet_to_field", "dofcodes")
 
 
-def solution_arrays(m, fields: list, port_map: list, excite, quad: bool, curved: dict) -> dict:
+def solution_arrays(m, fields: list, port_map: list, excite, quad: bool, curved: dict, dtype=np.complex64) -> dict:
     """What fields_from_solution needs: per frequency k and port n the coefficient vector sol_k_n."""
     mesh = m.mesh
     basis = fields[0].basis
@@ -44,7 +44,7 @@ def solution_arrays(m, fields: list, port_map: list, excite, quad: bool, curved:
         out[f"dur_{k}"] = np.asarray(fld._dur)
         for port in port_map:
             excite(fld, port)
-            out[f"sol_{k}_{port['number']}"] = np.asarray(fld._field).astype(np.complex64)
+            out[f"sol_{k}_{port['number']}"] = np.asarray(fld._field).astype(dtype)
     return out
 
 
