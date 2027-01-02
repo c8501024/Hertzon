@@ -58,8 +58,18 @@ class LossModel:
             P = nodes[:, tets[:, ids]]                                  # (3, 4, T)
             a, b, c = (P[:, i] - P[:, 0] for i in (1, 2, 3))
             vol = np.abs(np.einsum("it,it->t", a, np.cross(b, c, axis=0))) / 6
-            pts = np.einsum("qk,ikt->iqt", _TET, P).reshape(3, -1)      # (3, 4*T), point q of tet t at q*T+t
-            self.vol = {"ids": ids, "pts": pts, "w": np.tile(vol / 4, 4), "map": np.tile(ids, 4)}
+            pts = np.einsum("qk,ikt->iqt", _TET, P)
+            w = np.tile(vol / 4, (4, 1))
+            curved = getattr(fld.basis, "curved", None)
+            if curved is not None and len(curved.tets):       # the true geometry of the curved tetrahedra
+                from .curvilinear import curved_map
+                pos = np.minimum(np.searchsorted(curved.tets, ids), len(curved.tets) - 1)
+                hit = np.flatnonzero(curved.tets[pos] == ids)
+                X, D = curved_map(P[:, :, hit].transpose(2, 1, 0), curved.displacements[pos[hit]], _TET)
+                pts[:, :, hit] = X.transpose(2, 1, 0)
+                w[:, hit] *= np.linalg.det(D).T
+            self.vol = {"ids": ids, "pts": pts.reshape(3, -1), "w": w.ravel(),      # point q of tet t at q*T+t
+                        "map": np.tile(ids, 4)}
         self.surf = []
         for bc in getattr(getattr(m.mw, "bc", None), "boundary_conditions", []) or []:
             if not _is_a(bc, LOSSY_BCS):
@@ -70,23 +80,14 @@ class LossModel:
                 continue
             if not len(tri_ids):
                 continue
-            T = nodes[:, np.asarray(m.mesh.tris, np.int64)[:, tri_ids]]   # (3, 3, F)
-            n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0], axis=0)
-            area = np.linalg.norm(n, axis=0) / 2
-            n = n / np.maximum(2 * area, 1e-300)
-            pts = np.einsum("qk,ikf->iqf", _TRI, T).reshape(3, -1)       # point q of face f at q*F+f
-            w = np.outer(_TRI_W, area).ravel()
-            nrm = np.repeat(n[:, None, :], len(_TRI), axis=1).reshape(3, -1)
-            if _is_a(bc, TWO_SIDED_BCS):
-                # a thin conductor has its own field on each side (EMerge splits the DoFs of the sheet) and the
-                # same surface impedance on both: its loss is the sum of the two sides. A point on the sheet
-                # interpolated in whichever tetrahedron contains it saw one side only, about half the loss.
-                for tet in _side_tets(m, tri_ids):
-                    self.surf.append({"bc": bc, "pts": _nudge(pts, nodes, tets, tet), "w": w, "n": nrm,
-                                      "map": np.tile(tet, len(_TRI))})
-            else:
-                # one-sided impedance: the tangential E is continuous through the face, either tetrahedron does
-                self.surf.append({"bc": bc, "pts": pts, "w": w, "n": nrm, "map": None})
+            pts, w, nrm = _face_points(m, fld.basis, tri_ids)
+            # a thin conductor has its own field on each side (EMerge splits the DoFs of the sheet) and the same
+            # surface impedance on both: its loss is the sum of the two sides. A point on the sheet interpolated in
+            # whichever tetrahedron contains it saw one side only, about half the loss. Through the face of a
+            # one-sided impedance the tangential E is continuous, either side does.
+            for tet in _side_tets(m, tri_ids)[:2 if _is_a(bc, TWO_SIDED_BCS) else 1]:
+                self.surf.append({"bc": bc, "pts": _nudge(pts, nodes, tets, tet), "w": w, "n": nrm,
+                                  "map": np.tile(tet, len(_TRI))})
 
     @property
     def empty(self) -> bool:
@@ -126,6 +127,26 @@ def _lossy_tets(fld, conductor_limit: float = SURFACE_IMPEDANCE_LIMIT) -> np.nda
         out |= sig > 0
         out &= ~(sig > conductor_limit)
     return out
+
+
+def _face_points(m, basis, tri_ids) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Quadrature points (3, q*F), weights (with the area) and unit normals of mesh triangles, point q of face f at
+    q*F+f. On curved elements they follow the true surface: with the normal of the flat triangle a part of the
+    normal field, which is far larger on a good conductor, counted as tangential field."""
+    nodes, tris = np.asarray(m.mesh.nodes, float), np.asarray(m.mesh.tris, np.int64)[:, tri_ids]
+    if getattr(basis, "curved", None) is not None:
+        nodes, tris = basis.face_geometry(tri_ids)
+    if tris.shape[0] == 6:
+        from emerge._emerge.curvature import tri6_map
+        pts, t = tri6_map(nodes, tris, _TRI.T[:, :, None])                # (3, q, F), tangents (3, 2, q, F)
+        n = np.cross(t[:, 0], t[:, 1], axis=0)
+    else:
+        T = nodes[:, tris]                                                # (3, 3, F)
+        pts = np.einsum("qk,ikf->iqf", _TRI, T)
+        n = np.repeat(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0], axis=0)[:, None, :], len(_TRI), axis=1)
+    area = np.linalg.norm(n, axis=0) / 2                                  # (q, F)
+    nrm = n / np.maximum(2 * area, 1e-300)
+    return pts.reshape(3, -1), (_TRI_W[:, None] * area).ravel(), nrm.reshape(3, -1)
 
 
 def _side_tets(m, tri_ids) -> list[np.ndarray]:

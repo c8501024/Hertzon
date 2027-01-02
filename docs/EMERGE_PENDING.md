@@ -30,3 +30,7 @@ feature) in its own PR and move the entry to "Done" below.
 | Curved (isoparametric) elements, `Settings.mw_curved_elements` (FennisRobert/EMerge#77) | `emerge_patches.apply_curved`, the element matrices in `curvilinear.py`, `ned2_kernels.py` | `hertzon` branch `e03a085` |
 | Parallel removal of the PEC rows and columns (FennisRobert/EMerge#78) | `fast_assembly.submatrix` and its source patch of `SolveRoutine.solve` | `hertzon` branch `e03a085` |
 | Far field with symmetry planes: the radiated power is not scaled (FennisRobert/EMerge#75) | Feature enabled: `farfield_post` mirrors the stored surface at symmetry planes with the same scaling (Hertzon does not call EMerge's `farfield(syms=...)`) | `main` `0a607f2` |
+| Curved elements also on thin conductors, impedance boundaries and the faces of wave ports | `curved_ports.py`, `emerge_patches.apply_port_straight_faces` | 3.1.0 |
+| Thin curved walls keep their round faces (FennisRobert/EMerge#124) | `emerge_patches.apply_curved_conductors` | `hertzon` branch `bc2ce63`, `main` 3.1.1 |
+| Error estimate that sees the current as well as the charge (FennisRobert/EMerge#123) | – | `hertzon` branch `bc2ce63`, `main` 3.1.1 |
+| Port modes followed to the lowest frequency of a wide sweep (FennisRobert/EMerge#122) | – | `hertzon` branch `bc2ce63`, `main` 3.1.1 |

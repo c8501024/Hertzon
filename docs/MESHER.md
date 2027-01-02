@@ -24,6 +24,7 @@ them. EMerge solves on the result as usual.
 ## Contents
 
 - [Refinement methods](#refinement-methods)
+- [Error estimate](#error-estimate)
 - [Why local Delaunay refinement](#why-local-delaunay-refinement)
 - [Algorithm](#algorithm)
 - [Robustness](#robustness)
@@ -56,7 +57,37 @@ fails, Hertzon re-meshes that pass with gmsh and writes a warning to the log. Ol
 (`Local (Delaunay, experimental)`, `Zone (experimental)`, `Remesh`) are mapped to the current names on
 load (`hertzon/model/schema.py`).
 
-The rest of this page describes hzmesh, the curved elements and the measurements made with them.
+The rest of this page describes the error estimate, hzmesh, the curved elements and the measurements made with them.
+
+## Error estimate
+
+The field of a pass fulfils Maxwell's equations only for the functions of its elements. The estimate asks for every
+function of the next order that the elements do not have how much energy it would take out of the error,
+½ |R(ψ)|² / a(ψ, ψ), with the residual R and the energy a of the function. This is the hierarchical estimate of Deuflhard,
+Leinen and Yserentant (1989), for edge elements Beck, Hiptmair, Hoppe and Wohlmuth (2000). Potentials give the electric part
+of the error (charge, mostly at the edges of metal), vector potentials the magnetic part (current). The materials enter with
+their full tensors, and no element size has to be chosen, so the flat tetrahedra of a thin substrate and those of a PML count
+as they are. All excitations are added.
+
+Then the larger part is refined first. The error of an S-parameter is the magnetic minus the electric energy of the error
+field, and in a resonator the two nearly cancel: too much capacitance and too little inductance give almost the right
+frequency by accident. What bounds the error is the larger of the two. So both parts are weighted with the eighth power of
+their share of the larger one. Equal parts count the same, and of two that differ by a factor of 1.5 the larger one counts 25
+times as much.
+
+The estimate is part of EMerge since 3.1.1 (`compute_balanced_estimate` in `adaptive_mesh.py`, kernel
+`emr/src/microwave/residual_estimate.rs`). Hertzon 0.5.7 and earlier used an estimate of EMerge that, because of a missing
+division by the volume, only saw the charge. The solution of each mesh was right, but narrow lines were refined too little and
+filters ended too high in frequency. EMerge 3.1.0 repaired this with a residual indicator (FERRET-1). Distance from Hertzon's
+planar method of moments with the same sheets, in MHz, at the same number of unknowns:
+
+| Model | Unknowns | 0.5.7 | FERRET-1 | now |
+|---|---|---|---|---|
+| Patch on 0.1 mm | 218,000 | +3.1 | +1.0 | −1.2 |
+| Patch on 0.25 mm | 220,000 | +2.5 | +1.9 | −1.3 |
+| Hairpin filter | 230,000 | +44.5 | +25.0 | +1.2 |
+| Edge-coupled filter on 0.508 mm | 615,000 | +7.3 | −7.5 | +4.5 |
+| Stepped low-pass | 215,000 | +91.1 | +38.3 | +30.6 |
 
 ## Why local Delaunay refinement
 
@@ -157,10 +188,9 @@ not the mesh's distance from the geometry.
 
 ![Sphere: CAD, mesh with curved tets, surface current](screenshots/mesher_curved_sphere.png)
 
-Tets on curved surfaces therefore get quadratic edges (isoparametric, 10 nodes). Since
-FennisRobert/EMerge#77 this is part of EMerge (`Settings.mw_curved_elements`), and Hertzon uses EMerge's
-version instead of its own former kernels, with the same results and meshes on the benchmark models (see
-[EMERGE_INTEGRATION.md](EMERGE_INTEGRATION.md)). The method:
+Tets on curved surfaces therefore get quadratic edges (isoparametric, 10 nodes). Since version 3.1.0 this is
+part of EMerge (`Settings.higher_order_elements`, see [EMERGE_INTEGRATION.md](EMERGE_INTEGRATION.md)). The
+method:
 
 - The midpoint of every mesh edge on a curved CAD surface or curve is moved onto the real geometry
   (displacement d_e).
@@ -172,10 +202,13 @@ version instead of its own former kernels, with the same results and meshes on t
 - The basis functions therefore stay unchanged; only the element matrices of the curved tets differ.
 - Conforming: a face without a curved edge stays exactly flat and keeps its tangential trace. Every
   tet that contains a curved edge is curved itself and uses the same displacement for that edge.
-- Curved are PEC, metal (finite conductivity), symmetry and material faces. Straight stay faces with
-  their own surface integrals: ports, absorbers, impedance and RLC boundaries, thin conductors and
-  periodic boundaries. A curved face that touches a port stays straight too, otherwise the straight port
-  mode would see a curved line behind it, i.e. an impedance step (coax, circular waveguide).
+- Curved are all faces where the field sees the exact shape: PEC, metal (finite conductivity), thin conductors,
+  impedance and symmetry boundaries, material faces and wave ports, whose modes are solved on the curved triangles.
+  Straight stay the faces whose boundary condition is defined on flat facets: lumped ports and RLC elements,
+  absorbing boundaries, incident plane waves, periodic boundaries and Floquet ports, with the edges they share with
+  other faces.
+- An edge whose curvature would distort a tet too much (det D below 0.3) is straightened step by step. The tets
+  inside conductors, which the assembly leaves out, do not count for this: a thin PEC wall keeps its round faces.
 - Hertzon uses the same curved map (`hertzon/solver/curvilinear.py`) to draw the mesh and to map the
   fields of the curved tets in the field plots.
 - Setting: Setup > Options > **Curved elements on curved surfaces** (default on).
@@ -293,9 +326,6 @@ the exact predicates lose their guarantees and Linux and Windows meshes differ.
 
 ## Known limitations
 
-- Curved port faces are not implemented: the 2D mode solver and the port integrals would need to
-  work curved as well. Coax and circular waveguide ports keep straight elements on the adjacent
-  conductor faces.
 - Faceted primitives (NumberOfSegments or NumberOfVertices > 0) are flat and get no curved
   elements. Use the true geometry (value 0) for round bodies.
 - With many CAD faces, writing the mesh back to gmsh takes longer (one call per face and curve):
@@ -305,5 +335,6 @@ the exact predicates lose their guarantees and Linux and Windows meshes differ.
 - With hzmesh a few tets with 3-8 degree dihedral angles can remain. They almost all come from the gmsh
   start mesh in thin substrates; removing them would mean moving old nodes, so the meshes would no
   longer be strictly nested.
-- The error estimate and marking come from EMerge. The slow convergence of the patch (S11 still
-  drifts at 20-40k tets) belongs to the problem; Remesh only hides the drift behind its noise.
+- A small Delta S does not prove that the result is right: it only says that the last pass changed little. Resonances of
+  narrow lines still move slowly when the passes look converged. For such filters use a smaller Maximum Delta S or more
+  Minimum Converged Passes.

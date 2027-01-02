@@ -1,7 +1,7 @@
 """Curved elements on a thin PEC wall (#476 follow-up): a balun sleeve 1 mm thick around a dipole. EMerge
 straightens curved edges until every curved tetrahedron stays valid; it also checked the flat tetrahedra inside
 the PEC wall, which the assembly leaves out, and straightened the sleeve faces to nearly the polygon (28 of 370
-edges curved on the sleeve of a coax-fed V-dipole). The check now skips the conductor tetrahedra."""
+edges curved on the sleeve of a coax-fed V-dipole). The check skips the conductor tetrahedra."""
 import sys
 from pathlib import Path
 
@@ -75,13 +75,11 @@ def test_thin_pec_sleeve_keeps_its_curved_edges(tmp_path):
 
 
 def test_generate_mesh_keeps_the_curved_edges_of_the_solve(tmp_path):
-    """'Generate Mesh' saves the initial mesh before any assembly: the conductor tetrahedra were not known yet,
-    so the mesh plot showed the sleeve straightened again (triangles beside the round CAD faces)."""
+    """'Generate Mesh' saves the initial mesh before any assembly: the mesh plot showed the sleeve straightened
+    again (triangles beside the round CAD faces)."""
     em = pytest.importorskip("emerge")
     from hertzon.solver import bridge as B
-    from hertzon.solver import emerge_patches as EP
     p, d, st = _sleeve_dipole()
-    EP._CONDUCTOR_TETS.clear()
     b = B.Bridge(p, d, st, tmp_path / "out")
     with em.Simulation(f"meshonly_{tmp_path.name}", save_file=False) as m:
         b.prepare(m)

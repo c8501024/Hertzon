@@ -146,15 +146,16 @@ factorization); only those that the basis cannot reach are factorized. 30–48 %
 **Proposal:** compare with EMerge's `run_adaptive_sweep` (AAA) before deciding whether this goes upstream
 or Hertzon switches to it.
 
-### Error estimate with many excitations
+### Error estimate of the adaptive passes
 
-EMerge 3 computes the error estimate in Rust (`emr.adaptive_mesh.compute_error_single`), in parallel over
-the tetrahedra, and calls it once per excitation. Rotman lens, pass 3 (35872 tetrahedra, 11 excitations):
-2.5 s with 4 threads, 7.9 s with `RAYON_NUM_THREADS=1` (3.1×). The time grows linearly with the number of
-excitations (about 6 µs per tetrahedron and excitation on one core, the same on the 2-port microstrip), and
-it is about 9 % of the Rotman run time. Hertzon's former parallel kernel for EMerge 2.8.9 also evaluated all
-excitations in one pass over the tetrahedra (geometry and neighbour data once).
-**Proposal (low priority):** a multi-excitation variant of `compute_error_single`; nothing to keep in Hertzon.
+Until EMerge 3.0.10 the estimate evaluated the field with basis functions that were not divided by the tet volume (since
+commit `487714c`, 21 August 2026). The current terms were negligible, so only the charge counted, and the jumps over many
+faces added the two sides instead of subtracting them. In November 2026 this was noted here as a detail without effect,
+because dividing by the volume alone made the meshes of four models worse. That was wrong: narrow lines were refined too
+little, a hairpin filter ended 35 MHz too high and a low-pass 44 MHz. EMerge 3.1.0 repaired it with a new residual indicator
+(FERRET-1). Hertzon uses an estimate of its own that is part of EMerge, [described in MESHER.md](MESHER.md#error-estimate):
+it is as good as FERRET-1 or better on all benchmark models and needs about a third of the tetrahedra for edge-coupled and
+hairpin filters. All excitations are evaluated in one call, in parallel over the tetrahedra.
 
 ### Robustness only (no effect unless something fails)
 
@@ -162,28 +163,6 @@ excitations in one pass over the tetrahedra (geometry and neighbour data once).
   curvature based sizing.
 - `apply_port_field_lookup`: a sample of a port integral outside the tetrahedra next to the port is looked up in
   the whole mesh instead of counting as zero field. **Proposal:** the same fallback in `interpolate_Ef`.
-- `apply_curved_conductors`: the validity check of the curved elements (det D >= 0.3) skips the tetrahedra inside
-  conductors, which the assembly removes; they still get the curved edges for the plots. A thin PEC wall (1 mm
-  balun sleeve with 6 mm edges) otherwise straightened the curved edges of its faces to nearly the polygon.
-  **Proposal:** pass `conductor_tets` from `apply_curved` to `curved_data` upstream.
-- `apply_port_straight_faces`: `spread_tags` returns no faces, so only the faces of wave ports themselves stay
-  straight (they are in `exclude_tags`), not every curved face connected to them. Coax50: S11 -57.2 dB instead of
-  -46.8 dB with the same mesh, S21 phase error 0.07 deg instead of 0.23 deg. Switch off with
-  `HERTZON_EMERGE_NATIVE=port_spread`. **Proposal:** drop the spread rule upstream.
-- `curved_ports.apply` (module `curved_ports.py`): the faces of wave ports (`ModalPort`, `WavePort`) leave
-  `exclude_tags` and are curved like the volume. The 2D mode is solved on the straight triangles with the
-  pulled-back materials of the curved ones (eps_t K, the 1/mu block det D^-1 W D^-T, eps_z det, 1/(mu_z det), with
-  K = det D D^-1 D^-T, averaged per triangle), so beta and the mode are those of the curved face. The mode
-  functions return K^1/2 e (E-like) and K^-1/2 h (H-like) on the straight triangles, which makes the power
-  normalization, kappa, the dense port term, the excitation (`get_Uinc`) and the S-parameter projection exact
-  integrals over the curved face; line integrals (voltage, `terminals.line_voltage`) use the pulled-back fields.
-  The Robin term (`system_pattern.assemble_robin_bc`) is assembled with K at every quadrature point; with K
-  averaged per triangle it disagrees with the excitation by about 0.1 %. The conductor tetrahedra are found
-  before the port solve so that the port face and the volume get the same curved edges. Coax50 after two passes:
-  Z0 49.94/50.05 Ohm (line 50.05, flat port 50.54/50.62), S11 -61.5 dB (flat port with curved walls -57.2 dB);
-  semicircular waveguide: beta 142.746 (analytic 142.774, flat 141.847). Switch off with
-  `HERTZON_EMERGE_NATIVE=curved_ports`. **Proposal:** the metric as a material/weight argument of the 2D port
-  element and of `robinbc` upstream, instead of the per-triangle average and the Python Robin term.
 
 ## Removed
 
@@ -194,6 +173,16 @@ excitations in one pass over the tetrahedra (geometry and neighbour data once).
   twice as fast again.
 - The curved elements (`emerge_patches.apply_curved`, the element matrices in `curvilinear.py`,
   `ned2_kernels.py`): developed in Hertzon and moved to EMerge's `hertzon` branch with #77. `curvilinear.py` keeps the curved map for the plots.
+  Since EMerge 3.1.0 they are part of EMerge itself (`Settings.higher_order_elements`, geometry in
+  `emerge/_emerge/curvature.py`), with the midpoints of the edges from gmsh or, for refined meshes, projected on the
+  CAD faces.
+- With EMerge 3.1.0: `curved_ports.py` (port modes, excitation and S-parameter integrals on the curved triangles of a
+  wave port) and `emerge_patches.apply_port_straight_faces` (only the port faces themselves stay straight, not every
+  curved face connected to them). EMerge solves the port modes on the curved triangles itself: Coax50 after one pass
+  has a port Z0 of 49.96 Ohm (line 50.05 Ohm).
+- `emerge_patches.apply_curved_conductors` (the tetrahedra inside conductors leave the validity check of the curved
+  elements, so a thin PEC wall keeps its round faces): a fix in EMerge itself, `CurvedGeometry` leaves out the
+  tetrahedra that the assembly leaves out.
 - `bridge._with_conductor_sheets`, which passed conductor sheets to the error estimate like PEC faces.
   It changed nothing: microstrip and hairpin give the same meshes and S-parameters without it (the face
   terms of EMerge's estimate contribute practically nothing, see

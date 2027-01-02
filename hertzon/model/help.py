@@ -102,7 +102,7 @@ HELP: dict[str, str] = {
     "TwoSided": "On (default): a sheet inside the model carries current on both sides, each "
                 "with the surface impedance, and both sides dissipate. Off: one surface impedance for the "
                 "total current of both sides, which overestimates the conductor loss up to 2x (a strip or "
-                "dipole in air). Faces on the outer boundary of the model are always one-sided.",
+                "dipole in air). Faces of solid metal and on the outer boundary of the model are always one-sided.",
     "Resistance": "Resistance (Ohm, or Ohm/square for an impedance boundary).",
     "Reactance": "Reactance (Ohm/square).",
     "UseResistance": "Include a resistor in the lumped RLC.",
@@ -185,7 +185,8 @@ HELP: dict[str, str] = {
     "LambdaTarget": "Initial element size as a fraction of the wavelength (default: 0.1 / 0.3333 / 0.6667 "
                     "for Zero / First / Second Order).",
     "UseFreeSpaceLambda": "Use the free-space wavelength instead of the wavelength in the material.",
-    "PercentRefinement": "Target growth of the number of tetrahedra per adaptive pass (%).",
+    "PercentRefinement": "Target growth of the number of tetrahedra per adaptive pass (%). Those inside solid copper "
+                         "and other metals are not solved and do not count.",
     "MaximumRefinement": "Upper limit of the number of tetrahedra.",
     "MinimumPasses": "Minimum number of adaptive passes before convergence is accepted (at least 2).",
     "MinimumConvergedPasses": "Number of consecutive converged passes required.",
@@ -205,7 +206,7 @@ HELP: dict[str, str] = {
     "EnforceRefinementPercent": "Adjust the refinement until the target percentage is reached.",
     "ConvergePortZo": "On (default): the characteristic impedance (Zo) of TEM wave ports, and in a terminal solution the terminal voltages of the port modes, are converged on a refined 2D mesh of the port face, to the Wave port Zo tolerance. Off: they come from the coarse port face that the 3D mesh leaves, which is 5 to 12 % off on thin or narrow lines. The S-parameters normalized to the port mode are the same either way; Zo enters the Touchstone reference, renormalization, terminal and mixed-mode S-parameters and the reports.",
     "PortZoTolerance": "Accuracy of the characteristic impedance (Zo) of wave ports, in percent. Zo is converged on a refined 2D mesh of the port face (the 3D mesh and the S-parameters normalized to the port mode stay the same) until it changes less than this between two refinement steps, and the correction is checked over the frequency range of the sweep to the same accuracy. Smaller values cost a little more time on the first run; the converged port face is kept with the results (folder port_zo) and reused by later runs of the same port.",
-    "CurvedElements": "Tetrahedra at curved metal and material surfaces (cylinders, spheres, splines) get curved edges that follow the true geometry instead of flat facets. Removes the faceting error, so round posts, rods and dielectric resonators converge with far fewer elements. Applies to PEC, finite-conductivity metal, symmetry and material surfaces, also where they meet a radiation boundary or a lumped port. Curved surfaces connected to a wave port stay flat, so the line behind the port matches the port mode; radiation, impedance, lumped and thin-conductor faces themselves stay flat. Faceted primitives (NumberOfSegments/NumberOfVertices > 0) are flat by definition. Switch off only to compare with the plain flat-faceted mesh.",
+    "CurvedElements": "Tetrahedra at curved metal and material surfaces (cylinders, spheres, splines) get curved edges that follow the true geometry instead of flat facets. Removes the faceting error, so round posts, rods and dielectric resonators converge with far fewer elements. Applies to PEC, finite-conductivity metal, thin conductors, impedance, symmetry and material surfaces, and to wave ports, whose modes are solved on the curved faces. Radiation boundaries, lumped ports, RLC elements and periodic boundaries themselves stay flat. Faceted primitives (NumberOfSegments/NumberOfVertices > 0) are flat by definition. Switch off only to compare with the plain flat-faceted mesh.",
     "RefinementMethod": "hzAURA (EMerge), the default: EMerge's AURA local refinement with Hertzon's cavity re-meshing, the worst elements are bisected along their longest edge and the new elements are improved by flips and smoothing; where a new node on a curved surface cannot be moved onto it that way, the elements around it are re-meshed (Delaunay cavity) so the surface stays exact; old nodes never move (nested meshes, no gmsh run per pass). Local (Delaunay): local, the mesh is refined in place by local Delaunay point insertion around the worst elements; everything else stays exactly the same (nested meshes, no re-meshing noise, no gmsh run per pass). Remesh (slow): re-mesh the whole model each pass with gmsh. Remesh (stable, experimental): re-mesh, but every region keeps its current element size and only the worst elements are halved (nearly nested meshes, smoother convergence; test option).",
     "SaveFields": "Store fields for field plots (needs disk space). In a sweep (Discrete or Fast): the fields at "
                   "every frequency, needed for far fields, gain patterns and antenna parameters over frequency; "

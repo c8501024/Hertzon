@@ -24,7 +24,7 @@ It is the middle level of Hertzon's multi-fidelity design:
 
 ![The same filter as a circuit, with Planar MoM and with 3D FEM](screenshots/multi_fidelity.png)
 *A 5 GHz edge-coupled filter on all three levels, four CPU cores. 3 dB band: circuit 4.780 to 5.201 GHz, Planar MoM
-(board as drawn) 4.787 to 5.140 GHz, 3D FEM (6 passes) 4.783 to 5.145 GHz.*
+(board as drawn) 4.787 to 5.140 GHz, 3D FEM (5 passes) 4.778 to 5.140 GHz.*
 
 **Status:** experimental, in Hertzon since 0.4.22 as the solution type *Planar MoM*, with boards as drawn since 0.5.0 and as the
 default since 0.5.2, which also reads several layers. It also runs as a Python package and from the command line.
@@ -39,10 +39,10 @@ adaptive meshing.
 
 | Antenna on 1.6 mm FR4 | Planar MoM | 3D FEM (ΔS 0.02) | Resonance in GHz: MoM / FEM / fine FEM | Radiation efficiency at 2.45 GHz in %: MoM / FEM / fine FEM |
 |---|---|---|---|---|
-| Patch, board 40 × 40 mm | 1.3 s | 46 s | 2.439 / 2.432 / 2.435 | 54.1 / 52.4 / 52.4 |
-| Patch, board 60 × 60 mm | 1.2 s | 45 s | 2.473 / 2.466 / 2.469 | 47.1 / 46.8 / 47.0 |
-| Patch, substrate 40 × 40 mm on a ground of 60 × 60 mm | 1.4 s | 54 s | 2.475 / 2.467 / 2.470 | 48.4 / 47.8 / 48.2 |
-| Inverted-F antenna 1 mm from the edge (example `PlanarInvertedF_2G4`) | 1.0 s | 22 s | 2.444 / 2.454 / 2.450 | 89.2 / 90.3 / 90.3 |
+| Patch, board 40 × 40 mm | 1.3 s | 37 s | 2.439 / 2.430 / 2.435 | 54.1 / 53.1 / 52.4 |
+| Patch, board 60 × 60 mm | 1.2 s | 54 s | 2.473 / 2.466 / 2.469 | 47.1 / 47.0 / 47.0 |
+| Patch, substrate 40 × 40 mm on a ground of 60 × 60 mm | 1.4 s | 45 s | 2.475 / 2.467 / 2.470 | 48.4 / 48.0 / 48.2 |
+| Inverted-F antenna 1 mm from the edge (example `PlanarInvertedF_2G4`) | 1.0 s | 29 s | 2.444 / 2.447 / 2.450 | 89.2 / 90.4 / 90.3 |
 
 *Fine FEM* is a mesh refined far beyond the usual convergence, 87,000 to 126,000 tetrahedra. Against it, |S11| of the MoM
 is within 0.06 over the whole band. The far field lies within 2 % of its peak from that of the 3D FEM in every direction, also
@@ -70,11 +70,11 @@ with its 8 vias. With 65 vias along the edges of the ground it has 17,700 and ta
 
 | Layout | Planar MoM, as drawn | Planar MoM, infinite board | 3D FEM | Result: as drawn / infinite / 3D FEM |
 |---|---|---|---|---|
-| Edge-coupled filter, 0.508 mm | 4 s | 4 s | 7 min 15 s | 3 dB band 4.787 to 5.140 / 4.772 to 5.107 / 4.783 to 5.145 GHz |
-| Hairpin filter, 0.508 mm | 1.4 s | 4 s | 6 min 32 s | 3 dB band 2.351 to 2.632 / 2.362 to 2.616 / 2.393 to 2.700 GHz |
-| Patch antenna, 0.25 mm FR4 | 3 s | 4 s | 1 min 51 s | resonance 2.548 / 2.547 / 2.546 GHz |
+| Edge-coupled filter, 0.508 mm | 4 s | 4 s | 6 min 16 s | 3 dB band 4.787 to 5.140 / 4.772 to 5.107 / 4.778 to 5.140 GHz |
+| Hairpin filter, 0.508 mm | 1.4 s | 4 s | 1 min 21 s | 3 dB band 2.351 to 2.632 / 2.362 to 2.616 / 2.356 to 2.677 GHz |
+| Patch antenna, 0.25 mm FR4 | 3 s | 4 s | 1 min 32 s | resonance 2.548 / 2.547 / 2.542 GHz |
 | Patch antenna, 0.1 mm FR4 | 2 s | 10 min 28 s | 2 min 36 s | resonance 2.434 / 2.443 / 2.425 GHz |
-| 1×4 patch array with feed network (example `PlanarPatchArray_10G`) | 15 s | 4 s | 4 min 16 s | resonance 9.98 / 9.99 / 9.98 GHz, gain 13.2 / 13.5 / 13.2 dBi |
+| 1×4 patch array with feed network (example `PlanarPatchArray_10G`) | 15 s | 4 s | 2 min 26 s | resonance 9.98 / 9.99 / 9.96 GHz, gain 13.2 / 13.5 / 13.1 dBi |
 
 On one dielectric layer *As drawn* is the closer model. On small boards it is as fast as the infinite board or faster, on boards of
 several wavelengths it takes longer. The insertion loss of the edge-coupled filter is 1.8 / 1.9 / 1.8 dB, that of the
@@ -95,10 +95,9 @@ of several wavelengths has much substrate to mesh, so the infinite board is the 
 last feed. This feed radiates from its thick board: as drawn all S-parameters are within 0.11 of the 3D FEM, which needs
 1 min 47 s, on the infinite board within 0.32.
 
-The 3D FEM of both filters ended at the memory limit of the computer (15 GB), at ΔS 0.03 and 0.06. A finer 3D FEM mesh
-puts the band of the hairpin filter at 2.374 to 2.676 GHz, closer to the MoM (dots below). The mesh level *Accurate* refines
-along narrow slots between conductors. It moves the band edges of the two filters as drawn by 0.1 to 0.2 % and takes two
-to three times as long.
+The 3D FEM of the edge-coupled filter converged in 5 passes (ΔS 0.007), that of the hairpin filter in 4 passes (ΔS 0.04). With 8
+passes its band is 2.356 to 2.661 GHz, closer to the MoM (dots below). The mesh level *Accurate* refines along narrow slots
+between conductors. It moves the band edges of the two filters as drawn by 0.1 to 0.2 % and takes two to three times as long.
 
 ![Hairpin filter: Planar MoM and 3D FEM](screenshots/mom_hairpin.png)
 

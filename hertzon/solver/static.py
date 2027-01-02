@@ -238,6 +238,7 @@ class StaticBridge(Bridge):
         os.environ["RAYON_NUM_THREADS"] = str(threads)
         info(f"Using {threads} core(s)")
         self.activate_physics(m)
+        m.settings.higher_order_elements = False        # the static solvers use straight elements
         self.probe()
         self.set_contrast()
         self.build_model()
