@@ -1140,8 +1140,8 @@ analysis solves each cross-section (about 10 s each on a desktop) and caches it;
    schematic), the tee junctions and the two power ports as **Lumped Ports** on the board edge. Every
    dimension is a design variable named after its part (`MS1_W`, `MS2_L`, `MSO1_L`, `Sub1_H`, ...), and the
    setup has the sweep of the circuit (interpolating).
-2. **Simulation > Analyze All** (F5). On a 4-core computer the adaptive passes converge after 7 passes with
-   about 20 000 tetrahedra, and the interpolating sweep needs 17 solutions; together about a minute.
+2. **Simulation > Analyze All** (F5). On a 4-core computer the adaptive passes converge after 5 passes with
+   about 19 000 tetrahedra, and the interpolating sweep needs 17 solutions; together about a minute.
 3. **Results > Create Modal Solution Data Report > Rectangular Plot** (or right-click *Results*):
    `dB(S(1,1))` and `dB(S(2,1))`, the same report as for the circuit.
 
@@ -1576,12 +1576,12 @@ alone before you put sixteen of it into one solve.
 
 **Analyze** it (adaptive at 10 GHz to Delta S 0.04, interpolating sweep 9 to 11 GHz). Even without feed lines
 this model is large: on a 4-core computer with 13.4 GB of free memory the memory guard stops the refinement after
-9 passes (98,569 tetrahedra, 8 minutes, 10.9 GB peak) at Delta S 0.086, and the Message Manager says so. One
-element alone converges at about 17,000 tetrahedra; sixteen of them need about 200,000 and more than 20 GB. Here
-the result is still usable, and you check that rather than assume it: the elements are matched to −23 to −34 dB
-at 10 GHz and resonate at 9.98 GHz, against 10.04 GHz for the converged single element. With more memory the
+10 passes (129,601 tetrahedra, 13 minutes, 10.5 GB peak) at Delta S 0.049, and the Message Manager says so. One
+element alone converges at about 17,000 tetrahedra; sixteen of them need about 200,000 and about 16 GB. Here
+the result is still usable, and you check that rather than assume it: the elements are matched to −29 to −36 dB
+at 10 GHz and resonate at 10.01 GHz, against 10.04 GHz for the converged single element. With more memory the
 same project converges as it is. Its 16-port solution holds the
-coupling between all elements: the report *Coupling to element 6* shows −18.8 dB to the next patch in the
+coupling between all elements: the report *Coupling to element 6* shows −18.7 dB to the next patch in the
 H-plane and −20.2 dB in the E-plane at 10 GHz.
 
 ### 17.2 The feed network as a circuit
@@ -1710,7 +1710,7 @@ pattern does not follow the sliders in a planar design: analyze again for it.
 
 `Array1x4_FEM` is a copy of the design with the solution type **Modal**, **Auto Open** and an adaptive setup; geometry,
 materials, port and reports are the same. For your own design: **Copy Design** in the Project menu, then
-change the Solution Type of the copy and add a setup. **Analyze** needs 12 adaptive passes, 111,530 tetrahedra and about 8.8 GB of memory.
+change the Solution Type of the copy and add a setup. **Analyze** needs 10 adaptive passes, 64,817 tetrahedra and about 5.2 GB of memory.
 
 Planar MoM can also solve the array with its real board edge: set **Board** in the setup to *As drawn* and analyze again. That takes
 15 s, because the substrate around the metal gets unknowns of its own, about 9,600 in total.
@@ -1720,16 +1720,16 @@ Planar MoM can also solve the array with its real board edge: set **Board** in t
 
 | | Planar MoM, infinite board | Planar MoM, as drawn | 3D FEM |
 |---|---|---|---|
-| Time on 4 cores | 4 s | 15 s | 4 min 16 s |
-| S11 minimum | −42 dB at 9.99 GHz | −22 dB at 9.98 GHz | −17 dB at 9.98 GHz |
-| S11 below −10 dB | 9.81 to 10.15 GHz | 9.78 to 10.16 GHz | 9.76 to 10.16 GHz |
-| Peak gain | 13.5 dBi | 13.2 dBi | 13.2 dBi |
+| Time on 4 cores | 4 s | 15 s | 2 min 26 s |
+| S11 minimum | −42 dB at 9.99 GHz | −22 dB at 9.98 GHz | −16 dB at 9.96 GHz |
+| S11 below −10 dB | 9.81 to 10.15 GHz | 9.78 to 10.16 GHz | 9.74 to 10.14 GHz |
+| Peak gain | 13.5 dBi | 13.2 dBi | 13.1 dBi |
 | Radiation efficiency | 95 % | 94 % | 95 % |
 | First side lobe, H-plane | −11.6 dB | −11.0 dB | −11.2 dB |
 
 Resonance, band and gain agree. As drawn, the MoM also follows the outer side lobes and the field behind the board. On the infinite board
-the pattern ends at the horizon. The depth of the S11 minimum differs most: near a perfect match, a difference of 0.13 in S11 is
-the step from −41 to −17 dB. With the real board edge, 8 mm from the patches and directly at the port, the MoM gets closer (−22 dB).
+the pattern ends at the horizon. The depth of the S11 minimum differs most: near a perfect match, a difference of 0.16 in S11 is
+the step from −42 to −16 dB. With the real board edge, 8 mm from the patches and directly at the port, the MoM gets closer (−22 dB).
 
 For an array the infinite board is the fast way to its dimensions. *As drawn* is the closer model, and on small boards,
 such as single antennas and filters, about as fast ([comparison](PLANAR_MOM.md#compared-with-3d-fem)). Confirm
@@ -1791,19 +1791,19 @@ of the whole board.
 ### 19.4 Check with 3D FEM
 
 `IFA_FEM` is a copy of the design with the solution type **Modal**, **Auto Open** and an adaptive setup with ΔS 0.01 in two passes
-in a row. **Analyze** needs 6 passes and 18,686 tetrahedra. With the more usual ΔS 0.02 it is done after 4
-passes and 22 s.
+in a row. **Analyze** needs 6 passes and 18,631 tetrahedra. With the more usual ΔS 0.02 it is done after 5
+passes and 29 s.
 
 ![Planar MoM and 3D FEM: S11 and efficiency of the inverted-F antenna](tutorial/planar_ifa_fem.png)
 *The same board with both solvers.*
 
 | | Planar MoM, as drawn | 3D FEM |
 |---|---|---|
-| Time on 4 cores | 1.0 s | 47 s |
-| S11 minimum | −32 dB at 2.445 GHz | −40 dB at 2.455 GHz |
-| S11 below −10 dB | 2.30 to 2.59 GHz | 2.32 to 2.61 GHz |
+| Time on 4 cores | 1.0 s | 45 s |
+| S11 minimum | −32 dB at 2.445 GHz | −33 dB at 2.445 GHz |
+| S11 below −10 dB | 2.30 to 2.59 GHz | 2.31 to 2.60 GHz |
 | Peak gain at 2.45 GHz | 2.2 dBi | 2.3 dBi |
-| Radiation efficiency at 2.45 GHz | 89.2 % | 90.1 % |
+| Radiation efficiency at 2.45 GHz | 89.2 % | 90.2 % |
 
 Here both solvers see the same board, so the pattern agrees in every direction, down to the null in the plane of the board, and
 the MoM is good enough for the last step, too. What it leaves out: a housing, a battery or a plastic part next to the antenna.

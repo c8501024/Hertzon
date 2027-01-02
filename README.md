@@ -43,7 +43,7 @@ and back.
 |---|---|---|---|
 | 1. Circuit | Analytic line and junction models | 0.3 s | explore and optimize freely, hundreds of designs |
 | 2. Planar MoM (experimental) | Hertzon's own 2.5D method of moments, [hertzon-mom](https://github.com/c8501024/hertzon-mom) | 4 s | see all coupling between the traces, currents and patterns, tune with sliders |
-| 3. 3D FEM | Adaptive finite elements with the [EMerge](https://github.com/FennisRobert/EMerge) core | 7 min 15 s | confirm the whole structure: board edges, connectors, housings, any 3D shape |
+| 3. 3D FEM | Adaptive finite elements with the [EMerge](https://github.com/FennisRobert/EMerge) core | 6 min 16 s | confirm the whole structure: board edges, connectors, housings, any 3D shape |
 
 The levels work together:
 
@@ -52,12 +52,12 @@ The levels work together:
 * **MoM, then 3D FEM:** for patch antennas and patch-array elements the Design Wizard optimizes with MoM first and
   continues in 3D from that optimum ([Planar MoM](docs/PLANAR_MOM.md)).
 * **Any layered board:** copy the 3D design and set its solution type to *Planar MoM*: a sweep takes seconds
-  ([tutorial](docs/TUTORIAL.md#18-a-patch-array-with-planar-mom): a 1×4 patch array in 4 s instead of 4 min 16 s).
+  ([tutorial](docs/TUTORIAL.md#18-a-patch-array-with-planar-mom): a 1×4 patch array in 4 s instead of 2 min 26 s).
 * **Boards as they are drawn (new in 0.5):** the MoM also takes the real edge of a board, with one or more layers, and a ground of
   any shape.
-  An inverted-F antenna 1 mm from the edge takes one second instead of 22 s with 3D FEM, with the same resonance
-  within 0.4 % and the same efficiency within about 1 point ([tutorial](docs/TUTORIAL.md#19-an-antenna-at-the-board-edge-with-planar-mom)).
-  The filter above is solved this way, too: its band is within 0.1 % of 3D FEM ([comparison](docs/PLANAR_MOM.md#compared-with-3d-fem)).
+  An inverted-F antenna 1 mm from the edge takes one second instead of 29 s with 3D FEM, with the same resonance
+  within 0.3 % and the same efficiency within about 1 point ([tutorial](docs/TUTORIAL.md#19-an-antenna-at-the-board-edge-with-planar-mom)).
+  The filter above is solved this way, too: its band is within 0.2 % of 3D FEM ([comparison](docs/PLANAR_MOM.md#compared-with-3d-fem)).
 
 ## The idea
 
@@ -109,10 +109,10 @@ solver is Hertzon's own.
 >
 > Some solver features were developed in Hertzon and contributed to EMerge: the curved (isoparametric)
 > elements on curved surfaces, hzAURA (AURA with cavity re-meshing, so refined curved surfaces stay exact),
-> the error estimate of the adaptive passes, multi-mode wave ports, the far field of all ports in one pass
-> and the parallel removal of PEC unknowns (in EMerge's `hertzon` branch; EMerge 3.1.0 has curved elements
-> and an error estimate of its own in `main`), as well as the concave-wedge flip for AURA and fixes to port
-> modes, far fields with symmetry planes and the PARDISO interface (in EMerge `main`).
+> multi-mode wave ports, the far field of all ports in one pass and the parallel removal of PEC unknowns (in
+> EMerge's `hertzon` branch; since 3.1.0 EMerge has curved elements of its own in `main`), as well as the error
+> estimate of the adaptive passes, the concave-wedge flip for AURA and fixes to port modes, curved thin
+> conductors, far fields with symmetry planes and the PARDISO interface (in EMerge `main`).
 >
 > **Harmonic balance: circuitRF.** In circuit designs with transistors and diodes, the harmonic balance
 > (gain compression over the drive power, two-tone mixer analysis) is computed by
