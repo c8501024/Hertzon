@@ -16,8 +16,10 @@ from ..model.design import ParametricSetup
 from ..model.expr import freq_text
 from ..solver import tolerance as T
 
-COLUMNS = ["Variable", "Nominal", "Lower", "Upper", "Group", "Moves with group", "Combine", "Kind", "Source"]
+COLUMNS = ["Variable", "Nominal", "Lower", "Upper", "Group", "Moves with group", "Combine", "Kind", "Source",
+           "Std. deviation"]
 KEYS = ["variable", None, "lower", "upper", "group", "direction", "combine", "kind", "source"]
+COMBINE, DEVIATION = 6, 9               # shown for the limits / for Monte Carlo
 CALC_COLUMNS = ["Function", "Calculation", "Solution", "Start", "Stop"]
 CALC_KEYS = ["func", "calc", "solution", "start", "stop"]
 DIRECTIONS = {"+": "Same way", "-": "Opposite way"}
@@ -70,6 +72,14 @@ class ToleranceDialog(QDialog):
         top = QFormLayout()
         self.name = QLineEdit(ps.name)
         top.addRow("Name:", self.name)
+        self.values = {**schema.defaults(schema.TOLERANCE), **schema.defaults(schema.PARAMETRIC), **ps.props}
+        method = next(p for p in schema.TOLERANCE if p.name == "Method")
+        self.method = QComboBox()
+        self.method.addItems(method.choices)
+        self.method.setCurrentText(self.values["Method"])
+        self.method.setToolTip(method.help)
+        self.method.currentTextChanged.connect(self._method_changed)
+        top.addRow("Method:", self.method)
         lay.addLayout(top)
         self.tabs = QTabWidget()
         lay.addWidget(self.tabs)
@@ -85,7 +95,8 @@ class ToleranceDialog(QDialog):
                           "when the traces become wider)",
                        6: f"Include the tolerance in all combinations of the limits (at most {T.MAX_COMBINED} tolerances)",
                        7: "What the variable is (optional)",
-                       8: "Where the limits are from, such as the data sheet of the manufacturer (optional)"}.items():
+                       8: "Where the limits are from, such as the data sheet of the manufacturer (optional)",
+                       9: "Standard deviation of the random values, from the distribution chosen in Options"}.items():
             self.tols.horizontalHeaderItem(c).setToolTip(tip)
         self.tols.setColumnWidth(5, self.tols.horizontalHeader().sectionSizeHint(5) + 12)
         wl.addWidget(self.tols)
@@ -128,10 +139,9 @@ class ToleranceDialog(QDialog):
         self.tabs.addTab(w, "General")
 
         circuit = getattr(des, "kind", "3d") == "circuit"       # no fields and no solver processes of its own
-        props = schema.TOLERANCE + ([] if circuit else schema.PARAMETRIC)
-        self.values = {**schema.defaults(schema.TOLERANCE), **schema.defaults(schema.PARAMETRIC), **ps.props}
+        self.props = [p for p in schema.TOLERANCE if p is not method] + ([] if circuit else schema.PARAMETRIC)
         self.grid = TabbedPropertyGrid(self)
-        self.grid.set(props, self.values, doc.evaluator())
+        self.grid.set(self.props, self.values, doc.evaluator())
         self.grid.changed.connect(lambda *_: self._update())
         self.tabs.addTab(self.grid, "Options")
 
@@ -149,7 +159,7 @@ class ToleranceDialog(QDialog):
         for c in ps.calcs:
             self._add_calc(c)
         self.tols.itemChanged.connect(lambda *_: self._update())
-        self._update()
+        self._method_changed(self.method.currentText())
         self.resize(980, 520)
 
     # ---- rows ----
@@ -184,9 +194,10 @@ class ToleranceDialog(QDialog):
         self.tols.insertRow(r)
         for c, k in ((2, "lower"), (3, "upper"), (4, "group"), (8, "source")):
             self.tols.setItem(r, c, QTableWidgetItem(str(t.get(k, ""))))
-        nominal = QTableWidgetItem()
-        nominal.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-        self.tols.setItem(r, 1, nominal)
+        for c in (1, DEVIATION):
+            it = QTableWidgetItem()
+            it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+            self.tols.setItem(r, c, it)
         self.tols.setItem(r, 6, self._check(str(t.get("combine", "True")) != "False"))
         self._combo(self.tols, r, 0, list(self.variables), t["variable"])
         self._combo(self.tols, r, 5, list(DIRECTIONS.values()), DIRECTIONS.get(t.get("direction", "+"), "Same way"))
@@ -253,6 +264,13 @@ class ToleranceDialog(QDialog):
     def _trial(self) -> ParametricSetup:
         return ParametricSetup(self.name.text().strip(), props=dict(self.values), tolerances=self.tolerances())
 
+    def _method_changed(self, method: str) -> None:
+        self.values["Method"] = method
+        self.grid.set(self.props, self.values, self.doc.evaluator())        # the options of the method
+        self.tols.setColumnHidden(COMBINE, method == "Monte Carlo")
+        self.tols.setColumnHidden(DEVIATION, method != "Monte Carlo")
+        self._update()
+
     def _update(self) -> None:
         if not hasattr(self, "status"):
             return                              # while the window is made
@@ -260,6 +278,7 @@ class ToleranceDialog(QDialog):
         for r in range(self.tols.rowCount()):
             self.tols.item(r, 1).setText(self.variables.get(self._read(self.tols, r, 0), ""))
             self.tols.cellWidget(r, 5).setEnabled(bool(self._read(self.tols, r, 4)))
+            self.tols.item(r, DEVIATION).setText(self._deviation(r))
         self.tols.blockSignals(False)
         try:
             rows, info = T.plan(self._trial(), self.variables, self.doc.evaluator())
@@ -267,7 +286,17 @@ class ToleranceDialog(QDialog):
             self.status.setText(theme.css(f"<span style='color:#c0392b'>{escape(str(e))}</span>"))
             return
         text = f"{len(rows)} analyses." if self.tols.rowCount() else "Add the variables that have a tolerance."
-        self.status.setText(text + (theme.css(f"  <span style='color:#b36b00'>{escape(info['note'])}</span>") if info["note"] else ""))
+        if T.is_monte_carlo(info) and self.tols.rowCount():
+            text = f"{len(rows)} analyses: the nominal design and {T.distribution_text(info)} (Options)."
+        note = info.get("note")
+        self.status.setText(text + (theme.css(f"  <span style='color:#b36b00'>{escape(note)}</span>") if note else ""))
+
+    def _deviation(self, r: int) -> str:
+        t = self.tolerances()[r]
+        try:
+            return T.deviation_text(self._trial(), t, self.variables[t["variable"]], self.doc.evaluator())
+        except (ValueError, KeyError):
+            return ""                           # the message is below the table
 
     def _ok(self) -> None:
         if self._store():
@@ -322,8 +351,22 @@ def influence_rows(table: dict) -> tuple[list[str], list[list[str]]]:
     return header, out
 
 
+def statistics_rows(table: dict) -> tuple[list[str], list[list[str]]]:
+    """Header and rows of the results of a Monte Carlo analysis."""
+    header = ["Result", "Nominal", "Median", "5 %", "95 %", "Lowest", "Highest", "Lowest in", "Highest in", "Samples"]
+    out = []
+    for s in T.statistics(table):
+        out.append([s["calc"], *(_value(s["calc"], s[k]) for k in ("nominal", "median", "5 %", "95 %", "min", "max")),
+                    *("-" if s[k] is None else f"sample {s[k]}" for k in ("min_sample", "max_sample")), str(s["samples"])])
+    return header, out
+
+
+def _value(calc: str, v: float | None) -> str:
+    return "-" if v is None else freq_text(v) if calc.startswith("Frequency of") else f"{v:.4g}"
+
+
 class ToleranceResults(ParametricResults):
-    """Range and influences of every result above the table of the analyses."""
+    """Range and influences, or the statistics of a Monte Carlo analysis, above the table of the analyses."""
 
     def __init__(self, win, name: str, folder, since=None, variables=None):
         super().__init__(win, name, folder, since, variables)
@@ -349,7 +392,12 @@ class ToleranceResults(ParametricResults):
         if not hasattr(self, "scope"):
             return                              # while the window is made
         info = self.t.get("tolerance")
-        header, rows = influence_rows(self.t) if info else ([], [])
+        random = T.is_monte_carlo(info)
+        header, rows = (statistics_rows if random else influence_rows)(self.t) if info else ([], [])
+        if random:                              # the names of the curves in a report
+            for r, row in enumerate(self.t["variations"]):
+                self.table.item(r, 0).setText(f"sample {row['sample']}" if row.get("sample") else "nominal")
+            self.table.resizeColumnToContents(0)
         self.influence.setVisible(bool(rows))
         self.influence.setColumnCount(len(header))
         self.influence.setHorizontalHeaderLabels(header)
@@ -361,9 +409,9 @@ class ToleranceResults(ParametricResults):
         self.scope.setText("\n".join(T.scope_text(info, self.t["variations"])) if info else "")
         lines = [f"{a['calc']}: nominal {self._text(a, 'nominal')}, from {self._text(a, 'min')} ({_levels_text(a['worst']['min'])}) "
                  f"to {self._text(a, 'max')} ({_levels_text(a['worst']['max'])})"
-                 for a in T.assess(self.t) if a["worst"]] if info else []
+                 for a in T.assess(self.t) if a["worst"]] if info and not random else []
         self.summary.setText("\n".join(lines))
 
     @staticmethod
     def _text(a: dict, k: str) -> str:
-        return "-" if a[k] is None else freq_text(a[k]) if a["calc"].startswith("Frequency of") else f"{a[k]:.4g}"
+        return _value(a["calc"], a[k])

@@ -360,6 +360,36 @@ phase that jumps from 180 to -180 degrees has no meaning; plot the curves instea
 The result is no yield and no promise about real boards. Only the variables of the setup change, and everything else is ideal. The range
 covers the analyzed points: when a narrow resonance moves across a frequency, the value there can be lower or higher between the limits.
 
+### Monte Carlo
+
+With many tolerances it is unlikely that all of them are at their limits together. **Method: Monte Carlo** analyzes the nominal design and
+random samples between the limits instead. Groups, results, goals and the kinds of designs are the same as for the limits. The settings are
+in Options:
+
+- **Samples:** 200 by default, 20 to 2000.
+- **Distribution:** your assumption, as a manufacturer guarantees limits and not what happens between them. **Normal** has the limits at
+  3 standard deviations; **Limits at (standard deviations)** changes that, and the table of the tolerances shows the standard deviation of
+  every variable. **Uniform** makes every value between the limits equally likely. Neither has values outside the limits: the normal
+  distribution is cut off there, so its real standard deviation is a little smaller (1.3 % at 3).
+- **Seed:** the same seed gives the same samples again. More samples keep the first ones, and another tolerance does not change those of the
+  others. The random numbers belong to the name of the variable or group: a new name gives new samples.
+
+Both distributions are centred between the limits. With unequal limits, such as 0 and 5 %, the nominal value is not in the middle, and the
+median of the results moves away from the nominal design. The variables of a group share one random number.
+
+The results window lists the nominal value, the median, 5 % and 95 %, the lowest and the highest value of every result, and which samples
+give the last two. The nominal design is not counted as a sample. Failed samples are counted and left out. After a stopped run the samples
+solved so far are shown with their number; below 20 there is no median and no 5 to 95 %.
+
+In a report, **Show: Nominal and range** draws the nominal curve, the median (dotted), the range from 5 to 95 % (dark) and from the lowest to
+the highest value (light). These are taken at every frequency on its own, so no single sample has to follow such a curve. **All curves** draws
+every sample as a thin line, with one entry in the legend. Against a variable (**X axis**) every sample is a point. The title names the
+samples, the distribution and the seed.
+
+The shares describe the samples and not real boards, and there is no yield. The lowest and the highest value spread further with more
+samples; for the worst case use the limits. A circuit takes about 0.1 s per sample, a Planar MoM design some seconds. Planar MoM samples
+that are solved already are used again when you raise the number of samples or continue a stopped run; a circuit is analyzed anew.
+
 ## Tuning
 
 **Simulation › Tuning** (also **Optimization › Derivative Tuning...** or the right-click menu of a setup or

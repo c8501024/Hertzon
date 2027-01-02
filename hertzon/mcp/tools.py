@@ -1956,7 +1956,8 @@ def t_set_tolerance(args):
     commit(ctx, f"tolerance {name}")
     return {"name": name, "created": created, "tolerances": ps.tolerances, "setups": ps.setups, "calcs": ps.calcs,
             "props": ps.props, "analyses": len(rows), "not_varied": info["not_varied"],
-            **({"warning": info["note"]} if info["note"] else {}),
+            **({"warning": info["note"]} if info.get("note") else {}),
+            **({"samples": T.distribution_text(info)} if T.is_monte_carlo(info) else {}),
             "next": "run_simulation(parametric=name), then get_results(parametric=name)"}
 
 
@@ -2579,7 +2580,9 @@ def _study_results(ctx: Ctx, name: str, kind: str, args) -> dict:
         rows = t.get("variations", [])
         if t.get("tolerance"):
             from ..solver import tolerance as T
-            return {"tolerance": name, "setups": t.get("setups"), "analyses": len(rows), "results": T.assess(t),
+            results = T.statistics(t) if T.is_monte_carlo(t["tolerance"]) else T.assess(t)
+            return {"tolerance": name, "method": t["tolerance"].get("method", "Limits"), "setups": t.get("setups"),
+                    "analyses": len(rows), "results": results,
                     "tolerances": t["tolerance"]["tolerances"], "scope": T.scope_text(t["tolerance"], rows),
                     "variations": rows[:n],
                     **({"note": f"first {n} of {len(rows)} variations; raise max_points"} if len(rows) > n else {})}
@@ -3431,9 +3434,12 @@ TOOLS = [
          "of its tolerances, every one alone and all combinations (at most 6 combined). tolerances [{variable, lower, upper (changes "
          "from the nominal value: -10% and 10%, -0.5mil and 0.5mil), group (variables that change together), direction (- : opposite "
          "to the group, a gap when the traces get wider), kind, source (where the limits are from), combine}], setups, calcs "
-         "[{calc, solution, func (Max, Min, Frequency of Min, in Hz ...), start, stop}] and props (MiddleValues). Ask the user for "
-         "the limits, do not assume them. Then run_simulation(parametric=name) and get_results(parametric=name): the range of every "
-         "calc and its value at each limit. It is no yield and no promise about real boards: tell the user the scope it returns.",
+         "[{calc, solution, func (Max, Min, Frequency of Min, in Hz ...), start, stop}] and props (MiddleValues). props Method="
+         "'Monte Carlo' analyzes random samples between the limits instead, for many tolerances at once, where all limits together are "
+         "too pessimistic: Samples, Distribution (Normal or Uniform), LimitSigmas (the limits are at so many standard deviations), "
+         "Seed; its results are median, 5 %, 95 %, lowest and highest. Ask the user for "
+         "the limits and the distribution, do not assume them. Then run_simulation(parametric=name) and get_results(parametric=name): the range of every "
+         "calc and, for the limits, its value at each of them. It is no yield and no promise about real boards: tell the user the scope it returns.",
          _schema({"name": {"type": "string"}, "tolerances": {"type": "array", "items": {"type": "object"}},
                   "setups": {"type": "array", "items": {"type": "string"}},
                   "calcs": {"type": "array", "items": {"type": "object"}}, "props": OBJ}), t_set_tolerance),

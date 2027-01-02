@@ -10,6 +10,9 @@ the GitHub release notes.
   one alone and all combinations. Reports show the nominal curve with the range of all analyses, and a table shows how much every
   tolerance changes the chosen results. Variables such as traces and gaps can change together
   ([docs](docs/CIRCUIT.md#tolerance)). The AI assistants have the tool `set_tolerance`.
+- **Tolerance, method Monte Carlo** (#950): analyzes random samples between the limits, for many tolerances at once. The distribution
+  (normal or uniform), its standard deviation, the number of samples and the seed are settings. Reports show the nominal curve, the
+  median, the range from 5 to 95 % and the lowest and highest value, or every sample ([docs](docs/CIRCUIT.md#monte-carlo)).
 - **Goals in reports:** a rectangular plot can draw the goals of an optimization as limit lines (**Goals**).
 - **Calculations of a parametric setup:** the functions Frequency of Max and Frequency of Min.
 - **Integrated optics, first step:** dielectric waveguides and small components at optical wavelengths, solved with the 3D FEM

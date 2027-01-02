@@ -517,7 +517,7 @@ class ParametricRun:
         plan, tolerance = plan_variations(self.proj, self.des, self.ps)
         self.kind = "Parametric" if tolerance is None else "Tolerance"
         self.rows = [r["variables"] for r in plan]
-        self.levels = [r.get("levels") for r in plan]
+        self.levels = [{k: r[k] for k in ("levels", "sample") if k in r} for r in plan]      # of a tolerance setup
         if not self.rows:
             raise ValueError("The parametric setup has no sweep definition")
         setups = [s for s in self.ps.setups if any(x.name == s for x in self.des.setups)]
@@ -627,6 +627,14 @@ class ParametricRun:
             f"setup(s) {', '.join(self.setups)}")
         if self.table.get("tolerance", {}).get("note"):
             log(self.table["tolerance"]["note"], "warning")
+        from .tolerance import distribution_text, is_monte_carlo
+        if is_monte_carlo(self.table.get("tolerance")):
+            log(f"The nominal design and {distribution_text(self.table['tolerance'])}")
+            if self.circuit:                              # never reused: the samples of another seed would pile up
+                keep = {variation_folder(self.out, texts) for texts in self.rows}
+                for old in (self.out / "variations").glob("v-*"):
+                    if old.name not in keep:
+                        shutil.rmtree(old, ignore_errors=True)
         tasks = []                                        # (row, setup, folder, design path)
         for texts, levels in zip(self.rows, self.levels):
             vid = variation_folder(self.out, texts)
@@ -636,8 +644,7 @@ class ParametricRun:
             path = vfold / "design.hzn"
             p.save(path)
             row = {"id": vid, "variables": texts, "state": {}, "error": {}, "calcs": {}}
-            if levels is not None:
-                row["levels"] = levels
+            row.update(levels)
             self.table["variations"].append(row)
             for s in self.setups:
                 folder = vfold / _safe(s)
