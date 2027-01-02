@@ -261,7 +261,7 @@ with a 2D eigenmode solve and feeds the 3D problem with it.
      **Curved elements** on: the round post is then meshed with curved elements on its true surface.
 2. Select `Setup1` in the tree, then **Simulation > Analysis Setup > Add Frequency Sweep...**:
    Sweep type **Interpolating**, Distribution **Linear Count**, Start `8GHz`, Stop `12GHz`, Count `201`.
-   An interpolating sweep solves only as many frequencies as it needs and fits the rest.
+   An interpolating sweep solves only as many frequencies as it needs and computes the rest from them.
 
 ### 1.5 Solve and look at the results
 
@@ -1141,7 +1141,7 @@ analysis solves each cross-section (about 10 s each on a desktop) and caches it;
    dimension is a design variable named after its part (`MS1_W`, `MS2_L`, `MSO1_L`, `Sub1_H`, ...), and the
    setup has the sweep of the circuit (interpolating).
 2. **Simulation > Analyze All** (F5). On a 4-core computer the adaptive passes converge after 5 passes with
-   about 19 000 tetrahedra, and the interpolating sweep needs 17 solutions; together about a minute.
+   about 19 000 tetrahedra, and the interpolating sweep needs 9 solutions; together about half a minute.
 3. **Results > Create Modal Solution Data Report > Rectangular Plot** (or right-click *Results*):
    `dB(S(1,1))` and `dB(S(2,1))`, the same report as for the circuit.
 
@@ -2260,13 +2260,13 @@ own comes from **Results > Create TDR Report > Rectangular Plot** or **Data Tabl
 * **Auto Open** sizes its air box for the lowest frequency of the sweep. At 0.1 GHz that is a metre on every side. Use **Auto Open -
   Filter** or a fixed padding, or draw the air as in this example.
 
-An interpolating sweep solves only some of these frequencies, 25 to 30 here.
+An interpolating sweep solves only nine of these 200 frequencies and computes the rest from them.
 
 ### 23.3 Tune the launch
 
 `CoaxLaunch` brings a 50 Ω coaxial line from below through the ground plane onto a 50 Ω microstrip on 0.508 mm RO4350B. The variable
 `r_gap` is the radius of the opening in the ground plane around the pin. Right-click **Opening** under Optimization in the project
-tree and choose **Analyze**. It solves four values (about 45 s each, 2 GB of memory), then open *TDR over the Opening*.
+tree and choose **Analyze**. It solves four values (less than half a minute each, 1.5 GB of memory), then open *TDR over the Opening*.
 
 ![TDR of the launch for four openings](tutorial/tdr_launch.png)
 *One curve per opening. The coax comes before 40 ps, the microstrip after 100 ps, the lumped port at its end at 200 ps.*

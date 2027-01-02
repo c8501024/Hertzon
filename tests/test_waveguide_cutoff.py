@@ -64,7 +64,7 @@ def test_port_beta_decays_below_cutoff():
 def test_port_records_follow_the_mode_through_cutoff():
     """Between the solved frequencies gamma^2 goes linearly with f^2 and Zo of a TE mode with omega mu / beta, so a
     sweep shows the square-root branch of gamma and the rise of Zo towards cutoff, the reactive Zo below it;
-    a TM mode goes with beta / (omega eps), TEM impedances and terminal records linearly."""
+    a TM mode goes with beta / (omega eps), TEM impedances and terminal records are interpolated themselves."""
     from hertzon.solver.terminals import interp_records
     kc = np.pi / A_WR90
     k = lambda f: 2 * np.pi * np.asarray(f, float) / B.C0                     # noqa: E731
@@ -83,7 +83,30 @@ def test_port_records_follow_the_mode_through_cutoff():
     assert np.imag(z[0, 0]) > 0 > np.imag(z[0, 1])          # below cutoff: TE inductive, TM capacitive
     g2, z2 = interp_records({f: (r[0][:1], r[1][:1]) for f, r in rec.items()}, x)      # no mode types
     assert g2[:, 0] == pytest.approx(1j * beta(x), rel=1e-9)
-    assert z2[:, 0] == pytest.approx(np.interp(x, fs, np.real(z_te(np.array(fs)))), rel=1e-12)
+    zs = np.real(z_te(np.array(fs)))
+    assert z2[[0, 4], 0] == pytest.approx(zs[[0, 2]], rel=1e-12)        # constant beyond the solved frequencies
+    assert zs[0] > z2[2, 0].real > zs[1] > z2[3, 0].real > zs[2]
+
+
+def test_port_records_of_a_dispersive_line():
+    """Gamma and Zo of a microstrip line with dispersion and losses between nine solved frequencies: a fifth of the
+    error of straight lines between them. A mode that changes between two solved frequencies does not ring."""
+    from hertzon.solver.terminals import interp_records
+    eps = lambda f: 3.66 - 0.81 / (1 + (f / 60e9) ** 1.8)                      # noqa: E731
+    gamma = lambda f: 0.4 * np.sqrt(f / 1e9) + 2j * np.pi * f / B.C0 * np.sqrt(eps(f))       # noqa: E731
+    zo = lambda f: 50.0 * np.sqrt(2.85 / eps(f))                              # noqa: E731
+    fs, x = np.linspace(1e9, 30e9, 9), np.linspace(1e9, 30e9, 233)
+    g, z = interp_records({f: (np.array([gamma(f)]), np.array([zo(f)])) for f in fs}, x)
+    line = np.emath.sqrt(np.interp(x ** 2, fs ** 2, (gamma(fs) ** 2).real)
+                         + 1j * np.interp(x ** 2, fs ** 2, (gamma(fs) ** 2).imag))
+    off = lambda a, b: np.abs(a / b - 1).max()                                # noqa: E731
+    assert off(g[:, 0].imag, gamma(x).imag) < 0.2 * off(line.imag, gamma(x).imag) < 2e-4
+    assert off(g[:, 0].real, gamma(x).real) < 1e-3 < 0.1 < off(line.real, gamma(x).real)
+    assert off(z[:, 0], zo(x)) < 1e-4
+    jump = interp_records({f: (np.array([gamma(f)]), np.array([50.0 if f < 15e9 else 70.0])) for f in fs}, x)[1][:, 0]
+    assert jump.real.min() == 50.0 and jump.real.max() == 70.0 and np.all(np.diff(jump.real) >= 0)
+    gone = interp_records({f: (np.array([gamma(f)]), np.array([50.0 if f < 15e9 else np.nan])) for f in fs}, x)[1]
+    assert gone[0, 0] == 50.0 and np.isnan(gone[-1, 0])
 
 
 def test_scaled_te_mode_takes_its_impedance_from_the_reference_frequency():
@@ -248,6 +271,15 @@ def test_band_cutoffs_are_the_neighbours_of_the_band():
     assert B.band_cutoffs(np.array([14e9, 20e9]), [a, b, c, d]) == (b, c, d)     # both ports' TE20 cutoff
     assert B.band_cutoffs(np.array([8e9, 12e9]), [b]) == (b,)
     assert B.band_cutoffs(np.array([8e9, 12e9]), []) == ()
+
+
+def test_cutoffs_outside_of_the_band_up_to_three_times_as_far(monkeypatch):
+    """The curve of an interpolating sweep follows sqrt(f^2 - fc^2) of the modes, also where the band ends before the
+    cutoff fc. The same mode of two ports counts once."""
+    cuts = [2e9, FC, FC * 1.0005, 9e9, 2 * FC, 40e9]
+    monkeypatch.setattr(B, "wave_port_cutoffs",
+                        lambda m, f1, f2: [(fc, ["TE"]) for fc in cuts if f1 <= fc <= f2])
+    assert B.near_cutoffs(None, np.linspace(8e9, 12e9, 21)) == [FC, 2 * FC]
 
 
 def test_cutoff_rows_are_the_rows_of_the_modes():

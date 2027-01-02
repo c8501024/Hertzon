@@ -120,8 +120,8 @@ Legend: **✔** implemented and tested · **◐** implemented with limitations �
 | Function | In Hertzon | Status |
 |---|---|---|
 | Discrete | ✔ |
-| Interpolating (error tolerance, max solutions) | ✔ (rational fit with adaptive validation points; validation points from a reduced basis of the direct solutions, factorized only when its residual is too large) |
-| Fast (ALPS) | ✔ (one centre factorization, LDLᵀ, reduced basis with residual control per point) |
+| Interpolating (error tolerance, max solutions) | ✔ (the curve between the solved frequencies from the reduced system of their field solutions, checked at the resonances; a rational fit for dispersive substrates and parallel solves) |
+| Fast (ALPS) | ✔ (the factorization of the last adaptive pass, LDLᵀ, reduced basis with residual control per point, more factorizations only in a very wide band) |
 | Linear Step / Linear Count / Log Scale / Single Points | ✔ |
 | Save fields (all frequencies) | ✔ Discrete and Fast: field plots, far fields, gain patterns and antenna parameters at every sweep frequency; Interpolating stores S-parameters only |
 | Save far fields (all frequencies) | ✔ Discrete and Fast: only the far field data at every sweep frequency (radiation patterns, gain, antenna parameters), without the volume fields; included in Save fields |

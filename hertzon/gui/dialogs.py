@@ -497,8 +497,8 @@ def edit_sweep(parent, doc, sw: Sweep) -> bool:
                                 "far fields are computed at the solution frequency of the setup, far fields also at "
                                 "every frequency of the sweep where the setup has Board 'As drawn'."
                            if schema.is_planar(doc.design) else
-                                "Discrete solves every point. Interpolating solves a few points and fits a "
-                                "rational model until the error tolerance is met.")
+                                "Discrete solves every point. Interpolating solves a few points and computes "
+                                "the others from them until the error tolerance is met.")
     dlg.grid.changed.connect(upd)
     upd()
     if dlg.exec() != QDialog.Accepted:

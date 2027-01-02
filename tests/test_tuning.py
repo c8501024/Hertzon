@@ -202,6 +202,18 @@ def test_substrate_height_stretches_the_lumped_port(tmp_path):
         assert abs(S_tuned - S_ref[0, 0, 0]) > 0.03           # and the height matters
 
 
+def test_model_frequencies_of_an_interpolating_sweep():
+    """The solved frequencies and sweep points in the largest gaps between them, 17 in all; no more where the sweep
+    solved more, or has fewer points."""
+    grid = np.linspace(1e9, 5e9, 201)
+    solved = grid[[0, 20, 60, 61, 120, 200]]
+    f = TU.model_frequencies(solved, grid)
+    assert len(f) == 17 and set(solved) <= set(f) <= set(grid) and np.all(np.diff(f) > 0)
+    assert np.diff(f).max() < 0.45e9
+    assert np.array_equal(TU.model_frequencies(grid[::5], grid), grid[::5])
+    assert np.array_equal(TU.model_frequencies(grid[[0, 100, 200]], grid[::50]), grid[::50])
+
+
 def test_tuned_far_field_of_the_patch_matches_the_solved_one(tmp_path):
     """The far field of a band model: the surface fields of the reduced solution reproduce the solved
     surface fields, so the antenna parameters at the solved design are those of the solve; the substrate

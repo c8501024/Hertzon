@@ -344,9 +344,15 @@ class Terminals:
         return out
 
 
-def _lin(x, xs, ys, extrapolate: bool = False):
-    """ys (complex) at x, linear in xs; beyond the ends constant, or continued along the end segments."""
-    y = np.interp(x, xs, ys.real) + 1j * np.interp(x, xs, ys.imag)
+def _between(x, xs, ys, extrapolate: bool = False):
+    """ys (complex) at x, piecewise cubic in xs without overshoot (PCHIP): a straight line stays one, and a jump of ys
+    stays between its two neighbours. Beyond the ends constant, or continued along the end segments."""
+    if len(xs) > 2 and np.all(np.isfinite(ys)):
+        from scipy.interpolate import PchipInterpolator
+        at = np.clip(x, xs[0], xs[-1])
+        y = PchipInterpolator(xs, ys.real)(at) + 1j * PchipInterpolator(xs, ys.imag)(at)
+    else:
+        y = np.interp(x, xs, ys.real) + 1j * np.interp(x, xs, ys.imag)
     if extrapolate and len(xs) >= 2:
         for sel, a, b in ((x < xs[0], 0, 1), (x > xs[-1], -2, -1)):
             if np.any(sel):
@@ -355,15 +361,25 @@ def _lin(x, xs, ys, extrapolate: bool = False):
     return y
 
 
+def _gamma2(f, fs, g2):
+    """gamma^2 at f from that at the solved frequencies fs, over f^2: exact for a port face of one material, where it is
+    a straight line (beta^2 = er ur k0^2 - kc^2, also through cutoff), and close for quasi-TEM lines. Its imaginary part
+    2 alpha beta goes as f^2 with dielectric losses, as f^1.5 with those of copper: between the solved frequencies its
+    logarithm follows log f (over f^2, alpha of a copper line was off by a fifth between 1 and 5 GHz)."""
+    y = _between(f ** 2, fs ** 2, g2, extrapolate=True)
+    inside = (f > fs[0]) & (f < fs[-1])
+    if np.all(g2.imag > 0) and fs[0] > 0:
+        y.imag[inside] = np.exp(_between(np.log(f[inside]), np.log(fs), np.log(g2.imag)).real)
+    return y
+
+
 def interp_records(records: dict, freqs) -> tuple[np.ndarray | None, np.ndarray | None]:
     """Gamma and Zo at the frequencies freqs from those at the solved frequencies.
 
-    gamma^2 is interpolated linearly in f^2, which is exact for a port face of one material (beta^2 =
-    er ur k0^2 - kc^2, also through cutoff) and close for quasi-TEM lines; gamma = alpha + j beta with alpha,
-    beta >= 0. Zo of a TE mode goes with the wave impedance omega mu / beta and that of a TM mode with
-    beta / (omega eps): for modes recorded as TE or TM (third entry of a record) Zo beta / f or Zo f / beta is
-    interpolated and multiplied back, so Zo follows the mode towards cutoff. Other impedances (TEM, terminals)
-    are interpolated linearly."""
+    gamma = alpha + j beta (_gamma2) with alpha, beta >= 0. Zo of a TE mode goes with the wave impedance omega mu /
+    beta and that of a TM mode with beta / (omega eps): for modes recorded as TE or TM (third entry of a record)
+    Zo beta / f or Zo f / beta is interpolated and multiplied back, so Zo follows the mode towards cutoff. Other
+    impedances (TEM, terminals) are interpolated themselves."""
     if not records:
         return None, None
     fs = np.array(sorted(records))
@@ -375,7 +391,7 @@ def interp_records(records: dict, freqs) -> tuple[np.ndarray | None, np.ndarray 
     x = np.asarray(freqs, float).ravel()
     if len(fs) == 1:
         return np.repeat(G, len(x), axis=0), np.repeat(Z, len(x), axis=0)
-    g = np.array([_lin(x ** 2, fs ** 2, G[:, i] ** 2, extrapolate=True) for i in range(n_g)]).T
+    g = np.array([_gamma2(x, fs, G[:, i] ** 2) for i in range(n_g)]).T
     g = np.emath.sqrt(g)
     g = (np.abs(g.real) + 1j * np.abs(g.imag)).reshape(len(x), n_g)
     z = np.zeros((len(x), n_z), complex)
@@ -383,9 +399,9 @@ def interp_records(records: dict, freqs) -> tuple[np.ndarray | None, np.ndarray 
         kind = kinds[i] if kinds is not None and i < len(kinds) and n_z == n_g else None
         b, bs = (g[:, i] / 1j, G[:, i] / 1j) if kind in ("TE", "TM") else (None, None)
         if kind not in ("TE", "TM") or not np.all(np.abs(bs) > 0) or not np.all(np.abs(b) > 0):
-            z[:, i] = _lin(x, fs, Z[:, i])
+            z[:, i] = _between(x, fs, Z[:, i])
         elif kind == "TE":
-            z[:, i] = _lin(x, fs, Z[:, i] * bs / fs) * x / b
+            z[:, i] = _between(x, fs, Z[:, i] * bs / fs) * x / b
         else:
-            z[:, i] = _lin(x, fs, Z[:, i] * fs / bs) * b / x
+            z[:, i] = _between(x, fs, Z[:, i] * fs / bs) * b / x
     return g, z

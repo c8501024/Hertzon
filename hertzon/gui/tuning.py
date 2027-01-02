@@ -283,7 +283,7 @@ class TuningPanel(QWidget):
                     if state == "outdated" else "")
             at = (f"{len(m.freq)} frequencies" if len(m.freq) > 1 else f"{m.freq[0] / 1e9:.6g} GHz")
             if m.grid is not None:
-                at += f" (the solved points, interpolated over {len(m.grid)})"
+                at += f" (interpolated over {len(m.grid)})"
             self.info.setText(f"Tuning model of {', '.join(m.variables)} at {at} "
                               f"({m.meta.get('tets', 0)} tetrahedra).{note}")
             self._fill_vars(m.variables)
