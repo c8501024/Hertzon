@@ -53,7 +53,7 @@ def test_unit_cell_design(lattice):
     assert [e.kind for e in d.excitations] == ["Lumped Port", "Lumped Port", "Floquet Port"]
     sec = [b for b in d.boundaries if b.kind == "Secondary"]
     assert {b.props["ScanTheta"] for b in sec} == {"scan_theta"}
-    op = d.optimetrics[0]
+    op = d.optimizations[0]
     assert op.solution == "Setup1 : Sweep" and op.props["Optimizer"] == "Conjugate Gradient"
     assert [v["name"] for v in op.variables if v["include"]] == ["r1", "r2", "hs", "xf"]
     assert [g["calc"] for g in op.goals] == ["dB(S(1,1)-j*S(1,2))", "dB(S(2,2)+j*S(2,1))"]
@@ -170,10 +170,10 @@ def test_optimization_over_scan_variations(tmp_path):
     with pytest.raises(ValueError, match="name=value"):
         parse_variations("scan_theta")
     p, r = _cell({"scan_goal": 50})
-    op = r.designs[0].optimetrics[0]
+    op = r.designs[0].optimizations[0]
     assert op.props["Variations"] == ("scan_theta=0deg; scan_theta=50deg, scan_phi=0deg; "
                                       "scan_theta=50deg, scan_phi=90deg")
-    assert not _cell({"scan_goal": 0})[1].designs[0].optimetrics[0].props.get("Variations")
+    assert not _cell({"scan_goal": 0})[1].designs[0].optimizations[0].props.get("Variations")
     path = tmp_path / "cell.hzn"
     p.save(path)
     o = Optimizer(str(path), r.main, op.name, tmp_path / "opt")
@@ -217,7 +217,7 @@ def test_aperture_coupled_element():
     ports = [e for e in d.excitations if e.kind == "Lumped Port"]
     assert [e.props["IntegrationLine"] for e in ports] == ["xp,-lo,-(h1+h12+h2);xp,-lo,-h1",
                                                             "-lo,xp,-(h1+h12+h2);-lo,xp,-(h1+h12)"]
-    opt = {v["name"] for v in d.optimetrics[0].variables if v["include"]}
+    opt = {v["name"] for v in d.optimizations[0].variables if v["include"]}
     assert opt == {"r1", "r2", "hs", "ls1", "ls2", "lst1", "lst2", "wt1", "wt2"}
     # the panel artwork: five copper layers, fence and port vias
     el = PA.panel_element_from_design(d, p)

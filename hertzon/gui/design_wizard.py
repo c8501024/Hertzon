@@ -781,7 +781,7 @@ class DesignWizard(QDialog):
             note += theme.css("<br><span style='color:#b9770e'>") + "<br>".join(r.warnings) + "</span>"
         self.note.setText(note)
         main = next(d for d in r.designs if d.name == r.main)
-        op = next((o for o in main.optimetrics if o.name == r.optimization), None)
+        op = next((o for o in main.optimizations if o.name == r.optimization), None)
         mf = op is not None and op.props.get("MultiFidelity") == "True"
         if r.notes:
             # several designs (a patch array): each with what it is; the preview shows the chosen one
@@ -877,7 +877,7 @@ class DesignWizard(QDialog):
         """The solver choice applied to the optimized design of the result (planar_stage.apply_solver); the planar
         copy of MoM then FEM is added to the designs with a name free in the project."""
         from ..model.planar_stage import apply_solver
-        main = next((d for d in r.designs if d.name == r.main and d.optimetrics), None)
+        main = next((d for d in r.designs if d.name == r.main and d.optimizations), None)
         if main is None or not self.solver.isEnabled():
             return
         taken = set(taken) | {d.name for d in r.designs}
@@ -887,7 +887,7 @@ class DesignWizard(QDialog):
                 k += 1
                 x.name = f"{stem}_{k}"
             taken.add(x.name)
-            for o in main.optimetrics:
+            for o in main.optimizations:
                 o.props["PlanarStage"] = x.name
             r.designs.append(x)
 

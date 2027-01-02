@@ -218,7 +218,7 @@
     }
    ],
    "coord_systems": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": ""

@@ -257,7 +257,7 @@ class ProjectTree(QTreeWidget):
             g = self._item(dn, "Optimization", ("group", "Optimization"))
             g.setHidden(static)          # parametric and optimization goals work on S-parameter reports
             self._parametric_items(g, des)
-            for op in des.optimetrics:
+            for op in des.optimizations:
                 st = self._optim_status(op.name)
                 self._item(g, op.name + {"running": "  [running]", "failed": "  [failed]",
                                          "aborted": "  [aborted]"}.get(st, ""), ("optim", op.name))
@@ -348,7 +348,7 @@ class ProjectTree(QTreeWidget):
                     it.setForeground(0, QBrush(QColor("#999")))
         g = self._item(dn, "Optimization", ("group", "Optimization"))
         self._parametric_items(g, des)
-        for op in des.optimetrics:
+        for op in des.optimizations:
             st = self._optim_status(op.name)
             self._item(g, op.name + {"running": "  [running]", "failed": "  [failed]",
                                      "aborted": "  [aborted]"}.get(st, ""), ("optim", op.name))

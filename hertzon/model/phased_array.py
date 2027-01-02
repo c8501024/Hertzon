@@ -330,7 +330,7 @@ def scan_data(folder, f_ghz: float, pol: int = 0, setup: str = "Setup1", solutio
     import json
     from pathlib import Path
 
-    from ..solver.optimetrics import split_value
+    from ..solver.optimization import split_value
     folder = Path(folder)
     table = json.loads((folder / "table.json").read_text(encoding="utf-8"))
     planes: dict[float, list[tuple[float, float]]] = {}

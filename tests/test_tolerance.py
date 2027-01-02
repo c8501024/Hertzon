@@ -44,7 +44,7 @@ def _project(tmp_path, kind="circuit", tols=(tol("zt", "-10%", "10%"), tol("rl",
     st.sweeps[0].props.update(Start="1.9GHz", Stop="2.1GHz", Count="5")
     d.setups.append(st)
     d.parametrics.append(ParametricSetup("Tol1", setups=["Setup1"], calcs=[dict(MAX)], tolerances=[dict(t) for t in tols]))
-    d.optimetrics.append(Optimization("Opt1", "Setup1 : Sweep", goals=[
+    d.optimizations.append(Optimization("Opt1", "Setup1 : Sweep", goals=[
         {"calc": "dB(S(1, 1))", "start": "1.95GHz", "stop": "2.05GHz", "cond": "<=", "value": "-10", "weight": "1"}]))
     p.designs = [d]
     p.save(tmp_path / "match.hzn")

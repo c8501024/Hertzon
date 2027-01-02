@@ -31,7 +31,7 @@ from .tools import (ROOT, S, Ctx, _abspath, _r, _s, _schema, commit, load, sp_ta
 def _is_empty_design(d: Design) -> bool:
     """Nothing defined yet: the design create_project (or File > New) starts with."""
     return not (d.variables or d.objects or d.boundaries or d.excitations or d.mesh_ops or d.setups or d.spheres
-                or d.reports or d.field_plots or d.coord_systems or d.field_exprs or d.field_funcs or d.optimetrics
+                or d.reports or d.field_plots or d.coord_systems or d.field_exprs or d.field_funcs or d.optimizations
                 or d.parametrics or d.components or d.wires or d.connectors or d.stackup is not None
                 or d.notes.strip())
 
@@ -56,7 +56,7 @@ def _new_design_ctx(ctx: Ctx, d: Design, label: str, solver: str = "FEM") -> dic
             k += 1
             x.name = f"{stem}_{k}"
         taken.add(x.name)
-        for o in d.optimetrics:
+        for o in d.optimizations:
             o.props["PlanarStage"] = x.name
         ctx.proj.designs.append(x)
     if replace is not None:
@@ -116,9 +116,9 @@ def t_create_patch_antenna(args):
     return {"design": d.name, "variables": d.variables,
             "synthesis": {k: _r(v, 5) for k, v in nom.items() if isinstance(v, float)},
             "warnings": nom["warnings"], **({"geometry_errors": errors} if errors else {}),
-            "optimization": ({"name": d.optimetrics[0].name, "optimizer": "Derivative Trust Region",
-                              "variables": d.optimetrics[0].variables, "goals": d.optimetrics[0].goals}
-                             if d.optimetrics else None),
+            "optimization": ({"name": d.optimizations[0].name, "optimizer": "Derivative Trust Region",
+                              "variables": d.optimizations[0].variables, "goals": d.optimizations[0].goals}
+                             if d.optimizations else None),
             "next": "run_simulation(design=...) for the start design, then run_simulation(optimization='PatchOpt') "
                     "and apply_optimization; switch the sweep on (set_sweep props Enabled=True) to see the "
                     "resonance afterwards", **more}
@@ -178,7 +178,7 @@ def t_create_hairpin_filter(args):
         while circ.name in taken:
             k += 1
             circ.name = f"{stem}_{k}"
-        for o in d.optimetrics:
+        for o in d.optimizations:
             if o.props.get("CoarseModel"):
                 o.props["CoarseModel"] = circ.name
         ctx.proj.designs.append(circ)
@@ -188,7 +188,7 @@ def t_create_hairpin_filter(args):
             **({"geometry_errors": errors} if errors else {}),
             "optimizations": [{"name": o.name, "optimizer": o.props.get("Optimizer", "Conjugate Gradient"),
                                "variables": [v["name"] for v in o.variables if v.get("include")],
-                               "goals": len(o.goals)} for o in d.optimetrics],
+                               "goals": len(o.goals)} for o in d.optimizations],
             "next": "run_simulation for the start design; run_simulation(optimization=...) and apply_optimization. "
                     "Fastest: HairpinSM (space mapping: the circuit model is optimized in seconds, then a few 3D "
                     "solves correct it). Near the goal, the Derivative Trust Region on 3 to 4 variables needs far "
@@ -245,7 +245,7 @@ def t_create_hairpin_diplexer(args):
         while circ.name in taken:
             k += 1
             circ.name = f"{stem}_{k}"
-        for o in d.optimetrics:
+        for o in d.optimizations:
             if o.props.get("CoarseModel"):
                 o.props["CoarseModel"] = circ.name
         ctx.proj.designs.append(circ)
@@ -257,7 +257,7 @@ def t_create_hairpin_diplexer(args):
             **({"geometry_errors": errors} if errors else {}),
             "optimizations": [{"name": o.name, "optimizer": o.props.get("Optimizer", "Conjugate Gradient"),
                                "variables": [v["name"] for v in o.variables if v.get("include")],
-                               "goals": len(o.goals)} for o in d.optimetrics],
+                               "goals": len(o.goals)} for o in d.optimizations],
             "next": "run_simulation for the start design; run_simulation(optimization='DiplexerSM') (space mapping: "
                     "the circuit is optimized first, then a few 3D solves correct it) and apply_optimization"}
 
@@ -314,14 +314,14 @@ def _solver(args, key: str = "patch") -> str:
 def _solver_result(d: Design, solver: str) -> dict:
     """What create_structure says about the solver choice: the designs, the optimization and what MoM leaves out."""
     from ..model.planar_stage import LIMITS
-    opt = d.optimetrics[0].name if d.optimetrics else ""
+    opt = d.optimizations[0].name if d.optimizations else ""
     if solver == "MoM":
         return {"solver": solver,
                 "planar_limits": f"Planar MoM: {LIMITS}",
                 "next": f"run_simulation(design='{d.name}', optimization='{opt}') tunes the design with planar solves "
                         "(seconds each; the trust region samples its model with a few solves per round); then "
                         "apply_optimization. Verify in 3D (set_design SolutionType Modal) before building"}
-    planar = d.optimetrics[0].props.get("PlanarStage", "") if d.optimetrics else ""
+    planar = d.optimizations[0].props.get("PlanarStage", "") if d.optimizations else ""
     return {"solver": solver, "planar_design": planar,
             "planar_limits": f"Planar MoM (first stage): {LIMITS}",
             "next": f"run_simulation(design='{d.name}', optimization='{opt}') optimizes the planar copy {planar} "
@@ -436,7 +436,7 @@ def t_create_structure(args):
         return {"structure": st.key, "design_3d": d3.name, "optimization": r.optimization,
                 "variables": [{"name": v.name, "start": v.text(), "min": v.text(v.lo), "max": v.text(v.hi),
                                "meaning": v.meaning, "optimized": v.include} for v in r.synthesis.variables],
-                "synthesis": r.synthesis.note, "goals": d3.optimetrics[0].goals, "warnings": r.warnings,
+                "synthesis": r.synthesis.note, "goals": d3.optimizations[0].goals, "warnings": r.warnings,
                 **({"geometry_errors": errors} if errors else {}),
                 "next": f"run_simulation(design='{d3.name}', optimization='{r.optimization}') tunes the design on the "
                         "adaptive solution at the frequency (a few 3D solves); then apply_optimization",
@@ -471,7 +471,7 @@ def t_create_structure(args):
                             for d in r.designs],
                 "variables": [{"name": v.name, "start": v.text(), "min": v.text(v.lo), "max": v.text(v.hi),
                                "meaning": v.meaning, "optimized": v.include} for v in r.synthesis.variables],
-                "synthesis": r.synthesis.note, "goals": main.optimetrics[0].goals, "warnings": r.warnings,
+                "synthesis": r.synthesis.note, "goals": main.optimizations[0].goals, "warnings": r.warnings,
                 **({"geometry_errors": errors} if errors else {}),
                 "next": f"run_simulation(design='{main.name}', optimization='{r.optimization}') tunes the element; "
                         "apply_optimization, then set the tuned variables in the other 3D designs that share them; "
@@ -484,7 +484,7 @@ def t_create_structure(args):
     return {"structure": st.key, "circuit": circ.name, "design_3d": d3.name, "optimization": r.optimization,
             "variables": [{"name": v.name, "start": v.text(), "min": v.text(v.lo), "max": v.text(v.hi),
                            "meaning": v.meaning, "optimized": v.include} for v in r.synthesis.variables],
-            "synthesis": r.synthesis.note, "goals": circ.optimetrics[0].goals, "warnings": r.warnings,
+            "synthesis": r.synthesis.note, "goals": circ.optimizations[0].goals, "warnings": r.warnings,
             **({"geometry_errors": errors} if errors else {}),
             "next": f"run_simulation(design='{circ.name}') for the circuit start values; "
                     f"run_simulation(design='{circ.name}', optimization='{r.optimization}') optimizes on the "
@@ -501,9 +501,9 @@ def t_apply_optimization(args):
     ctx = load(args)
     d = ctx.des
     name = args["optimization"]
-    op = next((o for o in d.optimetrics if o.name == name), None)
+    op = next((o for o in d.optimizations if o.name == name), None)
     if op is None:
-        raise ToolError(f"No optimization named '{name}'; optimizations: {[o.name for o in d.optimetrics]}")
+        raise ToolError(f"No optimization named '{name}'; optimizations: {[o.name for o in d.optimizations]}")
     if not ctx.proj.path:
         raise ToolError("The project is not saved yet")
     hist = studies_dir(ctx.proj.path, d.name) / _safe(name) / "history.json"
@@ -574,7 +574,7 @@ def _tuning_target(ctx: Ctx, args) -> tuple[str, str, Path]:
 
 
 def t_compute_tuning(args):
-    from ..solver.optimetrics import split_value
+    from ..solver.optimization import split_value
     from ..solver.results import results_dir, run_status
     ctx = load(args)
     d = ctx.des
@@ -680,7 +680,7 @@ def _tuning_state(ctx: Ctx, setup: str, sweep: str, path: Path) -> tuple[str, di
 
 
 def t_get_tuning(args):
-    from ..solver.optimetrics import in_unit
+    from ..solver.optimization import in_unit
     from ..solver.tuning import TuningModel
     ctx = load(args)
     d = ctx.des

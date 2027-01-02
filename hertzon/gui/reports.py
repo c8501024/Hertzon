@@ -961,9 +961,9 @@ class ReportWindow(QWidget):
             if self._family():
                 self._fill_solutions()
         self.goals = None
-        if report.kind == "Rectangular" and (doc.design.optimetrics or report.props.get("goals")):
+        if report.kind == "Rectangular" and (doc.design.optimizations or report.props.get("goals")):
             self.goals = QComboBox()
-            self.goals.addItems(["None"] + [o.name for o in doc.design.optimetrics])
+            self.goals.addItems(["None"] + [o.name for o in doc.design.optimizations])
             self.goals.setCurrentText(report.props.get("goals", "") or "None")
             self.goals.setToolTip("Draw the goals of an optimization on the traces shown as limit lines")
             self.goals.currentTextChanged.connect(self._goals_changed)
@@ -1902,7 +1902,8 @@ class ReportWindow(QWidget):
         if fig is not None and fig.axes and self._random():
             from ..solver.tolerance import distribution_text
             ax = fig.axes[0]
-            ax.set_title(f"{ax.get_title()}\n{distribution_text(self._family_table()['tolerance'])}", fontsize=9)
+            ax.set_title(f"{ax.get_title()}\n{distribution_text(self._family_table()['tolerance'])}", fontsize=9,
+                         wrap=True)          # a narrow window or a column of a paper: on more lines instead of cut off
 
     def _sample_style(self, tr: str, suffix: str, variations: list, colors: dict, ax) -> dict:
         """Line style of one sample of a Monte Carlo analysis, {} for any other curve: all samples of a trace are thin lines
@@ -2003,7 +2004,7 @@ class ReportWindow(QWidget):
 
     def _goal_lines(self) -> list[tuple[str, str, np.ndarray, np.ndarray]]:
         """(trace, label, x, y) of the goals of the chosen optimization on the traces over frequency."""
-        op = next((o for o in self.doc.design.optimetrics if o.name == self.report.props.get("goals")), None)
+        op = next((o for o in self.doc.design.optimizations if o.name == self.report.props.get("goals")), None)
         if op is None:
             return []
         ev, out = self.doc.evaluator(), []

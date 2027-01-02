@@ -150,7 +150,7 @@ def patch_design(spec: PatchSpec) -> tuple[Design, dict]:
                         {"name": "Wp", "include": False, "min": _mm(0.9 * nom["Wp"]), "max": _mm(1.1 * nom["Wp"])}]
         op.goals = [{"calc": "dB(S(1,1))", "start": f"{f0:g}GHz", "stop": f"{f0:g}GHz", "cond": "<=",
                      "value": f"{-spec.match_f0:g}", "weight": "1"}]
-        d.optimetrics.append(op)
+        d.optimizations.append(op)
     return d, nom
 
 

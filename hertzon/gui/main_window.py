@@ -5544,7 +5544,7 @@ class MainWindow(QMainWindow):
                                               ("meshop", des.mesh_ops)) for a in lst}
         setups = {st.name for st in des.setups}
         reports = {r.name for r in des.reports}
-        optims = {o.name for o in des.optimetrics}
+        optims = {o.name for o in des.optimizations}
         body = text.split(": ", 1)[1] if re.match(r"^[^:]+ - [^:]+ - [^:]+: ", text) else text
         cands = re.findall(r"'([^']+)'", body)
         names = sorted(objs | set(ass) | setups | reports, key=len, reverse=True)
@@ -5774,10 +5774,10 @@ class MainWindow(QMainWindow):
 
     # ---- Optimization (Optimization > Add Optimization) ---------------------------------------
     def _optimization(self, name: str):
-        return next(o for o in self.des.optimetrics if o.name == name)
+        return next(o for o in self.des.optimizations if o.name == name)
 
     def add_optimization(self) -> None:
-        from .optimetrics import OptimizationDialog, new_optimization
+        from .optimization import OptimizationDialog, new_optimization
         if not any(not s.eigen for s in self.des.setups):
             QMessageBox.information(self, "Optimization", "Add a driven solution setup (with a sweep) first.")
             return
@@ -5785,15 +5785,15 @@ class MainWindow(QMainWindow):
 
         def store(o) -> None:
             self.doc.checkpoint()
-            if not any(x is o for x in self.des.optimetrics):
-                self.des.optimetrics.append(o)
+            if not any(x is o for x in self.des.optimizations):
+                self.des.optimizations.append(o)
             self.doc.commit("analysis", geometry=False)
         if OptimizationDialog(self, self.doc, op, on_apply=store).exec() == QDialog.Accepted:
             store(op)
 
     def edit_optimization(self, name: str) -> None:
         import copy
-        from .optimetrics import OptimizationDialog
+        from .optimization import OptimizationDialog
         op = self._optimization(name)
         work = copy.deepcopy(op)
 
@@ -5808,19 +5808,19 @@ class MainWindow(QMainWindow):
     def copy_optimization(self, name: str) -> None:
         import copy
         op = copy.deepcopy(self._optimization(name))
-        names = {o.name for o in self.des.optimetrics}
+        names = {o.name for o in self.des.optimizations}
         base, i = op.name + "_copy", 1
         op.name = base
         while op.name in names:
             i += 1
             op.name = f"{base}{i}"
         self.doc.checkpoint()
-        self.des.optimetrics.append(op)
+        self.des.optimizations.append(op)
         self.doc.commit("analysis", geometry=False)
 
     def analyze_optimization(self, name: str) -> None:
         """Run the optimization in the solve queue: every evaluation solves the design with new values."""
-        from ..solver.optimetrics import Variables
+        from ..solver.optimization import Variables
         op = self._optimization(name)
         try:
             Variables(self.des, op, self.doc.evaluator())
@@ -5866,7 +5866,7 @@ class MainWindow(QMainWindow):
 
     def optimization_results(self, name: str, since: float | None = None, variables: list[str] | None = None) -> None:
         """The results window; since (a run just started): files of the previous run are not shown (#752)."""
-        from .optimetrics import OptimizationResults
+        from .optimization import OptimizationResults
         from .solve import optimization_dir
         if not self.doc.project.path:
             QMessageBox.information(self, "Optimization", "Save the project and analyze the optimization first.")
@@ -5895,7 +5895,7 @@ class MainWindow(QMainWindow):
         self._add_study("Tolerance", ToleranceDialog, new_tolerance)
 
     def add_parametric(self) -> None:
-        from .optimetrics import ParametricDialog, new_parametric
+        from .optimization import ParametricDialog, new_parametric
         self._add_study("Parametric", ParametricDialog, new_parametric)
 
     def _add_study(self, title: str, dialog, new) -> None:
@@ -5914,7 +5914,7 @@ class MainWindow(QMainWindow):
 
     def edit_parametric(self, name: str) -> None:
         import copy
-        from .optimetrics import ParametricDialog
+        from .optimization import ParametricDialog
         from .tolerance import ToleranceDialog
         ps = self._parametric(name)
         dialog = ToleranceDialog if ps.tolerances else ParametricDialog
@@ -5931,7 +5931,7 @@ class MainWindow(QMainWindow):
     def copy_parametric(self, name: str) -> None:
         import copy
         ps = copy.deepcopy(self._parametric(name))
-        names = {o.name for o in self.des.parametrics} | {o.name for o in self.des.optimetrics}
+        names = {o.name for o in self.des.parametrics} | {o.name for o in self.des.optimizations}
         base, i = ps.name + "_copy", 1
         ps.name = base
         while ps.name in names:
@@ -5979,7 +5979,7 @@ class MainWindow(QMainWindow):
 
     def parametric_results(self, name: str, since: float | None = None, variables: list[str] | None = None) -> None:
         """The results window; since (a run just started): the table of the previous run is not shown (#752)."""
-        from .optimetrics import ParametricResults
+        from .optimization import ParametricResults
         from .tolerance import ToleranceResults
         from ..solver.parametric import parametric_dir
         if not self.doc.project.path:
@@ -5997,7 +5997,7 @@ class MainWindow(QMainWindow):
         dlg.show()
 
     def apply_best_variables(self, name: str) -> None:
-        from .optimetrics import read_history
+        from .optimization import read_history
         from .solve import optimization_dir
         if not self.doc.project.path:
             return
@@ -6016,7 +6016,7 @@ class MainWindow(QMainWindow):
         and passes."""
         from ..solver.parametric import adopt_evaluation, evaluation_dir, optimization_setup
         self.apply_variables(row["variables"], source)
-        op = next((o for o in self.des.optimetrics if o.name == name), None)
+        op = next((o for o in self.des.optimizations if o.name == name), None)
         if op is None or not self.doc.project.path:
             return
         if self._is_circuit():                  # analyzing the circuit again takes milliseconds
@@ -8109,7 +8109,7 @@ class MainWindow(QMainWindow):
             elif k == "emission":
                 self.des.emissions = [e for e in self.des.emissions if e.name != d[1]]
             elif k == "optim":
-                self.des.optimetrics = [o for o in self.des.optimetrics if o.name != d[1]]
+                self.des.optimizations = [o for o in self.des.optimizations if o.name != d[1]]
             elif k == "param":
                 self.des.parametrics = [o for o in self.des.parametrics if o.name != d[1]]
         self.view.show_assignments([])
@@ -8479,7 +8479,7 @@ class MainWindow(QMainWindow):
                 k += 1
                 x.name = f"{stem}_{k}"
             names.add(x.name)
-            for o in d.optimetrics:
+            for o in d.optimizations:
                 for key in ("CoarseModel", "PlanarStage"):
                     if o.props.get(key) == old:
                         o.props[key] = x.name
@@ -8490,7 +8490,7 @@ class MainWindow(QMainWindow):
         self._close_reports()
         self.doc.set_design(d.name)
         self.view.fit_all()
-        opt = f" and the optimizations {', '.join(o.name for o in d.optimetrics)}" if d.optimetrics else ""
+        opt = f" and the optimizations {', '.join(o.name for o in d.optimizations)}" if d.optimizations else ""
         more = f"; its circuit model {', '.join(x.name for x in extra)}" if extra else ""
         self.msgs.add("info", f"Created the {what} design {d.name} with Setup1 : Sweep{opt}{more}")
 

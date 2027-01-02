@@ -411,7 +411,7 @@ class SolveManager(QObject):
         """How to take over the best design of an optimization that ended. Only a message: a dialog or new values in
         the design would disturb optimizations that run one after the other. Also after an abort or a failure, the
         designs evaluated so far can be applied; not when the lost cloud server's job is queued again."""
-        from .optimetrics import read_history
+        from .optimization import read_history
         if lost and any(j.key == job.key for j in self.queue):
             return
         rows = [e for e in read_history(job.out)[1] if e.get("cost") is not None]

@@ -25,7 +25,7 @@ def _project(tmp_path, multi=True, layout=True):
     st = circuit_setup()
     st.sweeps[0].props.update(Start="1.8GHz", Stop="2.2GHz", Count="21")
     d.setups.append(st)
-    d.optimetrics.append(Optimization(
+    d.optimizations.append(Optimization(
         "Opt1", "Setup1 : Sweep",
         [{"name": "wt", "include": True, "min": "0.3mm", "max": "1.5mm"},
          {"name": "lt", "include": True, "min": "18mm", "max": "28mm"}],
@@ -74,7 +74,7 @@ def test_multi_fidelity_needs_a_layout(tmp_path):
 def test_space_mapping_on_a_circuit_without_multi_fidelity_is_refused(tmp_path):
     from hertzon.solver.optimize import Optimizer
     p, path = _project(tmp_path, multi=False)
-    p.design("Match").optimetrics[0].props["Optimizer"] = "Space Mapping"
+    p.design("Match").optimizations[0].props["Optimizer"] = "Space Mapping"
     p.save(path)
     with pytest.raises(ValueError, match="Multi-fidelity"):
         Optimizer(str(path), "Match", "Opt1", tmp_path / "opt")
@@ -86,7 +86,7 @@ def test_multi_fidelity_corrects_a_shifted_3d_model(tmp_path, monkeypatch):
     optimum, and fit all S-parameters of the two ports."""
     from hertzon.solver import optimize as O
     from hertzon.solver.circuit import analyze
-    from hertzon.solver.optimetrics import evaluate_goals
+    from hertzon.solver.optimization import evaluate_goals
     from hertzon.solver.results import ResultStore
     from hertzon.solver.sweeps import sweep_frequencies
     p, path = _project(tmp_path)

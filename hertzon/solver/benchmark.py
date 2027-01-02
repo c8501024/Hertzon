@@ -178,7 +178,7 @@ class Benchmark:
     def _project(self, name: str, parallel_sweeps: bool = False, solver: str = "") -> Path:
         p = self.src.clone()
         d = p.design(self.design)
-        d.reports, d.field_plots, d.optimetrics, d.parametrics = [], [], [], []
+        d.reports, d.field_plots, d.optimizations, d.parametrics = [], [], [], []
         for st in d.setups:
             st.props["Threads"] = "0"                # the cores come from HERTZON_CORES
             st.props["SaveFields"] = "False"

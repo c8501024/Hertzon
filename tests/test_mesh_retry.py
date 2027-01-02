@@ -52,7 +52,7 @@ def _project(step: Path) -> dict:
               "setups": [{"name": "S1", "props": {"Frequency": "6GHz", "MaximumPasses": "2"}, "sweeps": [],
                           "eigen": False}],
               "spheres": [], "reports": [], "field_plots": [], "coord_systems": [], "field_exprs": [],
-              "field_funcs": [], "optimetrics": [], "parametrics": [], "working_cs": "Global", "notes": "",
+              "field_funcs": [], "optimizations": [], "parametrics": [], "working_cs": "Global", "notes": "",
               "stackup": None, "components": [], "wires": []}
     return {"name": "blocks", "designs": [design], "variables": {}, "materials": [], "format": "hertzon-project",
             "version": 2}

@@ -36,7 +36,7 @@ def test_designs_of_a_4x4_array():
     assert r.main == el.name and r.preview == ant.name
     assert set(r.notes) == set(kinds)
     # the element holds the optimization of its length and feed point
-    op = el.optimetrics[0]
+    op = el.optimizations[0]
     assert op.name == r.optimization
     assert {v["name"] for v in op.variables if v["include"]} == {"Lp", "yf"}
     assert [e.name for e in el.excitations] == ["1"]

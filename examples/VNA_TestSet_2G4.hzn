@@ -101,7 +101,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [
+   "optimizations": [
     {
      "name": "MultiFidelity1",
      "solution": "Setup1 : Sweep",
@@ -1348,7 +1348,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": "Layout of the circuit design 'Wilkinson_2.45GHz_Circuit'. The dimensions are the design variables named after the parts; 'Update from Layout' (Simulation tab of the schematic) copies them back.",
@@ -1455,7 +1455,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [
+   "optimizations": [
     {
      "name": "MultiFidelity1",
      "solution": "Setup1 : Sweep",
@@ -2532,7 +2532,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": "",
@@ -2670,7 +2670,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": "",

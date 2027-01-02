@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 from hertzon.model import schema
-from hertzon.solver.optimetrics import SampledNelderMead, latin_hypercube
+from hertzon.solver.optimization import SampledNelderMead, latin_hypercube
 
 EX = Path(__file__).resolve().parents[1] / "examples"
 
@@ -76,7 +76,7 @@ def test_optimizer_process_runs_the_sample_and_the_chains(tmp_path, monkeypatch)
     from hertzon.solver import optimize as O
     p = Project.load(EX / "PatchAntenna.hzn")
     d = p.designs[0]
-    d.optimetrics.append(Optimization(
+    d.optimizations.append(Optimization(
         "NM", "Setup1 : Sweep",
         variables=[{"name": "Lp", "include": True, "min": "24mm", "max": "32mm"},
                    {"name": "inset", "include": True, "min": "2mm", "max": "14mm"}],

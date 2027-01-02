@@ -535,7 +535,7 @@ def solve(args, rep: Reporter) -> dict:
         out = results_dir(copy_file, des.name, setup.name)
         cp = proj.clone()
         d = cp.design(des.name)
-        d.optimetrics, d.parametrics, d.reports, d.field_plots = [], [], [], []
+        d.optimizations, d.parametrics, d.reports, d.field_plots = [], [], [], []
         if not args.fields:
             for st in d.setups:
                 st.props["SaveFields"] = "False"

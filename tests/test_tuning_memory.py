@@ -74,7 +74,7 @@ def _project(tmp_path):
     from hertzon.model.design import Optimization, Project
     p = Project.load(EX / "PatchAntenna.hzn")
     d = p.designs[0]
-    d.optimetrics.append(Optimization(
+    d.optimizations.append(Optimization(
         "TR", "Setup1 : Sweep",
         variables=[{"name": "Lp", "include": True, "min": "24mm", "max": "32mm"},
                    {"name": "inset", "include": True, "min": "2mm", "max": "14mm"}],

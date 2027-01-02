@@ -156,7 +156,7 @@ def test_window_analyzes_and_shows_the_variations_of_a_circuit(tmp_path, monkeyp
     _app()
     from hertzon.gui.doc import result_dir
     from hertzon.gui.main_window import MainWindow
-    from hertzon.gui.optimetrics import ParametricDialog
+    from hertzon.gui.optimization import ParametricDialog
     from hertzon.solver.circuit import run_setup
     p, _ = _project(tmp_path)
     w = MainWindow()

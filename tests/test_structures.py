@@ -83,7 +83,7 @@ def test_circuit_3d_and_optimization_share_the_variables(key, values, ports):
     circ, d3 = r.designs
     assert circ.kind == "circuit" and d3.kind == "3d"
     assert len(d3.excitations) == ports
-    op = circ.optimetrics[0]
+    op = circ.optimizations[0]
     assert op.name == r.optimization == "MultiFidelity1"
     assert op.props["MultiFidelity"] == "True" and op.props["FineModel"] == d3.name
     for v in op.variables:
@@ -192,7 +192,7 @@ def test_printed_ifa():
     assert ifa_eeff(4.4) == pytest.approx(1.51)
     p, r = _made("ifa")
     (d3,) = r.designs
-    op = d3.optimetrics[0]
+    op = d3.optimizations[0]
     assert [v["name"] for v in op.variables if v["include"]] == ["L", "s"]
     assert r.materials[0].name == "IFA_Er3.66" and len(d3.excitations) == 1
     board, copper = ST.base.top_view(d3, p)
@@ -211,7 +211,7 @@ def test_circular_patch_radius_and_probe():
     assert c["a"] < c["ae"] < 1.2 * c["a"] and c["efficiency"] > 0.9
     p, r = _made("cpatch")
     (d3,) = r.designs
-    op = d3.optimetrics[0]
+    op = d3.optimizations[0]
     assert [v["name"] for v in op.variables if v["include"]] == ["a", "rho"]
     assert r.materials[0].name == "Patch_Er3.66" and op.props["Optimizer"] == "Derivative Trust Region"
     c = circular_patch(2.45, ST.Substrate())
@@ -225,7 +225,7 @@ def test_cp_patch_cuts_two_corners():
     from hertzon.model.structures.antennas import square_patch
     p, r = _made("cppatch")
     (d3,) = r.designs
-    op = d3.optimetrics[0]
+    op = d3.optimizations[0]
     assert [v["name"] for v in op.variables if v["include"]] == ["L", "c", "xf"]
     assert [g["calc"] for g in op.goals] == ["dB(S(1,1))", "dB(AxialRatioAtMax)"]
     s = square_patch(2.45, ST.Substrate())
@@ -245,7 +245,7 @@ def test_uwb_monopoles(key, feed, radiator):
     assert substrate_factor(4.4) == pytest.approx(1.15, abs=0.002)
     p, r = _made(key, {"feed": feed})
     (d3,) = r.designs
-    op = d3.optimetrics[0]
+    op = d3.optimizations[0]
     assert op.solution == "Setup1 : Sweep" and op.props["Optimizer"] == "Derivative Trust Region"
     assert [v["name"] for v in op.variables if v["include"]] == radiator + ["p", "Lg"]
     assert op.goals == [{"calc": "dB(S(1,1))", "start": "3.1GHz", "stop": "10.6GHz", "cond": "<=", "value": "-10",
@@ -287,7 +287,7 @@ def test_wire_antennas_are_3d_designs_with_a_tuning(key, var):
     p, r = _made(key)
     (d3,) = r.designs
     assert d3.kind == "3d" and r.main == d3.name and len(d3.excitations) == 1
-    op = d3.optimetrics[0]
+    op = d3.optimizations[0]
     assert op.solution == "Setup1 : LastAdaptive" and op.props["Optimizer"] == "Derivative Trust Region"
     assert [v["name"] for v in op.variables if v["include"]] == [var]
     assert op.goals[0]["start"] == op.goals[0]["stop"] == "1GHz"
@@ -471,7 +471,7 @@ def test_open_stub_bandstop_blocks_the_band():
     from hertzon.model.structures.filters import chebyshev_edge
     assert chebyshev_edge(3, 0.1, 20) == pytest.approx(2.63, abs=0.01)
     p, r = _made("stubbs")
-    assert r.designs[0].optimetrics[0].props["Optimizer"] == "Latin Hypercube + Nelder-Mead"
+    assert r.designs[0].optimizations[0].props["Optimizer"] == "Latin Hypercube + Nelder-Mead"
     s = _s(p, r.designs[0], [0.9, 3.0, 5.1])
     assert db(s[1, 1, 0]) < -40 and db(s[0, 1, 0]) > -1 and db(s[2, 1, 0]) > -1
 
@@ -508,7 +508,7 @@ def test_spec_limits_and_names():
     p.designs += a.designs
     b = ST.create_structure("qwt", project=p)
     assert {d.name for d in a.designs}.isdisjoint(d.name for d in b.designs)
-    assert b.designs[0].optimetrics[0].props["FineModel"] == b.designs[1].name
+    assert b.designs[0].optimizations[0].props["FineModel"] == b.designs[1].name
 
 
 @pytest.fixture()
@@ -679,7 +679,7 @@ def test_the_wizard_optimizes_an_ifa_with_mom_then_fem(monkeypatch):
     w = MainWindow()
     w.design_wizard()
     p = w.doc.project
-    assert p.design("IFA_2.45GHz").optimetrics[0].props["PlanarStage"] == "IFA_2.45GHz_MoM"
+    assert p.design("IFA_2.45GHz").optimizations[0].props["PlanarStage"] == "IFA_2.45GHz_MoM"
     assert p.design("IFA_2.45GHz_MoM").settings["SolutionType"] == "Planar MoM"
     assert [seen[k][0] for k in ("dipole", "branchline", "ifa")] == [False, False, True]
     assert "wire antenna" in seen["dipole"][1] and "optimized on its circuit" in seen["branchline"][1]
@@ -746,7 +746,7 @@ def test_coupled_line_coupler_corners_join_strip_and_feed_flush():
 def test_coupled_line_coupler_variants(values):
     p, r = _made("coupled", values)
     circ, d3 = r.designs
-    assert len(d3.excitations) == 4 and len(circ.optimetrics[0].variables) >= 5
+    assert len(d3.excitations) == 4 and len(circ.optimizations[0].variables) >= 5
     s = _s(p, circ, [2.0, 2.45, 2.9])
     c = values.get("c", 15)
     assert np.all(abs(db(s[:, 2, 0]) + c) < 0.6) and np.all(db(s[:, 0, 0]) < -25)

@@ -13,7 +13,7 @@ from . import theme
 from ..model import schema
 from ..model.design import Optimization
 from ..model.filters import filter_mask_goals
-from ..solver.optimetrics import split_value, fmt_value
+from ..solver.optimization import split_value, fmt_value
 from .props import TabbedPropertyGrid
 
 GOAL_COLUMNS = ["Calculation", "Start", "Stop", "Condition", "Goal", "Weight", "Margin"]
@@ -32,7 +32,7 @@ def goal_solutions(design) -> list[str]:
 
 
 def new_optimization(design) -> Optimization:
-    names = {o.name for o in design.optimetrics}
+    names = {o.name for o in design.optimizations}
     i = 1
     while f"Optimization{i}" in names:
         i += 1
@@ -252,7 +252,7 @@ class OptimizationDialog(QDialog):
         """The goals over the current solution: every calculation as a curve, every goal as a line over its
         range in the colour of its calculation (the forbidden side shaded), and its margin in the table."""
         from ..solver.expressions import eval_expr, output_variables
-        from ..solver.optimetrics import antenna_data, goal_margins, goal_range, uses_antenna
+        from ..solver.optimization import antenna_data, goal_margins, goal_range, uses_antenna
         from .reports import load_solution
         ax = self.pax
         ax.clear()
@@ -387,7 +387,7 @@ class OptimizationDialog(QDialog):
             self.on_apply(self.op)
 
     def _store(self) -> bool:
-        from ..solver.optimetrics import Variables
+        from ..solver.optimization import Variables
         ev = self.doc.evaluator()
         goals = self._goal_rows()
         try:
@@ -400,7 +400,7 @@ class OptimizationDialog(QDialog):
             QMessageBox.warning(self, "Optimization", f"Goal '{g['calc']}': {e}")
             return False
         name = self.name.text().strip()
-        others = [o for o in self.doc.design.optimetrics if o is not self.op and o is not self.original]
+        others = [o for o in self.doc.design.optimizations if o is not self.op and o is not self.original]
         if not name or any(o.name == name for o in others):
             QMessageBox.warning(self, "Optimization", "The name is empty or already used.")
             return False
@@ -559,7 +559,7 @@ class OptimizationResults(QDialog):
 def new_parametric(doc) -> "ParametricSetup":
     from ..model.design import ParametricSetup
     des = doc.design
-    names = {o.name for o in des.optimetrics} | {o.name for o in des.parametrics}
+    names = {o.name for o in des.optimizations} | {o.name for o in des.parametrics}
     i = 1
     while f"ParametricSetup{i}" in names:
         i += 1
@@ -865,7 +865,7 @@ class ParametricDialog(QDialog):
         des = self.doc.design
         ev = self.doc.evaluator()
         name = self.name.text().strip()
-        others = [o.name for o in des.optimetrics] + \
+        others = [o.name for o in des.optimizations] + \
                  [o.name for o in des.parametrics if o is not self.ps and o is not self.original]
         if not name or name in others:
             QMessageBox.warning(self, "Parametric", "The name is empty or already used.")

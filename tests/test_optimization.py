@@ -4,7 +4,7 @@ from hertzon.model.design import Design, Optimization, Project, Setup, project_f
 from hertzon.solver.keys import model_key
 import pytest
 
-from hertzon.solver.optimetrics import (ConjugateGradient, Variables, check_antenna_goals, evaluate_goals,
+from hertzon.solver.optimization import (ConjugateGradient, Variables, check_antenna_goals, evaluate_goals,
                                        goal_margins, positive_area, uses_antenna)
 
 
@@ -126,16 +126,26 @@ def test_antenna_goals_use_the_antenna_parameters_of_the_solution():
         check_antenna_goals(d, "Setup1", "LastAdaptive")
 
 
-def test_optimetrics_saved_and_not_in_model_key():
+def test_optimizations_saved_and_not_in_model_key():
     p = Project()
     d = p.designs[0]
     d.setups = [Setup("Setup1")]
     k = model_key(p, d, d.setups[0])
-    d.optimetrics.append(Optimization("Opt1", "Setup1 : LastAdaptive"))
+    d.optimizations.append(Optimization("Opt1", "Setup1 : LastAdaptive"))
     assert model_key(p, d, d.setups[0]) == k
     q = project_from_dict(p.to_dict())
-    assert q.designs[0].optimetrics[0].name == "Opt1"
-    assert q.designs[0].optimetrics[0].props["DifferenceStep"] == "0.05"
+    assert q.designs[0].optimizations[0].name == "Opt1"
+    assert q.designs[0].optimizations[0].props["DifferenceStep"] == "0.05"
+
+
+def test_optimizations_of_older_files():
+    p = Project()
+    p.designs[0].optimizations.append(Optimization("Opt1", "Setup1 : Sweep", [{"name": "w", "include": True}]))
+    new = p.to_dict()
+    old = p.to_dict()
+    old["designs"][0]["optimetrics"] = old["designs"][0].pop("optimizations")           # the name up to 0.5.7
+    q = project_from_dict(old)
+    assert q.designs[0].optimizations == p.designs[0].optimizations and q.to_dict() == new
 
 
 def _patch_optimization(tmp_path):
@@ -143,7 +153,7 @@ def _patch_optimization(tmp_path):
     ex = Path(__file__).resolve().parents[1] / "examples"
     p = Project.load(ex / "PatchAntenna.hzn")
     d = p.designs[0]
-    d.optimetrics.append(Optimization(
+    d.optimizations.append(Optimization(
         "Opt1", "Setup1 : Sweep", variables=[{"name": "Lp", "include": True, "min": "24mm", "max": "32mm"}],
         goals=[{"calc": "dB(S(1,1))", "start": "2.4GHz", "stop": "2.5GHz", "cond": "<=", "value": "-10"}]))
     p.save(tmp_path / "p.hzn")
@@ -311,7 +321,7 @@ def test_antenna_goals_on_a_sweep_keep_the_fields_of_the_goal_sweep(tmp_path):
     other = Sweep("Wide")
     other.props.update(SweepType="Discrete", SaveFields="True")
     st.sweeps.append(other)
-    d.optimetrics.append(Optimization(
+    d.optimizations.append(Optimization(
         "Opt1", "Setup1 : Sweep", variables=[{"name": "Lp", "include": True, "min": "24mm", "max": "32mm"}],
         goals=[{"calc": "RadiatedPower/IncidentPower", "start": "2.4GHz", "stop": "2.5GHz", "cond": ">=",
                 "value": "0.9"}]))

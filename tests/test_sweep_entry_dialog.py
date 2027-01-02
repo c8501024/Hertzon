@@ -18,7 +18,7 @@ def _shown(dlg):
 
 
 def test_single_value_shows_one_value_field(app):
-    from hertzon.gui.optimetrics import SweepEntryDialog
+    from hertzon.gui.optimization import SweepEntryDialog
     dlg = SweepEntryDialog(None, {"L": "10mm"})
     dlg.type.setCurrentText("Single value")
     assert _shown(dlg)[0] == ("Value:", True)
@@ -33,7 +33,7 @@ def test_single_value_shows_one_value_field(app):
                                               ("Octave count", "Points per octave:"),
                                               ("Exponential count", "Count:")])
 def test_ranges_show_start_stop_and_step_again(app, kind, step_label):
-    from hertzon.gui.optimetrics import SweepEntryDialog
+    from hertzon.gui.optimization import SweepEntryDialog
     dlg = SweepEntryDialog(None, {"L": "10mm"}, {"variable": "L", "type": "Single value", "start": "10mm"})
     assert _shown(dlg)[0] == ("Value:", True)
     dlg.type.setCurrentText(kind)

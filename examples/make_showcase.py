@@ -353,7 +353,7 @@ def design_patch_array(p: Project) -> Design:
     field_plot(d, "Vector_E_XY", "Vector_E", "Setup1 : LastAdaptive", plane="XY@h/2")
     field_plot(d, "Gain3D", "RadiationField", "LastAdaptive")
 
-    # optimetrics
+    # optimizations
     opt = Optimization("Optim_Match", "Setup1 : Interp",
                        [{"name": "Lp", "include": True, "min": "30mm", "max": "35mm"},
                         {"name": "inset", "include": True, "min": "6mm", "max": "13mm"},
@@ -366,7 +366,7 @@ def design_patch_array(p: Project) -> Design:
                          "value": "3", "weight": "0.5"}])
     opt.props.update(CostFunction="Worst Case", MaxEvaluations="200", ParallelEvaluations="4",
                      DifferenceStep="0.04", InitialStep="0.15")
-    d.optimetrics.append(opt)
+    d.optimizations.append(opt)
     dtr = Optimization("Optim_DerivativeTR", "Setup1 : Fast",
                        [{"name": "Lp", "include": True, "min": "31mm", "max": "34mm"},
                         {"name": "inset", "include": True, "min": "8mm", "max": "12mm"},
@@ -382,7 +382,7 @@ def design_patch_array(p: Project) -> Design:
                          "weight": "0.2"}])
     dtr.props.update(Optimizer="Derivative Trust Region", CostFunction="Error Area", TrustRadius="0.5",
                      MaxRounds="8", TuningPoints="41")
-    d.optimetrics.append(dtr)
+    d.optimizations.append(dtr)
     ps = ParametricSetup("ParametricInset",
                          sweeps=[{"variable": "inset", "type": "Linear step", "start": "8mm", "stop": "12mm",
                                   "step": "1mm", "sync": ""},
@@ -822,7 +822,7 @@ def design_diff_pair(p: Project) -> Design:
                          "weight": "0.5"}])
     opt.props.update(Optimizer="Derivative Trust Region", CostFunction="Worst Case", TrustRadius="0.6",
                      MaxRounds="10", TuningPoints="51")
-    d.optimetrics.append(opt)
+    d.optimizations.append(opt)
     d.parametrics.append(ParametricSetup(
         "GapSweep", sweeps=[{"variable": "s_gap", "type": "Linear count", "start": "0.3mm", "stop": "0.6mm",
                              "step": "4", "sync": ""}], setups=["Setup1"],

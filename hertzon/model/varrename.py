@@ -103,7 +103,7 @@ def rename_in_design(des, f, old: str, new: str) -> int:
         w = f(e.expr)
         if w != e.expr:
             e.expr, n = w, n + 1
-    for opt in des.optimetrics:
+    for opt in des.optimizations:
         n += _props(opt.props, f)
         for v in opt.variables:
             if v.get("name") == old:

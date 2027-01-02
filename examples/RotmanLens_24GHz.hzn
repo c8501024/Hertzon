@@ -1383,7 +1383,7 @@
     }
    ],
    "coord_systems": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": ""
@@ -1701,7 +1701,7 @@
    ],
    "field_plots": [],
    "coord_systems": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": ""
@@ -3449,7 +3449,7 @@
     }
    ],
    "coord_systems": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": ""

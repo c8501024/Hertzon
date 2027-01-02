@@ -704,6 +704,5 @@ See the [tutorial](TUTORIAL.md#5-let-an-ai-assistant-build-and-run-it-mcp).
 ## Not yet
 
 Transient analysis, noise, and two-tone harmonic balance with transistors (diode mixers work, see
-[Nonlinear devices](#nonlinear-devices)); pushing the port voltages of the schematic back into
-a 3D design (fields of the loaded structure); SPICE netlist import and export; a full coplanar layout (now
+[Nonlinear devices](#nonlinear-devices)); SPICE netlist import and export; a full coplanar layout (now
 the centre strip only). See [ROADMAP.md](ROADMAP.md#step-3-circuit-design).

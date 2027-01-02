@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, Q
                                QMessageBox, QAbstractItemView)
 
 from . import theme
-from .optimetrics import ParametricResults, goal_solutions
+from .optimization import ParametricResults, goal_solutions
 from .props import TabbedPropertyGrid
 from ..model import schema
 from ..model.design import ParametricSetup
@@ -27,12 +27,12 @@ DIRECTIONS = {"+": "Same way", "-": "Opposite way"}
 
 def new_tolerance(doc) -> ParametricSetup:
     des = doc.design
-    names = {o.name for o in des.optimetrics} | {o.name for o in des.parametrics}
+    names = {o.name for o in des.optimizations} | {o.name for o in des.parametrics}
     i = 1
     while f"Tolerance{i}" in names:
         i += 1
     ps = ParametricSetup(f"Tolerance{i}", setups=[s.name for s in des.setups if not s.eigen][:1])
-    op = next((o for o in des.optimetrics if o.goals), None)
+    op = next((o for o in des.optimizations if o.goals), None)
     if op is not None:                          # what the design was made for: a start that can be changed
         ps.calcs = T.goal_calcs(op)
     return ps
@@ -114,7 +114,7 @@ class ToleranceDialog(QDialog):
         wl = QVBoxLayout(w)
         self.calcs = _table(CALC_COLUMNS, 1)
         wl.addWidget(self.calcs)
-        ops = [o for o in des.optimetrics if o.goals]
+        ops = [o for o in des.optimizations if o.goals]
         wl.addLayout(_buttons(("Add", "Add a result", self._add_calc),
                               ("Delete", "Delete the selected results", lambda: self._delete(self.calcs)),
                               *[(f"Goals of {o.name}", "Add the goals of this optimization", lambda o=o: self._add_goals(o))
@@ -309,7 +309,7 @@ class ToleranceDialog(QDialog):
     def _store(self) -> bool:
         des = self.doc.design
         name = self.name.text().strip()
-        others = [o.name for o in des.optimetrics] + \
+        others = [o.name for o in des.optimizations] + \
                  [o.name for o in des.parametrics if o is not self.ps and o is not self.original]
         try:
             if not name or name in others:

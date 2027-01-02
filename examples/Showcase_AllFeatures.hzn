@@ -1436,7 +1436,7 @@
    "field_funcs": [
     "emax(G) = max(G, |E|)"
    ],
-   "optimetrics": [
+   "optimizations": [
     {
      "name": "Optim_Match",
      "solution": "Setup1 : Interp",
@@ -2327,7 +2327,7 @@
    ],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [
     {
      "name": "IrisWidth",
@@ -2605,7 +2605,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": "Eigenmode solution: a cylindrical copper cavity with a ceramic puck on a faceted cone support and a ferrite tuning disc; finite conductivity walls, field overlays on cut planes.",
@@ -4113,7 +4113,7 @@
    ],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": "Every create command and every operation of the modeler on a grid of objects (pitch 'sp'), inside an explicit Region with a Radiation boundary, illuminated by an incident plane wave (monostatic and bistatic RCS). Also: groups, an object in a relative coordinate system, a suppressed history command, hidden / wireframe / non-model objects and project materials (Debye, anisotropic, ferrite, brass, project PEC).",
@@ -4614,7 +4614,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": "Terminal solution type, units cm: a quarter-wave monopole fed through the ground disc by a 50 ohm PTFE coax (the inner conductor continues as the monopole, the outer wall is a Perfect E face) with an annular wave port; explicit air box with PML on its five open faces, a Perfect E infinite ground plane, Length Based On Edges mesh refinement and a far-field sphere.",
@@ -5017,7 +5017,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": "Periodic unit cell (the infinite array) of a cross on a grounded RO3003 spacer: Primary / Secondary pairs in x and y with the scan angles theta = scan_theta, phi = 0 and a Floquet port with TE00 and TM00 above. The ground reflects everything; the result is the reflection phase over frequency (a reflectarray element).",
@@ -5504,7 +5504,7 @@
     }
    ],
    "field_funcs": [],
-   "optimetrics": [
+   "optimizations": [
     {
      "name": "Optim_Zdiff_DTR",
      "solution": "Setup1 : Sweep",
@@ -5993,7 +5993,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": "Modal wave ports with two modes each: a 22.86 x 15 mm guide carries exactly TE10 and TE01 between 10.0 and 11.95 GHz (TE11/TM11 cut off above), each port mode absorbed with its own propagation constant. A tilted dielectric post couples them; the mode rows of S are named WP1_M1, WP1_M2, WP2_M1, WP2_M2 and used in reports and output variables (mode conversion).",

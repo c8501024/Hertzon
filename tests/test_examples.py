@@ -160,7 +160,7 @@ def test_showcase_builds_and_passes_the_validation_check():
     edge_op = a.assignment("Mesh_FeedEdges")
     assert edge_op.edges and not edge_op.faces and not edge_op.objects
     # features added since: Derivative Trust Region, terminal pairs, two-mode ports, ports-only setups
-    assert {o.props["Optimizer"] for o in a.optimetrics} == {"Conjugate Gradient", "Derivative Trust Region"}
+    assert {o.props["Optimizer"] for o in a.optimizations} == {"Conjugate Gradient", "Derivative Trust Region"}
     g = p.design("G_DiffPair_Terminal")
     assert g.settings["SolutionType"] == "Terminal" and json.loads(g.settings["DifferentialPairs"])
     assert {e.props["ReferenceConductor"] for e in g.excitations} == {"Outer"}

@@ -1286,7 +1286,7 @@
    ],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": "Buck converter from 48 V to 12 V, imported from BuckConverter.kicad_pcb with Find Power Stage. EMC test at 3 m. The edges and the ringing of the signals are estimated; BuckConverter_Waveforms.csv has simulated ones to load. Drawn for this example, not a tested design.",

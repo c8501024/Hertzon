@@ -196,7 +196,7 @@ class StackedPatchCell(Structure):
         r = super()._create3d(spec, sub, syn, base, range_pct)
         a = spec["scan_goal"]
         if a > 0:
-            op = r.designs[0].optimetrics[0]
+            op = r.designs[0].optimizations[0]
             op.props["Variations"] = (f"scan_theta=0deg; scan_theta={a:g}deg, scan_phi=0deg; "
                                       f"scan_theta={a:g}deg, scan_phi=90deg")
         return r

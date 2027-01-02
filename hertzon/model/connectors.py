@@ -1334,7 +1334,7 @@ def add_launch_optimization(tdesign, f_max_ghz: float | None = None, rl_db: floa
         op.variables.append({"name": v, "include": True, "min": f"{lo_mm:.4g}mm", "max": f"{hi_mm:.4g}mm"})
     op.goals.append({"calc": "dB(S(1,1))", "start": "0.5GHz", "stop": f"{f_max_ghz:g}GHz", "cond": "<=",
                      "value": f"{-rl_db:g}", "weight": "1"})
-    tdesign.optimetrics = [o for o in tdesign.optimetrics if o.name != op.name] + [op]
+    tdesign.optimizations = [o for o in tdesign.optimizations if o.name != op.name] + [op]
     return op
 
 

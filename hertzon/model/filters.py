@@ -457,7 +457,7 @@ def hairpin_design(spec: HairpinSpec) -> tuple[Design, dict]:
         op.goals = filter_mask_goals((f"{spec.passband[0]:g}GHz", f"{spec.passband[1]:g}GHz"),
                                      [(f"{lo:g}GHz", f"{hi:g}GHz") for lo, hi in spec.stopbands],
                                      spec.insertion_loss, spec.return_loss, spec.ripple, spec.rejection)
-        d.optimetrics.append(op)
+        d.optimizations.append(op)
         # the same goals with the derivative tuning model: every round one solve and one tuning model on its
         # adaptive mesh (the mesh is morphed, not remeshed). Length, gap and tap are included: they set the
         # centre frequency, the coupling and the match. The trace width, inner width and miter can be added
@@ -470,7 +470,7 @@ def hairpin_design(spec: HairpinSpec) -> tuple[Design, dict]:
             extra = v["name"] in outer_gaps and len(DTR_VARIABLES) + len(outer_gaps) <= 6
             dtr.variables.append(dict(v, include=v["name"] in DTR_VARIABLES or extra))
         dtr.goals = [dict(g) for g in op.goals]
-        d.optimetrics.append(dtr)
+        d.optimizations.append(dtr)
         # the same goals by space mapping with the circuit of the filter (hairpin_circuit) as the coarse model:
         # the circuit is optimized in seconds, then a few 3D solves correct its error
         sm = Optimization("HairpinSM", "Setup1 : Sweep",
@@ -479,7 +479,7 @@ def hairpin_design(spec: HairpinSpec) -> tuple[Design, dict]:
         for v in op.variables:
             sm.variables.append(dict(v, include=v["name"] in SM_VARIABLES or v["name"] in outer_gaps))
         sm.goals = [dict(g) for g in op.goals]
-        d.optimetrics.append(sm)
+        d.optimizations.append(sm)
     return d, nom
 
 
@@ -663,10 +663,10 @@ def hairpin_circuit(spec: HairpinSpec, name: str = "") -> Design:
     if spec.optimization:
         op = Optimization("HairpinCircuitOpt", "Setup1 : Sweep",
                           props=dict(schema.defaults(schema.OPTIMIZATION), Optimizer="Conjugate Gradient"))
-        for v in d3.optimetrics[2].variables:
+        for v in d3.optimizations[2].variables:
             op.variables.append(dict(v))
-        op.goals = [dict(g) for g in d3.optimetrics[0].goals]
-        d.optimetrics.append(op)
+        op.goals = [dict(g) for g in d3.optimizations[0].goals]
+        d.optimizations.append(op)
     return d
 
 

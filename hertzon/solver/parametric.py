@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from ..model.design import Project
-from .optimetrics import split_value, in_unit, fmt_value
+from .optimization import split_value, in_unit, fmt_value
 from .results import ResultStore, results_dir, _safe, run_status, running_status
 
 SHORT = {"Linear step": "LIN", "Linear count": "LINC", "Decade count": "DEC", "Octave count": "OCT",
@@ -192,7 +192,7 @@ def variation_project(project: Project, design: str, texts: dict[str, str], save
             d.variables[k] = v
         else:
             p.variables[k] = v
-    d.optimetrics, d.parametrics = [], []
+    d.optimizations, d.parametrics = [], []
     d.reports, d.field_plots = [], []
     if not save_fields:
         for st in d.setups:
@@ -329,7 +329,7 @@ def optimization_evaluations(project, design, setup: str) -> list[tuple[str, dic
     out = []
     if not getattr(project, "path", None):
         return out
-    for op in design.optimetrics:
+    for op in design.optimizations:
         if optimization_setup(op) != setup:
             continue
         run = parametric_dir(project.path, design.name, op.name)
@@ -364,7 +364,7 @@ def matching_evaluation(project, design, setup: str) -> Path | None:
     have the current values and the stored keys match (after 'Apply to Design' the solution of the evaluation
     is shown without solving again). The evaluations solve with the fields of the sweeps off, like a
     parametric variation without 'Save fields'."""
-    if not getattr(project, "path", None) or not design.optimetrics:
+    if not getattr(project, "path", None) or not design.optimizations:
         return None
     cur = current_values(project, design)
     found = [(r, folder, best) for _, r, folder, best in optimization_evaluations(project, design, setup)

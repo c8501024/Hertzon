@@ -82,7 +82,7 @@ def test_parametric_dialog_stores_and_checks_names(monkeypatch):
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     from hertzon.gui.doc import Document
-    from hertzon.gui.optimetrics import ParametricDialog, new_parametric
+    from hertzon.gui.optimization import ParametricDialog, new_parametric
     doc = Document(Project.load(EX / "Microstrip.hzn"))
     ps = new_parametric(doc)
     ps.calcs = [{"calc": "dB(S(1,1))", "solution": "Setup1 : Sweep", "func": "Min", "start": "", "stop": ""}]
