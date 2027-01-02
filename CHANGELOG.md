@@ -91,6 +91,9 @@ the GitHub release notes.
   differ a little from those of 0.5.7.
 - **EMerge 3.1.0:** the curved elements are now those of EMerge itself and also cover thin conductors, impedance boundaries and the
   faces of wave ports, and the matrices are set up faster.
+- **Hertzon Bench:** the reference results of the hairpin filter, the two patches and the medium drone are computed with the new error
+  estimate. The RCS of the drone is 0.9 dB higher, where both versions end with more passes. Models and reference times stay, so
+  scores compare with earlier ones.
 - **Planar MoM, surface roughness:** Validate and the notes of the solution now say that the planar solver takes the metal as
   smooth when a boundary has a surface roughness (RMS or Huray). It was left out without a message.
 - **Validate and the check before Analyze** are faster for planar boards with many vias, and no longer warn about every via.
