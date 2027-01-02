@@ -441,7 +441,7 @@ def hairpin_design(spec: HairpinSpec) -> tuple[Design, dict]:
     assign(d.mesh_ops, schema.MESH_OPS, "Length Based On Selection", "Length_Copper", [p.name for p in pins],
            MaxLength="w/2")
     st = Setup("Setup1")
-    st.props.update(Frequency=f"{spec.f0:g}GHz", MaximumPasses="10", MaximumDeltaS="0.05")
+    st.props.update(Frequency=f"{spec.f0:g}GHz", MaximumPasses="10", MaximumDeltaS="0.02")
     sw = Sweep("Sweep")
     a, b, step = spec.sweep
     sw.props.update(SweepType="Interpolating", Distribution="Linear Step", Start=f"{a:g}GHz", Stop=f"{b:g}GHz",
