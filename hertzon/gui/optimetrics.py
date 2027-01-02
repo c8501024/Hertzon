@@ -900,10 +900,10 @@ class ParametricResults(QDialog):
         self.info = QLabel("")
         self.info.setWordWrap(True)
         lay.addWidget(self.info)
-        hint = QLabel(f"Plot the results in Results > Create Report: Families <b>{name}</b>, X axis a swept "
-                      "variable or another trace, one curve per value of the other swept variables.")
-        hint.setWordWrap(True)
-        lay.addWidget(hint)
+        self.hint = QLabel(f"Plot the results in Results > Create Report: Families <b>{name}</b>, X axis a swept "
+                           "variable or another trace, one curve per value of the other swept variables.")
+        self.hint.setWordWrap(True)
+        lay.addWidget(self.hint)
         self.table = QTableWidget(0, 0)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)

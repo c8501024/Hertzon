@@ -552,6 +552,7 @@ class MainWindow(QMainWindow):
         fm.addAction("Clear Field Overlays", self.clear_overlays)
         om = m.addMenu("Optimization")
         om.addAction("Add Parametric...", self.add_parametric)
+        om.addAction("Add Tolerance...", self.add_tolerance)
         om.addAction("Add Optimization...", self.add_optimization)
         om.addAction("Derivative Tuning...", lambda: self.derivative_tuning())
         hf.append(om.menuAction())
@@ -2239,6 +2240,13 @@ class MainWindow(QMainWindow):
             self.msgs.add("info", f"{ps}: the fields of this variation were not saved; reports work, field "
                                   "overlays need 'Save fields and mesh' (Options tab of the parametric setup)")
         self._fill_variation_combos()
+
+    def _variation_shown(self) -> bool:
+        """Is the design set to a solved variation that differs from the nominal values kept for 'Back to Nominal'?"""
+        from ..solver.parametric import current_values, design_variations
+        nominal, cur = getattr(self, "_nominal_vars", None) or {}, current_values(self.doc.project, self.des)
+        return any(cur.get(k) != v for k, v in nominal.items()) and any(
+            all(cur.get(k) == v for k, v in texts.items()) for _, texts, _ in design_variations(self.doc.project, self.des))
 
     def show_nominal(self) -> None:
         nominal = getattr(self, "_nominal_vars", None)
@@ -5877,33 +5885,47 @@ class MainWindow(QMainWindow):
     def _parametric(self, name: str):
         return next(o for o in self.des.parametrics if o.name == name)
 
+    def add_tolerance(self) -> None:
+        from .tolerance import ToleranceDialog, new_tolerance
+        from ..solver.tolerance import supported
+        if not supported(self.des):
+            QMessageBox.information(self, "Tolerance", "Tolerance works for circuits and Planar MoM designs, not yet for "
+                                                       "3D designs.")
+            return
+        self._add_study("Tolerance", ToleranceDialog, new_tolerance)
+
     def add_parametric(self) -> None:
         from .optimetrics import ParametricDialog, new_parametric
+        self._add_study("Parametric", ParametricDialog, new_parametric)
+
+    def _add_study(self, title: str, dialog, new) -> None:
         if not self.des.setups:
-            QMessageBox.information(self, "Parametric", "Add a solution setup first.")
+            QMessageBox.information(self, title, "Add a solution setup first.")
             return
-        ps = new_parametric(self.doc)
+        ps = new(self.doc)
 
         def store(o) -> None:
             self.doc.checkpoint()
             if not any(x is o for x in self.des.parametrics):
                 self.des.parametrics.append(o)
             self.doc.commit("analysis", geometry=False)
-        if ParametricDialog(self, self.doc, ps, on_apply=store).exec() == QDialog.Accepted:
+        if dialog(self, self.doc, ps, on_apply=store).exec() == QDialog.Accepted:
             store(ps)
 
     def edit_parametric(self, name: str) -> None:
         import copy
         from .optimetrics import ParametricDialog
+        from .tolerance import ToleranceDialog
         ps = self._parametric(name)
+        dialog = ToleranceDialog if ps.tolerances else ParametricDialog
         work = copy.deepcopy(ps)
 
         def store(w) -> None:
             self.doc.checkpoint()
             ps.name, ps.sweeps, ps.setups = w.name, copy.deepcopy(w.sweeps), list(w.setups)
-            ps.calcs, ps.props = copy.deepcopy(w.calcs), dict(w.props)
+            ps.calcs, ps.props, ps.tolerances = copy.deepcopy(w.calcs), dict(w.props), copy.deepcopy(w.tolerances)
             self.doc.commit("analysis", geometry=False)
-        if ParametricDialog(self, self.doc, work, on_apply=store, original=ps).exec() == QDialog.Accepted:
+        if dialog(self, self.doc, work, on_apply=store, original=ps).exec() == QDialog.Accepted:
             store(work)
 
     def copy_parametric(self, name: str) -> None:
@@ -5921,16 +5943,20 @@ class MainWindow(QMainWindow):
 
     def analyze_parametric(self, name: str, show: bool = True) -> bool:
         """Solve every variation of the parametric setup in the solve queue (still valid ones are reused)."""
-        from ..solver.parametric import variation_table
+        from ..solver.parametric import plan_variations
         ps = self._parametric(name)
+        title = "Tolerance" if ps.tolerances else "Parametric"
+        if ps.tolerances and self._variation_shown():           # its limits are changes from the nominal design
+            self.show_nominal()
+            self.msgs.add("info", f"{name}: the design is set back to its nominal values for the analysis")
         try:
-            rows = variation_table(ps, self.doc.evaluator())
+            rows, _ = plan_variations(self.doc.project, self.des, ps)
             if not rows:
                 raise ValueError("Add a sweep definition first")
             if not any(any(s.name == x for s in self.des.setups) for x in ps.setups):
                 raise ValueError("Choose a setup to simulate (General tab)")
         except Exception as e:  # noqa: BLE001
-            QMessageBox.warning(self, "Parametric", f"{name}: {e}")
+            QMessageBox.warning(self, title, f"{name}: {e}")
             return False
         if not self._is_circuit() and not self.preflight():          # the check is for 3D models
             return False
@@ -5942,7 +5968,7 @@ class MainWindow(QMainWindow):
         self.solver.submit(Job(self.doc.project.path, self.des.name, "", parametric=name))
         self.project_tree.rebuild()
         if show:
-            swept = list(dict.fromkeys(sw.get("variable", "") for sw in ps.sweeps if sw.get("variable")))
+            swept = list(dict.fromkeys(sw.get("variable", "") for sw in ps.tolerances or ps.sweeps if sw.get("variable")))
             self.parametric_results(name, since=started, variables=swept)
         return True
 
@@ -5954,6 +5980,7 @@ class MainWindow(QMainWindow):
     def parametric_results(self, name: str, since: float | None = None, variables: list[str] | None = None) -> None:
         """The results window; since (a run just started): the table of the previous run is not shown (#752)."""
         from .optimetrics import ParametricResults
+        from .tolerance import ToleranceResults
         from ..solver.parametric import parametric_dir
         if not self.doc.project.path:
             QMessageBox.information(self, "Parametric", "Save the project and analyze the parametric setup first.")
@@ -5962,7 +5989,8 @@ class MainWindow(QMainWindow):
             for old in self.findChildren(ParametricResults):
                 if old.name == name:
                     old.close()
-        dlg = ParametricResults(self, name, parametric_dir(self.doc.project.path, self.des.name, name),
+        window = ToleranceResults if self._parametric(name).tolerances else ParametricResults
+        dlg = window(self, name, parametric_dir(self.doc.project.path, self.des.name, name),
                                 since=since, variables=variables)
         dlg.setModal(False)
         dlg.setAttribute(Qt.WA_DeleteOnClose)
@@ -7512,6 +7540,7 @@ class MainWindow(QMainWindow):
                 m.addAction("Insert Emission Setup...", self.add_emission)
             elif g == "Optimization":
                 m.addAction("Add Parametric...", self.add_parametric)
+                m.addAction("Add Tolerance...", self.add_tolerance)
                 m.addAction("Add Optimization...", self.add_optimization)
                 if self.des.parametrics:
                     m.addSeparator()

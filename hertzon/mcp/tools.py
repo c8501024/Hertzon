@@ -62,7 +62,7 @@ Workflow (steps 2 to 6 are for models built by hand; create_structure does them)
    turn: when the answer says the analysis will take long (more than ~10 min), tell the user and stop instead of
    asking again and again; the user asks for the results later.
 8. Optional: set_report and set_field_plot (shown in the window), set_equation (Fields Calculator),
-   set_parametric / set_optimization, run with run_simulation(parametric=... or optimization=...).
+   set_parametric / set_tolerance / set_optimization, run with run_simulation(parametric=... or optimization=...).
    show_result gives a picture of a report, field plot, the 3D view or the convergence table as Hertzon draws it:
    use it to show the user a result and to look at it yourself.
 
@@ -478,7 +478,8 @@ def summary(ctx: Ctx) -> dict:
                                                                               for x in f.faces]})}
                             for f in d.field_plots]} if d.field_plots else {}),
         **({"parametrics": [{"name": o.name, "sweeps": o.sweeps, "setups": o.setups, "calcs": o.calcs,
-                             "props": o.props} for o in d.parametrics]} if d.parametrics else {}),
+                             "props": o.props, **({"tolerances": o.tolerances} if o.tolerances else {})}
+                            for o in d.parametrics]} if d.parametrics else {}),
         **({"optimizations": [{"name": o.name, "solution": o.solution, "variables": o.variables, "goals": o.goals,
                                "props": o.props} for o in d.optimetrics]} if d.optimetrics else {}),
     }
@@ -716,7 +717,8 @@ def t_get_schema(args):
         "far_field_sphere": {"Infinite Sphere": schema.INFINITE_SPHERE},
         "emission_setup": {"Emission Setup": schema.EMISSION}, "signal": {"Signal": schema.SIGNAL},
         "coordinate_system": {"Relative CS": schema.COORDINATE_SYSTEM},
-        "parametric": {"Parametric": schema.PARAMETRIC}, "optimization": {"Optimization": schema.OPTIMIZATION},
+        "parametric": {"Parametric": schema.PARAMETRIC}, "tolerance": {"Tolerance": schema.TOLERANCE + schema.PARAMETRIC},
+        "optimization": {"Optimization": schema.OPTIMIZATION},
     }
     if sec not in tables:
         raise ToolError(f"section must be one of {sorted(tables)}")
@@ -746,6 +748,9 @@ def t_get_schema(args):
         out[k] = props
         if sec == "parametric":
             out["sweep_types"] = list(schema.PARAMETRIC_SWEEP_TYPES)
+            out["calc_functions"] = list(schema.CALC_FUNCTIONS)
+        if sec == "tolerance":
+            out["kinds"] = list(schema.TOLERANCE_KINDS)
             out["calc_functions"] = list(schema.CALC_FUNCTIONS)
         if sec == "optimization":
             out["goal_conditions"] = list(schema.GOAL_CONDITIONS)
@@ -1864,6 +1869,20 @@ def _study_names(d: Design) -> set[str]:
     return {o.name for o in d.parametrics} | {o.name for o in d.optimetrics}
 
 
+def _study_setups(d: Design, ps: ParametricSetup, args) -> None:
+    """The setups and calculations of a parametric or tolerance setup from the arguments of a call."""
+    if "setups" in args:
+        bad = [s for s in args["setups"] if not any(x.name == s for x in d.setups)]
+        if bad:
+            raise ToolError(f"Unknown setups {bad}")
+        ps.setups = list(args["setups"])
+    if "calcs" in args:
+        ps.calcs = _rows(args["calcs"], _CALC_KEYS, "calcs")
+        for c in ps.calcs:
+            if c.get("func", "Value") not in schema.CALC_FUNCTIONS:
+                raise ToolError(f"func must be one of {list(schema.CALC_FUNCTIONS)}")
+
+
 def t_set_parametric(args):
     from ..solver.parametric import sweepable, variation_table
     ctx = load(args)
@@ -1876,6 +1895,8 @@ def t_set_parametric(args):
             raise ToolError(f"'{name}' is an optimization")
         ps = ParametricSetup(name, setups=[s.name for s in d.setups if not s.eigen][:1])
         d.parametrics.append(ps)
+    elif ps.tolerances:
+        raise ToolError(f"'{name}' is a tolerance setup (set_tolerance)")
     if "sweeps" in args:
         ps.sweeps = _rows(args["sweeps"], _SWEEP_KEYS, "sweeps")
         ok = sweepable(ctx.proj, d)
@@ -1884,16 +1905,7 @@ def t_set_parametric(args):
                 raise ToolError(f"'{e.get('variable')}' is not a variable with a plain value; sweepable: {sorted(ok)}")
             if e.get("type", "Linear step") not in schema.PARAMETRIC_SWEEP_TYPES:
                 raise ToolError(f"type must be one of {list(schema.PARAMETRIC_SWEEP_TYPES)}")
-    if "setups" in args:
-        bad = [s for s in args["setups"] if not any(x.name == s for x in d.setups)]
-        if bad:
-            raise ToolError(f"Unknown setups {bad}")
-        ps.setups = list(args["setups"])
-    if "calcs" in args:
-        ps.calcs = _rows(args["calcs"], _CALC_KEYS, "calcs")
-        for c in ps.calcs:
-            if c.get("func", "Value") not in schema.CALC_FUNCTIONS:
-                raise ToolError(f"func must be one of {list(schema.CALC_FUNCTIONS)}")
+    _study_setups(d, ps, args)
     ps.props = _props_in("Parametric", schema.PARAMETRIC, args.get("props"), ps.props)
     try:
         n = len(variation_table(ps, d.evaluator(ctx.proj)))
@@ -1902,6 +1914,49 @@ def t_set_parametric(args):
     commit(ctx, f"parametric {name}")
     return {"name": name, "created": created, "sweeps": ps.sweeps, "setups": ps.setups, "calcs": ps.calcs,
             "props": ps.props, "variations": n,
+            "next": "run_simulation(parametric=name), then get_results(parametric=name)"}
+
+
+_TOL_KEYS = ("variable", "lower", "upper", "group", "direction", "kind", "source", "combine")
+
+
+def t_set_tolerance(args):
+    from ..solver import tolerance as T
+    from ..solver.parametric import plan_variations
+    ctx = load(args)
+    d = ctx.des
+    name = args.get("name") or _next_name(_study_names(d), "Tolerance", "")
+    ps = next((x for x in d.parametrics if x.name == name), None)
+    created = ps is None
+    if created:
+        if name in _study_names(d):
+            raise ToolError(f"'{name}' is an optimization")
+        ps = ParametricSetup(name, setups=[s.name for s in d.setups if not s.eigen][:1])
+        ps.calcs = T.goal_calcs(next((o for o in d.optimetrics if o.goals), Optimization("")))
+        d.parametrics.append(ps)
+    elif not ps.tolerances:
+        raise ToolError(f"'{name}' is a parametric sweep")
+    if "tolerances" in args:
+        ps.tolerances = _rows(args["tolerances"], _TOL_KEYS, "tolerances")
+        for t in ps.tolerances:
+            if t.get("direction", "+") not in ("+", "-"):
+                raise ToolError("direction must be + or -")
+            if t.get("kind", "") not in schema.TOLERANCE_KINDS:
+                raise ToolError(f"kind must be one of {list(schema.TOLERANCE_KINDS)}")
+            t["combine"] = str(t.get("combine", True)).capitalize()
+    if not ps.tolerances:
+        raise ToolError("Give at least one tolerance: [{variable, lower, upper}]")
+    _study_setups(d, ps, args)
+    ps.props = _props_in("Tolerance", schema.TOLERANCE + schema.PARAMETRIC, args.get("props"),
+                         {**schema.defaults(schema.TOLERANCE), **ps.props})
+    try:
+        rows, info = plan_variations(ctx.proj, d, ps)
+    except ValueError as e:
+        raise ToolError(str(e)) from None
+    commit(ctx, f"tolerance {name}")
+    return {"name": name, "created": created, "tolerances": ps.tolerances, "setups": ps.setups, "calcs": ps.calcs,
+            "props": ps.props, "analyses": len(rows), "not_varied": info["not_varied"],
+            **({"warning": info["note"]} if info["note"] else {}),
             "next": "run_simulation(parametric=name), then get_results(parametric=name)"}
 
 
@@ -2003,9 +2058,9 @@ def _run_study(ctx: Ctx, name: str, kind: str, args) -> dict:
     ev = d.evaluator(ctx.proj)
     try:
         if kind == "parametric":
-            from ..solver.parametric import variation_table
+            from ..solver.parametric import plan_variations
             ps = next(o for o in d.parametrics if o.name == name)
-            if not variation_table(ps, ev):
+            if not plan_variations(ctx.proj, d, ps)[0]:
                 raise ValueError("Add a sweep definition first (set_parametric sweeps)")
             if not any(any(s.name == x for s in d.setups) for x in ps.setups):
                 raise ValueError("Choose a setup to simulate (set_parametric setups)")
@@ -2522,6 +2577,12 @@ def _study_results(ctx: Ctx, name: str, kind: str, args) -> dict:
         if not t:
             raise ToolError(f"No results for '{name}' yet (run_simulation(parametric=...))")
         rows = t.get("variations", [])
+        if t.get("tolerance"):
+            from ..solver import tolerance as T
+            return {"tolerance": name, "setups": t.get("setups"), "analyses": len(rows), "results": T.assess(t),
+                    "tolerances": t["tolerance"]["tolerances"], "scope": T.scope_text(t["tolerance"], rows),
+                    "variations": rows[:n],
+                    **({"note": f"first {n} of {len(rows)} variations; raise max_points"} if len(rows) > n else {})}
         return {"parametric": name, "variables": t.get("variables"), "setups": t.get("setups"),
                 "calcs": t.get("calcs"), "variations": rows[:n],
                 **({"note": f"first {n} of {len(rows)} variations; raise max_points"} if len(rows) > n else {})}
@@ -3366,6 +3427,16 @@ TOOLS = [
          _schema({"name": {"type": "string"}, "sweeps": {"type": "array", "items": {"type": "object"}},
                   "setups": {"type": "array", "items": {"type": "string"}},
                   "calcs": {"type": "array", "items": {"type": "object"}}, "props": OBJ}), t_set_parametric),
+    Tool("set_tolerance", "Create or change a tolerance setup (circuits and Planar MoM designs): what the design does at the limits "
+         "of its tolerances, every one alone and all combinations (at most 6 combined). tolerances [{variable, lower, upper (changes "
+         "from the nominal value: -10% and 10%, -0.5mil and 0.5mil), group (variables that change together), direction (- : opposite "
+         "to the group, a gap when the traces get wider), kind, source (where the limits are from), combine}], setups, calcs "
+         "[{calc, solution, func (Max, Min, Frequency of Min, in Hz ...), start, stop}] and props (MiddleValues). Ask the user for "
+         "the limits, do not assume them. Then run_simulation(parametric=name) and get_results(parametric=name): the range of every "
+         "calc and its value at each limit. It is no yield and no promise about real boards: tell the user the scope it returns.",
+         _schema({"name": {"type": "string"}, "tolerances": {"type": "array", "items": {"type": "object"}},
+                  "setups": {"type": "array", "items": {"type": "string"}},
+                  "calcs": {"type": "array", "items": {"type": "object"}}, "props": OBJ}), t_set_tolerance),
     Tool("set_optimization", "Create or change an optimization: variables [{name, include, min, max}], goals "
          "[{calc like dB(S(1,1)), start, stop (frequencies), cond (<=, >=, =, Ripple <=), value, weight}] on a "
          "solution ('Setup1 : Sweep', or 'Setup1 : LastAdaptive' for goals at the solution frequency without a "
