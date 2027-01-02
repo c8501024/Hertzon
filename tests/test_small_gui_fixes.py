@@ -51,7 +51,7 @@ def test_click_on_selected_item_emits_selection_again(app):
 
 # ---- #752 -------------------------------------------------------------------------------------------
 def test_parametric_results_of_a_new_run_hide_the_previous_table(app, tmp_path):
-    from hertzon.gui.optimetrics import ParametricResults
+    from hertzon.gui.optimization import ParametricResults
     f = tmp_path / "table.json"
     f.write_text(json.dumps({"variables": ["a"], "setups": ["Setup1"],
                              "variations": [{"variables": {"a": "1mm"}, "state": {"Setup1": "done"}}]}))
@@ -73,7 +73,7 @@ def test_parametric_results_of_a_new_run_hide_the_previous_table(app, tmp_path):
 
 
 def test_optimization_results_of_a_new_run_hide_the_previous_history(app, tmp_path):
-    from hertzon.gui.optimetrics import OptimizationResults, read_history
+    from hertzon.gui.optimization import OptimizationResults, read_history
     h = tmp_path / "history.json"
     h.write_text(json.dumps({"variables": ["a"], "evaluations": [{"eval": 1, "cost": 2.0, "variables": {"a": "1"}}]}))
     s = tmp_path / "summary.json"
@@ -134,7 +134,7 @@ def test_focus_field_plot_switches_to_the_3d_tab():
 
 # ---- #759 -------------------------------------------------------------------------------------------
 def test_sweep_entry_shows_the_nominal_value(app):
-    from hertzon.gui.optimetrics import SweepEntryDialog
+    from hertzon.gui.optimization import SweepEntryDialog
     dlg = SweepEntryDialog(None, {"L": "10mm", "W": "2.5mm"})
     assert dlg.nominal.text() == "10mm"
     dlg.var.setCurrentText("W")
@@ -144,7 +144,7 @@ def test_sweep_entry_shows_the_nominal_value(app):
 def test_parametric_definitions_show_the_nominal_value(app):
     from pathlib import Path
     from hertzon.gui.doc import Document
-    from hertzon.gui.optimetrics import ParametricDialog, new_parametric
+    from hertzon.gui.optimization import ParametricDialog, new_parametric
     from hertzon.model.design import Project
     ex = Path(__file__).resolve().parents[1] / "examples"
     doc = Document(Project.load(ex / "Microstrip.hzn"))

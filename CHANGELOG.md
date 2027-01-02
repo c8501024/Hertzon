@@ -123,6 +123,9 @@ the GitHub release notes.
   fields take less time.
 - **MCP:** a call without a required argument says which one is missing, and an argument that a tool does not know is named
   instead of ignored.
+- **Project files:** the optimizations of a design are stored as `optimizations` (before: `optimetrics`), and a script finds them as
+  `design.optimizations`. Older projects open as before. Hertzon 0.5.7 and older do not find the optimizations of a project that
+  was saved with this version.
 
 ### Fixed
 - **3D FEM, conductor loss of metal drawn as a body:** a *Finite Conductivity* boundary on a body of copper or of a perfect

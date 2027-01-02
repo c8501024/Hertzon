@@ -116,7 +116,7 @@ def test_families_against_a_variable_and_a_trace(tmp_path):
 def test_parametric_results_window_has_no_calculation_plot(tmp_path):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
-    from hertzon.gui.optimetrics import ParametricResults
+    from hertzon.gui.optimization import ParametricResults
     from hertzon.solver.parametric import parametric_dir
     QApplication.instance() or QApplication([])
     doc, _ = _setup(tmp_path)

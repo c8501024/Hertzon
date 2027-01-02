@@ -116,7 +116,7 @@ def test_optimization_evaluations_keep_the_sweeps_of_the_design(tmp_path):
     wide.name = "Wide"
     wide.props.update(Start="0.8GHz", Stop="4GHz", Step="0.1GHz")
     st.sweeps.append(wide)
-    d.optimetrics.append(Optimization("TR", "Setup1 : Sweep",
+    d.optimizations.append(Optimization("TR", "Setup1 : Sweep",
                                       variables=[{"name": "Lp", "include": True, "min": "26mm", "max": "31mm"}],
                                       goals=[], props={"Optimizer": "Derivative Trust Region"}))
     p.save(tmp_path / "p.hzn")
@@ -142,7 +142,7 @@ def test_setup_only_optimization_uses_the_open_region_of_the_setup(tmp_path):
     wide.name = "Wide"
     wide.props.update(Start="0.8GHz", Stop="4GHz", Step="0.1GHz")
     st.sweeps.append(wide)
-    d.optimetrics.append(Optimization("TR", "Setup1 : LastAdaptive",
+    d.optimizations.append(Optimization("TR", "Setup1 : LastAdaptive",
                                       variables=[{"name": "Lp", "include": True, "min": "26mm", "max": "31mm"}],
                                       goals=[], props={"Optimizer": "Derivative Trust Region"}))
     p.save(tmp_path / "p.hzn")

@@ -9,7 +9,7 @@ def _project(objs):
     d = {"name": "t", "units": "mm", "settings": {"SolutionType": "Modal"}, "variables": {}, "objects": objs,
          "boundaries": [], "excitations": [], "mesh_ops": [], "setups": [], "spheres": [], "reports": [],
          "coord_systems": [], "working_cs": "Global", "notes": "", "field_plots": [], "field_exprs": [],
-         "field_funcs": [], "optimetrics": [], "parametrics": [], "stackup": {}}
+         "field_funcs": [], "optimizations": [], "parametrics": [], "stackup": {}}
     return project_from_dict({"format": "hertzon-project", "name": "t", "materials": [], "variables": {}, "designs": [d]})
 
 

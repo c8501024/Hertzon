@@ -582,7 +582,7 @@ def test_wizard_patch_optimization_with_planar_solves(tmp_path):
     p = patch_project(PatchSpec(f0=2.45))
     d = p.designs[0]
     assert apply_solver(d, "MoM") == [] and schema.is_planar(d)
-    d.optimetrics[0].props.update(MaxRounds="3", ParallelEvaluations="4")
+    d.optimizations[0].props.update(MaxRounds="3", ParallelEvaluations="4")
     path = tmp_path / "patch.hzn"
     p.save(path)
     out = tmp_path / "opt"
@@ -603,10 +603,10 @@ def test_planar_stage_needs_a_planar_copy_with_the_variables(tmp_path):
     d = p.designs[0]
     extra = apply_solver(d, "MoM then FEM")
     assert [x.name for x in extra] == [d.name + "_MoM"] and schema.is_planar(extra[0])
-    assert not schema.is_planar(d) and d.optimetrics[0].props["PlanarStage"] == d.name + "_MoM"
-    assert "PlanarStage" not in extra[0].optimetrics[0].props
+    assert not schema.is_planar(d) and d.optimizations[0].props["PlanarStage"] == d.name + "_MoM"
+    assert "PlanarStage" not in extra[0].optimizations[0].props
     assert extra[0].setups[0].props["Frequency"] == "2.45GHz" and "MaximumPasses" not in extra[0].setups[0].props
-    d.optimetrics[0].props["PlanarStage"] = "Nothing"
+    d.optimizations[0].props["PlanarStage"] = "Nothing"
     p.save(tmp_path / "a.hzn")
     with pytest.raises(ValueError, match="no design named 'Nothing'"):
         Optimizer(str(tmp_path / "a.hzn"), d.name, "PatchOpt", tmp_path / "o")._planar_stage()

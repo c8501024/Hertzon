@@ -19,7 +19,7 @@ import numpy as np
 
 from ..model import schema
 from ..model.expr import ANGLE_UNITS, FREQ_UNITS, LENGTH_UNITS
-from .optimetrics import split_value, in_unit
+from .optimization import split_value, in_unit
 
 MAX_COMBINED = 6          # tolerances in all combinations of their limits: 2^6 = 64 analyses
 MIN_SAMPLES, MAX_SAMPLES = 20, 2000          # 5 % of 20 samples is one sample

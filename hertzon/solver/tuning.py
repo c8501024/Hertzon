@@ -1486,7 +1486,7 @@ class TuningModel:
         self.variables = self.meta["variables"]
         self.ranges = np.array(self.meta["ranges"], float)
         self.caps = tuple(self.meta.get("caps", (True, True)))
-        from .optimetrics import split_value
+        from .optimization import split_value
         self.values = np.array([split_value(v)[0] for v in self.meta["values"]], float)
         self.units = self.meta["units"]
         grid = self.meta.get("grid")

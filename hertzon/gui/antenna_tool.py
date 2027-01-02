@@ -115,8 +115,8 @@ class PatchAntennaDialog(QDialog):
     def _optimize_clicked(self) -> None:
         self.opt.setChecked(True)
         self.refresh()
-        if self.design is not None and self.design.optimetrics:
-            self.run_optimization = self.design.optimetrics[0].name
+        if self.design is not None and self.design.optimizations:
+            self.run_optimization = self.design.optimizations[0].name
             self.accept()
 
     def spec(self) -> PatchSpec:

@@ -480,7 +480,7 @@ def _finish(d: Design, spec: DiplexerSpec, copper: list[str], gnd, ports, ranges
                 o.variables.append({"name": var, "include": _sm_variable(var), "min": f"{lo:g}{unit}",
                                     "max": f"{hi:g}{unit}"})
             o.goals = [dict(g) for g in goals]
-            d.optimetrics.append(o)
+            d.optimizations.append(o)
 
 
 def diplexer_circuit(spec: DiplexerSpec, name: str = "") -> Design:
@@ -531,9 +531,9 @@ def diplexer_circuit(spec: DiplexerSpec, name: str = "") -> Design:
     if spec.optimization:
         op = Optimization("DiplexerCircuitOpt", "Setup1 : Sweep",
                           props=dict(schema.defaults(schema.OPTIMIZATION), Optimizer="Conjugate Gradient"))
-        op.variables = [dict(v) for v in d3.optimetrics[0].variables]
-        op.goals = [dict(g) for g in d3.optimetrics[0].goals]
-        d.optimetrics.append(op)
+        op.variables = [dict(v) for v in d3.optimizations[0].variables]
+        op.goals = [dict(g) for g in d3.optimizations[0].goals]
+        d.optimizations.append(op)
     return d
 
 
@@ -783,9 +783,9 @@ def _resonator_circuit(spec: DiplexerSpec, name: str = "") -> Design:
     if spec.optimization:
         op = Optimization("DiplexerCircuitOpt", "Setup1 : Sweep",
                           props=dict(schema.defaults(schema.OPTIMIZATION), Optimizer="Conjugate Gradient"))
-        op.variables = [dict(v) for v in d3.optimetrics[0].variables]
-        op.goals = [dict(g) for g in d3.optimetrics[0].goals]
-        d.optimetrics.append(op)
+        op.variables = [dict(v) for v in d3.optimizations[0].variables]
+        op.goals = [dict(g) for g in d3.optimizations[0].goals]
+        d.optimizations.append(op)
     return d
 
 
@@ -933,7 +933,7 @@ def _star_circuit(spec: DiplexerSpec, name: str = "") -> Design:
     if spec.optimization:
         op = Optimization("DiplexerCircuitOpt", "Setup1 : Sweep",
                           props=dict(schema.defaults(schema.OPTIMIZATION), Optimizer="Conjugate Gradient"))
-        op.variables = [dict(v) for v in d3.optimetrics[0].variables]
-        op.goals = [dict(g) for g in d3.optimetrics[0].goals]
-        d.optimetrics.append(op)
+        op.variables = [dict(v) for v in d3.optimizations[0].variables]
+        op.goals = [dict(g) for g in d3.optimizations[0].goals]
+        d.optimizations.append(op)
     return d

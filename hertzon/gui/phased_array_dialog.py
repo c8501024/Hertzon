@@ -266,7 +266,7 @@ class PhasedArrayDialog(QDialog):
         des = next((d for d in self.project.designs if d.name == des_name), None)
         if des is not None:
             v = des.variables.get("dx", "")
-            from ..solver.optimetrics import split_value
+            from ..solver.optimization import split_value
             sv = split_value(v)
             if sv is not None and sv[1] in ("mm", ""):
                 self.spacing.setValue(sv[0])

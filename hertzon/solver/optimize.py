@@ -9,7 +9,7 @@ Every evaluation keeps its S-parameters, convergence and log; the best one also 
 fields at the adaptive frequency, so that 'Apply to Design' shows its solution without solving again
 (hertzon.solver.parametric.matching_evaluation).
 
-The optimizer "Latin Hypercube + Nelder-Mead" (optimetrics.SampledNelderMead) solves a Latin hypercube sample of
+The optimizer "Latin Hypercube + Nelder-Mead" (optimization.SampledNelderMead) solves a Latin hypercube sample of
 the variable box and then runs Nelder-Mead chains from the best sample points side by side.
 
 The optimizer "Derivative Trust Region" (hertzon.solver.trust_region) computes the derivative tuning model
@@ -36,7 +36,7 @@ import numpy as np
 from ..model import schema
 from ..model.design import Project
 from .expressions import output_variables
-from .optimetrics import (ConjugateGradient, SampledNelderMead, Variables, antenna_data, check_antenna_goals,
+from .optimization import (ConjugateGradient, SampledNelderMead, Variables, antenna_data, check_antenna_goals,
                           evaluate_goals, uses_antenna)
 from .results import ResultStore, running_status
 from . import scaling
@@ -213,7 +213,7 @@ class Optimizer:
                  abort: Path | None = None):
         self.proj = Project.load(project_path)
         self.des = self.proj.design(design)
-        self.opt = next(o for o in self.des.optimetrics if o.name == name)
+        self.opt = next(o for o in self.des.optimizations if o.name == name)
         self.out = out
         self.stage = stage              # the planar first stage of another optimization: its label in the progress
         self.abort_file = abort or out / "ABORT"
@@ -353,7 +353,7 @@ class Optimizer:
         d = p.design(self.des.name)
         d.variables.update(self.layout_sync)
         d.variables.update(texts)
-        d.optimetrics = []
+        d.optimizations = []
         d.reports, d.field_plots = [], []
         for st in d.setups:
             if st.name != self.setup:
@@ -767,7 +767,7 @@ class Optimizer:
         pd = p.design(name)
         op = copy.deepcopy(self.opt)
         op.props = {**op.props, "Optimizer": TRUST_REGION, "PlanarStage": ""}
-        pd.optimetrics = [op]
+        pd.optimizations = [op]
         # the planar stage starts from the values of this design
         pd.variables.update({k: self.des.variables[k] for k in self.vars.names})
         folder = self.out / "planar"
@@ -1070,7 +1070,7 @@ class CoarseModel:
     def response(self, x, freqs=None):
         """S (F, P, P) at the unit-box values x (may lie outside 0..1), None where the circuit fails."""
         from .circuit import analyze
-        from .optimetrics import fmt_value
+        from .optimization import fmt_value
         v = self.o.vars.lo + np.asarray(x, float) * (self.o.vars.hi - self.o.vars.lo)
         self.d.variables = dict(self.base)
         self.d.variables.update({n: fmt_value(val, u) for n, val, u in zip(self.o.vars.names, v, self.o.vars.units)})

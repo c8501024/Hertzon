@@ -249,7 +249,7 @@ class Structure:
         for v in syn.variables:
             op.variables.append({"name": v.name, "include": v.include, "min": v.text(v.lo), "max": v.text(v.hi)})
         op.goals = self.goals(spec)
-        circ.optimetrics.append(op)
+        circ.optimizations.append(op)
         known = {m.name for m in before}
         return Result([circ, d3], circ.name, op.name, syn, list(syn.warnings) + list(warnings),
                       [m for m in tmp.materials if m.name not in known])
@@ -266,7 +266,7 @@ class Structure:
         for v in syn.variables:
             op.variables.append({"name": v.name, "include": v.include, "min": v.text(v.lo), "max": v.text(v.hi)})
         op.goals = self.goals(spec)
-        d3.optimetrics.append(op)
+        d3.optimizations.append(op)
         return Result([d3], d3.name, op.name, syn, list(syn.warnings), self.materials3d(spec, sub))
 
     def materials3d(self, spec: dict, sub: Substrate) -> list:

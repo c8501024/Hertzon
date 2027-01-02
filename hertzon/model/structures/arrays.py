@@ -913,7 +913,7 @@ class PatchArray(_Patch):
         for v in syn.variables:
             op.variables.append({"name": v.name, "include": v.include, "min": v.text(v.lo), "max": v.text(v.hi)})
         op.goals = self.goals(spec)
-        el.optimetrics.append(op)
+        el.optimizations.append(op)
         ant = self.elements(spec, sub, syn, names["Elements"])
         designs, materials, warnings = [el, ant], self.materials3d(spec, sub), list(syn.warnings)
         feeds: dict[str, Result | None] = {}

@@ -24,7 +24,7 @@ def _project():
     d.reports.append(Report("R", "Rectangular", "Setup1 : Sweep", traces=["dB(S(1,1))", "w*2"]))
     d.parametrics.append(ParametricSetup("PS", sweeps=[{"variable": "w", "type": "Linear Step", "start": "1mm",
                                                         "stop": "2*w1", "step": "0.1mm", "sync": ""}]))
-    d.optimetrics.append(Optimization("O", variables=[{"name": "w", "include": True, "min": "0.5mm", "max": "w1"}]))
+    d.optimizations.append(Optimization("O", variables=[{"name": "w", "include": True, "min": "0.5mm", "max": "w1"}]))
     return p, d
 
 
@@ -41,7 +41,7 @@ def test_renaming_a_variable_renames_every_use_and_nothing_else():
     assert d.setups[0].props["Frequency"] == "1GHz*width/1mm"
     assert d.reports[0].traces == ["dB(S(1,1))", "width*2"]
     assert d.parametrics[0].sweeps[0]["variable"] == "width" and d.parametrics[0].sweeps[0]["stop"] == "2*w1"
-    assert d.optimetrics[0].variables[0]["name"] == "width"
+    assert d.optimizations[0].variables[0]["name"] == "width"
     assert n >= 8
     # a choice is not an expression: renaming the variable Z leaves the axis Z alone
     rename_variable(p, d, "Z", "H")

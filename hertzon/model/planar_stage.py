@@ -75,7 +75,7 @@ def planar_copy(design, name: str = ""):
     d = design_from_dict(json.loads(json.dumps(asdict(design))))
     d.name = name or design.name + SUFFIX
     make_planar(d)
-    for o in d.optimetrics:
+    for o in d.optimizations:
         o.props.pop("PlanarStage", None)
     return d
 
@@ -90,6 +90,6 @@ def apply_solver(design, solver) -> list:
         make_planar(design)
         return []
     planar = planar_copy(design)
-    for o in design.optimetrics:
+    for o in design.optimizations:
         o.props["PlanarStage"] = planar.name
     return [planar]

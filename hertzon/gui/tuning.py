@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QC
                                QDoubleSpinBox, QAbstractItemView, QScrollArea, QFrame)
 
 from . import theme
-from ..solver.optimetrics import split_value, fmt_value
+from ..solver.optimization import split_value, fmt_value
 
 STEPS = 1000                    # slider resolution over the tuning range
 WARN_FRACTION = 0.6             # beyond this part of the range the accuracy drops noticeably

@@ -7686,7 +7686,7 @@
    ],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": "Motor controller with three half bridges. Board: 'BLDC Driver 4.6' by Benjamin Vedder (vedder.se), CC BY-SA 4.0; this project is adapted from it and under the same licence, see MotorController_LICENSE.txt. Needs 12 GB of free memory and about 5 minutes on 4 cores.",

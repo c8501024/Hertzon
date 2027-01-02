@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFr
                                QScrollArea, QSlider, QSpinBox, QVBoxLayout, QWidget)
 
 from ..model import circuit as CK
-from ..solver.optimetrics import fmt_value, split_value
+from ..solver.optimization import fmt_value, split_value
 from .tuning import STEPS, tuning_state
 
 # part properties that name things or choose a model: not tunable

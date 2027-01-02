@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .optimetrics import fmt_value, split_value
+from .optimization import fmt_value, split_value
 
 ADAPTIVE = "LastAdaptive"
 BOARD_EXAMPLE = "PlanarInvertedF_2G4.hzn"

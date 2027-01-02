@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .optimetrics import split_value
+from .optimization import split_value
 
 
 class MorphError(RuntimeError):

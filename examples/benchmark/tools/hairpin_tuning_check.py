@@ -128,7 +128,7 @@ if "--skip-opt" not in sys.argv:
             continue
         p = example()
         d = p.designs[0]
-        op = next(o for o in d.optimetrics if o.name == "HairpinDTR")
+        op = next(o for o in d.optimizations if o.name == "HairpinDTR")
         for v in op.variables:
             v["include"] = v["name"] in incl
         path = W / f"opt_{label}.hzn"

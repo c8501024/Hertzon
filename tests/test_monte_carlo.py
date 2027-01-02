@@ -8,7 +8,7 @@ from scipy.stats import kstest, truncnorm, uniform
 from hertzon.model.design import ParametricSetup, Project, Report
 from hertzon.solver import parametric as SP
 from hertzon.solver import tolerance as T
-from hertzon.solver.optimetrics import split_value
+from hertzon.solver.optimization import split_value
 from hertzon.solver.results import run_status
 from test_tolerance import MAX, NOMINAL, _app, _project, _run, s11_db, tol
 

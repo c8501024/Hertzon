@@ -26,7 +26,7 @@ def _transformer(tmp_path, optimizer="Conjugate Gradient"):
                       [{"calc": "dB(S(1,1))", "start": "2GHz", "stop": "2GHz", "cond": "<=", "value": "-40",
                         "weight": "1"}],
                       {"Optimizer": optimizer, "MaxEvaluations": "400"})
-    d.optimetrics.append(op)
+    d.optimizations.append(op)
     p.designs.append(d)
     path = tmp_path / "match.hzn"
     p.save(path)
@@ -59,7 +59,7 @@ def test_window_lists_circuit_optimizations_and_applies_the_best(tmp_path):
     from PySide6.QtWidgets import QApplication
     QApplication.instance() or QApplication([])
     from hertzon.gui.main_window import MainWindow
-    from hertzon.gui.optimetrics import goal_solutions
+    from hertzon.gui.optimization import goal_solutions
     from hertzon.gui.solve import optimization_dir
     path = _transformer(tmp_path)
     w = MainWindow()
@@ -140,7 +140,7 @@ def test_space_mapping_corrects_a_shifted_fine_model(tmp_path, monkeypatch):
     from hertzon.model.filters import HairpinSpec, hairpin_project
     from hertzon.solver import optimize as O
     from hertzon.solver.circuit import analyze
-    from hertzon.solver.optimetrics import evaluate_goals
+    from hertzon.solver.optimization import evaluate_goals
     from hertzon.solver.results import ResultStore
     p = hairpin_project(HairpinSpec(n=3))
     path = tmp_path / "hp.hzn"
@@ -202,7 +202,7 @@ def test_filter_assistant_inserts_the_circuit_model(monkeypatch):
         w._insert_generated(dlg, "hairpin filter")
     names = [d.name for d in w.doc.project.designs]
     assert {"Hairpin_N3", "Hairpin_N3_Circuit", "Hairpin_N3_2", "Hairpin_N3_2_Circuit"} <= set(names)
-    sm = next(o for o in w.doc.project.design("Hairpin_N3_2").optimetrics if o.name == "HairpinSM")
+    sm = next(o for o in w.doc.project.design("Hairpin_N3_2").optimizations if o.name == "HairpinSM")
     assert sm.props["CoarseModel"] == "Hairpin_N3_2_Circuit"
     assert w.doc.design_name == "Hairpin_N3_2"
 

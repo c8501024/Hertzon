@@ -51,7 +51,7 @@ def test_diplexer_geometry_builds_and_validates():
     assert np.isclose(min(xs), -mm("Wl")) and np.isclose(max(xs), mm("Wr"))
     assert all(c.variables[k] == d.variables[k] for k in d.variables)
     q = project_from_dict(p.to_dict())
-    assert q.designs[0].optimetrics[0].props["CoarseModel"] == c.name
+    assert q.designs[0].optimizations[0].props["CoarseModel"] == c.name
 
 
 def test_diplexer_circuit_separates_the_channels():
@@ -71,7 +71,7 @@ def test_diplexer_circuit_separates_the_channels():
 def test_diplexer_goals_and_optimizations():
     spec = DiplexerSpec(channels=[ChannelSpec(5, (1.8, 1.9)), ChannelSpec(3, (2.1, 2.2))], isolation=30)
     d, nom = diplexer_design(spec)
-    sm, cg = d.optimetrics
+    sm, cg = d.optimizations
     assert sm.name == "DiplexerSM" and sm.props["Optimizer"] == "Space Mapping" and cg.name == "DiplexerCG"
     inc = [v["name"] for v in sm.variables if v["include"]]
     assert inc == ["L_A", "dL_A", "g_A", "g2_A", "yP_A", "j_A", "L_B", "dL_B", "g_B", "yP_B", "j_B"]
@@ -140,7 +140,7 @@ def test_common_resonator_diplexer():
     et = t.designs[0].evaluator(t)
     area_t = (et.length("Wl") + et.length("Wr")) * et.length("Wy")
     assert area_r < 0.7 * area_t
-    sm = d.optimetrics[0]
+    sm = d.optimizations[0]
     inc = [v["name"] for v in sm.variables if v["include"]]
     assert {"L_0", "g_0A", "g_0B", "yP_0", "L_A", "g_A", "yP_B"} <= set(inc) and "j_A" not in inc
     assert all(c.variables[k] == d.variables[k] for k in d.variables)
@@ -167,10 +167,10 @@ def test_triplexer_star_junction():
     ys = [y for _, y in ol["HairpinC1"]]
     rows_ab = [y for n in ("HairpinA1", "HairpinA2", "HairpinA3") for _, y in ol[n]]
     assert max(ys) < min(rows_ab)                                 # C hangs below the rows of A and B
-    calcs = {(g["calc"], g["start"]) for g in d.optimetrics[0].goals}
+    calcs = {(g["calc"], g["start"]) for g in d.optimizations[0].goals}
     for s in ("dB(S(3,2))", "dB(S(4,2))", "dB(S(4,3))"):
         assert any(cc == s for cc, _ in calcs)
-    assert "j_C" in [v["name"] for v in d.optimetrics[0].variables if v["include"]]
+    assert "j_C" in [v["name"] for v in d.optimizations[0].variables if v["include"]]
     f = np.array([2.075, 2.675, 2.375]) * 1e9
     S = analyze(p, c, f).S
     for k in range(3):

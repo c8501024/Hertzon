@@ -481,7 +481,7 @@ def summary(ctx: Ctx) -> dict:
                              "props": o.props, **({"tolerances": o.tolerances} if o.tolerances else {})}
                             for o in d.parametrics]} if d.parametrics else {}),
         **({"optimizations": [{"name": o.name, "solution": o.solution, "variables": o.variables, "goals": o.goals,
-                               "props": o.props} for o in d.optimetrics]} if d.optimetrics else {}),
+                               "props": o.props} for o in d.optimizations]} if d.optimizations else {}),
     }
 
 
@@ -1119,7 +1119,7 @@ def t_delete(args):
             if d.working_cs == n:
                 d.working_cs = "Global"
         for attr in ("boundaries", "excitations", "mesh_ops", "setups", "spheres", "emissions", "reports",
-                     "field_plots", "coord_systems", "field_exprs", "parametrics", "optimetrics"):
+                     "field_plots", "coord_systems", "field_exprs", "parametrics", "optimizations"):
             lst = getattr(d, attr)
             if any(x.name == n for x in lst):
                 setattr(d, attr, [x for x in lst if x.name != n])
@@ -1866,7 +1866,7 @@ def _rows(rows, keys: tuple, what: str) -> list[dict]:
 
 
 def _study_names(d: Design) -> set[str]:
-    return {o.name for o in d.parametrics} | {o.name for o in d.optimetrics}
+    return {o.name for o in d.parametrics} | {o.name for o in d.optimizations}
 
 
 def _study_setups(d: Design, ps: ParametricSetup, args) -> None:
@@ -1932,7 +1932,7 @@ def t_set_tolerance(args):
         if name in _study_names(d):
             raise ToolError(f"'{name}' is an optimization")
         ps = ParametricSetup(name, setups=[s.name for s in d.setups if not s.eigen][:1])
-        ps.calcs = T.goal_calcs(next((o for o in d.optimetrics if o.goals), Optimization("")))
+        ps.calcs = T.goal_calcs(next((o for o in d.optimizations if o.goals), Optimization("")))
         d.parametrics.append(ps)
     elif not ps.tolerances:
         raise ToolError(f"'{name}' is a parametric sweep")
@@ -1962,17 +1962,17 @@ def t_set_tolerance(args):
 
 
 def t_set_optimization(args):
-    from ..solver.optimetrics import Variables
+    from ..solver.optimization import Variables
     ctx = load(args)
     d = ctx.des
     name = args.get("name") or _next_name(_study_names(d), "Optimization", "")
-    op = next((x for x in d.optimetrics if x.name == name), None)
+    op = next((x for x in d.optimizations if x.name == name), None)
     created = op is None
     if created:
         if name in _study_names(d):
             raise ToolError(f"'{name}' is a parametric setup")
         op = Optimization(name)
-        d.optimetrics.append(op)
+        d.optimizations.append(op)
     if args.get("solution") or created:
         op.solution = _solution(d, args.get("solution"))
     if "variables" in args:
@@ -2038,7 +2038,7 @@ def _job_key(ctx: Ctx, setup: str, sweep: str = "") -> str:
 
 def _study(ctx: Ctx, args) -> tuple[str, str] | None:
     """(name, 'parametric' | 'optimization') when the call is about a parametric setup or an optimization."""
-    for kind, attr in (("parametric", "parametrics"), ("optimization", "optimetrics")):
+    for kind, attr in (("parametric", "parametrics"), ("optimization", "optimizations")):
         name = args.get(kind)
         if name:
             if not any(o.name == name for o in getattr(ctx.des, attr)):
@@ -2066,8 +2066,8 @@ def _run_study(ctx: Ctx, name: str, kind: str, args) -> dict:
             if not any(any(s.name == x for s in d.setups) for x in ps.setups):
                 raise ValueError("Choose a setup to simulate (set_parametric setups)")
         else:
-            from ..solver.optimetrics import Variables
-            op = next(o for o in d.optimetrics if o.name == name)
+            from ..solver.optimization import Variables
+            op = next(o for o in d.optimizations if o.name == name)
             Variables(d, op, ev)
             if not op.goals:
                 raise ValueError("The optimization has no goal (set_optimization goals)")

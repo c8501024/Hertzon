@@ -275,7 +275,7 @@ class Design:
     coord_systems: list[CoordSys] = field(default_factory=list)
     field_exprs: list[FieldExpression] = field(default_factory=list)
     field_funcs: list[str] = field(default_factory=list)     # Fields Calculator functions "name(a, b) = body"
-    optimetrics: list[Optimization] = field(default_factory=list)
+    optimizations: list[Optimization] = field(default_factory=list)
     parametrics: list[ParametricSetup] = field(default_factory=list)
     working_cs: str = "Global"
     notes: str = ""
@@ -546,11 +546,11 @@ def design_from_dict(d: dict) -> Design:
         cs = CoordSys(c["name"], c.get("kind", "Relative"), c.get("reference", "Global"))
         cs.props.update(c.get("props", {}))
         des.coord_systems.append(cs)
-    for o in d.get("optimetrics", []):
+    for o in d.get("optimizations", d.get("optimetrics", [])):       # the second: the key up to 0.5.7
         op = Optimization(o["name"], o.get("solution", ""), [dict(v) for v in o.get("variables", [])],
                           [dict(g) for g in o.get("goals", [])])
         op.props.update(o.get("props", {}))
-        des.optimetrics.append(op)
+        des.optimizations.append(op)
     for o in d.get("parametrics", []):
         ps = ParametricSetup(o["name"], [dict(s) for s in o.get("sweeps", [])], list(o.get("setups", [])),
                              [dict(c) for c in o.get("calcs", [])],

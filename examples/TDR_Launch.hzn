@@ -358,7 +358,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [],
    "working_cs": "Global",
    "notes": "",
@@ -873,7 +873,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [
     {
      "name": "Opening",

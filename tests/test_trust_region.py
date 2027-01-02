@@ -70,7 +70,7 @@ def test_trust_region_loop_converges_with_few_solves(tmp_path, monkeypatch):
     from hertzon.solver import optimize as O
     p = Project.load(EX / "PatchAntenna.hzn")
     d = p.designs[0]
-    d.optimetrics.append(Optimization(
+    d.optimizations.append(Optimization(
         "TR", "Setup1 : Sweep",
         variables=[{"name": "Lp", "include": True, "min": "24mm", "max": "32mm"},
                    {"name": "inset", "include": True, "min": "2mm", "max": "14mm"}],
@@ -135,7 +135,7 @@ def test_trust_region_needs_at_most_six_variables(tmp_path):
     p = Project.load(EX / "PatchAntenna.hzn")
     d = p.designs[0]
     names = list(d.variables)[:7]
-    d.optimetrics.append(Optimization(
+    d.optimizations.append(Optimization(
         "TR", "Setup1 : Sweep", variables=[{"name": n, "include": True, "min": "0.1mm", "max": "99mm"} for n in names],
         goals=[{"calc": "dB(S(1,1))", "start": "2.4GHz", "cond": "<=", "value": "-10"}],
         props={"Optimizer": "Derivative Trust Region"}))
@@ -154,7 +154,7 @@ def test_an_analyzed_start_design_is_not_solved_again(tmp_path, monkeypatch):
     from hertzon.solver.results import ResultStore, results_dir
     p = Project.load(EX / "PatchAntenna.hzn")
     d = p.designs[0]
-    d.optimetrics.append(Optimization(
+    d.optimizations.append(Optimization(
         "TR", "Setup1 : Sweep", variables=[{"name": "Lp", "include": True, "min": "24mm", "max": "32mm"}],
         goals=[{"calc": "dB(S(1,1))", "start": "2.4GHz", "stop": "2.5GHz", "cond": "<=", "value": "-10"}],
         props={"Optimizer": "Derivative Trust Region", "MaxRounds": "1"}))

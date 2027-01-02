@@ -60,7 +60,7 @@ then the default applies):
 | `reports`, `field_plots` | `{"name", "kind", "solution", "traces", "props"}`, `{"name", "quantity", "solution", "faces", "objects", "plane", "props"}` |
 | `coord_systems` | `{"name", "kind" ("Relative" or "Face"), "reference", "props"}` |
 | `field_exprs`, `field_funcs` | named Fields Calculator expressions and user functions |
-| `optimetrics`, `parametrics` | optimization and parametric setups; a parametric setup with `tolerances` is a tolerance setup, and its props `Method`, `Samples`, `Distribution`, `LimitSigmas` and `Seed` are optional (without `Method`: the limits) |
+| `optimizations`, `parametrics` | optimization and parametric setups (the key of the optimizations was `optimetrics` up to Hertzon 0.5.7 and is still read); a parametric setup with `tolerances` is a tolerance setup, and its props `Method`, `Samples`, `Distribution`, `LimitSigmas` and `Seed` are optional (without `Method`: the limits) |
 | `working_cs`, `notes` | working coordinate system, free text |
 | `stackup` | PCB layer stack or `null` (`hertzon/model/stackup.py`) |
 | `components`, `wires` | circuit designs only (section 5) |
@@ -218,7 +218,8 @@ New fields without a version change are the normal case. New keys, new propertie
 values appear **without** a version change, together with a default that reproduces the old behaviour when they are
 missing. Older files simply lack them (for example `open_design` in
 the project or `connectors` in designs). A few small renames are also handled on loading without a version change, for example `Width`/`Height`
-of `CreateRectangle` becoming `XSize`/`YSize`/`ZSize`, or renamed values of `RefinementMethod`. Keys that start
+of `CreateRectangle` becoming `XSize`/`YSize`/`ZSize`, `optimetrics` of a design becoming `optimizations`, or renamed
+values of `RefinementMethod`. Keys that start
 with `_` (such as `_BasisNames` in a setup) are internal markers of such conversions; please keep them.
 
 So a program that edits `.hzn` files should keep everything it does not recognise and write it back unchanged.

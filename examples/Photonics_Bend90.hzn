@@ -450,7 +450,7 @@
    "coord_systems": [],
    "field_exprs": [],
    "field_funcs": [],
-   "optimetrics": [],
+   "optimizations": [],
    "parametrics": [
     {
      "name": "Radius",

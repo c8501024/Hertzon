@@ -13,7 +13,7 @@ from hertzon.model.design import Project, project_from_dict  # noqa: E402
 from hertzon.model.filters import HairpinSpec, hairpin_project, nominal, outlines  # noqa: E402
 from hertzon.model.microstrip import analyze, synthesize  # noqa: E402
 from hertzon.model.validate import validate  # noqa: E402
-from hertzon.solver.optimetrics import Variables  # noqa: E402
+from hertzon.solver.optimization import Variables  # noqa: E402
 
 
 @pytest.mark.parametrize("builtin", [True, False])
@@ -46,7 +46,7 @@ def test_hairpin_builds_and_validates(n):
 def test_hairpin_optimization_matches_filterbench():
     p = hairpin_project(HairpinSpec(n=3, synthesis=False))
     d = p.designs[0]
-    op = d.optimetrics[0]
+    op = d.optimizations[0]
     assert op.solution == "Setup1 : Sweep" and len(op.goals) == 10
     v = Variables(d, op, d.evaluator(p))
     assert v.names == ["L", "w", "b", "g", "yP", "M"]
@@ -54,14 +54,14 @@ def test_hairpin_optimization_matches_filterbench():
     assert all(np.isclose(x0[k], 0.5, atol=1e-3) for k in ("w", "b", "g", "yP", "M"))
     assert 0 < x0["L"] < 1
     q = project_from_dict(p.to_dict())
-    assert q.designs[0].optimetrics[0].variables == op.variables
+    assert q.designs[0].optimizations[0].variables == op.variables
 
 
 def test_hairpin_derivative_trust_region_optimization():
     """The second optimization has the same goals and ranges, with the derivative trust region on L, g, yP."""
     p = hairpin_project(HairpinSpec(n=3))
     d = p.designs[0]
-    cg, dtr, _ = d.optimetrics
+    cg, dtr, _ = d.optimizations
     assert dtr.name == "HairpinDTR" and dtr.props["Optimizer"] == "Derivative Trust Region"
     assert dtr.solution == cg.solution and dtr.goals == cg.goals and dtr.goals is not cg.goals
     assert [(v["name"], v["min"], v["max"]) for v in dtr.variables] == [(v["name"], v["min"], v["max"]) for v in cg.variables]
@@ -107,9 +107,9 @@ def test_optimization_dialog_apply():
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     from hertzon.gui.doc import Document
-    from hertzon.gui.optimetrics import OptimizationDialog
+    from hertzon.gui.optimization import OptimizationDialog
     doc = Document(hairpin_project(HairpinSpec(n=2)))
-    op = doc.design.optimetrics[0]
+    op = doc.design.optimizations[0]
     seen = []
     dlg = OptimizationDialog(None, doc, op, on_apply=seen.append)
     dlg.name.setText("Renamed")
@@ -154,7 +154,7 @@ def test_hairpin_dialog():
     dlg.opt.setChecked(False)
     dlg.go.click()                                     # Create and Optimize: with the optimizations, HairpinSM
     assert dlg.result() == 1 and dlg.run_optimization == "HairpinSM"
-    assert [o.name for o in dlg.design.optimetrics][-1] == "HairpinSM" and dlg.extra_designs()
+    assert [o.name for o in dlg.design.optimizations][-1] == "HairpinSM" and dlg.extra_designs()
     dlg.close()
     del app
 
@@ -171,8 +171,8 @@ def test_patch_synthesis_and_build():
     assert not ctx.errors and len(ctx.built["Patch"]) == 1
     tess = K.tessellate(ctx)
     assert not [c for c in validate(p, d, tess, ctx.errors) if c.level == "error"]
-    v = Variables(d, d.optimetrics[0], d.evaluator(p))
-    op = d.optimetrics[0]
+    v = Variables(d, d.optimizations[0], d.evaluator(p))
+    op = d.optimizations[0]
     assert op.props["Optimizer"] == "Derivative Trust Region" and len(v) <= 6
     # one frequency on the adaptive solution: no sweep is solved while optimizing
     assert op.solution == "Setup1 : LastAdaptive" and len(op.goals) == 1
@@ -203,17 +203,17 @@ def test_hairpin_circuit_model_and_space_mapping():
     from hertzon.solver.circuit import analyze
     p = hairpin_project(HairpinSpec(n=3))
     d, c = p.designs
-    sm = d.optimetrics[2]
+    sm = d.optimizations[2]
     assert sm.name == "HairpinSM" and sm.props["Optimizer"] == "Space Mapping"
     assert sm.props["CoarseModel"] == c.name == "Hairpin_N3_Circuit" and c.kind == "circuit"
-    assert [v["name"] for v in sm.variables if v["include"]] == ["L", "dL", "g", "yP"] and sm.goals == d.optimetrics[0].goals
+    assert [v["name"] for v in sm.variables if v["include"]] == ["L", "dL", "g", "yP"] and sm.goals == d.optimizations[0].goals
     assert all(c.variables[k] == d.variables[k] for k in d.variables)
     f = np.array([2.0, 2.45, 2.9]) * 1e9
     S = analyze(p, c, f).S
     db = 20 * np.log10(np.abs(S[:, 1, 0]))
     assert db[1] > -2 and db[0] < -20 and db[2] < -20              # passband in the middle, stopbands outside
     q = project_from_dict(p.to_dict())
-    assert q.designs[1].components and q.designs[0].optimetrics[2].props["CoarseModel"] == c.name
+    assert q.designs[1].components and q.designs[0].optimizations[2].props["CoarseModel"] == c.name
 
 
 def test_one_gap_per_pair_of_neighbours():
@@ -235,7 +235,7 @@ def test_one_gap_per_pair_of_neighbours():
     assert np.allclose(gaps, [g2, g, g, g2], atol=1e-6)
     assert np.isclose(xs[0][0], -xs[-1][1])                       # centred row
     assert [x.props["S"] for x in c.components if x.type == "MCLIN"] == ["g2", "g", "g", "g2"]
-    for o in d.optimetrics:
+    for o in d.optimizations:
         names = [v["name"] for v in o.variables if v["include"]]
         assert "g2" in names and "g" in names
 

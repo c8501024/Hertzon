@@ -53,7 +53,7 @@ def model_key(project, design, setup, signatures: bool = True) -> str:
     from ..model.materials import PERFECT_LIMIT, SURFACE_CONDUCTOR_LIMIT, solid_conductors
     from ..model.schema import is_planar
     d = asdict(design)
-    for k in ("reports", "field_plots", "spheres", "emissions", "notes", "name", "setups", "optimetrics", "parametrics"):
+    for k in ("reports", "field_plots", "spheres", "emissions", "notes", "name", "setups", "optimizations", "parametrics"):
         d.pop(k, None)
     # equations of the Fields Calculator are post-processing (and left out, the keys of solutions of 0.2.3 and
     # earlier stay valid)
