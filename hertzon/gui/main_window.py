@@ -339,6 +339,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addAction(self.a_import)
         m.addAction("Import PCB (KiCad, ODB++, Gerber, Excellon)...", self.import_pcb)
+        m.addAction("Import GDS (Photonic Chip: GDSII, OASIS)...", lambda: self.import_gds())
         ex = m.addMenu("Export")
         ex.addAction("3D View (PNG, PDF, SVG, EPS)...", self.export_3d_view)
         ex.addAction("Geometry (STEP)...", self.export_step)
@@ -346,6 +347,7 @@ class MainWindow(QMainWindow):
         ex.addAction("EMerge Python Script...", self.export_script)
         ex.addSeparator()
         ex.addAction("Gerber...", self.export_gerber)
+        ex.addAction("GDS (GDSII, OASIS)...", self.export_gds)
         m.addSeparator()
         m.addAction(self.a_exit)
 
@@ -438,10 +440,12 @@ class MainWindow(QMainWindow):
         m.addAction("Import...", self.import_geometry)
         m.addAction("PCB Stackup...", self.edit_stackup)
         m.addAction("Import PCB (KiCad, ODB++, Gerber, Excellon)...", self.import_pcb)
+        m.addAction("Import GDS (Photonic Chip: GDSII, OASIS)...", lambda: self.import_gds())
         ex = m.addMenu("Export")
         ex.addAction("3D View (PNG, PDF, SVG, EPS)...", self.export_3d_view)
         ex.addAction("Geometry (STEP)...", self.export_step)
         ex.addAction("Gerber...", self.export_gerber)
+        ex.addAction("GDS (GDSII, OASIS)...", self.export_gds)
         b = m.addMenu("Boolean")
         for a in (self.a_unite, self.a_subtract, self.a_intersect):
             b.addAction(a)
@@ -1047,11 +1051,14 @@ class MainWindow(QMainWindow):
         else:
             g.small("Import Geometry", "import", self.import_geometry)
             g.small("Import PCB", "import", self.import_pcb)
+            g.small("Import GDS", "import", lambda: self.import_gds(),
+                    tip="A cell of the layout of a photonic chip (GDSII, OASIS) as a design with ports")
             g.small("Export 3D View", "screenshot", self.export_3d_view,
                     tip="The 3D view as PNG, PDF, SVG or EPS, for example in the column width of an IEEE paper")
             g.small("Export STEP", "export", self.export_step)
             g.small("Export Script", "export", self.export_script)
             g.small("Export Gerber", "export", self.export_gerber)
+            g.small("Export GDS", "export", self.export_gds, tip="The bodies from above as the layers of a chip layout (GDSII, OASIS)")
         g = pg.group("Tools")
         g.large("Options", "options", self.options)
         g.large("Materials", "material", self.edit_materials)
@@ -2927,16 +2934,21 @@ class MainWindow(QMainWindow):
         self.example_menu.addSeparator()
         for p in sorted(EXAMPLES_DIR.glob("*.kicad_pcb")):
             self.example_menu.addAction(f"{p.stem} (KiCad board, to import)...", lambda _=False, p=p: self.import_example(p))
+        for p in sorted(EXAMPLES_DIR.glob("*.gds")):
+            self.example_menu.addAction(f"{p.stem} (GDS layout, to import)...", lambda _=False, p=p: self.import_example(p))
         if self.example_menu.isEmpty():
             self.example_menu.addAction("(no examples installed)").setEnabled(False)
 
     def import_example(self, path: Path) -> None:
-        """A shipped board file: the import with this file, in a new project of its name."""
+        """A shipped board or chip layout: the import with this file, in a new project of its name."""
         if self.file_close():
             self.doc.project.name = path.stem
             self._update_title()
             self.project_tree.rebuild()
-            self.import_pcb([str(path)])
+            if path.suffix == ".gds":
+                self.import_gds(str(path))
+            else:
+                self.import_pcb([str(path)])
 
     def _fill_recent(self) -> None:
         self.recent_menu.clear()
@@ -3325,6 +3337,54 @@ class MainWindow(QMainWindow):
         if rep.not_loaded:
             self.msgs.add("warning", "PCB import, not loaded (not simulated): " + "; ".join(rep.not_loaded))
         QMessageBox.information(self, "Import PCB", rep.text())
+
+    def import_gds(self, path=None) -> None:
+        """File > Import GDS: a cell of a photonic chip (GDSII, OASIS) as a new design with ports, mesh, setup and reports."""
+        from ..gds import model as M
+        from .gds_import_dialog import GdsImportDialog
+        if not self._layouts("Import GDS"):
+            return
+        dlg = GdsImportDialog(self, self.doc, path, self.settings)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        self.doc.checkpoint()
+        try:
+            des, rep = M.insert(self.doc.project, dlg.result(), self.des)
+        except Exception as e:  # noqa: BLE001
+            self.doc.discard_last()
+            QMessageBox.critical(self, "Import GDS", f"The design cannot be made:\n{e}")
+            return
+        if self.doc.design_name == des.name:
+            self.doc.commit("all")
+            self.view.fit_all()
+        else:
+            self._open_design(des.name)
+            self.doc.commit("all", geometry=False)
+        self.msgs.add("info", f"GDS import, design {des.name}: " + " ".join(rep.lines[:3]))
+        for w in rep.warnings:
+            self.msgs.add("warning", f"GDS import: {w}")
+        if rep.not_loaded:
+            self.msgs.add("warning", "GDS import, not loaded (not simulated): " + "; ".join(rep.not_loaded))
+        QMessageBox.information(self, "Import GDS", rep.text())
+
+    def _layouts(self, title: str) -> bool:
+        """Layout files can be read and written here. The processes of the user are known from now on."""
+        from ..gds import layout, process
+        if not layout.available():
+            QMessageBox.information(self, title, "Layout files need the Python package gdstk, which this installation does not have.\n\n"
+                                    "Install it with: pip install gdstk")
+            return False
+        process.OWN.update(process.read(self.settings.value("gds/processes", "") or ""))
+        return True
+
+    def export_gds(self) -> None:
+        """File > Export > GDS: the bodies from above as the layers of a layout (GDSII, OASIS)."""
+        from .gds_export_dialog import GdsExportDialog
+        if not self._layouts("Export GDS"):
+            return
+        dlg = GdsExportDialog(self, self.doc.project, self.des, self.settings)
+        if dlg.exec() == QDialog.Accepted:
+            self.msgs.add("info", f"Exported {dlg.path}: " + "; ".join(dlg.written))
 
     def export_gerber(self) -> None:
         """File > Export > Gerber: copper layers (Gerber X2), board outline and Excellon drill files."""

@@ -25,14 +25,20 @@ the GitHub release notes.
   - Models from 10 THz up are built and solved 1000 times enlarged at 1/1000 of the frequency, because the CAD kernel takes points
     closer than 0.1 µm for one. The window, the results and STEP files have the real size, so a layer of 90 nm can be drawn,
     exported and imported. Models below 10 THz are solved as before.
-  - Radiation and PML end a model in its own material, such as the glass around a silicon core. Validate warns when light that a
-    bend or a splitter radiates cannot leave the model.
+  - Radiation and PML end a model in its own material, such as the glass around a silicon core, and a port absorbs all light that
+    reaches it, not only its modes. Validate warns when light that a bend or a splitter radiates cannot leave the model.
   - The AI assistants know how such a model is built, and read the effective and group index of the modes over the wavelength.
 - **Circuits of guided light:** the tab **Photonics** of a circuit design has a waveguide, a phase shifter, a directional coupler, a
   1x2 splitter and a grating coupler. A solved cross-section gives a waveguide its index over the wavelength, and a solved 3D
   component is a block between them. Interferometers and filters are solved in about a second and tuned with sliders, and a ring too
   large for 3D is made of its coupling region and waveguides ([docs](docs/PHOTONICS.md#circuits-of-components)). Two more
   examples: `Photonics_Interferometer` and `Photonics_LargeRing`.
+- **Chip layouts:** **File > Import GDS** makes a design from a cell of a photonic chip (GDSII, OASIS), ready to solve: bodies with the heights and
+  materials of a process, cladding, ports with the numbers of their labels, mesh, setup and reports. Four open processes are built in (gdsfactory,
+  SiEPIC EBeam, CORNERSTONE silicon and nitride), and your own can be saved. Of a whole chip an area is enough. The hundreds of corners of a bend
+  become a few arcs, and the cladding goes along with the guides where that saves memory; the dialog says how much the model will need.
+  **File > Export > GDS** writes a design as a cell with labels at its ports. AI assistants have `read_gds` and `import_gds`. Example: `PhotonicChip.gds`
+  ([docs](docs/PHOTONICS.md#chip-layouts)).
 - **TDR report:** the impedance along a line, connector or launch over the round-trip time, computed from the S-parameters of a sweep
   without another solve: **Results > Create TDR Report** as a plot or a data table, with markers, CSV export and the variations of a
   parametric setup. All ports are referred to one real impedance first (50 ohm, or the *Reference* of the report), also wave ports

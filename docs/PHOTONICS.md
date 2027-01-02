@@ -3,7 +3,8 @@
 Hertzon solves dielectric waveguides and small components of integrated optics, such as a silicon strip, a bend or a
 directional coupler at 1550 nm, with the same 3D FEM as a microwave model. A wave port on the cross-section is the mode
 solver: it gives the modes with their effective index, group index and fields, and it feeds the 3D model with them. A
-[circuit](#circuits-of-components) joins such components with waveguides to an interferometer, a filter or a larger ring.
+[circuit](#circuits-of-components) joins such components with waveguides to an interferometer, a filter or a larger ring, and a cell
+of a [chip layout](#chip-layouts) becomes such a component with its ports and mesh.
 
 | Example | Content |
 |---|---|
@@ -16,8 +17,9 @@ solver: it gives the modes with their effective index, group index and fields, a
 | `examples/Photonics_GratingMirror.hzn` | One cell of a grating: silicon bars in air reflect more than 99 % of the light polarized across them from 1370 to 1660 nm |
 | `examples/Photonics_Interferometer.hzn` | Circuit: fibres, a splitter, two arms of different length with a heater and a directional coupler |
 | `examples/Photonics_LargeRing.hzn` | Circuit: a ring with a radius of 10 µm from its coupling region, solved in 3D, and waveguides |
+| `examples/PhotonicChip.gds` | Layout, to import: a small chip with a splitter, a coupler, a crossing, a ring and a heater, each also as a cell |
 
-`python examples/make_photonics.py` makes them. All sizes are variables of the design.
+`python examples/make_photonics.py` makes the projects and `make_chip_layout.py` the layout. All sizes of the projects are variables of the design.
 
 ## Wavelengths
 
@@ -53,7 +55,7 @@ A deposited film differs from these values; use those of your process where you 
 
 1. Set the units to nm or um. Draw the cladding as a box and the cores in it, and a rectangle over the whole cross-section at
    each end. Bodies may be thinner than 100 nm.
-2. Assign a **Wave Port** to each rectangle. **Number of modes** is the number of modes solved and absorbed.
+2. Assign a **Wave Port** to each rectangle. **Number of modes** is how many of its modes are solved and shown in the results.
 3. Give the setup the wavelength. With **Solve Ports Only** it is a 2D mode solver: no 3D solution, a few seconds.
 
 Results per port mode, in reports, Output Variables and Solution Data:
@@ -86,10 +88,12 @@ Hypercube + Nelder-Mead* meets the value to 0.0002 within about fifty. A design 
   the outer faces of the cladding. It absorbs light with the index of the material at each face, and the ports may lie on the
   same faces. A **PML** on the cladding gives the same result; its layers continue the cladding (a thickness of `0.3um` and 2
   layers are enough here).
-- **Stray light at the ports.** A port absorbs the modes it solves. Other light that reaches its face is reflected there. When
-  the result changes with the distance between bend and port, give the ports more modes: in the bend example eight, that of the
-  strip and seven of the cladding behind the port face. The S-parameters of a port with several modes carry its name:
-  `S(Out_M1,In_M1)`.
+- **Stray light at the ports.** A port shows the light of its modes in the S-parameters and absorbs all other light that
+  reaches its face, as an open wall does: what a bend or a splitter radiates, and modes of the guide that the port has not.
+  One mode per port is therefore enough. Take two to see how much light goes into the second mode: a silicon strip of 500 nm
+  has two for TE light at 1550 nm, and a splitter or a tight bend sends a few percent into the second one. The S-parameters of
+  a port with several modes carry its name: `S(Out_M1,In_M1)`. Leave a few hundred nanometres of straight guide before a port,
+  because the field close to a bend or a gap is not yet that of the guide.
 - **Half models.** Where the cross-section is symmetric about the middle plane of the core, draw the upper half and put
   **Symmetry** on that plane: *Perfect H* for quasi-TE modes, *Perfect E* for quasi-TM. S-parameters and indices are the same
   with half of the elements. The bend, the coupler and the ring are made this way.
@@ -111,7 +115,7 @@ has 136,000 tetrahedra; a sweep takes more than 14 GB and about a minute per wav
 [from their parts](#a-ring-from-its-parts).
 
 **Resonators** need an *Interpolating* sweep with fine steps. It solves as many wavelengths as it takes to find the resonances, in
-the example of the ring (60,000 tetrahedra, about 6 min) 25 for 1500 to 1600 nm in steps of 0.1 nm.
+the example of the ring (60,000 tetrahedra, 5 minutes and 8 GB) 25 for 1500 to 1600 nm in steps of 0.1 nm.
 
 ![Field in the ring at its resonance of 1546.3 nm: the light goes round the ring and leaves through the other waveguide](screenshots/photonics_ring.png)
 
@@ -149,7 +153,7 @@ these parts:
 
 Only where the ring runs beside the guide does it need 3D. In `Photonics_LargeRing` the design *Coupling* has the guide and ±32
 degrees of a ring with a radius of 10 µm, with a port across each of the four ends. The circuit has it twice, above and below, and two
-waveguides of 20 µm close the ring. The 3D sweep takes 7 minutes and 8 GB (74,000 tetrahedra, four cores), the circuit 4 s for
+waveguides of 20 µm close the ring. The 3D sweep takes 4 minutes and 7 GB (74,000 tetrahedra, four cores), the circuit 4 s for
 10,001 wavelengths. The resonances are 8.4 to 9.3 nm apart, as the group index says to 0.2 %. `R` and `theta` are project
 variables, so that both designs follow them.
 
@@ -159,13 +163,58 @@ ring with a radius of 5 µm, solved in three ways with elements of 90 nm in the 
 | Ring with a radius of 5 µm | Tetrahedra | Memory | Resonance |
 |---|---|---|---|
 | In one piece | 136,000 | more than 14 GB | 1544.7 nm |
-| Two halves in a circuit | 68,000 | 9.2 GB | 1544.7 nm |
-| Coupling region and waveguides | 29,000 | 3.6 GB | 1545.0 nm |
+| Two halves in a circuit | 68,000 | 8.7 GB | 1544.7 nm |
+| Coupling region and waveguides | 29,000 | 3.3 GB | 1545.0 nm |
 
-The dropped power is 0.90 to 0.94 in all three. The last resonance is the better one: in 3D a mesh of 90 nm gives the arcs an index
+The dropped power there is 0.91 to 0.95 in all three. The last resonance is the better one: in 3D a mesh of 90 nm gives the arcs an index
 that is slightly too small ([Accuracy](#accuracy)), while the waveguides have that of the port. What they miss is the bend: its index
 is higher than that of the straight guide, for this strip by 0.0007 at a radius of 5 µm, which moves the resonance by 0.1 nm. The
 difference falls with the square of the radius.
+
+## Chip layouts
+
+![Import of a cell: the layers of the process, the guides with the numbers of their ports, and what will be made](screenshots/photonics_gds_import.png)
+
+**File > Import GDS...** makes a design from a cell of a chip layout (GDSII or OASIS): bodies with heights and materials, the
+cladding, ports, mesh, setup and reports, ready to solve. **File > Open Example > PhotonicChip** opens the dialog with a small
+layout to try it with.
+
+1. **Cell.** Components of gdsfactory and of the libraries of foundries are cells of their own. Of a whole chip import one
+   component: choose its cell, or draw an area around it with **Shift + drag**. An area cuts the guides at its edge, best where
+   they are straight.
+2. **Process.** It says which layers guide light, between which heights and in which material. Hertzon chooses the one that
+   knows most layers of the cell. Four are built in: gdsfactory (generic), SiEPIC EBeam, and CORNERSTONE in 220 nm silicon and in
+   300 nm nitride. Every row of the table can be changed. A layer is written as in the file, `1/0`, or joined from several:
+   `1/0 + 3/0` is both, `1/0 - 3/0` the first without the second, `1/0 & 3/0` where they overlap. **Save Process...** keeps the
+   table under a name for later imports.
+3. **Ports.** A guide that meets the edge of the cell or of the area at a right angle gets a wave port, with the number of its
+   label (`o1`, `opt1`) if it has one. Uncheck ends that are none. Before each port the guide goes on for a straight **lead** of
+   500 nm; the S-parameters are those of the component without it.
+4. **Light.** The band and the polarization. With TE or TM alone only the upper half is solved where the layers allow it. A port
+   has the one mode of this light and [absorbs](#components-in-3d) all other light. TM light in a model that is not halved needs
+   more, because TE modes come before it, and in a rib modes of the film beside it too. The S-parameters then read
+   `S(o2_M2,o1_M2)`, and the report says how to check the number. **Modes of each port** adds modes to the S-parameters, and
+   **Fine mesh** is for the wavelengths of resonances ([Accuracy](#accuracy)).
+
+The box *What will be made* counts the tetrahedra and names the memory before anything is made, and the report lists the layers
+that are not loaded, such as heaters, metal and doping.
+
+- **Curves.** A layout has corners only, every few nanometres in a bend. Hertzon draws them as arcs and lines at most 1.5 nm
+  away: 16 pieces instead of 118 corners for an Euler bend. The mesh then follows the light and not the corners.
+- **Cladding.** It reaches 7 decay lengths of the field beside the guides and 5.5 above and below them. Where that saves a
+  quarter of the volume, as at a bend or a splitter, it goes along with the guides instead of filling the box around them.
+- **Heights are variables** of the design, such as `Core_t`, as are `lead`, `side`, `above` and `below`, for a parametric sweep
+  over the tolerance of a film. The outlines are fixed; what should change in them is changed in the layout.
+
+**File > Export > GDS...** writes a design as a cell: each material and height on a layer of a process, its curves as corners
+half a nanometre off at most, and a label at each port. Without the leads it is the component that the S-parameters describe,
+and **Import GDS** reads it back with the same ports.
+
+![The splitter of the example, imported and solved: the light enters on the left and leaves through both guides. Right its loss over the wavelength](screenshots/photonics_gds_splitter.png)
+
+This is the cell `Splitter` of the example, imported without a change: 76,000 tetrahedra, 8 GB and 5 minutes on four cores for
+the sweep over 100 nm. The light that does not arrive is radiated or in the second mode of the guides; the ports and the open
+walls absorb it. In a [circuit](#circuits-of-components) a solved cell is a block with a pin for each port.
 
 ## Periodic structures
 
@@ -188,7 +237,8 @@ in the example with the variable `scan_theta`. The example solves 51 wavelengths
   window, the results and STEP files have the real size; only the lines of the mesher in the log show the enlarged one.
 - **Ports.** Both E<sub>z</sub> and H<sub>z</sub> of an optical mode are large, so a port with one coefficient for the whole
   face loses about 20 % of the power of a silicon strip. Hertzon absorbs the mode with its full profile: in the example S11
-  is below −55 dB and |S21| is 1.000.
+  is below −55 dB and |S21| is 1.000. All other light meets the condition of an open wall (**Radiation**, first order): it
+  passes at right angles to the port, and at 45 degrees 3 % of its power comes back.
 
 ## Accuracy
 
@@ -212,15 +262,18 @@ or finer:
 | Rib, slab of 90 nm, 1550 nm | 2.5694 | 2.5693 |
 | Silicon nitride 1 µm x 400 nm, 1550 nm, quasi-TE and quasi-TM | 1.6380, 1.5672 | 1.6380, 1.5671 |
 
-3D components at 1550 nm against MEEP (FDTD, 40 cells per µm), silicon of 220 nm in SiO2:
+3D components of 220 nm silicon in SiO2 against MEEP (FDTD, 40 cells per µm, 30 for the splitters), at 1550 nm and the splitters over
+the band:
 
 | Component | Quantity | Hertzon | MEEP |
 |---|---|---|---|
-| Bend, 500 nm wide, radius 1 µm | loss | 0.45 dB | 0.42 dB |
-| Bend, 500 nm wide, radius 2 µm | loss | 0.074 dB | 0.067 dB |
-| Coupler, 450 nm wide, gap 100 nm, 3 µm long with S-bends | through / cross | −2.77 / −3.62 dB | −2.65 / −3.70 dB |
+| Bend, 500 nm wide, radius 1 µm | loss | 0.44 dB | 0.42 dB |
+| Bend, 500 nm wide, radius 2 µm | loss | 0.073 dB | 0.067 dB |
+| Coupler, 450 nm wide, gap 100 nm, 3 µm long with S-bends | through / cross | −2.74 / −3.59 dB | −2.65 / −3.70 dB |
+| Splitter of the example [chip layout](#chip-layouts) | loss at 1500 / 1550 / 1600 nm | 0.27 / 0.21 / 0.17 dB | 0.28 / 0.21 / 0.17 dB |
+| Y splitter of gdsfactory (`mmi1x2_with_sbend`) | loss at 1500 / 1550 / 1600 nm | 0.25 / 0.15 / 0.16 dB | 0.25 / 0.15 / 0.17 dB |
 
-The ring of the example has resonances at 1511.3, 1546.3 and 1582.9 nm. Their distances of 35.0 and 36.6 nm are within 1 % of
+The ring of the example has resonances at 1511.3, 1546.3 and 1583.0 nm. Their distances of 35.0 and 36.7 nm are within 1 % of
 λ<sub>1</sub>λ<sub>2</sub> / (n<sub>g</sub> 2πR) with the group index of the straight guide. At the resonance the interpolating
 sweep gives the transmitted and the dropped power to 0.005, compared with a direct solution.
 
@@ -234,7 +287,7 @@ The mesh changes the phase of the light a little, and with it the wavelength of 
 | 60 nm | 2.3546 to 2.3550 | −0.2 to 0 nm |
 
 With 60 nm the second resonance of the example is at 1547.5 instead of 1546.3 nm. That model has 102,000 instead of 60,000
-tetrahedra and needs 10.6 instead of 4 GB.
+tetrahedra and needs 7.7 instead of 4.8 GB at one wavelength.
 
 Periodic structures at 1550 nm, a silicon film against the exact solution and the grating of the example against rigorous coupled
 wave analysis (grcwa). TE is the polarization with E along the bars:
@@ -261,7 +314,8 @@ the Mie series:
 
 - Leave about 1 µm of cladding around a silicon core, more for silicon nitride.
 - Bends are solved as 3D components. Modes of a bend and the leakage loss into a substrate are not solved yet
-  ([roadmap](ROADMAP.md#step-6-photonics)). GDS files are neither read nor written, and a photonic circuit has no layout yet.
+  ([roadmap](ROADMAP.md#step-6-photonics)). A photonic circuit has no layout yet.
+- The side walls of imported guides are vertical. Layers without light, such as metal, heaters and doping, are not imported.
 - The sources are port modes, Floquet ports and a plane wave. There is no Gaussian beam yet, so the coupling of a fibre to a
   grating coupler cannot be solved.
 - Derivative tuning is not available; use a parametric sweep or an optimization.

@@ -157,6 +157,8 @@ iterate by hand, and the fewer tokens and the smaller the models it needs:
 - **Circuits and PCBs**: schematics with lumped parts and lines, their 3D layout, 3D designs as blocks, the
   board with Auto Place, Connect and Match Phase (`board`), and boards imported from KiCad, ODB++ or Gerber files with
   their stackup, nets and ports (`import_pcb`; `read_board` shows parts and nets before).
+- **Chip layouts**: a cell of a photonic chip (GDSII, OASIS) becomes a design with ports, mesh and setup (`import_gds`; `read_gds` shows
+  cells, layers, ports and the memory before), and a design is written as a cell (`export` with the kind `gds`).
 - **Post-processing**: S-parameters, port modes, gain and RCS (`get_results`), Fields Calculator values such as
   the Poynting flux through a face (`evaluate_fields`), the power budget per port and the losses per object
   (`get_power_budget`), Edit Sources (`set_sources`: power and phase per port, so fields and far fields of an

@@ -388,7 +388,27 @@ def test_ports_side_by_side(tmp_path, maker, capsys):
     d.setups[0].sweeps.clear()
     n = effective_index(solve(tmp_path, p, "D").sparams("LastAdaptive"))[0].real
     assert np.ptp(n) < 0.01 and n.mean() == pytest.approx(2.35, abs=0.1)
-    assert capsys.readouterr().out.count("absorbed with the field of its mode") == 4
+    assert capsys.readouterr().out.count("its modes and all other light are absorbed") == 4
+
+
+def test_a_port_absorbs_all_light_and_not_only_its_mode(tmp_path, maker):
+    """What a gap in a strip radiates forward arrives at the port beside the mode. It was reflected there: with one mode per port S21 was
+    0.646, and with 24 modes 0.697."""
+    p = Project("P")
+    d = p.designs[0]
+    d.name, d.units = "D", "um"
+    maker["solid"](d, "Cladding", "silica_optical", Position="-0.95um,0um,0um", XSize="1.9um", YSize="2.4um", ZSize="0.81um")
+    for name, y in (("In", "0um"), ("Out", "1.3um")):
+        maker["solid"](d, name, "silicon_optical", Position=f"-0.25um,{y},0um", XSize="0.5um", YSize="1.1um", ZSize="0.11um")
+    for i, y in enumerate(("0um", "2.4um"), 1):
+        maker["port"](d, i, Position=f"-0.95um,{y},0um", Axis="Y", XSize="1.9um", ZSize="0.81um")
+    maker["mesh"](d, ["In", "Out"], "100nm", "220nm")
+    maker["boundary"](d, "Open", "Radiation", "-x +x +z")
+    maker["boundary"](d, "Middle", "Symmetry", "-z", Type="Perfect H")
+    maker["setup"](d, "1550nm", "1500nm", "1600nm", "50nm", MaximumPasses="1")
+    d.setups[0].sweeps.clear()
+    S = np.abs(solve(tmp_path, p, "D").sparams("LastAdaptive")["S"][0])
+    assert S[1, 0] == pytest.approx(0.70, abs=0.015) and S[0, 0] == pytest.approx(0.36, abs=0.02)
 
 
 def test_coupler_supermodes(tmp_path):

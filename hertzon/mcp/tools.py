@@ -91,8 +91,8 @@ Conventions
   alone, no proof of compliance; say so.
 - Light (from 10 THz): units nm or um; a frequency can be a wavelength in vacuum ("1550nm"). Materials silicon_optical,
   silica_optical, silicon_nitride_optical, or add_material with n and k. A Wave Port over core and cladding with the setup
-  property PortsOnly is a mode solver (traces re(Neff(1)), Ng(1)). In 3D assign Radiation to the outer faces of the cladding
-  and give a port behind a bend several modes. Gratings: one cell with Primary, Secondary and Floquet Port. Interferometers,
+  property PortsOnly is a mode solver (traces re(Neff(1)), Ng(1)). In 3D assign Radiation to the outer faces of the cladding;
+  one mode per port is enough, a port absorbs all other light. Gratings: one cell with Primary, Secondary and Floquet Port. Interferometers,
   filters and rings larger than about 5 um: a circuit (create_circuit, edit_circuit) of WGUIDE, PHASE, DCOUPLER, YSPLIT, GCOUPLER
   and EM blocks of solved 3D designs. Start from open_example Photonics_StripWaveguide, Photonics_Bend90,
   Photonics_GratingMirror, Photonics_Interferometer or Photonics_LargeRing.
@@ -154,7 +154,9 @@ Interpreting results (before you name a cause)
 - State a cause as confirmed only after a test that could have refuted it; otherwise call it a hypothesis.
 
 Files and boards
-- export: Touchstone, STEP, Gerber (with drills) or a stand-alone EMerge script. import_pcb reads a
+- read_gds / import_gds: a cell of a photonic chip layout (GDSII, OASIS) as a design ready to solve, with a port at
+  each waveguide that leaves it. export kind gds writes the bodies of a design as such a layout.
+- export: Touchstone, STEP, Gerber (with drills), GDS or a stand-alone EMerge script. import_pcb reads a
   KiCad board (.kicad_pcb) or an ODB++ job (.tgz, .zip), both with nets, or Gerber, Excellon and job
   files into the design; set_stackup defines the PCB layer stack (stk_ variables, one
   coordinate system per copper layer). list_examples / open_example start from a shipped example.
@@ -3559,8 +3561,9 @@ TOOLS = [
 
 from .guides import TOOLS as _GUIDE_TOOLS  # noqa: E402
 from .tools_emc import TOOLS as _EMC_TOOLS  # noqa: E402
+from .tools_gds import TOOLS as _GDS_TOOLS  # noqa: E402
 from .tools_io import TOOLS as _IO_TOOLS  # noqa: E402
 from .tools_more import TOOLS as _MORE_TOOLS  # noqa: E402
 from .tools_post import TOOLS as _POST_TOOLS  # noqa: E402
 
-TOOLS += _GUIDE_TOOLS + _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS + _EMC_TOOLS
+TOOLS += _GUIDE_TOOLS + _MORE_TOOLS + _IO_TOOLS + _POST_TOOLS + _EMC_TOOLS + _GDS_TOOLS

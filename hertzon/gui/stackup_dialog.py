@@ -204,6 +204,9 @@ class LayerView(QWidget):
     """Polygons (metres) of one layer with rulers in a unit that follows the zoom, the detected size and a
     two-click measurement. Wheel zooms, drag pans, two clicks measure."""
 
+    EMPTY = "No geometry for this layer.\nRead the layers from the model, or import a board."
+    USUAL = (2e-3, 1.0)         # the size of a board; another one is pointed out
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumSize(360, 300)
@@ -273,22 +276,14 @@ class LayerView(QWidget):
         bb = self.bbox()
         if bb is None:
             p.setPen(QColor("#c8c8c8"))
-            p.drawText(self.rect(), Qt.AlignCenter | Qt.TextWordWrap,
-                       "No geometry for this layer.\nRead the layers from the model, or import a board.")
+            p.drawText(self.rect(), Qt.AlignCenter | Qt.TextWordWrap, self.EMPTY)
             return
-        for o in self.outline:
-            p.setPen(QPen(QColor("#e0e0e0"), 1.2))
-            p.setBrush(QColor(60, 90, 60, 120))
-            p.drawPath(self._path(o, []))
-        p.setPen(Qt.NoPen)
-        p.setBrush(self.color)
-        for o, hs in self.polys:
-            p.drawPath(self._path(o, hs))
+        self._paint_shapes(p)
         self._rulers(p, R)
         lo, hi = bb
         w, h = hi - lo
         txt = f"{self.title}   size {size_text(w, h)}"
-        warn = max(w, h) < 2e-3 or max(w, h) > 1.0
+        warn = not self.USUAL[0] <= max(w, h) <= self.USUAL[1]
         p.setPen(QColor("#ff8a80") if warn else QColor("#ffffff"))
         p.drawText(QRectF(R + 6, self.height() - R - 22, self.width() - R - 12, 18), Qt.AlignLeft, txt +
                    ("   ⚠ unusual board size, check the units" if warn else ""))
@@ -313,6 +308,16 @@ class LayerView(QWidget):
                 p.drawText(QPointF((pts[0].x() + pts[1].x()) / 2 + 6, (pts[0].y() + pts[1].y()) / 2 - 6),
                            f"{d / fu:.4g} {u}  (dx {dx:.4g}, dy {dy:.4g})")
 
+    def _paint_shapes(self, p: QPainter) -> None:
+        for o in self.outline:
+            p.setPen(QPen(QColor("#e0e0e0"), 1.2))
+            p.setBrush(QColor(60, 90, 60, 120))
+            p.drawPath(self._path(o, []))
+        p.setPen(Qt.NoPen)
+        p.setBrush(self.color)
+        for o, hs in self.polys:
+            p.drawPath(self._path(o, hs))
+
     def _rulers(self, p: QPainter, R: int) -> None:
         p.fillRect(QRectF(0, self.height() - R, self.width(), R), QColor("#e8e8e8"))
         p.fillRect(QRectF(0, 0, R, self.height()), QColor("#e8e8e8"))
@@ -325,7 +330,7 @@ class LayerView(QWidget):
         while x <= b[0]:
             s = self.to_screen((x, 0)).x()
             p.drawLine(QPointF(s, self.height() - R), QPointF(s, self.height() - R + 6))
-            p.drawText(QRectF(s - 30, self.height() - R + 7, 60, 14), Qt.AlignCenter, f"{x / f:g}")
+            p.drawText(QRectF(s - 30, self.height() - R + 7, 60, 14), Qt.AlignCenter, f"{round(x / step) * step / f:g}")
             x += step
         p.drawText(QRectF(self.width() - 40, self.height() - 14, 38, 14), Qt.AlignRight, unit)
         y = math.ceil(a[1] / step) * step
@@ -335,7 +340,7 @@ class LayerView(QWidget):
             p.save()
             p.translate(R - 8, s)
             p.rotate(-90)
-            p.drawText(QRectF(-30, -14, 60, 12), Qt.AlignCenter, f"{y / f:g}")
+            p.drawText(QRectF(-30, -14, 60, 12), Qt.AlignCenter, f"{round(y / step) * step / f:g}")
             p.restore()
             y += step
         p.fillRect(QRectF(0, self.height() - R, R, R), QColor("#d0d0d0"))
