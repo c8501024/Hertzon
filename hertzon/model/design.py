@@ -229,7 +229,7 @@ class Optimization:
 class ParametricSetup:
     """Optimization > Parametric: sweep definitions of variables, the setups solved for every variation
     and calculations on the solutions. With tolerances it is a tolerance setup (Optimization > Tolerance,
-    hertzon.solver.tolerance): its variations are the limits of the tolerances instead of the sweeps."""
+    hertzon.solver.tolerance): its variations are the limits of the tolerances, or random samples, instead of the sweeps."""
     name: str
     sweeps: list[dict] = field(default_factory=list)      # {"variable", "type", "start", "stop", "step", "sync"}
     setups: list[str] = field(default_factory=list)       # General tab: setups solved for every variation

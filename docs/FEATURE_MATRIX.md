@@ -169,6 +169,7 @@ Details in [CIRCUIT.md](CIRCUIT.md).
 | Optimization > Apply to Design | ✔ takes the applied evaluation over as the setup's solution without solving again (S-parameters, reports, passes, Derivative Tuning); the best evaluation also keeps mesh and fields at the adaptive frequency |
 | Parametric sweep | ✔ Optimization > Add Parametric; solved variations can be shown again without solving; also of circuit designs ([CIRCUIT.md](CIRCUIT.md#parametric-sweep)) |
 | Tolerance: the limits of the tolerances, every one alone and all combinations | ◐ circuits and Planar MoM designs; range in the reports, influence of every tolerance ([CIRCUIT.md](CIRCUIT.md#tolerance)) |
+| Tolerance, Monte Carlo: random samples between the limits (normal or uniform distribution, stored seed) | ◐ circuits and Planar MoM designs; median, 5 to 95 % and all samples in the reports, no yield ([CIRCUIT.md](CIRCUIT.md#monte-carlo)) |
 | Derivative tuning: sliders for design variables, S-parameters follow live (morphed mesh, matrix derivatives, reduced model) | ✔ Results > Tuning; plane faces may change shape, curved faces may move, ports stay ([TUNING.md](TUNING.md)) |
 | Circuit tuning: sliders for design variables and part values of a circuit, the circuit is solved again on every move | ✔ Simulation > Tuning in a circuit design; tuned curves over the solved ones, plot against a parameter ([CIRCUIT.md](CIRCUIT.md#tuning)) |
 | Tuned radiation patterns (2D, 3D) and antenna parameters in the reports | ✔ needs fields on the far field surface (Save fields or Save far fields over a sweep) |

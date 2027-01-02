@@ -1,8 +1,10 @@
-"""Optimization > Tolerance: what a design does at the limits of its tolerances (worst case).
+"""Optimization > Tolerance: what a design does at the limits of its tolerances (worst case), or spread by random
+values between them (Monte Carlo).
 
 A tolerance setup is a ParametricSetup with tolerances instead of sweep definitions. Its variations are the nominal
 design, every tolerance alone at both limits and all combinations of the limits; they are solved, stored and drawn
 like those of a parametric sweep (solver.parametric). Variables of one group change together and count as one tolerance.
+With the method Monte Carlo the variations are the nominal design and random samples ("sample": 1, 2, ...).
 There is no yield: a manufacturer guarantees limits, not what happens between them.
 """
 from __future__ import annotations
@@ -10,17 +12,32 @@ from __future__ import annotations
 import itertools
 import math
 import re
+import zlib
+from statistics import NormalDist
+
+import numpy as np
 
 from ..model import schema
 from ..model.expr import ANGLE_UNITS, FREQ_UNITS, LENGTH_UNITS
 from .optimetrics import split_value, in_unit
 
 MAX_COMBINED = 6          # tolerances in all combinations of their limits: 2^6 = 64 analyses
+MIN_SAMPLES, MAX_SAMPLES = 20, 2000          # 5 % of 20 samples is one sample
+SHARES = (("median", 50), ("5 %", 5), ("95 %", 95))
 MISSING = "rounded corners, trapezoidal traces, solder mask and layer offset of a board"
 
 
 def is_tolerance(ps) -> bool:
     return bool(getattr(ps, "tolerances", None))
+
+
+def is_monte_carlo(info: dict | None) -> bool:
+    """Is this the description (plan) of a Monte Carlo analysis?"""
+    return (info or {}).get("method") == "Monte Carlo"
+
+
+def is_nominal(row: dict) -> bool:
+    return not row.get("sample") and not any(row["levels"].values())
 
 
 def supported(design) -> bool:
@@ -94,9 +111,76 @@ def _combined(entries: list[dict]) -> bool:
     return all(str(t.get("combine", "True")) != "False" for t in entries)
 
 
+def _number(ps, name: str, what: str, whole: bool = True) -> float:
+    text = str(ps.props.get(name, schema.defaults(schema.TOLERANCE)[name])).strip()
+    try:
+        v = float(text)
+        if not math.isfinite(v) or whole and v != int(v):
+            raise ValueError
+    except ValueError:
+        raise ValueError(f"{what}: '{text}' is no {'whole ' if whole else ''}number") from None
+    return int(v) if whole else v
+
+
+def random_levels(seed: int, name: str, n: int, sigmas: float | None) -> np.ndarray:
+    """n random levels of a tolerance, -1 (lower limit) to 1 (upper limit). sigmas: normal distribution with the limits
+    at so many standard deviations, cut off there; None: uniform. Every tolerance has random numbers of its own (from the
+    seed and its name): more samples extend the list, and another tolerance does not change it. Made from the raw numbers
+    of PCG64, which numpy guarantees to stay the same."""
+    raw = np.random.PCG64(np.random.SeedSequence([seed, zlib.crc32(name.encode())])).random_raw(n)
+    u = ((raw >> np.uint64(11)).astype(float) + 0.5) * 2.0 ** -53             # inside 0..1, the ends left out
+    if sigmas is None:
+        return 2 * u - 1
+    norm = NormalDist()
+    a, b = norm.cdf(-sigmas), norm.cdf(sigmas)
+    return np.clip([norm.inv_cdf(a + x * (b - a)) / sigmas for x in u], -1, 1)
+
+
+def standard_deviation(ps) -> float:
+    """Of the chosen distribution as a share of the distance from the middle to a limit, before the cut at the limits."""
+    if ps.props.get("Distribution", "Normal") == "Uniform":
+        return 1 / math.sqrt(3)
+    k = _number(ps, "LimitSigmas", "Limits at (standard deviations)", whole=False)
+    if not 0.1 <= k <= 100:
+        raise ValueError("Limits at (standard deviations): give a number from 0.1 to 100")
+    return 1 / k
+
+
+def deviation_text(ps, t: dict, nominal: str, ev=None) -> str:
+    """The standard deviation of one variable, in its unit."""
+    lo, hi = limits(t, nominal, ev)
+    return f"{(split_value(hi)[0] - split_value(lo)[0]) / 2 * standard_deviation(ps):.4g}{split_value(nominal)[1]}"
+
+
+def _samples(ps, gs: dict, ends: dict, nominal: dict[str, str]) -> tuple[list[dict], dict]:
+    """(variations, settings) of a Monte Carlo analysis: the nominal design, then the samples. A group shares one random
+    number; a level of 0 is the middle between the limits, which is the nominal value for equal limits."""
+    n, seed = _number(ps, "Samples", "Samples"), _number(ps, "Seed", "Seed")
+    if not MIN_SAMPLES <= n <= MAX_SAMPLES:
+        raise ValueError(f"Samples: give a number from {MIN_SAMPLES} to {MAX_SAMPLES}")
+    if seed < 0:
+        raise ValueError("Seed: give 0 or a positive number")
+    sd = standard_deviation(ps)
+    uniform = ps.props.get("Distribution", "Normal") == "Uniform"
+    levels = {g: random_levels(seed, g, n, None if uniform else 1 / sd) for g in gs}
+
+    def value(t: dict, level: float) -> str:
+        (lo, unit), hi = split_value(ends[t["variable"]][0]), split_value(ends[t["variable"]][1])[0]
+        level = -level if str(t.get("direction", "+")) == "-" else level
+        return _text((lo + hi) / 2 + level * (hi - lo) / 2, unit)
+
+    rows = [{"variables": {t["variable"]: nominal[t["variable"]] for e in gs.values() for t in e},
+             "levels": {g: 0 for g in gs}}]
+    for k in range(n):
+        rows.append({"variables": {t["variable"]: value(t, levels[g][k]) for g, e in gs.items() for t in e},
+                     "levels": {g: round(float(levels[g][k]), 6) for g in gs}, "sample": k + 1})
+    return rows, {"method": "Monte Carlo", "samples": n, "seed": seed, "distribution": "Uniform" if uniform else "Normal",
+                  "sigmas": None if uniform else 1 / sd}
+
+
 def plan(ps, nominal: dict[str, str], ev=None) -> tuple[list[dict], dict]:
     """(variations, description) of a tolerance setup. Variations: {"variables": texts, "levels": {tolerance: -1..1}},
-    the nominal design first. nominal: the variables with a plain value (parametric.sweepable)."""
+    of a Monte Carlo sample also its number "sample"; the nominal design first. nominal: the variables with a plain value (parametric.sweepable)."""
     seen = set()
     for t in ps.tolerances:
         name = t.get("variable", "")
@@ -107,6 +191,9 @@ def plan(ps, nominal: dict[str, str], ev=None) -> tuple[list[dict], dict]:
         seen.add(name)
     gs = groups(ps)
     ends = {t["variable"]: limits(t, nominal[t["variable"]], ev) for t in ps.tolerances}
+    if ps.props.get("Method", "Limits") == "Monte Carlo":
+        rows, how = _samples(ps, gs, ends, nominal)
+        return rows, {**_describe(gs, ends, nominal), **how}
     middle = ps.props.get("MiddleValues", "False") == "True"
     combined = [g for g, e in gs.items() if _combined(e)]
     left_out = [g for g in gs if g not in combined]
@@ -147,19 +234,40 @@ def plan(ps, nominal: dict[str, str], ev=None) -> tuple[list[dict], dict]:
         known.add(key)
         texts = {t["variable"]: value(t, lv[g]) for g, e in gs.items() for t in e}
         rows.append({"variables": texts, "levels": lv})
-    info = {"tolerances": [{"name": g, "combined": g in combined, "sides": sides[g], "variables": [
+    info = _describe(gs, ends, nominal)
+    for t in info["tolerances"]:
+        t.update(combined=t["name"] in combined, sides=sides[t["name"]])
+    return rows, {**info, "middle": middle, "note": note}
+
+
+def _describe(gs: dict, ends: dict, nominal: dict[str, str]) -> dict:
+    """The tolerances of a setup as stored with its results, and the variables without one."""
+    seen = {t["variable"] for e in gs.values() for t in e}
+    return {"tolerances": [{"name": g, "variables": [
         {"variable": t["variable"], "nominal": nominal[t["variable"]], "lower": ends[t["variable"]][0],
          "upper": ends[t["variable"]][1], "direction": str(t.get("direction", "+")), "kind": t.get("kind", ""),
          "source": t.get("source", "")} for t in e]} for g, e in gs.items()],
-        "middle": middle, "note": note, "not_varied": [n for n in nominal if n not in seen]}
-    return rows, info
+        "not_varied": [n for n in nominal if n not in seen]}
+
+
+def distribution_text(info: dict) -> str:
+    """The distribution and the number of samples of a Monte Carlo analysis."""
+    d = "uniform distribution between the limits" if info["distribution"] == "Uniform" else \
+        f"normal distribution cut off at the limits ({info['sigmas']:.4g} standard deviations)"
+    return f"{info['samples']} random samples, {d}, seed {info['seed']}"
 
 
 def scope_text(info: dict, rows: list[dict]) -> list[str]:
     """What the result does and does not cover, as facts next to every result."""
     names = [v["variable"] for t in info.get("tolerances", []) for v in t["variables"]]
-    out = [f"Only {', '.join(names)} change{'s' if len(names) == 1 else ''}, everything else is ideal. The range covers "
-           "the analyzed points; values between them can be outside it, for example at a narrow resonance."]
+    only = f"Only {', '.join(names)} change{'s' if len(names) == 1 else ''}, everything else is ideal. "
+    if is_monte_carlo(info):
+        out = [f"{distribution_text(info)}. The distribution is an assumption.",
+               only + "The shares describe these samples, each frequency on its own, and not real boards. The lowest and the "
+               "highest value spread further with more samples."]
+    else:
+        out = [only + "The range covers "
+               "the analyzed points; values between them can be outside it, for example at a narrow resonance."]
     if info.get("note"):
         out.append(info["note"])
     failed = sum(1 for r in rows if "failed" in r.get("state", {}).values() or
@@ -172,6 +280,38 @@ def scope_text(info: dict, rows: list[dict]) -> list[str]:
     if info.get("not_varied"):
         out.append("Variables not varied: " + ", ".join(info["not_varied"]) + ".")
     out.append(f"Not in the analysis: {MISSING}.")
+    return out
+
+
+def shares(values) -> dict[str, np.ndarray] | None:
+    """Median, 5 % and 95 % over the samples (first axis), without those that have no value; None with too few samples."""
+    v = np.asarray(values, float)
+    if len(v) < MIN_SAMPLES:
+        return None
+    v = np.sort(np.where(np.isfinite(v), v, np.nan), axis=0)                 # nan at the end
+    n = np.sum(~np.isnan(v), axis=0)
+    out = {}
+    for name, p in SHARES:                                                   # linear between two samples, as np.percentile
+        at = np.maximum(n - 1, 0) * p / 100
+        i = np.floor(at).astype(int)
+        a = np.take_along_axis(v, i[None], 0)[0]
+        b = np.take_along_axis(v, np.minimum(i + 1, np.maximum(n - 1, 0))[None], 0)[0]
+        out[name] = np.where(n >= MIN_SAMPLES, a + (at - i) * (b - a), np.nan)
+    return out
+
+
+def statistics(table: dict) -> list[dict]:
+    """Of every calculation of a Monte Carlo run: {"calc", "nominal", "median", "5 %", "95 %", "min", "max", "min_sample",
+    "max_sample", "samples" (with a value), "missing"}. The nominal design is no sample. None: no value, or too few samples."""
+    rows, out = table.get("variations", []), []
+    for c in table.get("calcs", []):
+        ok = {r.get("sample", 0): v for r in rows if (v := r.get("calcs", {}).get(c)) is not None and math.isfinite(v)}
+        nominal = ok.pop(0, None)
+        q = shares(list(ok.values())) or {}
+        lo, hi = (min(ok, key=ok.get), max(ok, key=ok.get)) if ok else (None, None)
+        out.append({"calc": c, "nominal": nominal, **{k: float(q[k]) if k in q else None for k, _ in SHARES},
+                    "min": ok.get(lo), "max": ok.get(hi), "min_sample": lo, "max_sample": hi, "samples": len(ok),
+                    "missing": sum(1 for r in rows if r.get("sample")) - len(ok)})
     return out
 
 

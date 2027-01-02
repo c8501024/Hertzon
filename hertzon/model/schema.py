@@ -658,7 +658,21 @@ PARAMETRIC: list[Prop] = [
 # Optimization > Tolerance: what a tolerance is (for a library of manufacturing processes later), and its options
 TOLERANCE_KINDS = ("", "Trace width", "Gap", "Height", "Er", "Component value", "Other")
 TOLERANCE: list[Prop] = [
-    P("MiddleValues", "bool", "False", label="Also the middle values",
+    P("Method", "choice", "Limits", choices=("Limits", "Monte Carlo"),
+      help="Limits: the design at the limits of the tolerances, alone and combined (worst case). Monte Carlo: random values "
+           "between the limits, for many tolerances at once"),
+    P("Samples", "int", "200", visible_if=("Method", "Monte Carlo"),
+      help="Random designs analyzed besides the nominal one (20 to 2000). More samples keep the first ones"),
+    P("Distribution", "choice", "Normal", choices=("Normal", "Uniform"), visible_if=("Method", "Monte Carlo"),
+      help="Your assumption: a manufacturer guarantees limits, not what happens between them. Both are centred between the "
+           "limits and have no values outside them. Uniform: every value between the limits is equally likely"),
+    P("LimitSigmas", "float", "3", label="Limits at (standard deviations)", visible_if=("Method", "Monte Carlo"),
+      enabled_if=("Distribution", "Normal"),
+      help="Normal distribution: how many standard deviations the limits are from the middle. 3: the standard deviation is a "
+           "third of a tolerance of +-. Values beyond the limits are not used"),
+    P("Seed", "int", "1", visible_if=("Method", "Monte Carlo"),
+      help="Start of the random numbers: the same seed gives the same samples again, another one gives others"),
+    P("MiddleValues", "bool", "False", label="Also the middle values", visible_if=("Method", "Limits"),
       help="Combine the nominal values with the limits too, and analyze every tolerance alone also halfway to its "
            "limits: finds more of what happens between the limits, with many more analyses"),
 ]

@@ -60,7 +60,7 @@ then the default applies):
 | `reports`, `field_plots` | `{"name", "kind", "solution", "traces", "props"}`, `{"name", "quantity", "solution", "faces", "objects", "plane", "props"}` |
 | `coord_systems` | `{"name", "kind" ("Relative" or "Face"), "reference", "props"}` |
 | `field_exprs`, `field_funcs` | named Fields Calculator expressions and user functions |
-| `optimetrics`, `parametrics` | optimization and parametric setups; a parametric setup with `tolerances` is a tolerance setup |
+| `optimetrics`, `parametrics` | optimization and parametric setups; a parametric setup with `tolerances` is a tolerance setup, and its props `Method`, `Samples`, `Distribution`, `LimitSigmas` and `Seed` are optional (without `Method`: the limits) |
 | `working_cs`, `notes` | working coordinate system, free text |
 | `stackup` | PCB layer stack or `null` (`hertzon/model/stackup.py`) |
 | `components`, `wires` | circuit designs only (section 5) |
